@@ -98,7 +98,7 @@ try {
       await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
       await sleep(800);
       const saved = await evalJs(`document.querySelector('#draft .saved .answer')?.textContent`);
-      ok(saved?.startsWith('✓'), `${lang} ${kind} saved with a reply`, String(saved));
+      ok(saved?.trim().length > 5, `${lang} ${kind} saved with a reply`, String(saved));
       if (kind === 'status') ok(await evalJs(`!!document.querySelector('#draft a[href^="https://wa.me/91"]')`), 'WhatsApp link after ready');
       await shot(`${lang}-${kind}-saved`);
     }

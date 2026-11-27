@@ -21,6 +21,7 @@ const state = () => ({
   customers: db.listCustomers(),
   orders: db.listOrders(),
   measurements: db.latestMeasurements(),
+  collectedToday: db.paymentsOn(db.localToday()),
   features: { localSpeech: localSpeechSet(), localAi: localAiSet() },
 });
 
