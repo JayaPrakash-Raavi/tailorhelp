@@ -42,9 +42,11 @@ const send = (method, params = {}, sessionId) => new Promise((res) => {
 try {
   await sleep(1500);
   let wsUrl;
-  for (let i = 0; i < 30 && !wsUrl; i++) {
-    try { wsUrl = (await (await fetch('http://127.0.0.1:9333/json/version')).json()).webSocketDebuggerUrl; } catch { await sleep(300); }
+  // A cold Chrome on a CI machine can take several seconds to open its debugging port.
+  for (let i = 0; i < 60 && !wsUrl; i++) {
+    try { wsUrl = (await (await fetch('http://127.0.0.1:9333/json/version')).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
   }
+  if (!wsUrl) throw new Error(`Chrome did not start (${CHROME})`);
   ws = new WebSocket(wsUrl);
   await new Promise((r) => ws.addEventListener('open', r));
   ws.addEventListener('message', (m) => {
