@@ -1,0 +1,171 @@
+// Drives headless Chrome (or Edge) through the real page in all four languages, taps Save,
+// checks for page errors and layout problems, and saves screenshots.
+// Usage: npm run test:browser   (or: node test/browser.mjs [appDir] [port] [screenshotDir])
+// Set CHROME_PATH if Chrome or Edge is not in a usual place.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
+const PORT = Number(process.argv[3] || 3458);
+const outDir = process.argv[4] || mkdtempSync(path.join(tmpdir(), 'tailorhelp-shots-'));
+const CHROME = [process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+].find((p) => p && existsSync(p));
+if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
+const BASE = `http://localhost:${PORT}`;
+mkdirSync(outDir, { recursive: true });
+const dataDir = mkdtempSync(path.join(tmpdir(), 'bolo-ui-'));
+const profile = mkdtempSync(path.join(tmpdir(), 'bolo-chrome-'));
+let pass = 0, fail = 0;
+const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata' },
+});
+const chrome = spawn(CHROME, [
+  '--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
+  ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank', // GitHub's Ubuntu machines block Chrome's sandbox
+]);
+
+let ws, id = 0;
+const pending = new Map();
+const events = [];
+const send = (method, params = {}, sessionId) => new Promise((res) => {
+  const i = ++id; pending.set(i, res);
+  ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+});
+
+try {
+  await sleep(1500);
+  let wsUrl;
+  for (let i = 0; i < 30 && !wsUrl; i++) {
+    try { wsUrl = (await (await fetch('http://127.0.0.1:9333/json/version')).json()).webSocketDebuggerUrl; } catch { await sleep(300); }
+  }
+  ws = new WebSocket(wsUrl);
+  await new Promise((r) => ws.addEventListener('open', r));
+  ws.addEventListener('message', (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg.result ?? msg); pending.delete(msg.id); } else events.push(msg);
+  });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await send('Runtime.enable', {}, s);
+  await send('Page.enable', {}, s);
+  await send('Log.enable', {}, s);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, s)).result?.value;
+  const shot = async (name) => {
+    const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, s);
+    writeFileSync(path.join(outDir, `${name}.png`), Buffer.from(data, 'base64'));
+  };
+  const errorsSince = (n) => events.slice(n).filter((e) => e.method === 'Runtime.exceptionThrown'
+    || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')
+    || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'));
+  const open = async (url) => {
+    const n = events.length;
+    await send('Page.navigate', { url }, s);
+    await sleep(1500);
+    return n;
+  };
+
+  const cases = [
+    ['te', 'లక్ష్మి రెండు బ్లౌజులు ఒకటి జిగ్ జాగ్ శుక్రవారం రెడీ అడ్వాన్స్ 300', 'new_order'],
+    ['hi', 'फातिमा ने 500 यूपीआई से दिए', 'payment'],
+    ['ta', 'பிரியா ரெட்டி பிளவுஸ் மார்பு 34 இடுப்பு 30 நீளம் 15 தோள் 14', 'measurement'],
+    ['en', 'Meena kurti is ready', 'status'],
+    ['en', 'Priya paid 200', 'payment-ambiguous'],
+    ['hi', 'आज क्या देना है?', 'question'],
+  ];
+  for (const [lang, say, kind] of cases) {
+    const n = await open(`${BASE}/?lang=${lang}&say=${encodeURIComponent(say)}`);
+    const info = await evalJs(`({ lang: document.documentElement.lang, shown: !document.querySelector('#draft').hidden,
+      title: document.querySelector('#draft h2')?.textContent, save: !!document.querySelector('#draft button[type=submit]'),
+      warn: document.querySelector('#draft .warn')?.textContent, rows: document.querySelectorAll('#orders-table tbody tr').length,
+      untranslated: [...document.querySelectorAll('[data-t]')].filter(e => !e.textContent.trim()).map(e => e.dataset.t) })`);
+    ok(info.lang === lang && info.shown && info.title, `${lang} ${kind} draft shown`, JSON.stringify(info));
+    ok(info.rows >= 5, `${lang} ${kind} orders table`, JSON.stringify(info));
+    ok(!info.untranslated.length, `${lang} ${kind} all labels translated`, JSON.stringify(info.untranslated));
+    const spill = await evalJs(`(() => { const box = document.querySelector('#draft').getBoundingClientRect();
+      return [...document.querySelectorAll('#draft input, #draft select')].filter(e => { const r = e.getBoundingClientRect(); return r.right > box.right + 0.5 || r.left < box.left - 0.5; }).map(e => e.dataset.k); })()`);
+    ok(!spill.length, `${lang} ${kind} fields stay inside the card`, JSON.stringify(spill));
+    if (kind === 'payment-ambiguous') ok(info.warn, 'ambiguous warning shown', JSON.stringify(info));
+    await shot(`${lang}-${kind}`);
+    if (info.save && kind !== 'payment-ambiguous') {
+      await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+      await sleep(800);
+      const saved = await evalJs(`document.querySelector('#draft .saved .answer')?.textContent`);
+      ok(saved?.startsWith('✓'), `${lang} ${kind} saved with a reply`, String(saved));
+      if (kind === 'status') ok(await evalJs(`!!document.querySelector('#draft a[href^="https://wa.me/91"]')`), 'WhatsApp link after ready');
+      await shot(`${lang}-${kind}-saved`);
+    }
+    const errs = errorsSince(n);
+    ok(!errs.length, `${lang} ${kind} no page errors`, JSON.stringify(errs.map((e) => e.params)).slice(0, 600));
+  }
+
+  // Ambiguous Priya: pick one in the select, save
+  let n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Priya paid 200')}`);
+  await evalJs(`(() => { const sel = document.querySelector('#draft [data-k=customer]'); sel.value = [...sel.options].find(o => o.text.includes('Priya Sharma')).value; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(300);
+  // Priya Sharma has only a delivered order, so there is no open order to pay: Save must be refused with a toast.
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(600);
+  const toast = await evalJs(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent`);
+  ok(toast.length > 0, 'refused save shows a toast', toast);
+
+  // Saying "save" while a draft is open saves it; "रद्द" drops it. (Typed here: the mic needs a person.)
+  for (const [lang, say, word, saves] of [['hi', 'मीना ने 100 रुपये नकद दिए', 'सेव करो', true], ['te', 'మీనా 100 ఇచ్చారు', 'సేవ్', true], ['hi', 'मीना ने 50 दिए', 'रद्द', false]]) {
+    n = await open(`${BASE}/?lang=${lang}&say=${encodeURIComponent(say)}`);
+    ok(await evalJs(`!!document.querySelector('#draft .hint')`), `${lang} voice hint shown`);
+    await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(word)}; document.querySelector('#type-form').requestSubmit()`);
+    await sleep(800);
+    const after = await evalJs(`({ saved: !!document.querySelector('#draft .saved'), hidden: document.querySelector('#draft').hidden })`);
+    ok(saves ? after.saved : after.hidden, `${lang} "${word}" by voice`, JSON.stringify(after));
+  }
+
+  // A close name is shown for checking, and "+ New customer" takes the name that was heard
+  n = await open(`${BASE}/?lang=hi&say=${encodeURIComponent('Fathimah ne 300 diye')}`);
+  ok((await evalJs(`document.querySelector('#draft .warn')?.textContent`))?.includes('Fathimah'), 'close name warning (hi)');
+
+  // Typing box, tabs, language switch, reset
+  n = await open(`${BASE}/?lang=en`);
+  await evalJs(`document.querySelector('#type-input').value = 'How much does Meena owe?'; document.querySelector('#type-form').requestSubmit()`);
+  await sleep(800);
+  ok((await evalJs(`document.querySelector('#draft .answer')?.textContent`))?.includes('Meena'), 'typing box works');
+  await evalJs(`document.querySelector('#examples .chip').click()`);
+  await sleep(800);
+  ok((await evalJs(`document.querySelector('#draft h2')?.textContent`)) === 'New order', 'example chip works');
+  for (const tab of await evalJs(`[...document.querySelectorAll('.tabs [data-tab]')].map(b => b.dataset.tab)`)) {
+    await evalJs(`document.querySelector('.tabs [data-tab="${tab}"]').click()`);
+    ok(await evalJs(`!document.querySelector('#tab-${tab}').hidden`), `tab ${tab}`);
+    await shot(`tab-${tab}`);
+  }
+  for (const lang of ['te', 'hi', 'ta', 'en']) {
+    await evalJs(`(() => { const l = document.querySelector('#lang'); l.value = '${lang}'; l.dispatchEvent(new Event('change')); })()`);
+    ok(await evalJs(`document.documentElement.lang`) === lang, `switch to ${lang}`);
+  }
+  await evalJs(`document.querySelector('#reset').click()`);
+  await sleep(800);
+  // Mic with no speech support in headless Chrome must not crash
+  await evalJs(`document.querySelector('#mic').click()`);
+  await sleep(500);
+  ok(!errorsSince(n).filter((e) => !JSON.stringify(e).includes('speech')).length, 'no errors in typing/tabs/lang/reset/mic', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 800));
+
+  // Phone width: no sideways scroll
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 800, deviceScaleFactor: 2, mobile: true }, s);
+  await open(`${BASE}/?lang=te&say=${encodeURIComponent('లక్ష్మి రెండు బ్లౌజులు శుక్రవారం రెడీ అడ్వాన్స్ 300')}`);
+  const overflow = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
+  ok(overflow <= 0, 'phone width has no sideways scroll', String(overflow));
+  await shot('phone-te');
+} finally {
+  try { ws?.close(); } catch {}
+  chrome.kill(); server.kill();
+  await sleep(800);
+  rmSync(dataDir, { recursive: true, force: true });
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

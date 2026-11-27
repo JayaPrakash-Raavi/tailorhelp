@@ -7,7 +7,7 @@ import { SERVICES, CUSTOMERS } from './seed-data.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 mkdirSync(dataDir, { recursive: true });
-export const db = new DatabaseSync(path.join(dataDir, 'bolo.db'));
+export const db = new DatabaseSync(path.join(dataDir, 'tailorhelp.db'));
 db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
 
 db.exec(`

@@ -1,5 +1,5 @@
-// Bolo Counter in the browser: listen, show the draft, save on one tap, answer out loud.
-import { LANGS, EXAMPLES, t as translate } from './i18n.js';
+// TailorHelp in the browser: listen, show the draft, save on one tap, answer out loud.
+import { LANGS, EXAMPLES, VOICE, t as translate } from './i18n.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -36,6 +36,12 @@ const serviceByKey = (key) => S.data.services.find((s) => s.key === key);
 const customerById = (id) => S.data.customers.find((c) => c.id === Number(id));
 const isOpen = (o) => !['delivered', 'cancelled'].includes(o.status);
 const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip'];
+const SAVABLE = ['new_order', 'measurement', 'payment', 'status'];
+// "save" / "సేవ్" / "रद्द" said on its own while a draft is open. Anything longer is a new sentence.
+function voiceCommand(text) {
+  const n = text.toLowerCase().replace(/[.,!?।|]/g, ' ').replace(/\s+/g, ' ').trim();
+  return VOICE.save.includes(n) ? 'save' : VOICE.cancel.includes(n) ? 'cancel' : null;
+}
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {
@@ -137,6 +143,7 @@ function customerField() {
   ].join('');
   return `
     ${d.candidates?.length && !d.customer ? `<p class="warn">${esc(t('whichOne'))}</p>` : ''}
+    ${d.heardName && d.customer ? `<p class="warn">${esc(t('checkName', { heard: d.heardName, name: d.customer.name }))}</p>` : ''}
     <label class="field"><span>${esc(t('customer'))}</span><select data-k="customer" data-rerender>${options}</select></label>
     ${selected === 'new' ? `<div class="grid-2 tight">
       <label class="field"><span>${esc(t('name'))}</span><input data-k="newName" value="${esc(d.newCustomer?.name)}"></label>
@@ -213,7 +220,7 @@ function renderDraft() {
   const d = S.draft;
   const el = $('#draft');
   if (!d) { el.hidden = true; el.innerHTML = ''; return; }
-  const canSave = ['new_order', 'measurement', 'payment', 'status'].includes(d.intent);
+  const canSave = SAVABLE.includes(d.intent);
   el.innerHTML = `
     <div class="draft-head">
       <h2>${esc(t(d.intent))}</h2>
@@ -225,6 +232,7 @@ function renderDraft() {
         ${canSave ? `<button type="submit" class="btn primary">${esc(t('save'))}</button>` : ''}
         <button type="button" class="btn" data-action="close">${esc(canSave ? t('cancel') : t('close'))}</button>
       </div>
+      ${canSave ? `<p class="muted hint">${esc(t('sayToSave'))}</p>` : ''}
     </form>`;
   el.hidden = false;
 }
@@ -235,7 +243,7 @@ function readDraft() {
   const val = (k, root = $('#draft')) => $(`[data-k="${k}"]`, root)?.value;
   const cust = val('customer');
   if (cust !== undefined) {
-    if (cust === 'new') { d.customer = null; d.newCustomer = { name: val('newName') ?? d.newCustomer?.name ?? '', phone: val('newPhone') ?? '' }; }
+    if (cust === 'new') { d.customer = null; d.newCustomer = { name: val('newName') ?? d.newCustomer?.name ?? d.heardName ?? '', phone: val('newPhone') ?? '' }; }
     else if (cust) { const c = customerById(cust); d.customer = c ? { id: c.id, name: c.name, phone: c.phone } : null; d.newCustomer = null; }
     else { d.customer = null; d.newCustomer = null; }
   }
@@ -287,6 +295,9 @@ function renderAfterSave(reply, text) {
 
 async function understand(text) {
   $('#transcript').textContent = text;
+  const command = S.draft && SAVABLE.includes(S.draft.intent) ? voiceCommand(text) : null;
+  if (command === 'save') return save();
+  if (command === 'cancel') { S.draft = null; renderDraft(); return; }
   $('#mic-label').textContent = t('micWorking');
   try {
     const { draft } = await api('/api/parse', { text, lang: S.lang, today: todayISO() });

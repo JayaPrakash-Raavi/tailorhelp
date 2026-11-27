@@ -129,3 +129,53 @@ test('an unknown name becomes a new customer', () => {
   assert.equal(d.intent, 'new_order');
   assert.equal(d.newCustomer?.name, 'Sunita');
 });
+
+test('a longer name is not read as a shorter customer', () => {
+  for (const s of ['Meenakshi paid 200', 'मीनाक्षी ने 200 दिए', 'Priyanka one blouse tomorrow']) {
+    const d = p(s);
+    assert.notEqual(d.customer?.name, 'Meena Iyer', s);
+    assert.equal(d.candidates.length, 0, s);
+  }
+  assert.equal(p('Priyanka one blouse tomorrow').newCustomer?.name, 'Priyanka');
+  assert.equal(p('कविता दो कुर्ती कल').customer, null); // Kavita is not Kavya
+});
+
+test('case endings and respect words still find the customer', () => {
+  assert.equal(p('లక్ష్మికి రెండు బ్లౌజులు').customer?.name, 'Lakshmi Devi');
+  assert.equal(p('மீனாவுக்கு ஒரு குர்தி').customer?.name, 'Meena Iyer');
+  assert.equal(p('Meenaji ne 200 diye').customer?.name, 'Meena Iyer');
+  assert.equal(p('Laxmi paid 100').customer?.name, 'Lakshmi Devi');
+});
+
+test('a close but not exact name is shown for checking', () => {
+  const d = p('Fathimah paid 300');
+  assert.equal(d.customer?.name, 'Fatima Begum');
+  assert.equal(d.heardName, 'Fathimah');
+  assert.equal(p('Fatima paid 300').heardName, undefined);
+  assert.equal(p('Kaviyaa paid 300').customer?.name, 'Kavya Rao'); // a Tamil spelling of Kavya
+});
+
+test('cancelling an order', () => {
+  for (const s of ['cancel order 4', 'ऑर्डर 4 रद्द करो', 'ఆర్డర్ 4 క్యాన్సల్', 'ஆர்டர் 4 ரத்து']) {
+    const d = p(s);
+    assert.equal(d.intent, 'status', s); assert.equal(d.status, 'cancelled', s); assert.equal(d.orderId, 4, s);
+  }
+});
+
+test('paying the full balance', () => {
+  for (const s of ['Meena paid the full balance', 'मीना ने पूरा पैसा दे दिया', 'మీనా మొత్తం కట్టేశారు', 'மீனா முழு பணம் கொடுத்தாங்க']) {
+    const d = p(s);
+    assert.equal(d.intent, 'payment', s); assert.equal(d.fullBalance, true, s); assert.equal(d.customer?.name, 'Meena Iyer', s);
+  }
+});
+
+test('"how much did we collect" asks about money, "ready to collect" about orders', () => {
+  assert.equal(p('How much did we collect today').question.kind, 'today');
+  assert.equal(p('What is ready to collect?').question.kind, 'ready');
+});
+
+test('a day on its own asks what is due', () => {
+  for (const s of ['రేపు ఏ ఆర్డర్లు ఇవ్వాలి', 'कल के ऑर्डर', 'tomorrow orders']) {
+    assert.deepEqual(p(s).question, { kind: 'due', date: '2026-11-28' }, s);
+  }
+});

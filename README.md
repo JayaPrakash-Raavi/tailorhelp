@@ -1,10 +1,10 @@
-# Bolo Counter
+# TailorHelp
 
-**A voice-first counter for small shops, in Indian languages.**
+**Your shop's book, on your phone. Now you can speak to it.**
 
-Staff at a tailoring shop tap one button and say what is happening at the counter: a new order, a customer's measurements, a payment, an order that is ready, or a question. They can speak Telugu, Hindi, Tamil, English, or a mix of these. Bolo Counter fills in the form, shows it for a quick check, and saves it with one tap. It answers questions out loud in the same language.
+TailorHelp keeps orders, measurements and what each customer still owes for a tailoring and embroidery shop. This is its voice-first counter. Staff tap one button and say what is happening at the counter: a new order, a customer's measurements, a payment, an order that is ready, or a question. They can speak Telugu, Hindi, Tamil, English, or a mix of these. TailorHelp fills in the form, shows it for a quick check, and saves it with one tap. It answers questions out loud in the same language.
 
-*Bolo* means "speak". Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**.
+Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**. TailorHelp's order book already runs at a working tailoring shop; this repository is the voice counter, built during the hackathon, with made-up demo data only.
 
 ## Start it
 
@@ -32,11 +32,16 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 | *ஆர்டர் 2 டெலிவரி ஆச்சு* | Order 2 moves to Delivered |
 | *How much does Meena owe?* | Spoken answer: what Meena still owes |
 | *Priya paid 200* | Two customers are called Priya, so it asks which one |
+| *मीना ने पूरा पैसा दे दिया* | Meena pays her full balance: the amount is filled in from what she owes |
+| *ऑर्डर 3 रद्द करो* | Order 3 is cancelled |
+| *save* / *సేవ్* / *सेव करो* / *சேவ்* | Said while a draft is open, saves it. *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
 
 A link can also open the counter with a sentence already said, which is handy for demos:
 `http://localhost:3000/?lang=hi&say=मीना का कितना बाकी है?`
 
 **Reset demo data** at the bottom of the page puts the made-up customers and orders back.
+
+**With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
 
 ## How it works
 
@@ -45,9 +50,9 @@ A link can also open the counter with a sentence already said, which is handy fo
    - **Numbers** in digits or words: *muppai nalugu*, *ముప్పై నాలుగు*, *चौंतीस*, *முப்பத்து நான்கு* and *thirty-four* all become 34. *ఐదు వందల యాభై* is 550.
    - **Dates**: *Friday*, *శుక్రవారం*, *कल*, *நாளை மறுநாள்*, *the 15th*.
    - **Items** from the shop's own price list, in every language the list has.
-   - **Customer names across scripts**: Telugu, Devanagari and Tamil script are transliterated and compared by sound, so *లక్ష్మి*, *लक्ष्मी* and *லக்ஷ்மி* all find *Lakshmi Devi*. When two customers match, it asks.
+   - **Customer names across scripts**: Telugu, Devanagari and Tamil script are transliterated and compared by sound, so *లక్ష్మి*, *लक्ष्मी*, *லக்ஷ்மி* and *Laxmi* all find *Lakshmi Devi*, and *లక్ష్మికి* ("for Lakshmi") does too. When two customers match, it asks. When a name is only close, it shows what it heard and offers a new customer, so *Meenakshi* is never booked to *Meena*.
    - **What kind of sentence it is**: an order, measurements, a payment, a stage change or a question.
-3. **Check.** The draft opens as a normal form, already filled in. Nothing is saved until the person at the counter taps Save. Anything can be corrected by tapping it or by saying it again.
+3. **Check.** The draft opens as a normal form, already filled in. Nothing is saved until the person at the counter says "save" or taps Save. Anything can be corrected by tapping it or by saying it again.
 4. **Save and answer.** The server checks the draft again, saves it in one transaction, and the app speaks a short reply in the same language. When an order becomes ready, it offers a WhatsApp message to the customer.
 
 Optionally, a local AI model through Ollama gets a second try at sentences the rules could not read. It only rephrases the sentence into a plain command; customers, prices and dates are still matched by the rules, so the model cannot invent a customer or a price.
@@ -96,10 +101,13 @@ No paid API and no secret key anywhere.
 ## Tests
 
 ```bash
-npm test
+npm test               # 27 parser tests: numbers, dates, names across scripts, every kind of sentence in four languages
+npm run test:e2e       # starts the server on a fresh database and checks every API route (97 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (56 checks)
+npm run test:all       # all three
 ```
 
-20 tests cover numbers, dates and name matching across scripts, and orders, measurements, payments, stage changes and questions in English, Telugu, Hindi and Tamil.
+On GitHub, every push also builds the Docker image, starts it with `docker compose up` and checks that port 3000 answers.
 
 ## Project layout
 
@@ -115,7 +123,9 @@ server/
 public/
   index.html, app.js, i18n.js, style.css   the counter screen
 test/
-  parser.test.js
+  parser.test.js   unit tests for the parser
+  e2e.mjs          the server, end to end
+  browser.mjs      the page, in a real browser
 ```
 
 ## License

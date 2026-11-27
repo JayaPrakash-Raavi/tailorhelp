@@ -1,0 +1,56 @@
+# Every push: run all the tests, then start the app exactly the way the judges will
+# (docker compose up, no .env, no keys) and check that port 3000 answers.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['22.13', '24'] # the oldest Node package.json allows, and the one in the Docker image
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: npm run test:e2e
+      - run: npm run test:browser
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start it the way the judges will
+        run: |
+          test ! -e .env
+          docker compose up --build -d
+
+      - name: The app answers on port 3000
+        run: |
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/health && break; sleep 2; done
+          curl -fsS http://localhost:3000/api/health
+          curl -fsS http://localhost:3000/ | grep -q '<title>TailorHelp</title>'
+          curl -fsS -X POST -H 'content-type: application/json' \
+            -d '{"text":"फातिमा ने 500 यूपीआई से दिए"}' http://localhost:3000/api/parse | grep -q '"intent":"payment"'
+
+      - name: Docker reports the container healthy
+        run: |
+          id=$(docker compose ps -q app)
+          for i in $(seq 1 30); do
+            s=$(docker inspect --format '{{.State.Health.Status}}' "$id"); echo "$s"
+            [ "$s" = healthy ] && exit 0
+            sleep 3
+          done
+          exit 1
+
+      - name: Logs and clean up
+        if: always()
+        run: |
+          docker compose logs
+          docker compose down -v

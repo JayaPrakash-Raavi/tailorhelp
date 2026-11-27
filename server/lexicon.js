@@ -12,14 +12,14 @@ export const KEYWORDS = {
     'बाकी', 'बाक़ी', 'बकाया',
     'బాకీ', 'బకాయి', 'మిగిలిన',
     'பாக்கி', 'மீதி', 'நிலுவை'],
-  collection: ['collection', 'came in', 'come in', 'earned', 'income', 'kamai',
+  collection: ['collection', 'collect', 'collected', 'came in', 'come in', 'earned', 'income', 'kamai',
     'कलेक्शन', 'कमाई', 'आमदनी', 'पैसे',
     'కలెక్షన', 'వసూల', 'ఆదాయ', 'డబ్బు',
     'கலெக்ஷன', 'வசூல', 'வருமான', 'பணம்'],
   advance: ['advance', 'एडवांस', 'एडवान्स', 'అడ్వాన్స', 'அட்வான்ஸ', 'முன்பணம'],
   paid: ['paid', 'pay', 'payment', 'gave', 'jama', 'diye', 'diya',
     'दिया', 'दिए', 'दिये', 'जमा', 'भुगतान', 'पेमेंट',
-    'కట్టార', 'కట్టింద', 'ఇచ్చార', 'ఇచ్చింద', 'చెల్లించ', 'చెల్లింప', 'పేమెంట',
+    'కట్టార', 'కట్టింద', 'కట్టేశ', 'ఇచ్చార', 'ఇచ్చింద', 'చెల్లించ', 'చెల్లింప', 'పేమెంట',
     'கொடுத்தா', 'கட்டினா', 'செலுத்தின', 'பேமெண்ட'],
   cash: ['cash', 'nakad', 'नकद', 'नगद', 'कैश', 'క్యాష', 'నగదు', 'கேஷ', 'ரொக்கம'],
   upi: ['upi', 'gpay', 'phonepe', 'paytm', 'google pay', 'phone pe',
@@ -29,6 +29,9 @@ export const KEYWORDS = {
   card: ['card', 'कार्ड', 'కార్డ', 'கார்டு'],
   cm: ['cm', 'centimeter', 'centimetre', 'सेंटीमीटर', 'సెంటీమీటర', 'சென்டிமீட்டர'],
   order: ['order', 'ऑर्डर', 'आर्डर', 'ఆర్డర', 'ஆர்டர'],
+  // "Paid the full balance": the amount is whatever is still owed.
+  full: ['full', 'fully', 'whole', 'entire', 'poora', 'pura', 'poori', 'पूरा', 'पूरे', 'पूरी',
+    'పూర్తి', 'మొత్తం', 'முழு', 'மொத்த'],
   phone: ['phone', 'number', 'mobile', 'फोन', 'फ़ोन', 'नंबर', 'ఫోన', 'నంబర', 'நம்பர', 'போன'],
 
   // Order stages
@@ -37,6 +40,8 @@ export const KEYWORDS = {
   ready: ['ready', 'तैयार', 'रेडी', 'రెడీ', 'సిద్ధ', 'తయార', 'தயார', 'ரெடி'],
   delivered: ['delivered', 'collected', 'picked up', 'डिलीवर', 'ले गए', 'ले गई', 'ले गया',
     'డెలివర', 'తీసుకెళ్ల', 'ఇచ్చేశా', 'டெலிவர', 'எடுத்துட்டு', 'கொடுத்தாச்சு'],
+  cancelled: ['cancel', 'cancelled', 'canceled', 'radd', 'रद्द', 'कैंसल', 'कैंसिल',
+    'క్యాన్సల', 'క్యాన్సిల', 'రద్దు', 'கேன்சல', 'ரத்து'],
 
   // Measurements
   chest: ['chest', 'bust', 'छाती', 'सीना', 'ఛాతీ', 'ఛాతి', 'చాతీ', 'చాతి', 'மார்பு'],

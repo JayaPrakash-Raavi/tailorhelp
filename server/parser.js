@@ -4,7 +4,8 @@ import { KEYWORDS, MEASURE_FIELDS } from './lexicon.js';
 import { tokenize, groupNumbers, findKw, prepare, findDate, canon, similarity, isNum, mark } from './text.js';
 
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
-const STATUS_ORDER = ['delivered', 'ready', 'stitching', 'cutting'];
+const STATUS_ORDER = ['cancelled', 'delivered', 'ready', 'stitching', 'cutting'];
+const asName = (t) => (/^[a-z]/.test(t) ? t[0].toUpperCase() + t.slice(1) : t);
 
 // The first number within `ahead` tokens after a hit, else within `behind` before it.
 function numberNear(tokens, hit, used, ahead = 3, behind = 2) {
@@ -17,6 +18,16 @@ function numberNear(tokens, hit, used, ahead = 3, behind = 2) {
   for (let j = hit.i - 1; j >= hit.i - behind; j--) { const v = tryAt(j); if (v !== null) return v; }
   return null;
 }
+
+// Telugu and Tamil attach case endings to a name (లక్ష్మికి "for Lakshmi", மீனாவுக்கு "for Meena"),
+// and people add a respectful "ji" or "garu". Only these known endings are taken off: anything
+// else has to match the name itself, so "Meenakshi" is never read as "Meena".
+const NAME_ENDINGS = ['గారికి', 'గారు', 'కి', 'కు', 'ది', 'ను', 'ని', 'తో',
+  'வுக்கு', 'க்கு', 'வோட', 'வின்', 'கிட்ட', 'டம்', 'जी', 'ji', 'garu'];
+const MATCH = 0.85; // how alike two names must sound, 0 to 1
+export const SURE = 0.95; // below this the draft shows what was heard, so staff can check
+
+const nameForms = (t) => [t, ...NAME_ENDINGS.filter((e) => t.length > e.length + 1 && t.endsWith(e)).map((e) => t.slice(0, -e.length))];
 
 export function matchCustomer(tokens, customers, skip) {
   const scored = [];
@@ -31,23 +42,21 @@ export function matchCustomer(tokens, customers, skip) {
         if (t.length === 10 && c.phone.replace(/\D/g, '').endsWith(t)) { best = 1.2; at = i; }
         return;
       }
-      const ct = canon(t);
-      if (ct.length < 2) return;
-      // A Telugu or Tamil name may carry an ending (లక్ష్మికి, லக்ஷ்மிக்கு), so also try its first letters.
-      let s = Math.max(similarity(ct, first), similarity(ct.slice(0, first.length), first) - 0.05);
+      if (canon(t).length < 2) return;
+      let s = Math.max(...nameForms(t).map((f) => similarity(canon(f), first)));
       if (parts.length > 1 && tokens[i + 1] && !skip.has(i + 1)) {
         const both = similarity(canon(t + tokens[i + 1]), full);
         if (both >= 0.85) s = Math.max(s, both + 0.1); // the full name beats a first name alone
       }
       if (s > best) { best = s; at = i; }
     });
-    if (best >= 0.8) scored.push({ c, best, at });
+    if (best >= MATCH) scored.push({ c, best, at });
   }
   scored.sort((a, b) => b.best - a.best);
-  if (!scored.length) return { customer: null, candidates: [], at: -1 };
+  if (!scored.length) return { customer: null, candidates: [], at: -1, best: 0 };
   const top = scored.filter((x) => x.best >= scored[0].best - 0.02);
-  if (top.length === 1) return { customer: top[0].c, candidates: [], at: top[0].at };
-  return { customer: null, candidates: top.map((x) => x.c), at: top[0].at };
+  if (top.length === 1) return { customer: top[0].c, candidates: [], at: top[0].at, best: top[0].best };
+  return { customer: null, candidates: top.map((x) => x.c), at: top[0].at, best: top[0].best };
 }
 
 function findItems(tokens, services, used) {
@@ -96,6 +105,8 @@ export function parse(raw, { customers, services, today }) {
   if (who.at >= 0) used.add(who.at);
   draft.customer = who.customer ? { id: who.customer.id, name: who.customer.name, phone: who.customer.phone } : null;
   draft.candidates = who.candidates.map((c) => ({ id: c.id, name: c.name, phone: c.phone }));
+  // A close but not exact match ("Kavitha" for Kavya): keep what was heard so the screen can ask.
+  if (who.customer && who.best < SURE) draft.heardName = asName(tokens[who.at]);
 
   const isQuestion = /\?/.test(String(raw)) || has('question');
   const statusHit = STATUS_ORDER.map((s) => ({ s, h: hits(s)[0] })).filter((x) => x.h).sort((a, b) => a.h.i - b.h.i)[0];
@@ -104,7 +115,7 @@ export function parse(raw, { customers, services, today }) {
   if (isQuestion) {
     draft.intent = 'question';
     if (has('owe')) draft.question = { kind: 'owe' };
-    else if (has('collection')) draft.question = { kind: 'today' };
+    else if (has('collection') && statusHit?.s !== 'ready') draft.question = { kind: 'today' };
     else if (statusHit?.s === 'ready') draft.question = { kind: 'ready' };
     else if (dueDate) draft.question = { kind: 'due', date: dueDate };
     else draft.question = { kind: 'summary' };
@@ -153,8 +164,7 @@ export function parse(raw, { customers, services, today }) {
       // An unknown name at the start of the sentence becomes a new customer.
       const first = tokens.findIndex((t, i) => !keywordTokens.has(i) && !isNum(t) && !used.has(i));
       if (first >= 0 && first <= 1) {
-        const name = tokens[first];
-        draft.newCustomer = { name: /^[a-z]/.test(name) ? name[0].toUpperCase() + name.slice(1) : name, phone: '' };
+        draft.newCustomer = { name: asName(tokens[first]), phone: '' };
       } else draft.missing.push('customer');
     }
     return draft;
@@ -169,6 +179,22 @@ export function parse(raw, { customers, services, today }) {
     draft.method = method ?? 'cash';
     if (!draft.customer && !draft.orderId) draft.missing.push('customer');
     return draft;
+  }
+
+  // ---- "Meena paid the full balance": the server fills in what is still owed
+  if (has('full') && (has('paid') || method)) {
+    draft.intent = 'payment';
+    draft.amount = null;
+    draft.fullBalance = true;
+    draft.method = method ?? 'cash';
+    if (!draft.customer && !draft.orderId) draft.missing.push('customer');
+    return draft;
+  }
+
+  // ---- a day and nothing else to do with it is a question: "రేపు ఏ ఆర్డర్లు ఇవ్వాలి" (which orders tomorrow)
+  if (dueDate) {
+    draft.intent = 'question';
+    draft.question = { kind: 'due', date: dueDate };
   }
 
   return draft;

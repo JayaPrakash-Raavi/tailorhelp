@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7a2e5c"/><path fill="#fff" d="M32 38a7 7 0 0 0 7-7V19a7 7 0 1 0-14 0v12a7 7 0 0 0 7 7Zm12-8a2 2 0 1 0-4 0 8 8 0 0 1-16 0 2 2 0 1 0-4 0 12 12 0 0 0 10 11.83V47h-4a2 2 0 1 0 0 4h12a2 2 0 1 0 0-4h-4v-5.17A12 12 0 0 0 44 30Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="TailorHelp">
+  <!-- TailorHelp's mark: a sewing needle that is also a T. At full size the stem tapers to a
+       point and carries an eye; at favicon size what survives is the T. -->
+  <rect width="512" height="512" rx="112" fill="#89234b"/>
+  <g fill="#fff">
+    <rect x="134" y="120" width="244" height="54" rx="27"/>
+    <path d="M232 174h48v168h-48z"/>
+    <path d="M280 342c0 40-16 78-24 96-8-18-24-56-24-96z"/>
+  </g>
+  <rect x="246" y="216" width="20" height="72" rx="10" fill="#89234b"/>
+</svg>

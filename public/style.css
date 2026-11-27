@@ -1,11 +1,14 @@
+/* TailorHelp colours: a deep wine accent, used only where something can be acted on,
+   on warm neutrals (a pure grey beside the wine reads cold). */
 :root {
-  --bg: #faf6f8;
+  --bg: #faf8f6;
   --card: #ffffff;
-  --ink: #241820;
-  --muted: #74636d;
-  --line: #eadde4;
-  --accent: #7a2e5c;
-  --accent-soft: #f3e6ee;
+  --ink: #1b1714;
+  --muted: #7a7068;
+  --line: #eae5e0;
+  --accent: #89234b;
+  --accent-soft: #f9e7ee;
+  --on-accent: #ffffff;
   --good: #1f7a4d;
   --warn: #9a5b00;
   --radius: 14px;
@@ -14,8 +17,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #171215; --card: #221a1f; --ink: #f4ecf0; --muted: #b29fab; --line: #3a2d35;
-    --accent: #e08bbd; --accent-soft: #3a2331; --good: #6fd3a0; --warn: #f0b45a;
+    --bg: #171412; --card: #211c19; --ink: #f3efeb; --muted: #a89e96; --line: #3a332e;
+    --accent: #e5a6c0; --accent-soft: #3d2230; --on-accent: #1b1714; --good: #6fd3a0; --warn: #f0b45a;
     color-scheme: dark;
   }
 }
@@ -34,7 +37,9 @@ button, input, select { font: inherit; color: inherit; }
   padding: 14px 16px; background: var(--card); border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; gap: 10px; align-items: center; }
-.brand h1 { font-size: 1.25rem; color: var(--accent); }
+.brand h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.wm-a { color: var(--accent); }
+.wm-b { font-weight: 400; color: var(--muted); }
 .tagline { margin: 0; font-size: .85rem; color: var(--muted); }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; }
 .field-inline { display: flex; gap: 6px; align-items: center; font-size: .9rem; color: var(--muted); }
@@ -59,7 +64,7 @@ main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 16p
 /* The voice panel */
 .voice { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 16px; text-align: center; }
 .mic {
-  width: 112px; height: 112px; border-radius: 50%; border: 0; cursor: pointer; color: #fff; background: var(--accent);
+  width: 112px; height: 112px; border-radius: 50%; border: 0; cursor: pointer; color: var(--on-accent); background: var(--accent);
   box-shadow: 0 6px 18px rgba(122, 46, 92, .35); transition: transform .15s;
 }
 .mic:active { transform: scale(.96); }
@@ -77,8 +82,8 @@ main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 16p
   border: 1px solid var(--line); background: var(--accent-soft); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: .9rem; text-align: left;
 }
 
-.btn { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 16px; cursor: pointer; min-height: 42px; text-decoration: none; display: inline-flex; align-items: center; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; min-width: 120px; justify-content: center; }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 16px; cursor: pointer; min-height: 42px; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; min-width: 120px; justify-content: center; }
 .link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 4px; }
 
 /* The draft */
@@ -96,7 +101,10 @@ main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 16p
 .qty { width: 72px; }
 .num { text-align: right; white-space: nowrap; }
 .measure-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0 10px; }
+.measure-grid .field { min-width: 0; }
+.measure-grid input { width: 100%; min-width: 0; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.hint { font-size: .85rem; margin: 8px 0 0; }
 .saved { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .saved .answer { flex-basis: 100%; color: var(--good); }
 

@@ -1,4 +1,4 @@
-// Bolo Counter server: plain Node, no framework, no keys.
+// TailorHelp server: plain Node, no framework, no keys.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -39,6 +39,13 @@ async function understand(body) {
     }
   }
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
+  if (draft.fullBalance) {
+    // The same order a save would pick: the given one, else the customer's first open order that still owes.
+    const owing = db.listOrders().filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.balance > 0
+      && (draft.orderId ? o.id === draft.orderId : o.customerId === draft.customer?.id));
+    if (owing[0]) draft.amount = owing[0].balance;
+    else if (draft.customer || draft.orderId) draft.missing.push('amount');
+  }
   return { draft };
 }
 
@@ -224,7 +231,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Bolo Counter is running on http://localhost:${PORT}`);
+  console.log(`TailorHelp is running on http://localhost:${PORT}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   console.log(`  local AI (Ollama):      ${localAiSet() ? 'on' : 'not set, rules only'}`);
 });

@@ -110,7 +110,7 @@ export function translit(word) {
 // A rough sound key, so "Lakshmi", "लक्ष्मी", "లక్ష్మి" and "லக்ஷ்மி" all become "laksmi".
 // Voiced and unvoiced pairs are merged because Tamil script writes both with one letter.
 export function canon(s) {
-  return translit(s).toLowerCase().replace(/[^a-z]/g, '')
+  return translit(s).toLowerCase().replace(/[^a-z]/g, '').replace(/x/g, 'ks')
     .replace(/ee/g, 'i').replace(/oo/g, 'u')
     .replace(/([kgcjtdpb])h/g, '$1').replace(/sh/g, 's').replace(/ph|f/g, 'p')
     .replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/y/g, 'i')

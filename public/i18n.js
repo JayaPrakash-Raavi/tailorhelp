@@ -45,6 +45,8 @@ const en = {
   rSummary: '{n} orders are in progress.', rUnknown: "Sorry, I didn't understand. Please say it again.",
   e_customer: 'customer', e_items: 'items', e_order: 'order', e_amount: 'amount', e_garment: 'garment', e_values: 'measurements', e_status: 'stage', e_due: 'date', e_advance: 'advance',
   localData: 'Runs on this machine. Demo data, made-up customers.',
+  checkName: 'Heard “{heard}”. Is that {name}? If not, choose + New customer.',
+  sayToSave: 'Say “save” or tap Save. Say “cancel” to drop it.',
 };
 
 const te = {
@@ -73,6 +75,8 @@ const te = {
   rSummary: '{n} ఆర్డర్లు పనిలో ఉన్నాయి.', rUnknown: 'క్షమించండి, అర్థం కాలేదు. మళ్ళీ చెప్పండి.',
   e_customer: 'కస్టమర్', e_items: 'ఐటమ్స్', e_order: 'ఆర్డర్', e_amount: 'మొత్తం', e_garment: 'దుస్తు', e_values: 'కొలతలు', e_status: 'దశ', e_due: 'తేదీ', e_advance: 'అడ్వాన్స్',
   localData: 'ఈ కంప్యూటర్‌లోనే నడుస్తుంది. డెమో డేటా, కల్పిత కస్టమర్లు.',
+  checkName: '“{heard}” అని విన్నాను. {name} గారేనా? కాకపోతే + కొత్త కస్టమర్ ఎంచుకోండి.',
+  sayToSave: '“సేవ్” అని చెప్పండి లేదా సేవ్ నొక్కండి. వద్దంటే “రద్దు” అనండి.',
 };
 
 const hi = {
@@ -101,6 +105,8 @@ const hi = {
   rSummary: '{n} ऑर्डर काम में हैं।', rUnknown: 'माफ़ कीजिए, समझ नहीं आया। फिर से बोलिए।',
   e_customer: 'ग्राहक', e_items: 'आइटम', e_order: 'ऑर्डर', e_amount: 'रकम', e_garment: 'कपड़ा', e_values: 'नाप', e_status: 'स्थिति', e_due: 'तारीख', e_advance: 'एडवांस',
   localData: 'इसी कंप्यूटर पर चलता है। डेमो डेटा, काल्पनिक ग्राहक।',
+  checkName: '“{heard}” सुना। क्या ये {name} हैं? नहीं तो + नया ग्राहक चुनिए।',
+  sayToSave: '“सेव” बोलिए या सेव दबाइए। हटाना हो तो “रद्द” बोलिए।',
 };
 
 const ta = {
@@ -129,9 +135,22 @@ const ta = {
   rSummary: '{n} ஆர்டர்கள் வேலையில் உள்ளன.', rUnknown: 'மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்.',
   e_customer: 'வாடிக்கையாளர்', e_items: 'பொருட்கள்', e_order: 'ஆர்டர்', e_amount: 'தொகை', e_garment: 'உடை', e_values: 'அளவுகள்', e_status: 'நிலை', e_due: 'தேதி', e_advance: 'அட்வான்ஸ்',
   localData: 'இந்தக் கணினியிலேயே இயங்குகிறது. டெமோ தரவு, கற்பனை வாடிக்கையாளர்கள்.',
+  checkName: '“{heard}” என்று கேட்டது. இது {name} தானா? இல்லையென்றால் + புதிய வாடிக்கையாளர் தேர்ந்தெடுங்கள்.',
+  sayToSave: '“சேவ்” என்று சொல்லுங்கள் அல்லது சேமி அழுத்துங்கள். வேண்டாமென்றால் “ரத்து” சொல்லுங்கள்.',
 };
 
 const STRINGS = { en, te, hi, ta };
+
+// Said while a draft is open, these save it or drop it. Only a whole sentence counts,
+// so "cancel order 4" is still read as a stage change, not as "drop this draft".
+export const VOICE = {
+  save: ['save', 'save it', 'yes save', 'ok save', 'okay save', 'confirm', 'yes',
+    'సేవ్', 'సేవ్ చేయి', 'సేవ్ చెయ్యి', 'సేవ్ చేయండి', 'అవును', 'అవును సేవ్', 'సరే సేవ్',
+    'सेव', 'सेव करो', 'सेव कीजिए', 'सेव कर दो', 'हाँ', 'हां', 'हाँ सेव करो', 'हां सेव करो', 'save karo', 'haan', 'haan save karo',
+    'சேமி', 'சேவ்', 'சேவ் பண்ணு', 'சேவ் பண்ணுங்க', 'சேமிக்கவும்', 'ஆமா', 'ஆமாம்'],
+  cancel: ['cancel', 'no', 'close', 'వద్దు', 'రద్దు', 'రద్దు చేయి', 'కాదు',
+    'रद्द', 'रद्द करो', 'रहने दो', 'नहीं', 'cancel karo', 'கேன்சல்', 'ரத்து', 'வேண்டாம்', 'இல்லை'],
+};
 
 export function t(lang, key, params = {}) {
   const s = STRINGS[lang]?.[key] ?? en[key] ?? key;

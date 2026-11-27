@@ -1,4 +1,4 @@
-# Bolo Counter: no dependencies to install, no keys, one process.
+# TailorHelp: no dependencies to install, no keys, one process.
 FROM node:24-slim
 
 WORKDIR /app

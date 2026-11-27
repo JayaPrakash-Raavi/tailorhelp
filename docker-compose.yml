@@ -20,7 +20,7 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
     volumes:
-      - bolo-data:/data
+      - tailorhelp-data:/data
     restart: unless-stopped
 
   whisper:
@@ -39,6 +39,6 @@ services:
       - ollama-models:/root/.ollama
 
 volumes:
-  bolo-data:
+  tailorhelp-data:
   whisper-models:
   ollama-models:
