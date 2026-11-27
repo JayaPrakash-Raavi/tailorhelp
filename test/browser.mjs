@@ -147,8 +147,43 @@ try {
     await evalJs(`(() => { const l = document.querySelector('#lang'); l.value = '${lang}'; l.dispatchEvent(new Event('change')); })()`);
     ok(await evalJs(`document.documentElement.lang`) === lang, `switch to ${lang}`);
   }
+  // "What can I say?" opens the examples; picking one closes it and runs it
+  await evalJs(`document.querySelector('[data-tab="counter"]').click(); document.querySelector('#open-examples').click()`);
+  ok(await evalJs(`document.querySelector('#examples-dialog').open`), 'examples dialog opens');
+  await evalJs(`document.querySelectorAll('#examples .chip')[2].click()`);
+  await sleep(800);
+  ok(await evalJs(`!document.querySelector('#examples-dialog').open && document.querySelector('#draft h2')?.textContent === 'Payment'`), 'example from dialog runs');
+
+  // An order opens from the Today list; its stage changes with a tap; a payment is recorded
+  const firstId = await evalJs(`(() => { const b = document.querySelector('#tab-counter .today [data-open-order]'); b.click(); return b.dataset.openOrder; })()`);
+  const paidBefore = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.find(o => o.id === ${Number(firstId)}).paid)`);
+  await sleep(300);
+  const sheetOrder = await evalJs(`({ open: document.querySelector('#sheet').open, stages: document.querySelectorAll('#sheet [data-set-stage]').length, id: ${Number(firstId)} })`);
+  ok(sheetOrder.open && sheetOrder.stages >= 5, 'order sheet opens', JSON.stringify(sheetOrder));
+  await evalJs(`document.querySelector('#sheet .stepper [data-set-stage="ready"]').click()`);
+  await sleep(800);
+  ok(await evalJs(`document.querySelector('#sheet .stepper .current')?.dataset.setStage === 'ready'`), 'stage changed by tap');
+  ok(await evalJs(`!!document.querySelector('#sheet a.wa[href*="wa.me/91"]')`), 'WhatsApp in order sheet');
+  await evalJs(`(() => { const f = document.querySelector('#sheet [data-pay]'); f.amount.value = 50; f.requestSubmit(); })()`);
+  await sleep(800);
+  const bal = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.find(o => o.id === ${Number(sheetOrder.id)}).paid)`);
+  ok(bal === paidBefore + 50, 'payment recorded from sheet', `${paidBefore} -> ${bal}`);
+  await evalJs(`document.querySelector('#sheet [data-close]').click()`);
+  ok(await evalJs(`!document.querySelector('#sheet').open`), 'sheet closes');
+
+  // A customer opens from the Customers table, with measurements
+  await evalJs(`document.querySelector('[data-tab="customers"]').click()`);
+  await evalJs(`[...document.querySelectorAll('#customers-table tr[data-open-customer]')].find(r => r.textContent.includes('Lakshmi')).click()`);
+  await sleep(300);
+  ok(await evalJs(`document.querySelector('#sheet').open && document.querySelectorAll('#sheet .kv dd').length >= 6`), 'customer sheet with measurements');
+  await evalJs(`document.querySelector('#sheet').close()`);
+
+  // Reset asks for a second tap
+  await evalJs(`document.querySelector('[data-tab="settings"]').click(); document.querySelector('#reset').click()`);
+  ok(await evalJs(`document.querySelector('#reset').classList.contains('armed')`), 'reset asks again');
   await evalJs(`document.querySelector('#reset').click()`);
   await sleep(800);
+  ok(await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.every(o => o.status !== 'cancelled') && s.orders.length === 5)`), 'second tap resets');
   // Mic with no speech support in headless Chrome must not crash
   await evalJs(`document.querySelector('#mic').click()`);
   await sleep(500);

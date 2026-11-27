@@ -18,6 +18,7 @@ const S = {
   orderFilter: 'all',
   orderQuery: '',
   customerQuery: '',
+  sheet: null, // { kind: 'order' | 'customer', id }
   data: null,
   draft: null,
   rec: null,
@@ -39,9 +40,13 @@ const serviceName = (s) => (s ? s[`name_${S.lang}`] || s.name_en : '');
 const serviceById = (id) => S.data.services.find((s) => s.id === Number(id));
 const serviceByKey = (key) => S.data.services.find((s) => s.key === key);
 const customerById = (id) => S.data.customers.find((c) => c.id === Number(id));
+const orderById = (id) => S.data.orders.find((o) => o.id === Number(id));
 const isOpen = (o) => !['delivered', 'cancelled'].includes(o.status);
 const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => [...w][0] ?? '').join('').toUpperCase();
+const phone10 = (p) => String(p ?? '').replace(/\D/g, '').slice(-10);
+const waLink = (p, text) => `https://wa.me/91${encodeURIComponent(phone10(p))}?text=${encodeURIComponent(text)}`;
 const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip'];
+const STAGES = ['received', 'cutting', 'stitching', 'ready', 'delivered'];
 const SAVABLE = ['new_order', 'measurement', 'payment', 'status'];
 
 // "save" / "సేవ్" / "रद्द" said on its own while a draft is open. Anything longer is a new sentence.
@@ -51,18 +56,18 @@ function voiceCommand(text) {
 }
 
 // ---------------------------------------------------------------- icons
-// Line icons drawn on a 24-unit grid, after Lucide (ISC licence). Inline, so nothing is downloaded.
+// Line icons on a 24-unit grid, after Lucide (ISC licence). Inline, so nothing is downloaded.
 const ICONS = {
   mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
   orders: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   tag: '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
   waves: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
-  quote: '<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/>',
   keyboard: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
   send: '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
-  chevron: '<path d="m6 9 6 6 6-6"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   'check-circle': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -79,6 +84,7 @@ const ICONS = {
   help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
 };
 const icon = (name, cls = '') => `<span class="ico ${cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg></span>`;
@@ -108,6 +114,10 @@ function toast(msg, ms = 4000) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { el.hidden = true; }, ms);
 }
+const problemText = (e) => {
+  const fields = e.body?.fields?.map((f) => t(`e_${f}`)).join(', ');
+  return fields ? `${t('missing')} ${fields}` : String(e.message);
+};
 
 function speak(text) {
   if (!('speechSynthesis' in window) || !text) return;
@@ -128,60 +138,49 @@ function replyText({ key, params = {} }) {
   return t(key, p);
 }
 
-// ---------------------------------------------------------------- where the counter is: speak, check, save
-function setStage(stage) {
-  const order = ['speak', 'check', 'save'];
-  $$('.steps li').forEach((li) => {
-    if (li.dataset.step === stage) li.setAttribute('aria-current', 'step');
-    else li.removeAttribute('aria-current');
-    li.classList.toggle('done', order.indexOf(li.dataset.step) < order.indexOf(stage));
-  });
-}
-const setConsole = (state) => { $('#console').dataset.state = state; };
-
-// ---------------------------------------------------------------- today at a glance
-const dueToday = () => S.data.orders.filter((o) => isOpen(o) && o.dueDate === todayISO() && o.status !== 'ready');
-const readyNow = () => S.data.orders.filter((o) => isOpen(o) && o.status === 'ready');
-
-function renderStats() {
-  const open = S.data.orders.filter(isOpen);
-  const tiles = [
-    ['clock', 'bg-amber', dueToday().length, t('dueToday')],
-    ['check-circle', 'bg-green', readyNow().length, t('readyCollect')],
-    ['orders', 'bg-blue', open.length, t('openOrders')],
-    ['rupee', 'bg-wine', money(S.data.collectedToday), t('collectedToday')],
-  ];
-  $('#stats').innerHTML = tiles.map(([ic, bg, value, label]) => `<div class="stat">
-    <span class="tile ${bg}">${icon(ic)}</span>
-    <div><div class="value">${esc(value)}</div><div class="label">${esc(label)}</div></div></div>`).join('');
+// Saves a change made by tapping (an order's stage, a payment) the same way a spoken one is saved.
+async function commitTap(draft) {
+  try {
+    const { reply, ...data } = await api('/api/commit', { draft, today: todayISO() });
+    S.data = data;
+    renderData();
+    if (S.sheet) openSheet(S.sheet.kind, S.sheet.id);
+    toast(replyText(reply));
+  } catch (e) {
+    toast(problemText(e));
+  }
 }
 
 // ---------------------------------------------------------------- lists
 const itemsText = (o) => o.items.map((i) => `${i.qty}× ${serviceName(serviceById(i.serviceId))}`).join(', ');
 const badge = (status) => `<span class="badge st-${esc(status)}">${esc(t(`st_${status}`))}</span>`;
-const empty = (msg, ic = 'inbox') => `<div class="empty">${icon(ic)}<span>${esc(msg)}</span></div>`;
+const empty = (msg, ic = 'inbox', big = false) => `<div class="empty${big ? ' big' : ''}">${icon(ic)}<span>${esc(msg)}</span></div>`;
 
 function orderLi(o) {
-  return `<li>
-    <div class="row-main"><span class="oid">#${o.id}</span><span class="who">${esc(o.customer)}</span>${badge(o.status)}</div>
-    <div class="row-sub">${esc(itemsText(o))}</div>
-    <div class="row-meta"><span>${esc(t('due'))}: ${esc(fmtDate(o.dueDate))}</span>${o.balance > 0 ? `<span class="owed">${esc(t('balance'))} ${money(o.balance)}</span>` : ''}</div>
-  </li>`;
+  return `<li><button type="button" class="row-btn" data-open-order="${o.id}">
+    <span class="row-main"><span class="oid">#${o.id}</span><span class="who">${esc(o.customer)}</span>${badge(o.status)}</span>
+    <span class="row-sub">${esc(itemsText(o))}</span>
+    <span class="row-meta"><span>${esc(t('due'))}: ${esc(fmtDate(o.dueDate))}</span>${o.balance > 0 ? `<span class="owed">${esc(t('balance'))} ${money(o.balance)}</span>` : ''}</span>
+  </button></li>`;
 }
 const listOrEmpty = (orders) => (orders.length ? orders.map(orderLi).join('') : `<li>${empty(t('noOrders'))}</li>`);
 
-function renderLists() {
+const dueToday = () => S.data.orders.filter((o) => isOpen(o) && o.dueDate === todayISO() && o.status !== 'ready');
+const readyNow = () => S.data.orders.filter((o) => isOpen(o) && o.status === 'ready');
+
+function renderToday() {
   const due = dueToday(), ready = readyNow();
   $('#due-today').innerHTML = listOrEmpty(due);
   $('#ready').innerHTML = listOrEmpty(ready);
   $('#count-due').textContent = due.length || '';
   $('#count-ready').textContent = ready.length || '';
+  $('#today-money').textContent = money(S.data.collectedToday).replace('₹', '');
   $('#count-orders').textContent = S.data.orders.filter(isOpen).length || '';
 }
 
-function table(head, rows) {
+function table(head, rows, attr) {
   return `<table class="data"><thead><tr>${head.map(([h, cls = '']) => `<th class="${cls}">${esc(h)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((r) => `<tr>${r.map(([c, cls = ''], i) => `<td class="${cls}" data-label="${esc(head[i][0])}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    <tbody>${rows.map((r, n) => `<tr ${attr(n)} tabindex="0">${r.map(([c, cls = ''], i) => `<td class="${cls}" data-label="${esc(head[i][0])}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 const ORDER_FILTERS = {
@@ -194,32 +193,34 @@ function renderOrders() {
     || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || String(o.id) === q.replace(/^#/, ''));
   $$('#order-filter [data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === S.orderFilter)));
   $('#orders-table').innerHTML = orders.length ? table(
-    [[t('order')], [t('items')], [t('due')], [t('stage')], [t('total'), 'num'], [t('paid'), 'num'], [t('balance'), 'num']],
+    [[t('order')], [t('items')], [t('due')], [t('stage')], [t('total'), 'num'], [t('balance'), 'num'], ['', 'chev']],
     orders.map((o) => [
       [`<div class="person"><span class="avatar">${esc(initials(o.customer))}</span><div><div><span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong></div><div class="sub">${esc(o.phone)}</div></div></div>`, 'lead'],
       [esc(itemsText(o))], [esc(fmtDate(o.dueDate))], [badge(o.status)],
-      [money(o.total), 'num'], [money(o.paid), 'num'], [o.balance > 0 ? `<span class="owed">${money(o.balance)}</span>` : money(0), 'num'],
+      [money(o.total), 'num'], [o.balance > 0 ? `<span class="owed">${money(o.balance)}</span>` : money(0), 'num'], [icon('chevron'), 'chev'],
     ]),
-  ) : empty(t('noResults'), 'search');
+    (n) => `data-open-order="${orders[n].id}"`,
+  ) : empty(t('noResults'), 'search', true);
 }
 
 function renderCustomers() {
   const q = S.customerQuery.trim().toLowerCase();
   const customers = S.data.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q));
   $('#customers-table').innerHTML = customers.length ? table(
-    [[t('name')], [t('measured')], [t('orders'), 'num'], [t('balance'), 'num']],
+    [[t('name')], [t('measured')], [t('openOrders'), 'num'], [t('balance'), 'num'], ['', 'chev']],
     customers.map((c) => {
-      const m = S.data.measurements.filter((x) => x.customerId === c.id).map((x) => `<span class="mchip"><b>${esc(serviceName(serviceByKey(x.garment)))}</b> v${x.version} · `
-        + Object.entries(x.values).map(([k, v]) => `${esc(t(`f_${k}`))} ${v}`).join(', ') + '</span>').join('');
+      const m = S.data.measurements.filter((x) => x.customerId === c.id)
+        .map((x) => `<span class="mchip"><b>${esc(serviceName(serviceByKey(x.garment)))}</b> · ${Object.keys(x.values).length}</span>`).join('');
       const open = S.data.orders.filter((o) => o.customerId === c.id && isOpen(o));
       const owed = open.reduce((s, o) => s + o.balance, 0);
       return [
         [`<div class="person"><span class="avatar">${esc(initials(c.name))}</span><div><strong>${esc(c.name)}</strong><div class="sub">${esc(c.phone)}</div></div></div>`, 'lead'],
         [m ? `<div class="mchips">${m}</div>` : '<span class="muted">—</span>'],
-        [String(open.length), 'num'], [owed > 0 ? `<span class="owed">${money(owed)}</span>` : money(0), 'num'],
+        [String(open.length), 'num'], [owed > 0 ? `<span class="owed">${money(owed)}</span>` : money(0), 'num'], [icon('chevron'), 'chev'],
       ];
     }),
-  ) : empty(t('noResults'), 'search');
+    (n) => `data-open-customer="${customers[n].id}"`,
+  ) : empty(t('noResults'), 'search', true);
 }
 
 function renderPrices() {
@@ -230,11 +231,18 @@ function renderPrices() {
   </div>`).join('');
 }
 
+function renderSettings() {
+  const ai = S.data.features.localAi;
+  $('#ai-status').textContent = t(ai ? 'statusOn' : 'statusOff');
+  $('#ai-status').classList.toggle('on', ai);
+}
+
 const PAGE_SUB = {
   counter: () => longToday(),
   orders: () => t('nOrders', { n: S.data.orders.length }),
   customers: () => t('nCustomers', { n: S.data.customers.length }),
   prices: () => t('nServices', { n: S.data.services.length }),
+  settings: () => '',
 };
 function renderHeader() {
   $('#page-title').textContent = t(S.tab);
@@ -247,6 +255,105 @@ function showTab(tab) {
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   renderHeader();
   window.scrollTo({ top: 0 });
+}
+
+// ---------------------------------------------------------------- what can I say
+// EXAMPLES come in the same order in every language: order, measurements, payment, stage, two questions.
+const EXAMPLE_KINDS = ['new_order', 'measurement', 'payment', 'status', 'question', 'question'];
+function renderExamples() {
+  const groups = [];
+  EXAMPLES[S.lang].forEach((ex, i) => {
+    const kind = EXAMPLE_KINDS[i];
+    const g = groups.find((x) => x.kind === kind) ?? (groups.push({ kind, list: [] }), groups.at(-1));
+    g.list.push(ex);
+  });
+  $('#examples').innerHTML = groups.map(({ kind, list }) => {
+    const [ic, bg] = INTENT_LOOK[kind];
+    return `<div class="example-group"><div class="label"><span class="tile ${bg}">${icon(ic)}</span>${esc(t(kind === 'question' ? 'ask' : kind))}</div>
+      <div class="chips">${list.map((ex) => `<button type="button" class="chip">${esc(ex)}</button>`).join('')}</div></div>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- an order, a customer
+function sheetHead(title, sub) {
+  return `<div class="sheet-head"><h2 id="sheet-title">${title}${sub ? `<div class="sub">${sub}</div>` : ''}</h2>
+    <button type="button" class="x-btn" data-close aria-label="${esc(t('close'))}">${icon('x')}</button></div>`;
+}
+
+function contactButtons(c, message) {
+  if (!c?.phone) return '';
+  return `<div class="sheet-actions">
+    <a class="btn small" href="tel:${esc(phone10(c.phone))}">${icon('phone')}${esc(t('call'))}</a>
+    <a class="btn small wa" href="${waLink(c.phone, message)}" target="_blank" rel="noopener">${icon('chat')}WhatsApp</a>
+  </div>`;
+}
+
+function orderSheet(o) {
+  const c = customerById(o.customerId);
+  const at = STAGES.indexOf(o.status);
+  const message = o.status === 'ready' ? t('readyMsg', { name: o.customer, id: o.id }) : t('waGeneric', { name: o.customer, id: o.id });
+  return `${sheetHead(`${esc(t('order'))} #${o.id} ${badge(o.status)}`, `<button type="button" class="link-btn" data-open-customer="${o.customerId}">${esc(o.customer)}</button> · ${esc(o.phone)}`)}
+    <div class="sheet-section">
+      <h3>${esc(t('stage'))}</h3>
+      ${o.status === 'cancelled' ? `<p class="cancelled-note">${esc(t('cancelledNote'))}</p>` : ''}
+      <div class="stepper">${STAGES.map((s, i) => `<button type="button" data-set-stage="${s}" class="${s === o.status ? 'current' : i < at ? 'done' : ''}"${s === o.status ? ' aria-current="step"' : ''}><span class="pip"></span>${esc(t(`st_${s}`))}</button>`).join('')}</div>
+      ${contactButtons(c, message)}
+    </div>
+    <div class="sheet-section">
+      <h3>${esc(t('items'))}</h3>
+      <div class="lines">
+        ${o.items.map((i) => `<div class="line"><span>${i.qty}× ${esc(serviceName(serviceById(i.serviceId)))}</span><span class="num">${money(i.qty * i.price)}</span></div>`).join('')}
+        <div class="line sum"><span>${esc(t('total'))}</span><span class="num">${money(o.total)}</span></div>
+        <div class="line"><span>${esc(t('paid'))}</span><span class="num">${money(o.paid)}</span></div>
+        <div class="line big"><span>${esc(t('balance'))}</span><span class="num${o.balance > 0 ? ' owed' : ''}">${money(o.balance)}</span></div>
+      </div>
+      <div class="line"><span class="muted">${esc(t('due'))}</span><span>${esc(fmtDate(o.dueDate))}</span></div>
+    </div>
+    ${o.balance > 0 && isOpen(o) ? `<div class="sheet-section">
+      <h3>${esc(t('recordPayment'))}</h3>
+      <form class="pay-form" data-pay="${o.id}">
+        <label class="field"><span>${esc(t('amount'))}</span><input name="amount" type="number" min="1" inputmode="numeric" value="${o.balance}"></label>
+        <label class="field"><span>${esc(t('method'))}</span><select name="method">${['cash', 'upi', 'card'].map((m) => `<option value="${m}">${esc(t(`m_${m}`))}</option>`).join('')}</select></label>
+        <button type="submit" class="btn primary">${icon('check')}${esc(t('save'))}</button>
+      </form>
+    </div>` : ''}
+    ${o.spoken ? `<div class="sheet-section"><h3>${esc(t('takenByVoice'))}</h3><blockquote class="spoken">${esc(o.spoken)}</blockquote></div>` : ''}
+    ${isOpen(o) ? `<div class="sheet-section"><button type="button" class="link-btn quiet" data-set-stage="cancelled">${icon('x')}${esc(t('cancelOrder'))}</button></div>` : ''}`;
+}
+
+function customerSheet(c) {
+  const orders = S.data.orders.filter((o) => o.customerId === c.id);
+  const owed = orders.filter(isOpen).reduce((s, o) => s + o.balance, 0);
+  const measures = S.data.measurements.filter((m) => m.customerId === c.id);
+  return `${sheetHead(`<span class="person"><span class="avatar lg">${esc(initials(c.name))}</span><span>${esc(c.name)}<div class="sub">${esc(c.phone)}</div></span></span>`)}
+    <div class="sheet-section">
+      <dl class="kv">
+        <div><dt>${esc(t('openOrders'))}</dt><dd>${orders.filter(isOpen).length}</dd></div>
+        <div><dt>${esc(t('balance'))}</dt><dd class="${owed > 0 ? 'owed' : ''}">${money(owed)}</dd></div>
+      </dl>
+      ${contactButtons(c, t('waHello', { name: c.name }))}
+    </div>
+    <div class="sheet-section">
+      <h3>${esc(t('measured'))}</h3>
+      ${measures.length ? measures.map((m) => `<div class="measure-card">
+        <div class="line"><strong>${esc(serviceName(serviceByKey(m.garment)))}</strong><span class="meta">${esc(t('version'))} ${m.version} · ${esc(fmtDate(m.takenOn))} · ${esc(m.unit)}</span></div>
+        <dl class="kv">${Object.entries(m.values).map(([k, v]) => `<div><dt>${esc(t(`f_${k}`))}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      </div>`).join('') : `<p class="muted">${esc(t('noMeasurements'))}</p>`}
+    </div>
+    <div class="sheet-section">
+      <h3>${esc(t('orders'))}</h3>
+      ${orders.length ? `<ul class="order-list">${orders.map(orderLi).join('')}</ul>` : `<p class="muted">${esc(t('noOrders'))}</p>`}
+    </div>`;
+}
+
+function openSheet(kind, id) {
+  const thing = kind === 'order' ? orderById(id) : customerById(id);
+  if (!thing) return;
+  S.sheet = { kind, id: Number(id) };
+  $('#sheet-body').innerHTML = kind === 'order' ? orderSheet(thing) : customerSheet(thing);
+  const dlg = $('#sheet');
+  if (!dlg.open) dlg.showModal();
+  $('#sheet-body').focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------- the draft card
@@ -335,14 +442,14 @@ function bodyFor(d) {
     const orders = S.data.orders.filter((o) => d.answer?.orderIds?.includes(o.id));
     return `<p class="answer">${esc(replyText(d.answer))}</p>${orders.length ? `<ul class="order-list answer-list">${orders.map(orderLi).join('')}</ul>` : ''}`;
   }
-  return `<p class="answer">${esc(t('rUnknown'))}</p>`;
+  return `<p class="answer">${esc(t('rUnknown'))}</p><button type="button" class="link-btn" data-action="examples">${icon('help')}${esc(t('whatCanISay'))}</button>`;
 }
 
 function renderDraft() {
   const d = S.draft;
   const el = $('#draft');
   $('#console').classList.toggle('compact', Boolean(d));
-  if (!d) { el.hidden = true; el.innerHTML = ''; setStage('speak'); return; }
+  if (!d) { el.hidden = true; el.innerHTML = ''; return; }
   const canSave = SAVABLE.includes(d.intent);
   const [ic, bg] = INTENT_LOOK[d.intent] ?? INTENT_LOOK.unknown;
   el.innerHTML = `
@@ -362,7 +469,6 @@ function renderDraft() {
       </div>
     </form>`;
   el.hidden = false;
-  setStage(canSave ? 'check' : 'speak');
 }
 
 // Copy what is on screen back into the draft, so edits survive a re-render and reach the server.
@@ -401,8 +507,7 @@ async function save() {
     renderAfterSave(reply, text);
     renderData();
   } catch (e) {
-    const fields = e.body?.fields?.map((f) => t(`e_${f}`)).join(', ');
-    toast(fields ? `${t('missing')} ${fields}` : String(e.message));
+    toast(problemText(e));
   }
 }
 
@@ -410,9 +515,7 @@ function renderAfterSave(reply, text) {
   S.draft = null;
   const el = $('#draft');
   const p = reply.params ?? {};
-  const wa = reply.key === 'rStatus' && p.status === 'ready' && p.phone
-    ? `https://wa.me/91${encodeURIComponent(p.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(t('readyMsg', { name: p.name, id: p.id }))}`
-    : null;
+  const wa = reply.key === 'rStatus' && p.status === 'ready' && p.phone ? waLink(p.phone, t('readyMsg', { name: p.name, id: p.id })) : null;
   el.innerHTML = `<div class="saved">
     <span class="seal">${icon('check')}</span>
     <p class="answer">${esc(text)}</p>
@@ -423,19 +526,25 @@ function renderAfterSave(reply, text) {
   </div>`;
   el.hidden = false;
   $('#console').classList.add('compact');
-  setStage('save');
 }
 
 function showDraft() {
   const r = $('#draft').getBoundingClientRect();
-  if (r.top < 70 || r.top > window.innerHeight * 0.45) $('#draft').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (r.top < 70 || r.top > window.innerHeight * 0.5) $('#draft').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function closeDraft() {
+  S.draft = null;
+  renderDraft();
+  $('#type-input').value = '';
+  $('#transcript').textContent = '';
 }
 
 async function understand(text) {
   $('#transcript').textContent = text;
   const command = S.draft && SAVABLE.includes(S.draft.intent) ? voiceCommand(text) : null;
   if (command === 'save') return save();
-  if (command === 'cancel') { S.draft = null; renderDraft(); return; }
+  if (command === 'cancel') { closeDraft(); return; }
   setConsole('working');
   $('#mic-label').textContent = t('micWorking');
   try {
@@ -456,6 +565,7 @@ async function understand(text) {
 
 // ---------------------------------------------------------------- listening
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const setConsole = (state) => { $('#console').dataset.state = state; };
 
 function setListening(on) {
   S.listening = on;
@@ -548,18 +658,18 @@ function applyText() {
   $$('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   $$('[data-t-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.tPlaceholder); });
   $('#mic').setAttribute('aria-label', t('micIdle'));
-  $('#transcript').dataset.empty = t('transcriptEmpty');
-  $('#examples').innerHTML = EXAMPLES[S.lang].map((ex) => `<button type="button" class="chip">${esc(ex)}</button>`).join('');
+  renderExamples();
 }
 
 function renderData() {
-  renderStats(); renderLists(); renderOrders(); renderCustomers(); renderHeader();
+  renderToday(); renderOrders(); renderCustomers(); renderSettings(); renderHeader();
 }
 
 function renderAll() {
   applyText();
   renderData(); renderPrices();
   if (S.draft) renderDraft();
+  if (S.sheet && $('#sheet').open) openSheet(S.sheet.kind, S.sheet.id);
 }
 
 function wire() {
@@ -577,10 +687,49 @@ function wire() {
     const text = $('#type-input').value.trim();
     if (text) understand(text);
   });
+
+  // What can I say
+  const examples = $('#examples-dialog');
+  $('#open-examples').addEventListener('click', () => examples.showModal());
   $('#examples').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
-    if (chip) { $('#type-input').value = chip.textContent; understand(chip.textContent); }
+    if (!chip) return;
+    if (examples.open) examples.close();
+    $('#type-input').value = chip.textContent;
+    understand(chip.textContent);
   });
+
+  // Any dialog closes on its close button or a click outside it
+  $$('dialog').forEach((dlg) => dlg.addEventListener('click', (e) => {
+    const r = dlg.getBoundingClientRect();
+    const outside = e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    if (outside || e.target.closest('[data-close]')) dlg.close();
+  }));
+  $('#sheet').addEventListener('close', () => { S.sheet = null; });
+
+  // An order or a customer opens from any list on the page
+  document.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open-order]');
+    const c = e.target.closest('[data-open-customer]');
+    if (o) openSheet('order', o.dataset.openOrder);
+    else if (c) openSheet('customer', c.dataset.openCustomer);
+  });
+  document.addEventListener('keydown', (e) => {
+    const row = e.target.closest?.('tr[data-open-order], tr[data-open-customer]');
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
+    if (e.key === 'Escape' && S.draft && !$('dialog[open]')) closeDraft();
+  });
+  $('#sheet').addEventListener('click', (e) => {
+    const stage = e.target.closest('[data-set-stage]');
+    if (stage && S.sheet?.kind === 'order') commitTap({ intent: 'status', orderId: S.sheet.id, status: stage.dataset.setStage });
+  });
+  $('#sheet').addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-pay]');
+    if (!form) return;
+    e.preventDefault();
+    commitTap({ intent: 'payment', orderId: Number(form.dataset.pay), amount: Number(form.amount.value), method: form.method.value });
+  });
+
   $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('#order-filter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
@@ -600,16 +749,26 @@ function wire() {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (!action) return;
     if (action === 'listen') { toggleMic(); return; }
-    if (action === 'close') { S.draft = null; renderDraft(); $('#type-input').value = ''; $('#transcript').textContent = ''; return; }
+    if (action === 'examples') { examples.showModal(); return; }
+    if (action === 'close') { closeDraft(); return; }
     readDraft();
     if (action === 'add-item') S.draft.items.push({ serviceId: S.data.services[0].id, qty: 1 });
     if (action === 'remove-item') S.draft.items.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
     renderDraft();
   });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && S.draft) { S.draft = null; renderDraft(); }
-  });
+
+  // Reset asks once more before wiping: the first tap arms it, a second within a few seconds resets.
   $('#reset').addEventListener('click', async () => {
+    const btn = $('#reset');
+    if (!btn.classList.contains('armed')) {
+      btn.classList.add('armed');
+      $('#reset-label').textContent = t('resetConfirm');
+      clearTimeout(btn.timer);
+      btn.timer = setTimeout(() => { btn.classList.remove('armed'); $('#reset-label').textContent = t('reset'); }, 4000);
+      return;
+    }
+    clearTimeout(btn.timer);
+    btn.classList.remove('armed');
     S.data = await api('/api/reset', {});
     S.draft = null;
     renderAll();
@@ -627,5 +786,4 @@ wire();
 S.data = await api('/api/state');
 if (S.mode === 'local' && !S.data.features.localSpeech) setMode('browser');
 renderAll();
-setStage('speak');
 if (query.get('say')) understand(query.get('say').slice(0, 500));

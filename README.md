@@ -39,7 +39,7 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 A link can also open the counter with a sentence already said, which is handy for demos:
 `http://localhost:3000/?lang=hi&say=मीना का कितना बाकी है?`
 
-**Reset demo data** at the bottom of the page puts the made-up customers and orders back.
+Not sure what to say? **What can I say?** under the microphone lists examples by task. Tap any order or customer, anywhere in the app, to open it: change an order's stage with one tap, record a payment, see what was said when it was taken, or call or WhatsApp the customer. **Settings → Reset demo data** puts the made-up customers and orders back.
 
 **With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
 
