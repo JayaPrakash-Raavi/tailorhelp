@@ -149,8 +149,11 @@ try {
   ok(r.status === 400 && r.json.error === 'nothing_to_save', 'question cannot be saved');
   r = await post('/api/commit', null, '{not json');
   ok(r.status === 400 && r.json.error === 'bad_json', 'bad json');
-  r = await post('/api/commit', null, JSON.stringify({ x: 'a'.repeat(1.1e6) }));
-  ok(r.status === 413, 'body too large', String(r.status));
+  // The server answers 413 before the upload has finished. Depending on timing (Linux, mostly) the
+  // client sees that answer or a closed connection; both mean the body was refused.
+  const big = await post('/api/commit', null, JSON.stringify({ x: 'a'.repeat(1.1e6) })).catch((e) => ({ status: e.cause?.code ?? e.message }));
+  ok(big.status === 413 || big.status === 'ECONNRESET' || big.status === 'EPIPE', 'body too large', String(big.status));
+  ok((await get('/api/health')).status === 200, 'server still answers after a refused upload');
   const after = JSON.parse((await get('/api/state')).body);
   ok(JSON.stringify(before.orders) === JSON.stringify(after.orders), 'refusals saved nothing');
 
