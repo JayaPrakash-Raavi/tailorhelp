@@ -1,0 +1,44 @@
+# Start the app:            docker compose up --build
+# Then open:                http://localhost:3000
+#
+# Nothing else is needed: no keys, no .env file. The browser does speech recognition.
+#
+# Optional, fully local extras (off by default, see README):
+#   Local speech (Whisper):  set WHISPER_URL=http://whisper:9000 in .env, then
+#                            docker compose --profile local-speech up --build
+#   Local AI (Ollama):       set OLLAMA_URL=http://ollama:11434 in .env, then
+#                            docker compose --profile local-ai up --build
+#                            docker compose exec ollama ollama pull llama3.2
+
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      WHISPER_URL: ${WHISPER_URL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+    volumes:
+      - bolo-data:/data
+    restart: unless-stopped
+
+  whisper:
+    profiles: ["local-speech"]
+    image: onerahmet/openai-whisper-asr-webservice:latest
+    environment:
+      ASR_ENGINE: faster_whisper
+      ASR_MODEL: ${WHISPER_MODEL:-small}
+    volumes:
+      - whisper-models:/root/.cache
+
+  ollama:
+    profiles: ["local-ai"]
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  bolo-data:
+  whisper-models:
+  ollama-models:

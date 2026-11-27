@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolo Counter</title>
+  <meta name="description" content="A voice-first counter for small shops, in Indian languages.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="36" height="36">
+      <div>
+        <h1>Bolo Counter</h1>
+        <p class="tagline" data-t="tagline"></p>
+      </div>
+    </div>
+    <div class="controls">
+      <label class="field-inline">
+        <span class="sr-only">Language</span>
+        <select id="lang"></select>
+      </label>
+      <label class="field-inline">
+        <span data-t="speech"></span>
+        <select id="speech-mode">
+          <option value="browser" data-t="browser"></option>
+          <option value="local" data-t="local"></option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="counter" data-t="counter" aria-selected="true"></button>
+    <button role="tab" data-tab="orders" data-t="orders"></button>
+    <button role="tab" data-tab="customers" data-t="customers"></button>
+    <button role="tab" data-tab="prices" data-t="prices"></button>
+  </nav>
+
+  <main>
+    <section id="tab-counter" class="tab-panel">
+      <div class="voice">
+        <button id="mic" class="mic" aria-live="polite">
+          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V5a4 4 0 1 0-8 0v6a4 4 0 0 0 4 4Zm7-4a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.92V21a1 1 0 1 0 2 0v-3.08A7 7 0 0 0 19 11Z"/></svg>
+        </button>
+        <p id="mic-label" class="mic-label" data-t="micIdle"></p>
+        <p id="transcript" class="transcript" aria-live="polite"></p>
+        <form id="type-form" class="type-form">
+          <input id="type-input" type="text" autocomplete="off" data-t-placeholder="typeHere">
+          <button type="submit" class="btn" data-t="go"></button>
+        </form>
+        <div class="examples">
+          <p class="muted" data-t="tryThese"></p>
+          <div id="examples" class="chips"></div>
+        </div>
+      </div>
+
+      <div id="draft" class="card draft" hidden></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2 data-t="dueToday"></h2>
+          <ul id="due-today" class="order-list"></ul>
+        </div>
+        <div class="card">
+          <h2 data-t="readyCollect"></h2>
+          <ul id="ready" class="order-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-orders" class="tab-panel" hidden>
+      <div class="card"><h2 data-t="allOrders"></h2><div id="orders-table" class="table-wrap"></div></div>
+    </section>
+    <section id="tab-customers" class="tab-panel" hidden>
+      <div class="card"><h2 data-t="customers"></h2><div id="customers-table" class="table-wrap"></div></div>
+    </section>
+    <section id="tab-prices" class="tab-panel" hidden>
+      <div class="card"><h2 data-t="prices"></h2><div id="prices-table" class="table-wrap"></div></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span data-t="localData"></span>
+    <button id="reset" class="link" data-t="reset"></button>
+  </footer>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
