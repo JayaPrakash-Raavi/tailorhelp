@@ -169,15 +169,22 @@ function commit(body) {
 }
 
 // ---------------------------------------------------------------- http
-async function readBody(req, limit) {
-  const chunks = [];
-  let size = 0;
-  for await (const c of req) {
-    size += c.length;
-    if (size > limit) throw new Problem(413, 'too_large');
-    chunks.push(c);
-  }
-  return Buffer.concat(chunks);
+// Reads a request body up to `limit` bytes. A body over the limit is read to the end and thrown
+// away, so the client gets a clean 413 instead of a dropped connection; one far over the limit
+// is cut off at once.
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit * 20) req.destroy();
+      else if (size <= limit) chunks.push(c);
+    });
+    req.on('end', () => (size > limit ? reject(new Problem(413, 'too_large')) : resolve(Buffer.concat(chunks))));
+    req.on('close', () => { if (!req.complete) reject(new Problem(413, 'too_large')); });
+    req.on('error', reject);
+  });
 }
 
 const json = async (req) => {
