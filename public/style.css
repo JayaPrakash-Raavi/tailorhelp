@@ -671,9 +671,11 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   /* With Ask open, the Counter puts Today under the card so the card keeps its width */
   .app.ask-open .counter-grid { grid-template-columns: minmax(0, 1fr); }
   .app.ask-open .today { position: static; padding: 24px 0 0; border-left: 0; border-top: 1px solid var(--line); }
-  /* With Ask open, Orders drops the Total column (Due stays) so the table fits without sideways scrolling */
+  /* With Ask open, Orders drops the Total column (Due stays) and tightens cells so the table fits without sideways scrolling */
   .app.ask-open .data .total-col { display: none; }
-  .app.ask-open .data td.lead { min-width: 150px; }
+  .app.ask-open .data th, .app.ask-open .data td { padding: 12px 10px; }
+  .app.ask-open .data td.lead { min-width: 120px; }
+  .app.ask-open .data td.items-col { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 860px) {
   .side-sheet.ask-panel { width: calc(100vw / var(--z)); height: calc(85vh / var(--z)); height: calc(85dvh / var(--z)); max-height: calc(100dvh / var(--z)); }
