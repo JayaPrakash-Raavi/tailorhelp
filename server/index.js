@@ -3,7 +3,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as db from './db.js';
-import { parse } from './parser.js';
+import * as parser from './parser.js';
 import { transcribe, rephrase, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, sarvamSet } from './sarvam.js';
@@ -29,6 +29,7 @@ const state = () => ({
   customers: db.listCustomers(),
   orders: db.listOrders(),
   measurements: db.latestMeasurements(),
+  payments: db.listPayments(),
   collectedToday: db.paymentsOn(db.localToday()),
   features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() },
 });
@@ -38,24 +39,37 @@ const today = (body) => (realDate(body?.today) ? body.today : db.localToday());
 async function understand(body) {
   const text = String(body?.text ?? '').slice(0, 500);
   const ctx = { customers: db.listCustomers(), services: db.listServices(), today: today(body) };
-  let draft = parse(text, ctx);
+  // With a card open, a short sentence like "advance 500" or "Friday" changes just that field.
+  const current = body?.current && typeof body.current === 'object' && !Array.isArray(body.current) ? body.current : null;
+  const amended = current && typeof parser.amend === 'function' ? parser.amend(text, current, ctx) : null;
+  if (amended) return { draft: withBalance(amended.draft), changed: amended.changed };
+  let draft = parser.parse(text, ctx);
   if (draft.intent === 'unknown' && localAiSet()) {
     const plain = await rephrase(text);
     if (plain) {
-      const second = parse(plain, ctx);
+      const second = parser.parse(plain, ctx);
       if (second.intent !== 'unknown') draft = { ...second, text, via: 'local-ai', rephrased: plain };
     }
   }
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
-  if (draft.fullBalance) {
-    // The same order a save would pick: the given one, else the customer's first open order that still owes.
-    const owing = db.listOrders().filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.balance > 0
-      && (draft.orderId ? o.id === draft.orderId : o.customerId === draft.customer?.id));
-    if (owing[0]) draft.amount = owing[0].balance;
-    else if (draft.customer || draft.orderId) draft.missing.push('amount');
-  }
-  return { draft };
+  return { draft: withBalance(draft) };
 }
+
+// "Paid the full balance": the amount is what the order a save would pick still owes,
+// the given order, else the customer's first order that owes.
+function withBalance(draft) {
+  if (!draft?.fullBalance || draft.amount) return draft;
+  const owing = owingOrders().filter((o) => (draft.orderId ? o.id === draft.orderId : o.customerId === draft.customer?.id));
+  if (owing[0]) draft.amount = owing[0].balance;
+  else if ((draft.customer || draft.orderId) && Array.isArray(draft.missing)) draft.missing.push('amount');
+  return draft;
+}
+
+// Orders with money still to come: open ones first, then delivered ones handed over unpaid.
+const owingOrders = () => {
+  const all = db.listOrders().filter((o) => o.status !== 'cancelled' && o.balance > 0);
+  return [...all.filter((o) => o.status !== 'delivered'), ...all.filter((o) => o.status === 'delivered')];
+};
 
 function answer(draft, day) {
   const orders = db.listOrders();
@@ -71,8 +85,13 @@ function answer(draft, day) {
   }
   if (q.kind === 'today') return { key: 'rToday', params: { amount: db.paymentsOn(day) }, orderIds: [] };
   if (q.kind === 'owe' && draft.customer) {
-    const mine = open.filter((o) => o.customerId === draft.customer.id && o.balance > 0);
+    const mine = owingOrders().filter((o) => o.customerId === draft.customer.id);
     return { key: 'rOwe', params: { name: draft.customer.name, amount: mine.reduce((s, o) => s + o.balance, 0) }, orderIds: mine.map((o) => o.id) };
+  }
+  if (q.kind === 'owers') {
+    const owing = owingOrders().sort((a, b) => b.balance - a.balance);
+    const n = new Set(owing.map((o) => o.customerId)).size;
+    return { key: n === 1 ? 'rOwers1' : 'rOwers', params: { n, amount: owing.reduce((s, o) => s + o.balance, 0) }, orderIds: owing.map((o) => o.id) };
   }
   if (q.kind === 'owe') return { key: 'whichOne', params: {}, orderIds: [] };
   return { key: 'rSummary', params: { n: open.length }, orderIds: open.map((o) => o.id) };
@@ -99,7 +118,10 @@ function orderFor(d, customer, missing, { active }) {
     return undefined;
   }
   const mine = orders.filter((o) => customer && o.customerId === customer.id && !['delivered', 'cancelled'].includes(o.status));
-  const pick = active === 'balance' ? mine.find((o) => o.balance > 0) ?? mine[0] : mine[0];
+  // A payment can also settle an order already handed over unpaid.
+  const pick = active === 'balance'
+    ? mine.find((o) => o.balance > 0) ?? owingOrders().find((o) => customer && o.customerId === customer.id) ?? mine[0]
+    : mine[0];
   if (!pick) missing.push('order');
   return pick;
 }
@@ -107,6 +129,23 @@ function orderFor(d, customer, missing, { active }) {
 const MAX_MONEY = 1e7;
 const money = (v) => { const n = int(v); return n >= 0 && n < MAX_MONEY ? n : NaN; };
 const CLOSED = ['delivered', 'cancelled'];
+
+// The items of an order draft, checked against the price list. Any bad row refuses the lot.
+function itemsFrom(d, missing) {
+  const services = db.listServices();
+  const items = (Array.isArray(d.items) ? d.items : []).map((it) => {
+    const s = services.find((x) => x.id === int(it?.serviceId));
+    const qty = int(it?.qty);
+    const price = it?.price === undefined || it?.price === null || it?.price === '' ? s?.price : money(it.price);
+    return s && qty > 0 && qty <= MAX_QTY && Number.isFinite(price) ? { serviceId: s.id, qty, price } : null;
+  }).filter(Boolean);
+  if (!items.length || items.length !== (d.items ?? []).length) missing.push('items');
+  return items;
+}
+
+// Inside a transaction: the existing customer, or the new one created now.
+const customerIdFor = (d, customer) => (customer ? customer.id
+  : db.createCustomer(String(d.newCustomer.name).trim().slice(0, 80), String(d.newCustomer.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15)));
 
 function commit(body) {
   const d = body.draft && typeof body.draft === 'object' ? body.draft : {};
@@ -116,14 +155,7 @@ function commit(body) {
 
   if (d.intent === 'new_order') {
     const customer = customerFor(d, missing);
-    const services = db.listServices();
-    const items = (Array.isArray(d.items) ? d.items : []).map((it) => {
-      const s = services.find((x) => x.id === int(it?.serviceId));
-      const qty = int(it?.qty);
-      const price = it?.price === undefined || it?.price === null || it?.price === '' ? s?.price : money(it.price);
-      return s && qty > 0 && qty <= MAX_QTY && Number.isFinite(price) ? { serviceId: s.id, qty, price } : null;
-    }).filter(Boolean);
-    if (!items.length || items.length !== (d.items ?? []).length) missing.push('items');
+    const items = itemsFrom(d, missing);
     const advance = d.advance ? money(d.advance) : 0;
     if (!Number.isFinite(advance)) missing.push('advance');
     if (d.dueDate && !realDate(d.dueDate)) missing.push('due');
@@ -131,7 +163,7 @@ function commit(body) {
     const total = items.reduce((s, it) => s + it.qty * it.price, 0);
     if (advance > total) throw new Problem(409, 'overpaid', { balance: total });
     return db.tx(() => {
-      const customerId = customer ? customer.id : db.createCustomer(String(d.newCustomer.name).trim().slice(0, 80), String(d.newCustomer.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15));
+      const customerId = customerIdFor(d, customer);
       const name = customer ? customer.name : String(d.newCustomer.name).trim();
       const id = db.createOrder({ customerId, items, dueDate: d.dueDate || null, spoken, today: day });
       if (advance > 0) db.addPayment(id, advance, 'cash', day);
@@ -167,9 +199,54 @@ function commit(body) {
     if (order.status === 'cancelled') throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
     if (amount > order.balance) throw new Problem(409, 'overpaid', { balance: order.balance, id: order.id });
     return db.tx(() => {
-      db.addPayment(order.id, amount, method, day);
-      db.log('payment.add', { orderId: order.id, amount, method });
-      return { key: 'rPayment', params: { name: order.customer, amount, balance: order.balance - amount, id: order.id } };
+      const paymentId = db.addPayment(order.id, amount, method, day);
+      db.log('payment.add', { orderId: order.id, amount, method, paymentId });
+      return { key: 'rPayment', params: { name: order.customer, amount, balance: order.balance - amount, id: order.id, paymentId } };
+    });
+  }
+
+  // A payment taken by mistake: only today's can be taken back, so the day's cash still adds up.
+  if (d.intent === 'undo_payment') {
+    const p = db.listPayments().find((x) => x.id === int(d.paymentId));
+    if (!p) throw new Problem(400, 'missing', { fields: ['amount'] });
+    if (p.paidOn !== day) throw new Problem(409, 'too_old', { id: p.orderId });
+    return db.tx(() => {
+      db.deletePayment(p.id);
+      db.log('payment.undo', p);
+      return { key: 'rPaymentUndone', params: { amount: p.amount, name: p.customer, id: p.orderId } };
+    });
+  }
+
+  // Fix a saved order: who it is for, its items and its due date. Money already paid stays.
+  if (d.intent === 'edit_order') {
+    const order = db.listOrders().find((o) => o.id === int(d.orderId));
+    if (!order) throw new Problem(400, 'missing', { fields: ['order'] });
+    if (order.status === 'cancelled') throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
+    const customer = customerFor(d, missing);
+    const items = itemsFrom(d, missing);
+    if (d.dueDate && !realDate(d.dueDate)) missing.push('due');
+    if (missing.length) throw new Problem(400, 'missing', { fields: [...new Set(missing)] });
+    const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+    if (total < order.paid) throw new Problem(409, 'below_paid', { paid: order.paid, id: order.id });
+    return db.tx(() => {
+      const customerId = customerIdFor(d, customer);
+      db.updateOrder(order.id, { customerId, dueDate: d.dueDate || null, items });
+      db.log('order.edit', { orderId: order.id, before: { customerId: order.customerId, items: order.items, dueDate: order.dueDate }, after: { customerId, items, dueDate: d.dueDate || null } });
+      return { key: 'rEdited', params: { id: order.id } };
+    });
+  }
+
+  // The owner changes a rate. Orders already taken keep the price they were taken at.
+  if (d.intent === 'set_price') {
+    const s = db.listServices().find((x) => x.id === int(d.serviceId));
+    const price = money(d.price);
+    if (!s) missing.push('items');
+    if (!(price > 0)) missing.push('amount');
+    if (missing.length) throw new Problem(400, 'missing', { fields: missing });
+    return db.tx(() => {
+      db.setPrice(s.id, price);
+      db.log('price.set', { serviceId: s.id, from: s.price, to: price });
+      return { key: 'rPrice', params: { name: s.name_en, key: s.key, price } };
     });
   }
 
@@ -181,6 +258,10 @@ function commit(body) {
     // A delivered or cancelled order is reopened only by a deliberate tap on its panel, never by a stray sentence.
     if (CLOSED.includes(order.status) && order.status !== d.status && d.reopen !== true) {
       throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
+    }
+    // Handing over clothes with money still due needs a second, deliberate yes, so the debt is not forgotten.
+    if (d.status === 'delivered' && order.status !== 'delivered' && order.balance > 0 && d.allowOwed !== true) {
+      throw new Problem(409, 'still_owed', { id: order.id, balance: order.balance });
     }
     return db.tx(() => {
       db.setStatus(order.id, d.status);

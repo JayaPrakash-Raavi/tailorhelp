@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse } from '../server/parser.js';
+import { parse, amend } from '../server/parser.js';
 import { canon, groupNumbers, tokenize, findDate } from '../server/text.js';
 import { SERVICES, CUSTOMERS } from '../server/seed-data.js';
 
@@ -495,4 +495,147 @@ test('smaller additions', () => {
   assert.deepEqual(p('pending on Friday').question, { kind: 'due', date: '2026-12-04' });
   assert.deepEqual(p('kal ke pending').question, { kind: 'due', date: '2026-11-28' });
   assert.equal(p('Meena pending').question.kind, 'owe');
+});
+
+test('"who owes money" asks for everyone who owes', () => {
+  for (const s of ['who owes money', 'who still has to pay', 'kiska paisa baaki hai', 'किसका पैसा बाकी है', 'किस किस का बाकी है',
+    'ఎవరు బాకీ ఉన్నారు', 'ఎవరెవరు డబ్బు ఇవ్వాలి', 'யார் யாருக்கு பாக்கி', 'யார் பணம் தரணும்']) {
+    const d = p(s);
+    assert.equal(d.intent, 'question', s); assert.deepEqual(d.question, { kind: 'owers' }, s);
+    assert.deepEqual(d.candidates, [], s); assert.deepEqual(d.missing, [], s);
+  }
+  // A named customer keeps the single-customer question.
+  for (const s of ['How much does Kavya owe?', 'Kavya ka kitna baaki', 'కావ్య ఎంత బాకీ ఉంది']) assert.equal(p(s).question.kind, 'owe', s);
+  assert.deepEqual(p('రేపు ఏ ఆర్డర్లు ఇవ్వాలి').question, { kind: 'due', date: '2026-11-28' }); // "to give" orders, not money
+});
+
+test("today's money is the 'today' question", () => {
+  for (const s of ['आज कितना आया', 'aaj kitna aaya', 'how much did we make today', 'how much came today', 'ఈరోజు ఎంత వచ్చింది',
+    'இன்னைக்கு எவ்வளவு வந்துச்சு']) {
+    assert.equal(p(s).question?.kind, 'today', s);
+  }
+  assert.deepEqual(p('what is due today').question, { kind: 'due', date: today });
+  assert.deepEqual(p('aaj kitne order aaye').question, { kind: 'due', date: today }); // orders, not money
+});
+
+test('"new order" starts an order, and a count before an item is never an order number', () => {
+  const d = p('కొత్త ఆర్డర్ రమ్య రెండు బ్లౌజులు సోమవారం అడ్వాన్స్ 500 ఫోన్ 9876512345');
+  assert.equal(d.intent, 'new_order'); assert.equal(d.orderId, undefined);
+  assert.deepEqual(d.newCustomer, { name: 'రమ్య', phone: '9876512345' });
+  assert.deepEqual(itemKeys(d), { blouse: 2 }); assert.equal(d.dueDate, '2026-11-30'); assert.equal(d.advance, 500);
+  for (const s of ['new order Rekha 2 blouses Friday', 'नया ऑर्डर रेखा दो ब्लाउज कल', 'புது ஆர்டர் ரேகா ரெண்டு ரவிக்கை நாளைக்கு']) {
+    const e = p(s);
+    assert.equal(e.orderId, undefined, s); assert.deepEqual(itemKeys(e), { blouse: 2 }, s); assert.ok(e.newCustomer, s);
+  }
+  assert.equal(p('order 12 is delivered').orderId, 12);
+  assert.equal(p('order 12 blouse ready').orderId, 12);
+  assert.equal(p('ఆర్డర్ రమ్య రెండు బ్లౌజులు').orderId, undefined);
+  assert.equal(p('ఆర్డర్ 3 రెడీ').orderId, 3);
+});
+
+test('more sleeve and field words', () => {
+  for (const s of ['మీనా ఛాతీ 34 చేయి 6', 'మీనా ఛాతీ 34 చెయ్యి 6', 'मीना चेस्ट 34 बाजू 6', 'मीना छाती 34 बांह 6', 'மீனா மார்பு 34 கை 6']) {
+    assert.deepEqual(p(s).values, { chest: 34, sleeve: 6 }, s);
+  }
+  // "చేయండి" (please do) is not a sleeve
+  assert.equal(p('కావ్య ఆర్డర్ క్యాన్సిల్ చేయండి').status, 'cancelled');
+});
+
+test('numbers that went into no field are reported', () => {
+  assert.deepEqual(p('Meena chest blah 34 waist 30').unused, ['34']);
+  assert.deepEqual(p('Lakshmi 3 blouses 350 each Friday advance 500').unused, ['350']);
+  assert.deepEqual(p('Meena paid 500 balance 200').unused, ['200']);
+  // Nothing left over: no list at all, and a phone number is never listed.
+  for (const s of ['Fatima paid 500 on UPI', 'Anjali chest 34 waist 30 length 38 blouse', 'Sunita 9876512345 blouse Friday',
+    'मीना के ब्लाउज की लंबाई पंद्रह कर दो', 'Meena paid 500 for 2 blouses']) assert.equal(p(s).unused, undefined, s);
+});
+
+// ---- corrections to an open card
+const fix = (card, text) => amend(text, typeof card === 'string' ? p(card) : card, ctx);
+const ORDER = 'Lakshmi two blouses Friday advance 300';
+
+test('amend: a correction changes only the field it names', () => {
+  const card = p(ORDER);
+  for (const s of ['no, advance 600', '600', 'एडवांस 600 कर दो', 'అడ్వాన్స్ 600', 'அட்வான்ஸ் 600', 'advance chhe sau', 'advance aaru vandalu',
+    'advance arunooru']) {
+    const r = fix(card, s);
+    assert.deepEqual(r?.changed, ['advance'], s);
+    assert.equal(r.draft.advance, 600, s);
+    assert.deepEqual(itemKeys(r.draft), { blouse: 2 }, s); assert.equal(r.draft.dueDate, '2026-12-04', s);
+    assert.equal(r.draft.customer.name, 'Lakshmi Devi', s);
+    assert.equal(r.draft.text, ORDER, s); assert.deepEqual(r.draft.amendedWith, [s], s);
+  }
+});
+
+test('amend: due date, quantity, items added and removed', () => {
+  for (const [s, due] of [['Saturday', '2026-11-28'], ['రేపు', '2026-11-28'], ['naalaikku', '2026-11-28'], ['15 tarikh', '2026-12-15'], ['Sunday ki', '2026-11-29']]) {
+    const r = fix(ORDER, s);
+    assert.deepEqual(r?.changed, ['dueDate'], s); assert.equal(r.draft.dueDate, due, s); assert.equal(r.draft.advance, 300, s);
+  }
+  for (const s of ['three blouses', 'blouse 3', 'teen blouse', 'మూడు బ్లౌజులు', 'மூணு ரவிக்கை', '3']) {
+    assert.deepEqual(itemKeys(fix(ORDER, s).draft), { blouse: 3 }, s);
+  }
+  for (const [s, key] of [['add fall', 'fall'], ['fall bhi', 'fall'], ['plus pico', 'pico'], ['ఫాల్ కూడా', 'fall'], ['पीको भी', 'pico']]) {
+    const r = fix(ORDER, s);
+    assert.deepEqual(r?.changed, ['items'], s); assert.deepEqual(itemKeys(r.draft), { blouse: 2, [key]: 1 }, s);
+  }
+  const withFall = p('Lakshmi blouse and fall Friday');
+  for (const s of ['no fall', 'fall vaddu', 'fall nahi', 'ஃபால் வேண்டாம்', 'remove fall', 'फॉल नहीं']) {
+    assert.deepEqual(itemKeys(fix(withFall, s).draft), { blouse: 1 }, s);
+  }
+  assert.equal(fix(withFall, '3'), null); // two items: a bare count is not clear
+});
+
+test('amend: customer and new customer details', () => {
+  let r = fix(ORDER, 'no, Priya Reddy');
+  assert.deepEqual(r.changed, ['customer']); assert.equal(r.draft.customer.name, 'Priya Reddy'); assert.deepEqual(itemKeys(r.draft), { blouse: 2 });
+  r = fix(ORDER, 'Priya');
+  assert.equal(r.draft.customer, null); assert.equal(r.draft.candidates.length, 2);
+  const newCard = p('Sunita one kurti tomorrow');
+  r = fix(newCard, '9876512345');
+  assert.deepEqual(r.changed, ['phone']); assert.deepEqual(r.draft.newCustomer, { name: 'Sunita', phone: '9876512345' });
+  r = fix(newCard, 'no, Sunitha');
+  assert.deepEqual(r.changed, ['customer']); assert.equal(r.draft.newCustomer.name, 'Sunitha');
+  r = fix(newCard, 'Meena');
+  assert.equal(r.draft.customer.name, 'Meena Iyer'); assert.equal(r.draft.newCustomer, undefined); assert.deepEqual(r.draft.missing, []);
+});
+
+test('amend: payments', () => {
+  const card = p('Fatima paid 1200 cash');
+  for (const s of ['700', 'make it 700', 'nahi 700', 'కాదు 700', 'இல்ல 700', 'seven hundred']) {
+    const r = fix(card, s);
+    assert.deepEqual(r?.changed, ['amount'], s); assert.equal(r.draft.amount, 700, s); assert.equal(r.draft.method, 'cash', s);
+  }
+  for (const s of ['UPI', 'PhonePe', 'phone pe kiya', 'ஜிபே', 'UPI lo']) {
+    const r = fix(card, s);
+    assert.deepEqual(r?.changed, ['method'], s); assert.equal(r.draft.method, 'upi', s); assert.equal(r.draft.amount, 1200, s);
+  }
+  const r = fix(card, 'full balance');
+  assert.equal(r.draft.fullBalance, true); assert.equal(r.draft.amount, null);
+  assert.equal(fix(card, 'no, Meena').draft.customer.name, 'Meena Iyer');
+});
+
+test('amend: measurements and stages', () => {
+  const card = p('Anjali chest 34 waist 30 blouse');
+  for (const s of ['chest 36', 'छाती 36', 'ఛాతీ 36', 'மார்பு 36', 'chhati chhattees']) {
+    assert.deepEqual(fix(card, s)?.draft.values, { chest: 36, waist: 30 }, s);
+  }
+  assert.deepEqual(fix(card, 'length 15 inch').draft.values, { chest: 34, waist: 30, length: 15 });
+  assert.equal(fix(card, 'in cm').draft.unit, 'cm');
+  assert.equal(fix(card, 'kurti').draft.garment, 'kurti');
+  const stage = p("Meena's blouse is ready");
+  assert.equal(fix(stage, 'delivered').draft.status, 'delivered');
+  assert.equal(fix(stage, 'no, cutting').draft.status, 'cutting');
+  assert.equal(fix(stage, 'ఆర్డర్ 5').draft.orderId, 5);
+});
+
+test('amend: anything that is not a correction returns null', () => {
+  const nulls = [[ORDER, 'Meena paid 500'], [ORDER, 'Meena 2 kurti Monday'], [ORDER, 'is it ready'], [ORDER, 'cancel'],
+    [ORDER, 'hello there friend'], [ORDER, 'chest 34'], [ORDER, 'how much does Meena owe'],
+    [ORDER, 'Lakshmi two blouses one with zig zag ready Friday advance 300 please'], // too long to be a correction
+    ['Fatima paid 1200 on UPI', 'blouse ready'], ['Fatima paid 1200 on UPI', 'Meena paid 500'],
+    ['Anjali chest 34 waist 30 blouse', 'paid 500'], ["Meena's blouse is ready", 'Fatima paid 300'],
+    ['Fatima paid 1200 on UPI', 'UPI']]; // nothing would change
+  for (const [card, s] of nulls) assert.equal(fix(card, s), null, `${card} + ${s}`);
+  assert.equal(amend('advance 600', { intent: 'question', question: { kind: 'summary' } }, ctx), null);
 });

@@ -1,6 +1,8 @@
 // One spoken sentence in, one draft out. The draft is never saved here: the counter
 // checks it on screen first. Works the same for English, Hindi, Telugu, Tamil and mixes.
-import { KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, CORRECTIONS } from './lexicon.js';
+import {
+  KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, CORRECTIONS, AMEND_FILLERS, ADD_WORDS, REMOVE_BEFORE, REMOVE_AFTER,
+} from './lexicon.js';
 import { tokenize, groupNumbers, findKw, prepare, findDate, canon, similarity, isNum, mark, normalize } from './text.js';
 
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
@@ -11,6 +13,7 @@ const MAX_QTY = 100; // the most of one item the server accepts
 const SMALL_QTY = 20; // a number not right before its item is a quantity only up to this
 const MIN_AMOUNT = 50; // a smaller number is money only when a payment word, method or currency is said
 const CURRENCY = /₹|\brs\b|\brupees?\b|\binr\b/i;
+const NEW_WORDS = new Set(['new', 'naya', 'nayi', 'नया', 'नई', 'नयी', 'కొత్త', 'kotha', 'kottha', 'புது', 'புதிய', 'pudhu', 'puthu'].map(normalize));
 // Words that may sit between a measurement field and its number: "chest is 34", "लंबाई की 15", "waist inch 30"
 const MEASURE_GLUE = new Set(['inch', 'inches', 'in', 'cm', 'is', 'ka', 'ki', 'ke', 'ku', 'का', 'की', 'के', 'కి', 'size']);
 
@@ -186,8 +189,32 @@ function applyCorrections(tokens) {
   return out;
 }
 
+// Spoken text to tokens, with numbers read, phone numbers joined and "no wait" corrections applied.
+const prep = (raw) => applyCorrections(groupNumbers(unglue(joinPhone(tokenize(raw)))));
+
+// Each number belongs to the field word just before it (a unit or a small joining word may sit between).
+// With any other word in between it is left out, rather than given to the wrong field. Fills `values`,
+// adds the numbers it took to `taken`, and returns the token positions of the field words.
+function readMeasures(tokens, taken, values) {
+  const fieldHits = MEASURE_FIELDS.flatMap((f) => findKw(tokens, K[f]).map((h) => ({ f, h })))
+    .sort((a, b) => a.h.i - b.h.i || b.h.n - a.h.n);
+  const words = new Set();
+  for (const { f, h } of fieldHits) {
+    if ([...Array(h.n).keys()].some((k) => words.has(h.i + k))) continue; // "கை நீளம்" is sleeve, not length
+    mark(words, h);
+    let j = h.i + h.n;
+    while (MEASURE_GLUE.has(tokens[j])) j++;
+    let at = isNum(tokens[j]) && !taken.has(j) ? j : -1;
+    if (at < 0 && isNum(tokens[h.i - 1]) && !taken.has(h.i - 1)) at = h.i - 1; // "34 chest"
+    if (at < 0) continue;
+    taken.add(at);
+    values[f] ??= Number(tokens[at]); // a field said twice keeps the first; "sorry" corrections are handled earlier
+  }
+  return words;
+}
+
 export function parse(raw, { customers, services, today }) {
-  const tokens = applyCorrections(groupNumbers(unglue(joinPhone(tokenize(raw)))));
+  const tokens = prep(raw);
   const used = new Set();
   const hits = (k) => findKw(tokens, K[k]);
   const has = (k) => hits(k).length > 0;
@@ -199,9 +226,14 @@ export function parse(raw, { customers, services, today }) {
   for (const k of Object.keys(K)) for (const h of hits(k)) mark(keywordTokens, h);
   for (const s of services) for (const h of findKw(tokens, prepare(s.keywords))) mark(keywordTokens, h);
 
+  // "order 12" names an order. "new order", "नया ऑर्डर", "కొత్త ఆర్డర్", "புது ஆர்டர்" starts one, and a
+  // number right before an item ("ఆర్డర్ రమ్య రెండు బ్లౌజులు") is that item's count, never an order number.
+  const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
   const orderHit = hits('order')[0];
-  if (orderHit) {
-    const id = numberNear(tokens, orderHit, used, 2, 0);
+  const newOrder = orderHit && NEW_WORDS.has(tokens[orderHit.i - 1]);
+  if (orderHit && !newOrder) {
+    // "order 12 blouse ready" is order 12; "ఆర్డర్ రమ్య రెండు బ్లౌజులు" has a name between, so 2 is a count.
+    const id = numberNear(tokens, orderHit, used, 2, 0, (j) => j > orderHit.i + orderHit.n && itemStarts.has(j + 1));
     if (id !== null) draft.orderId = id;
   }
   const dueDate = findDate(tokens, today, used);
@@ -227,6 +259,13 @@ export function parse(raw, { customers, services, today }) {
     }
   }
 
+  // Numbers said that went into no field, so the screen can point them out ("chest 34 blah 36": 36).
+  // Only set for measurements, new orders and payments, and only when there are some. Phone numbers are left out.
+  const noteUnused = (taken) => {
+    const left = tokens.filter((t, i) => isNum(t) && !taken.has(i) && !/^\d{10}$/.test(t));
+    if (left.length) draft.unused = left;
+  };
+
   const statusHit = STATUS_ORDER.map((s) => ({ s, h: hits(s)[0] })).filter((x) => x.h).sort((a, b) => a.h.i - b.h.i)[0];
   const method = has('upi') ? 'upi' : has('card') ? 'card' : has('cash') ? 'cash' : null;
   const paidWord = has('paid');
@@ -242,15 +281,20 @@ export function parse(raw, { customers, services, today }) {
   const asksOwed = owePhrase || (has('owe') && !paidWord && !has('full') && !has('advance') && !method);
   // "aaj paisa aaya", "ivala entha vachindi": the day's money, with no name and no amount.
   const asksCollection = has('collection') && !named && !freeNumber() && !paidWord && !statusHit;
-  const isQuestion = /\?/.test(String(raw)) || has('question') || startsQuestion || asksOwed || asksCollection;
+  const isQuestion = /\?/.test(String(raw)) || has('question') || has('whoWord') || startsQuestion || asksOwed || asksCollection;
 
   // ---- questions read data and change nothing
   if (isQuestion) {
     draft.intent = 'question';
+    const oweSignal = has('owe') || has('owePhrase') || (has('money') && has('oweVerb'));
+    // "who owes money", "किसका पैसा बाकी है", "ఎవరెవరు డబ్బు ఇవ్వాలి": everyone who owes, when no one is named
+    if (has('whoWord') && oweSignal && !draft.customer) { draft.question = { kind: 'owers' }; draft.candidates = []; }
     // "pending on Friday" with no name asks what is due that day
-    if ((has('owe') || owePhrase) && !named && dueDate) draft.question = { kind: 'due', date: dueDate };
+    else if ((has('owe') || owePhrase) && !named && dueDate) draft.question = { kind: 'due', date: dueDate };
     else if (has('owe') || owePhrase) draft.question = { kind: 'owe' };
     else if (has('collection') && statusHit?.s !== 'ready') draft.question = { kind: 'today' };
+    // "aaj kitna aaya", "how much did we make today": money in, unless it is orders that came in
+    else if (has('earnWord') && !has('order') && !statusHit) draft.question = { kind: 'today' };
     else if (statusHit?.s === 'ready') draft.question = { kind: 'ready' };
     else if (dueDate) draft.question = { kind: 'due', date: dueDate };
     else draft.question = { kind: 'summary' };
@@ -262,22 +306,7 @@ export function parse(raw, { customers, services, today }) {
   const values = {};
   const unit = has('cm') ? 'cm' : 'in';
   const measureUsed = new Set(used); // kept apart until we know a single field is not a measurement
-  // Each number belongs to the field word just before it (a unit or a small joining word may sit between).
-  // With any other word in between it is left out, rather than given to the wrong field.
-  const fieldHits = MEASURE_FIELDS.flatMap((f) => hits(f).map((h) => ({ f, h })))
-    .sort((a, b) => a.h.i - b.h.i || b.h.n - a.h.n);
-  const taken = new Set();
-  for (const { f, h } of fieldHits) {
-    if ([...Array(h.n).keys()].some((k) => taken.has(h.i + k))) continue; // "கை நீளம்" is sleeve, not length
-    mark(taken, h);
-    let j = h.i + h.n;
-    while (MEASURE_GLUE.has(tokens[j])) j++;
-    let at = isNum(tokens[j]) && !measureUsed.has(j) ? j : -1;
-    if (at < 0 && isNum(tokens[h.i - 1]) && !measureUsed.has(h.i - 1)) at = h.i - 1; // "34 chest"
-    if (at < 0) continue;
-    measureUsed.add(at);
-    values[f] ??= Number(tokens[at]); // a field said twice keeps the first; "sorry" corrections are handled earlier
-  }
+  readMeasures(tokens, measureUsed, values);
   const garments = services.filter((s) => s.kind === 'garment');
   const fields = Object.keys(values);
   const inRange = fields.every((f) => values[f] >= 3 && values[f] <= (unit === 'cm' ? 200 : 80));
@@ -291,13 +320,13 @@ export function parse(raw, { customers, services, today }) {
     draft.garment = garments.find((g) => findKw(tokens, prepare(g.keywords)).length)?.key ?? null;
     if (!draft.customer) draft.missing.push('customer');
     if (!draft.garment) draft.missing.push('garment');
+    noteUnused(measureUsed);
     return draft;
   }
   // A number said with a field word ("sleeve 11") is never an amount or a quantity.
   for (const i of measureUsed) used.add(i);
   const advanceHit = hits('advance')[0];
   // A number right before an item is its count, not the advance: "five hundred advance two blouses".
-  const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
   const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
   const items = findItems(tokens, services, used);
   // The first number still free is the money said, if any.
@@ -340,6 +369,7 @@ export function parse(raw, { customers, services, today }) {
     draft.dueDate = dueDate;
     // "Meena paid 500 for 2 blouses": money paid with a new order is its advance.
     draft.advance = advance ?? (paidWord && moneySaid ? amount : null);
+    if (advance === null && draft.advance !== null) used.add(amountAt);
     if (!draft.customer && !draft.candidates.length) {
       // An unknown name at the start of the sentence becomes a new customer.
       // Fillers and respect words ("umm", "new customer", "Mrs", "అంటే") are skipped, not taken for the name.
@@ -352,6 +382,7 @@ export function parse(raw, { customers, services, today }) {
         draft.newCustomer = { name: asName(name), phone };
       } else draft.missing.push('customer');
     }
+    noteUnused(used);
     return draft;
   }
 
@@ -362,6 +393,8 @@ export function parse(raw, { customers, services, today }) {
     draft.amount = amount;
     draft.method = method ?? 'cash';
     if (!draft.customer && !draft.orderId) draft.missing.push('customer');
+    used.add(amountAt);
+    noteUnused(used);
     return draft;
   }
 
@@ -391,4 +424,197 @@ export function parse(raw, { customers, services, today }) {
   }
 
   return draft;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Corrections to an open card: "no, advance 600", "make it 700", "fall vaddu", "chest 36", "రేపు".
+// The sentence changes only the fields it names. null means it is not a correction: read it as new.
+
+const seqs = (words) => words.map((w) => normalize(w).split(' ')).filter((s) => s[0]).sort((a, b) => b.length - a.length);
+const AMEND_SKIP = seqs(AMEND_FILLERS);
+const ADD = new Set(ADD_WORDS.map(normalize));
+const REMOVE_PRE = new Set(REMOVE_BEFORE.map(normalize));
+const REMOVE_POST = seqs(REMOVE_AFTER);
+const MAX_AMEND_WORDS = 6;
+
+// The length of the first of `list` that starts at tokens[i], or 0.
+const seqAt = (tokens, i, list) => list.find((s) => s.every((w, k) => tokens[i + k] === w))?.length ?? 0;
+
+function missingFor(d) {
+  const keep = (d.missing ?? []).filter((m) => !['customer', 'garment', 'amount'].includes(m));
+  const need = [];
+  const someone = d.customer || d.candidates?.length;
+  if (d.intent === 'new_order' && !someone && !String(d.newCustomer?.name ?? '').trim()) need.push('customer');
+  if ((d.intent === 'payment' || d.intent === 'status') && !d.customer && !d.orderId) need.push('customer');
+  if (d.intent === 'measurement') {
+    if (!d.customer) need.push('customer');
+    if (!d.garment) need.push('garment');
+  }
+  if (d.intent === 'payment' && d.amount == null && (d.missing ?? []).includes('amount') && d.fullBalance) need.push('amount');
+  return [...new Set([...need, ...keep])];
+}
+
+export function amend(text, draft, ctx) {
+  // An "edit order" card takes the same corrections as a new order; it keeps its order number.
+  if (draft?.intent === 'edit_order') {
+    const out = amendCard(text, { ...draft, intent: 'new_order', advance: null }, ctx);
+    if (!out || out.changed.includes('advance')) return null; // an edit has no advance to set
+    return { ...out, draft: { ...out.draft, intent: 'edit_order', orderId: draft.orderId, advance: draft.advance ?? null } };
+  }
+  return amendCard(text, draft, ctx);
+}
+
+function amendCard(text, draft, { customers, services, today }) {
+  if (!draft || !['new_order', 'payment', 'measurement', 'status'].includes(draft.intent)) return null;
+  if (/\?/.test(String(text ?? ''))) return null;
+  const all = prep(text);
+  if (!all.length) return null;
+
+  // Items to take off, read before the filler words go, because "no" and "nahi" are both.
+  const removeKeys = new Set();
+  const skip = new Set();
+  for (const s of services) {
+    for (const h of findKw(all, prepare(s.keywords))) {
+      if (REMOVE_PRE.has(all[h.i - 1])) { removeKeys.add(s.key); skip.add(h.i - 1); }
+      const after = seqAt(all, h.i + h.n, REMOVE_POST);
+      if (after) { removeKeys.add(s.key); for (let k = 0; k < after; k++) skip.add(h.i + h.n + k); }
+    }
+  }
+  let addWord = false;
+  for (let i = 0; i < all.length; i++) {
+    if (ADD.has(all[i])) { addWord = true; skip.add(i); continue; }
+    const n = seqAt(all, i, AMEND_SKIP);
+    for (let k = 0; k < n; k++) skip.add(i + k);
+    if (n) i += n - 1;
+  }
+  const tokens = all.filter((_, i) => !skip.has(i));
+  if (!tokens.length || tokens.length > MAX_AMEND_WORDS) return null;
+
+  const used = new Set();
+  const hits = (k) => findKw(tokens, K[k]);
+  const has = (k) => hits(k).length > 0;
+  if (has('question') || has('whoWord') || has('owePhrase')) return null;
+  // "balance" on a payment card means all of it ("no, full balance"); anywhere else it starts a question
+  const allOwed = has('full') || has('owe');
+  if (has('owe') && draft.intent !== 'payment') return null;
+
+  const keywordTokens = new Set();
+  for (const k of Object.keys(K)) for (const h of hits(k)) mark(keywordTokens, h);
+  for (const s of services) for (const h of findKw(tokens, prepare(s.keywords))) mark(keywordTokens, h);
+  tokens.forEach((t, i) => { if (MEASURE_GLUE.has(t)) keywordTokens.add(i); });
+
+  let orderId = null;
+  const orderHit = hits('order')[0];
+  if (orderHit) orderId = numberNear(tokens, orderHit, used, 2, 0);
+  const dueDate = findDate(tokens, today, used);
+  for (const i of used) keywordTokens.add(i);
+  const who = matchCustomer(tokens, customers, keywordTokens);
+  const nameAt = new Set();
+  if (who.at >= 0) {
+    nameAt.add(who.at);
+    const surname = who.customer?.name.split(/\s+/).slice(1).join('');
+    if (surname && tokens[who.at + 1] && similarity(canon(tokens[who.at + 1]), canon(surname)) >= 0.85) nameAt.add(who.at + 1);
+  }
+  for (const i of nameAt) used.add(i);
+
+  const values = {};
+  readMeasures(tokens, used, values);
+  const fields = Object.keys(values);
+  const statusHit = STATUS_ORDER.map((s) => ({ s, h: hits(s)[0] })).filter((x) => x.h).sort((a, b) => a.h.i - b.h.i)[0];
+  const method = has('upi') ? 'upi' : has('card') ? 'card' : has('cash') ? 'cash' : null;
+  const paidWord = has('paid');
+  const advanceHit = hits('advance')[0];
+  const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
+  const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
+  const items = findItems(tokens, services, used);
+  const phoneAt = tokens.findIndex((t, i) => !used.has(i) && /^[6-9]\d{9}$/.test(t));
+  if (phoneAt >= 0) used.add(phoneAt);
+  const numberAt = tokens.findIndex((t, i) => isNum(t) && !used.has(i) && Number(t) > 0);
+  const number = numberAt >= 0 ? Number(tokens[numberAt]) : null;
+  if (numberAt >= 0) used.add(numberAt);
+  // Words the sentence has that are none of the above
+  const leftover = tokens.filter((t, i) => !keywordTokens.has(i) && !used.has(i) && !isNum(t) && !FILLERS.has(t));
+
+  const someoneSaid = Boolean(who.customer || who.candidates.length);
+  const sameCustomer = who.customer && who.customer.id === draft.customer?.id;
+  const otherContent = dueDate || items.length || fields.length || advance !== null || number !== null || statusHit
+    || method || phoneAt >= 0 || orderId !== null || allOwed || paidWord;
+  // A different customer with anything else is a new instruction: "Meena paid 500".
+  if (someoneSaid && !sameCustomer && otherContent) return null;
+  if (leftover.length > (otherContent || someoneSaid ? 0 : 1)) return null;
+
+  const d = structuredClone(draft);
+  const changed = [];
+  const set = (field, value) => {
+    if (JSON.stringify(d[field]) !== JSON.stringify(value)) { d[field] = value; if (!changed.includes(field)) changed.push(field); }
+  };
+  if (someoneSaid && !sameCustomer) {
+    set('customer', who.customer ? { id: who.customer.id, name: who.customer.name, phone: who.customer.phone } : null);
+    d.candidates = who.candidates.map((c) => ({ id: c.id, name: c.name, phone: c.phone }));
+    delete d.heardName;
+    if (who.customer && who.best < SURE) d.heardName = asName(tokens[who.at]);
+    if (d.intent === 'new_order') delete d.newCustomer;
+    if (!changed.includes('customer')) changed.push('customer');
+  }
+  const garmentItems = items.filter((i) => i.kind === 'garment');
+
+  if (d.intent === 'new_order') {
+    if ((statusHit && statusHit.s !== 'ready') || fields.length || orderId !== null) return null;
+    if (dueDate) set('dueDate', dueDate);
+    if (advance !== null) set('advance', advance);
+    const list = (d.items ?? []).map((x) => ({ ...x }));
+    for (const it of items) {
+      if (removeKeys.has(it.key)) continue;
+      const have = list.find((x) => x.key === it.key);
+      const qty = Math.min(MAX_QTY, have && addWord && it.said ? have.qty + it.qty : it.qty);
+      if (have) { if (it.said) have.qty = qty; } else list.push({ serviceId: it.serviceId, key: it.key, kind: it.kind, price: it.price, qty });
+    }
+    const kept = list.filter((x) => !removeKeys.has(x.key));
+    if (number !== null) {
+      // A bare number: the count when there is one item and it is small, else the advance
+      if (!items.length && kept.length === 1 && Number.isInteger(number) && number <= SMALL_QTY && advance === null) kept[0].qty = number;
+      else if (advance === null && (d.advance != null || paidWord || number >= MIN_AMOUNT)) set('advance', number);
+      else return null;
+    }
+    if (kept.length === 0 && (d.items ?? []).length) return null; // nothing would be left to order
+    set('items', kept);
+    if (phoneAt >= 0) {
+      if (!d.newCustomer) return null; // an existing customer's phone is not changed from here
+      if (d.newCustomer.phone !== tokens[phoneAt]) { d.newCustomer = { ...d.newCustomer, phone: tokens[phoneAt] }; changed.push('phone'); }
+    }
+    // "no, Sunita": a single unknown word replaces a new customer's name
+    if (!otherContent && !someoneSaid && leftover.length === 1 && (d.newCustomer || !d.customer)) {
+      const name = bareName(leftover[0]);
+      if (canon(name).length < 2) return null;
+      if (d.newCustomer?.name === asName(name) && !d.customer) return null;
+      d.newCustomer = { name: asName(name), phone: d.newCustomer?.phone ?? '' };
+      d.customer = null; d.candidates = []; delete d.heardName;
+      if (!changed.includes('customer')) changed.push('customer');
+    }
+  } else if (d.intent === 'payment') {
+    if (items.length || dueDate || statusHit || fields.length || leftover.length) return null;
+    const amount = advance ?? number;
+    if (allOwed && amount === null) { set('fullBalance', true); set('amount', null); }
+    if (amount !== null) { set('amount', amount); if (d.fullBalance) { delete d.fullBalance; } }
+    if (method) set('method', method);
+    if (orderId !== null) set('orderId', orderId);
+  } else if (d.intent === 'measurement') {
+    if (paidWord || method || statusHit || dueDate || advance !== null || items.some((i) => i.kind !== 'garment') || leftover.length) return null;
+    if (number !== null || orderId !== null) return null; // a number with no field
+    if (fields.length) set('values', { ...(d.values ?? {}), ...values });
+    if (has('cm')) set('unit', 'cm');
+    else if (tokens.some((t) => t === 'inch' || t === 'inches')) set('unit', 'in');
+    if (garmentItems.length === 1) set('garment', garmentItems[0].key);
+  } else if (d.intent === 'status') {
+    if (paidWord || method || advance !== null || dueDate || fields.length || items.some((i) => i.kind !== 'garment') || leftover.length) return null;
+    if (statusHit) set('status', statusHit.s);
+    if (orderId !== null) set('orderId', orderId);
+    if (number !== null && orderId === null) return null;
+  }
+
+  if (!changed.length) return null;
+  d.missing = missingFor(d);
+  d.text = draft.text;
+  d.amendedWith = [...(draft.amendedWith ?? []), String(text).trim()];
+  return { draft: d, changed };
 }

@@ -39,7 +39,9 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 A link can also open the counter with a sentence already said, which is handy for demos:
 `http://localhost:3000/?lang=hi&say=मीना का कितना बाकी है?`
 
-Tap any order or customer, anywhere in the app, to open it: change an order's stage with one tap, record a payment, see what was said when it was taken, or call or WhatsApp the customer. **Settings → Reset demo data** puts the made-up customers and orders back.
+On the first visit TailorHelp asks which language you speak, then shows a short welcome once. After that it opens on **Home**: today's money, counts of late, due-today, ready and tomorrow's orders, who still owes, and the latest orders and payments, with a **Take an order** button that goes to the **Counter** and starts listening. The Counter is the working page: the mic (with the listening language beside it), the card to check, and today's work alongside. Each tab has its own address (`#orders`, `#customers`…), so Back works and a refresh stays put.
+
+Tap any order or customer, anywhere in the app, to open it: change an order's stage with one tap (with Undo), take a payment, edit the order, see what was said when it was taken, or call or WhatsApp the customer. Handing over an order that still owes money asks first. Tap **₹X today** to see the day's payments and undo one; tap a price in the **Price list** to change it. The header has a light/dark switch (Automatic follows the device; Settings has the same choice). **Settings → Sample data → Reset sample data** puts the made-up customers and orders back.
 
 **With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
 
@@ -112,9 +114,9 @@ The default setup uses no paid service and no key. Sarvam is the only paid optio
 ## Tests
 
 ```bash
-npm test               # 61 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
-npm run test:e2e       # starts the server on a fresh database and checks every API route (122 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (88 checks)
+npm test               # 72 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
+npm run test:e2e       # starts the server on a fresh database and checks every API route (137 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (141 checks)
 npm run test:all       # all three
 ```
 

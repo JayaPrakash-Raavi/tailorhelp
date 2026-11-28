@@ -4,9 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>TailorHelp</title>
-  <meta name="description" content="Your shop's book, on your phone. A voice-first counter for tailoring shops, in Indian languages.">
-  <meta name="theme-color" content="#89234b">
+  <meta name="description" content="Orders, measurements and payments for a tailoring shop, by voice.">
+  <meta name="theme-color" content="#F5F3F4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1D191C" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <!-- The chosen theme is set before anything paints, so a dark screen never flashes light -->
+  <script>try { var th = localStorage.getItem('theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; } catch (e) {}</script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,35 +17,32 @@
     <!-- Sidebar on a wide screen, a tab bar along the bottom on a phone -->
     <aside class="side">
       <div class="brand">
-        <img src="icon.svg" alt="" width="36" height="36">
-        <div class="brand-text">
-          <span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span>
-          <span class="shop" data-t="demoShop"></span>
-        </div>
+        <img src="icon.svg" alt="" width="32" height="32">
+        <span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span>
       </div>
 
       <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="counter" aria-selected="true"><span class="ico" data-icon="mic"></span><span class="tab-label" data-t="counter"></span></button>
+        <button role="tab" data-tab="home" aria-selected="true"><span class="ico" data-icon="home"></span><span class="tab-label" data-t="home"></span></button>
+        <button role="tab" data-tab="counter" aria-selected="false"><span class="ico" data-icon="mic"></span><span class="tab-label" data-t="counter"></span></button>
         <button role="tab" data-tab="orders" aria-selected="false"><span class="ico" data-icon="orders"></span><span class="tab-label" data-t="orders"></span><span class="count" id="count-orders"></span></button>
         <button role="tab" data-tab="customers" aria-selected="false"><span class="ico" data-icon="users"></span><span class="tab-label" data-t="customers"></span></button>
         <button role="tab" data-tab="prices" aria-selected="false"><span class="ico" data-icon="tag"></span><span class="tab-label" data-t="prices"></span></button>
         <button role="tab" data-tab="settings" aria-selected="false" class="tab-settings"><span class="ico" data-icon="settings"></span><span class="tab-label" data-t="settings"></span></button>
       </nav>
-
-      <div class="side-foot">
-        <span class="local-badge"><span class="dot"></span><span data-t="localBadge"></span></span>
-      </div>
     </aside>
 
     <div class="main-col">
       <header class="top">
         <div class="top-inner">
-          <div class="mobile-brand"><img src="icon.svg" alt="" width="30" height="30"><span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span></div>
+          <div class="mobile-brand"><img src="icon.svg" alt="" width="28" height="28"><span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span></div>
           <div class="page-title">
             <h1 id="page-title"></h1>
             <p id="page-sub"></p>
+            <button type="button" class="money-btn" id="money-today" data-action="payments"></button>
           </div>
-          <label class="select-wrap">
+          <button type="button" class="icon-btn quiet-btn" id="theme-btn"><span class="ico" data-icon="theme-auto"></span></button>
+          <button type="button" class="icon-btn quiet-btn phone-only" id="settings-btn"><span class="ico" data-icon="settings"></span><span class="sr-only" data-t="settings"></span></button>
+          <label class="select-wrap" id="lang-wrap">
             <span class="ico" data-icon="globe"></span>
             <span class="sr-only" data-t="language"></span>
             <select id="lang"></select>
@@ -51,18 +51,38 @@
       </header>
 
       <main>
+        <!-- Home: the day at a glance, and the way into the counter -->
+        <section id="tab-home" class="tab-panel">
+          <div class="home-top">
+            <button type="button" class="btn primary big" id="take-order"><span class="ico" data-icon="mic"></span><span data-t="takeOrder"></span></button>
+            <button type="button" class="money-line" id="home-money"></button>
+          </div>
+          <div class="surface home-board">
+            <div class="tiles" id="home-tiles"></div>
+            <button type="button" class="collect-line" id="home-collect"></button>
+            <div class="home-recent">
+              <h2 data-t="recent"></h2>
+              <ul class="order-list" id="home-recent"></ul>
+            </div>
+          </div>
+        </section>
+
         <!-- Counter: only what is needed while serving someone -->
-        <section id="tab-counter" class="tab-panel">
+        <section id="tab-counter" class="tab-panel" hidden>
           <div class="counter-grid">
             <div class="counter-main">
-              <div class="console card" id="console" data-state="idle">
+              <div class="console" id="console" data-state="idle">
                 <div class="mic-area">
                   <button id="mic" class="mic" type="button">
                     <span class="ring r1"></span><span class="ring r2"></span>
                     <span class="ico ico-xl" data-icon="mic"></span>
                   </button>
                   <div class="mic-text">
-                    <p id="mic-label" class="mic-label" data-t="micIdle"></p>
+                    <div class="mic-label-row">
+                      <p id="mic-label" class="mic-label" data-t="micIdle"></p>
+                      <button type="button" class="lang-pill" id="lang-pill" aria-expanded="false" aria-controls="lang-menu"><span class="ico" data-icon="globe"></span><span id="lang-pill-text"></span></button>
+                    </div>
+                    <div class="lang-menu" id="lang-menu" role="group" hidden></div>
                     <p class="mic-hint" data-t="micHint"></p>
                     <p id="transcript" class="transcript"></p>
                   </div>
@@ -77,20 +97,25 @@
                 <button type="button" class="link-btn quiet help-link" id="open-examples"><span class="ico" data-icon="help"></span><span data-t="whatCanISay"></span></button>
               </div>
 
-              <div id="draft" class="card draft" hidden></div>
+              <div id="draft" class="draft" hidden></div>
             </div>
 
-            <aside class="card today" aria-labelledby="today-title">
-              <div class="today-head">
-                <h2 id="today-title" data-t="today"></h2>
-                <span class="today-money"><span class="today-money-label" data-t="collectedToday"></span><span class="ico" data-icon="rupee"></span><span id="today-money"></span></span>
+            <aside class="today" aria-labelledby="today-title">
+              <h2 id="today-title" class="sr-only" data-t="today"></h2>
+              <div class="today-section" id="sec-late">
+                <h3><span data-t="late"></span><span class="count late" id="count-late"></span></h3>
+                <ul id="late" class="order-list"></ul>
               </div>
               <div class="today-section">
-                <h3><span class="ico tone-amber" data-icon="clock"></span><span data-t="dueToday"></span><span class="count" id="count-due"></span></h3>
+                <h3><span data-t="dueToday"></span><span class="count" id="count-due"></span></h3>
                 <ul id="due-today" class="order-list"></ul>
               </div>
+              <div class="today-section" id="sec-tomorrow">
+                <h3><span data-t="tomorrow"></span><span class="count" id="count-tomorrow"></span></h3>
+                <ul id="tomorrow" class="order-list"></ul>
+              </div>
               <div class="today-section">
-                <h3><span class="ico tone-green" data-icon="check-circle"></span><span data-t="readyCollect"></span><span class="count" id="count-ready"></span></h3>
+                <h3><span data-t="readyCollect"></span><span class="count" id="count-ready"></span></h3>
                 <ul id="ready" class="order-list"></ul>
               </div>
             </aside>
@@ -98,14 +123,16 @@
         </section>
 
         <section id="tab-orders" class="tab-panel" hidden>
-          <div class="card">
+          <div class="surface">
             <div class="toolbar">
               <label class="search"><span class="ico" data-icon="search"></span><input id="order-search" type="search" data-t-placeholder="search"></label>
+              <button type="button" class="filter-chip" id="order-chip" hidden></button>
               <div class="segmented" id="order-filter" role="group">
                 <button type="button" data-filter="all" data-t="f_all"></button>
                 <button type="button" data-filter="open" data-t="f_open"></button>
                 <button type="button" data-filter="ready" data-t="f_ready"></button>
-                <button type="button" data-filter="done" data-t="f_done"></button>
+                <button type="button" data-filter="delivered" data-t="st_delivered"></button>
+                <button type="button" data-filter="cancelled" data-t="st_cancelled"></button>
               </div>
             </div>
             <div id="orders-table" class="table-wrap"></div>
@@ -113,53 +140,99 @@
         </section>
 
         <section id="tab-customers" class="tab-panel" hidden>
-          <div class="card">
+          <div class="surface">
             <div class="toolbar">
               <label class="search"><span class="ico" data-icon="search"></span><input id="customer-search" type="search" data-t-placeholder="searchCustomers"></label>
+              <div class="segmented" id="customer-filter" role="group">
+                <button type="button" data-filter="all" data-t="f_all"></button>
+                <button type="button" data-filter="owes" data-t="owesFilter"></button>
+              </div>
+              <p class="owed-total" id="owed-total"></p>
             </div>
             <div id="customers-table" class="table-wrap"></div>
           </div>
         </section>
 
         <section id="tab-prices" class="tab-panel" hidden>
-          <div id="prices-table" class="price-grid"></div>
+          <div id="prices-table" class="surface rate-list"></div>
         </section>
 
         <section id="tab-settings" class="tab-panel settings" hidden>
-          <div class="card setting">
-            <div class="setting-text">
-              <h2 data-t="speechTitle"></h2>
-              <p class="muted" data-t="speechDesc"></p>
+          <div class="surface">
+            <div class="setting">
+              <div class="setting-text">
+                <h2 data-t="speechTitle"></h2>
+                <p class="muted" data-t="speechDesc"></p>
+              </div>
+              <label class="select-wrap wide">
+                <span class="ico" data-icon="waves"></span>
+                <span class="sr-only" data-t="speech"></span>
+                <select id="speech-mode">
+                  <option value="browser" data-t="browser"></option>
+                  <option value="local" data-t="local"></option>
+                  <option value="sarvam" data-t="sarvam"></option>
+                </select>
+              </label>
             </div>
-            <label class="select-wrap wide">
-              <span class="ico" data-icon="waves"></span>
-              <span class="sr-only" data-t="speech"></span>
-              <select id="speech-mode">
-                <option value="browser" data-t="browser"></option>
-                <option value="local" data-t="local"></option>
-                <option value="sarvam" data-t="sarvam"></option>
-              </select>
-            </label>
-          </div>
-          <div class="card setting">
-            <div class="setting-text">
-              <h2 data-t="localAiTitle"></h2>
-              <p class="muted" data-t="localAiDesc"></p>
+            <div class="setting">
+              <div class="setting-text">
+                <h2 data-t="theme"></h2>
+                <p class="muted" data-t="themeDesc"></p>
+              </div>
+              <label class="select-wrap wide">
+                <span class="ico" data-icon="theme-auto"></span>
+                <span class="sr-only" data-t="theme"></span>
+                <select id="theme-mode">
+                  <option value="auto" data-t="themeAuto"></option>
+                  <option value="light" data-t="themeLight"></option>
+                  <option value="dark" data-t="themeDark"></option>
+                </select>
+              </label>
             </div>
-            <span class="status-pill" id="ai-status"></span>
-          </div>
-          <div class="card setting">
-            <div class="setting-text">
-              <h2 data-t="dataTitle"></h2>
-              <p class="muted" data-t="localData"></p>
+            <div class="setting">
+              <div class="setting-text">
+                <h2 data-t="dataTitle"></h2>
+                <p class="muted" data-t="localData"></p>
+              </div>
+              <button id="reset" class="btn danger" type="button"><span class="ico" data-icon="reset"></span><span id="reset-label" data-t="reset"></span></button>
             </div>
-            <button id="reset" class="btn danger" type="button"><span class="ico" data-icon="reset"></span><span id="reset-label" data-t="reset"></span></button>
           </div>
-          <p class="about"><span class="wordmark small"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span> · <span data-t="aboutLine"></span></p>
         </section>
       </main>
     </div>
   </div>
+
+  <!-- First run: which language? Asked once, in every language, before anything else -->
+  <dialog id="lang-pick" class="lang-pick" aria-labelledby="lang-pick-title">
+    <div class="lang-pick-inner">
+      <img src="icon.svg" alt="" width="48" height="48">
+      <h2 id="lang-pick-title" class="sr-only">Which language do you speak?</h2>
+      <div class="lang-pick-q" id="lang-pick-q" aria-hidden="true"></div>
+      <div class="lang-pick-buttons" id="lang-pick-buttons"></div>
+    </div>
+  </dialog>
+
+  <!-- Welcome: once, on the very first visit, right after the language -->
+  <dialog id="welcome" class="lang-pick" aria-labelledby="welcome-title">
+    <div class="lang-pick-inner welcome">
+      <img src="icon.svg" alt="" width="48" height="48">
+      <h2 id="welcome-title" class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></h2>
+      <p class="welcome-line" data-t="welcomeLine"></p>
+      <ol class="steps">
+        <li data-t="step1"></li>
+        <li data-t="step2"></li>
+        <li data-t="step3"></li>
+      </ol>
+      <div class="welcome-try">
+        <p class="muted" data-t="tryOne"></p>
+        <div class="chips" id="welcome-examples"></div>
+      </div>
+      <div class="welcome-actions">
+        <button type="button" class="btn primary big" data-welcome="start" data-t="start"></button>
+        <button type="button" class="link-btn quiet" data-welcome="skip" data-t="skip"></button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- What can I say: the examples, grouped by what they do -->
   <dialog id="examples-dialog" class="sheet center" aria-labelledby="examples-title">
@@ -171,13 +244,13 @@
     <div id="examples" class="example-groups"></div>
   </dialog>
 
-  <!-- An order or a customer, opened from any list -->
+  <!-- An order, a customer or today's payments, opened from any list -->
   <dialog id="sheet" class="sheet side-sheet" aria-labelledby="sheet-title">
     <div id="sheet-body" tabindex="-1" autofocus></div>
   </dialog>
 
-  <!-- The toast is for eyes; #announce reads the same news (and more) to a screen reader -->
-  <div id="toast" class="toast" aria-hidden="true" hidden></div>
+  <!-- The toast sits in the top layer, so it shows above an open panel; #announce reads the news to a screen reader -->
+  <div id="toast" class="toast" popover="manual" hidden><span class="toast-text"></span><button type="button" class="toast-action" hidden></button></div>
   <div id="announce" class="sr-only" aria-live="polite"></div>
   <script type="module" src="app.js"></script>
 </body>

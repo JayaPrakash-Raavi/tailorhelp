@@ -112,6 +112,9 @@ try {
 
   d = (await post('/api/parse', { text: EXAMPLES.ta[3] })).json.draft;
   r = await post('/api/commit', { draft: d });
+  // Order 2 still owes money, so handing it over needs the deliberate yes the screen asks for.
+  ok(r.status === 409 && r.json.error === 'still_owed', 'delivering order 2 asks first: money still due', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { ...d, allowOwed: true } });
   ok(r.status === 200 && r.json.orders.find((o) => o.id === 2).status === 'delivered', 'commit status by order number');
 
   // Cancelling, and paying the full balance by voice
@@ -205,12 +208,65 @@ try {
   r = await post('/api/commit', { draft: { intent: 'undo_order', orderId: delivered.id } });
   ok(r.status === 409, 'an old order cannot be undone', JSON.stringify(r.json));
 
+  // A short correction to an open card changes only that field; a new instruction starts a new card
+  const card = (await post('/api/parse', { text: 'Lakshmi two blouses ready Friday advance 300' })).json.draft;
+  r = await post('/api/parse', { text: 'advance 500', current: card });
+  ok(r.json.draft.advance === 500 && r.json.draft.items[0].qty === 2 && r.json.draft.dueDate === card.dueDate && r.json.changed?.includes('advance'), 'voice correction changes one field', JSON.stringify(r.json));
+  r = await post('/api/parse', { text: 'Wednesday', current: { ...card, intent: 'edit_order', orderId: 1 } });
+  ok(r.json.draft.intent === 'edit_order' && r.json.draft.orderId === 1 && r.json.changed?.includes('dueDate'), 'an edit card takes voice corrections too', JSON.stringify(r.json));
+  r = await post('/api/parse', { text: 'Meena paid 500', current: card });
+  ok(r.json.draft.intent === 'payment' && !r.json.changed, 'a new instruction is not a correction', JSON.stringify(r.json.draft));
+
   // A malformed address must not stop the server
   for (const bad of ['/%', '/%E0%A4%A', '/api/%']) ok([400, 404].includes((await get(bad)).status), `malformed ${bad} answered`);
   ok((await get('/api/health')).status === 200, 'server still up after malformed addresses');
 
   const after = JSON.parse((await get('/api/state')).body);
   ok(JSON.stringify(before.orders) === JSON.stringify(after.orders), 'refusals saved nothing');
+
+  // Handing over with money due needs a deliberate yes; the debt then still counts
+  let s2 = JSON.parse((await get("/api/state")).body);
+  const owing = s2.orders.find((o) => !['delivered', 'cancelled'].includes(o.status) && o.balance > 0);
+  r = await post('/api/commit', { draft: { intent: 'status', orderId: owing.id, status: 'delivered' } });
+  ok(r.status === 409 && r.json.error === 'still_owed' && r.json.balance === owing.balance, 'delivering with money due asks first', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'status', orderId: owing.id, status: 'delivered', allowOwed: true } });
+  ok(r.status === 200, 'deliver anyway when confirmed', JSON.stringify(r.json.reply ?? r.json));
+  d = (await post('/api/parse', { text: `How much does ${owing.customer.split(' ')[0]} owe?` })).json.draft;
+  ok(d.answer?.params.amount >= owing.balance, 'a delivered order still unpaid is still owed', JSON.stringify(d.answer));
+  r = await post('/api/commit', { draft: { intent: 'payment', customer: { id: owing.customerId }, amount: owing.balance } });
+  ok(r.status === 200 && r.json.reply.params.id === owing.id && r.json.reply.params.balance === 0, 'paying later settles the delivered order', JSON.stringify(r.json.reply ?? r.json));
+
+  // A payment taken today can be undone; it leaves the day's total and the order owes again
+  const payId = r.json.reply.params.paymentId;
+  ok(Number.isInteger(payId) && r.json.payments.some((p) => p.id === payId && p.amount === owing.balance), 'payment reply and list carry the payment', String(payId));
+  const cash0 = r.json.collectedToday;
+  r = await post('/api/commit', { draft: { intent: 'undo_payment', paymentId: payId } });
+  ok(r.status === 200 && r.json.reply.key === 'rPaymentUndone' && r.json.collectedToday === cash0 - owing.balance
+    && r.json.orders.find((o) => o.id === owing.id).balance === owing.balance, 'payment undone', JSON.stringify(r.json.reply ?? r.json));
+  const oldPay = r.json.payments.find((p) => p.paidOn !== r.json.payments[0].paidOn) ?? r.json.payments.at(-1);
+  r = await post('/api/commit', { draft: { intent: 'undo_payment', paymentId: oldPay.id } });
+  ok(r.status === 409 && r.json.error === 'too_old', 'an older payment cannot be undone', JSON.stringify(r.json));
+
+  // Edit an order: new customer and items; the total cannot drop below what was paid
+  s2 = JSON.parse((await get("/api/state")).body);
+  const paidOrder = s2.orders.find((o) => o.status !== 'cancelled' && o.paid > 0);
+  const cheap = [...s2.services].sort((a, b) => a.price - b.price)[0];
+  r = await post('/api/commit', { draft: { intent: 'edit_order', orderId: paidOrder.id, customer: { id: paidOrder.customerId }, items: [{ serviceId: cheap.id, qty: 1, price: 1 }] } });
+  ok(r.status === 409 && r.json.error === 'below_paid' && r.json.paid === paidOrder.paid, 'edit cannot drop the total below what was paid', JSON.stringify(r.json));
+  const other = s2.customers.find((c) => c.id !== paidOrder.customerId);
+  r = await post('/api/commit', { draft: { intent: 'edit_order', orderId: paidOrder.id, customer: { id: other.id }, items: [{ serviceId: s2.services[0].id, qty: 3 }], dueDate: '2027-01-15' } });
+  const edited = r.json.orders?.find((o) => o.id === paidOrder.id);
+  ok(r.status === 200 && r.json.reply.key === 'rEdited' && edited.customerId === other.id && edited.items[0].qty === 3 && edited.dueDate === '2027-01-15' && edited.paid === paidOrder.paid,
+    'order edited, payments kept', JSON.stringify(edited));
+
+  // The owner changes a price; orders already taken keep theirs
+  const svc = s2.services[0];
+  r = await post('/api/commit', { draft: { intent: 'set_price', serviceId: svc.id, price: svc.price + 50 } });
+  ok(r.status === 200 && r.json.services.find((s) => s.id === svc.id).price === svc.price + 50
+    && r.json.orders.find((o) => o.id === paidOrder.id).items[0].price === svc.price, 'price changed, old orders keep theirs', JSON.stringify(r.json.reply ?? r.json));
+  r = await post('/api/commit', { draft: { intent: 'set_price', serviceId: svc.id, price: -5 } });
+  ok(r.status === 400, 'a negative price is refused');
+
 
   // No speech engine is set up: transcribe says which one is missing
   const tr = await fetch(`${BASE}/api/transcribe?lang=te`, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: new Uint8Array(10) });

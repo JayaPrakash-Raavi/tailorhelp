@@ -55,6 +55,7 @@ function place(n) {
 }
 
 const MULTIPLIERS = new Set(['hundred', 'big']);
+const VERBS_BEFORE_DO = new Set(['kar', 'de', 'le', 'bata', 'likh', 'कर', 'दे', 'ले', 'बता', 'लिख']);
 
 // Collapse runs of number words into one numeric token: ["muppai", "nalugu"] -> ["34"].
 // Also "5 thousand" -> 5000, "saade teen sau" -> 350, "two fifty" -> 250, "34 and a half" -> 34.5.
@@ -80,7 +81,8 @@ export function groupNumbers(tokens) {
     // more likely a count: "five hundred and two blouses".
     const nextWord = numberWord(tokens[i + 1] ?? '');
     if (t === 'and' && open && (total > 0 || (cur > 0 && cur % 100 === 0)) && nextWord?.type === 'add' && nextWord.v >= 10) continue;
-    const w = numberWord(t);
+    // "kar do", "दे दो": after a verb, "do" means "do it", not two.
+    const w = (t === 'do' || t === 'दो') && VERBS_BEFORE_DO.has(tokens[i - 1]) ? null : numberWord(t);
     if (!w) { flush(); dropFrac(); out.push(t); continue; }
     if (w.type === 'frac') { flush(); dropFrac(); frac = { v: w.v, t }; continue; }
     if (w.type === 'add') {

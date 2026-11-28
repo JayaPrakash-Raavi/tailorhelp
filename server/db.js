@@ -137,7 +137,24 @@ export function createOrder({ customerId, items, dueDate, spoken, today }) {
 }
 
 export const addPayment = (orderId, amount, method, today) =>
-  db.prepare('INSERT INTO payments (order_id, amount, method, paid_on) VALUES (?, ?, ?, ?)').run(orderId, amount, method, today);
+  Number(db.prepare('INSERT INTO payments (order_id, amount, method, paid_on) VALUES (?, ?, ?, ?)').run(orderId, amount, method, today).lastInsertRowid);
+
+export const listPayments = () => db.prepare(`
+  SELECT p.id, p.order_id AS orderId, p.amount, p.method, p.paid_on AS paidOn, c.id AS customerId, c.name AS customer
+  FROM payments p JOIN orders o ON o.id = p.order_id JOIN customers c ON c.id = o.customer_id
+  ORDER BY p.paid_on DESC, p.id DESC LIMIT 500`).all();
+
+export const deletePayment = (id) => db.prepare('DELETE FROM payments WHERE id = ?').run(id);
+
+// Changes who the order is for, its due date and its items. Payments stay with the order.
+export function updateOrder(orderId, { customerId, dueDate, items }) {
+  db.prepare('UPDATE orders SET customer_id = ?, due_date = ? WHERE id = ?').run(customerId, dueDate || null, orderId);
+  db.prepare('DELETE FROM order_items WHERE order_id = ?').run(orderId);
+  const add = db.prepare('INSERT INTO order_items (order_id, service_id, qty, price) VALUES (?, ?, ?, ?)');
+  for (const it of items) add.run(orderId, it.serviceId, it.qty, it.price);
+}
+
+export const setPrice = (serviceId, price) => db.prepare('UPDATE services SET price = ? WHERE id = ?').run(price, serviceId);
 
 export const setStatus = (orderId, status) => db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, orderId);
 
