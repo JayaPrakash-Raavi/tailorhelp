@@ -1,4 +1,4 @@
-# TailorHelp: no dependencies to install, no keys, one process.
+# TailorHelp: no dependencies to install, no keys needed, one process.
 FROM node:24-slim
 
 WORKDIR /app

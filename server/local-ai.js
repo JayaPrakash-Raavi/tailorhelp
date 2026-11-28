@@ -12,9 +12,9 @@ export const localAiSet = () => Boolean(OLLAMA_URL);
 
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta' };
 
-// Audio from the browser's recorder in, text out. Nothing is stored.
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
+// Audio from the browser's recorder in, text out. Nothing is stored.
 export async function transcribe(audio, contentType, lang) {
   if (!WHISPER_URL) throw fail(503, 'local_speech_not_set', 'Local speech is not set. Set WHISPER_URL to use it.');
   const form = new FormData();
@@ -35,12 +35,13 @@ export async function transcribe(audio, contentType, lang) {
 // Rewrites a sentence the rules could not read into one plain English command the
 // rules can read. The model only rephrases; matching customers, prices and dates
 // stays in the rule parser, so the model cannot invent a customer or a price.
-export async function rephrase(text) {
+// `items` is the shop's own price list in English, so new garments are known without changing this prompt.
+export async function rephrase(text, items = []) {
   if (!OLLAMA_URL) return null;
   const prompt = `You help a tailoring shop counter in India. Staff speak in any Indian language, often mixed with English.
 Rewrite the sentence below as ONE short English command in one of these forms, keeping names as spoken but in Latin letters:
-- "<name> <quantity> <item> ready <day> advance <amount>"   (items: blouse, churidar, kurti, lehenga, fall, pico, zig zag, embroidery, alteration)
-- "<name> chest <n> waist <n> length <n> shoulder <n>"
+- "<name> <quantity> <item> ready <day> advance <amount>"   (items: ${items.join(', ')})
+- "<name> <garment> chest <n> waist <n> length <n> shoulder <n> sleeve <n> neck <n> hip <n> thigh <n> knee <n> bottom <n>" (only the ones said)
 - "<name> paid <amount> <cash|upi|card>"
 - "<name> order is <cutting|stitching|ready|delivered>"
 - "what is due <day>?" / "how much does <name> owe?" / "what is ready?" / "how much came in today?"

@@ -1,8 +1,6 @@
 # TailorHelp
 
-**Your shop's book, on your phone. Now you can speak to it.**
-
-TailorHelp keeps orders, measurements and what each customer still owes for a tailoring and embroidery shop. This is its voice-first counter. Staff tap one button and say what is happening at the counter: a new order, a customer's measurements, a payment, an order that is ready, or a question. They can speak Telugu, Hindi, Tamil, English, or a mix of these. TailorHelp fills in the form, shows it for a quick check, and saves it with one tap. It answers questions out loud in the same language.
+TailorHelp keeps orders, measurements and what each customer still owes for a small tailoring shop. This repository is its voice-first counter. Staff tap one button and say what is happening at the counter: a new order, a customer's measurements, a payment, an order that is ready, or a question. They can speak Telugu, Hindi, Tamil, English, or a mix of these. TailorHelp fills in a card, shows it for a quick check, and saves it with one tap or the word "save". It answers questions out loud in the same language.
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**. TailorHelp's order book already runs at a working tailoring shop; this repository is the voice counter, built during the hackathon, with made-up demo data only.
 
@@ -27,21 +25,38 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 | Say | What happens |
 | --- | --- |
 | *Lakshmi, two blouses, one with zig zag, ready Friday, advance 300* | A new order for Lakshmi: 2 blouses and zig zag at the shop's prices, ready next Friday, with ₹300 advance |
+| *Arjun two shirts and a pant, Saturday, advance 500* | A menswear order: 2 shirts and 1 pant, ready Saturday, ₹500 advance |
 | *ప్రియా రెడ్డి బ్లౌజ్ ఛాతీ 34 నడుము 30 పొడవు 15 భుజం 14* | Priya Reddy's blouse measurements, saved as a new version beside the old one |
 | *फातिमा ने 500 यूपीआई से दिए* | ₹500 by UPI against Fatima's open order, with the balance read back |
 | *ஆர்டர் 2 டெலிவரி ஆச்சு* | Order 2 moves to Delivered |
 | *How much does Meena owe?* | Spoken answer: what Meena still owes |
 | *Priya paid 200* | Two customers are called Priya, so it asks which one |
 | *मीना ने पूरा पैसा दे दिया* | Meena pays her full balance: the amount is filled in from what she owes |
+| *Fatima paid 1200 no wait 1000* | A payment of ₹1000: the number after "no wait" replaces the one before it |
+| *Lakshmi same as last time* | A new order with the items of Lakshmi's last order, at today's prices |
 | *ऑर्डर 3 रद्द करो* | Order 3 is cancelled |
-| *save* / *సేవ్* / *सेव करो* / *சேவ்* | Said while a draft is open, saves it. *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
+| *show late orders* / *open order 3* / *settings* | Goes to that page or order |
+| *save* / *సేవ్* / *सेव करो* / *சேவ்* | Said while a card is open, saves it. *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
 
-A link can also open the counter with a sentence already said, which is handy for demos:
+While a card is open, a short sentence changes only what it names: *no, advance 600*, *make it 700*, *fall vaddu* (take the saree fall off), *chest 36*, *రేపు* (tomorrow). An order sentence can also carry a discount (*give 50 less*, *650 final*), a trial date (*trial Wednesday*) and a tailor (*Ravi will stitch*).
+
+A link can open the counter with a sentence already said, which is useful for demos:
 `http://localhost:3000/?lang=hi&say=मीना का कितना बाकी है?`
 
-On the first visit TailorHelp asks which language you speak, then shows a short welcome once. After that it opens on **Home**: today's money, counts of late, due-today, ready and tomorrow's orders, who still owes, and the latest orders and payments, with a **Take an order** button that goes to the **Counter** and starts listening. The Counter is the working page: the mic (with the listening language beside it), the card to check, and today's work alongside. Each tab has its own address (`#orders`, `#customers`…), so Back works and a refresh stays put.
+## The app
 
-Tap any order or customer, anywhere in the app, to open it: change an order's stage with one tap (with Undo), take a payment, edit the order, see what was said when it was taken, or call or WhatsApp the customer. Handing over an order that still owes money asks first. Tap **₹X today** to see the day's payments and undo one; tap a price in the **Price list** to change it. The header has a light/dark switch (Automatic follows the device; Settings has the same choice). **Settings → Sample data → Reset sample data** puts the made-up customers and orders back.
+On the first visit TailorHelp asks which language you speak and shows a short welcome once. Each page has its own address (`#orders`, `#customers`, ...), so Back works and a refresh stays put.
+
+- **Home**: today's money, split into cash, UPI and card; counts of late, due-today, ready and tomorrow's orders; who still owes; ready orders the customer has not been told about, each with a WhatsApp Send; the latest orders and payments. **Take an order** goes to the Counter and starts listening.
+- **Counter**: the microphone (with the listening language beside it), the card to check, and today's work alongside. Tap **₹X today** to see the day's payments and undo one taken by mistake.
+- **Orders**: search, and filter by stage or tailor. Tap an order to change its stage with one tap (with Undo), take a payment, edit it, assign a tailor, add photos of the cloth or design (made smaller on the phone before upload), see its history and what was said when it was taken, read it out loud, or call or WhatsApp the customer. Handing over an order that still owes money asks first.
+- **Customers**: search, filter to those who owe, and open a customer to see their orders and latest measurements for each garment.
+- **Price list**: women's garments, menswear (shirt, pant, kurta, pyjama, Nehru jacket, blazer, sherwani) and extra work such as fall, pico and embroidery. Tap a price to change it; orders already taken keep their price.
+- **Settings**: listening engine, theme (light by default, or dark; also switchable from the header), text size, tailors, an owner PIN, backup and restore, Install app, and **Sample data → Reset sample data**, which puts the made-up customers and orders back.
+
+The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before price changes, order edits, photo removal, backup, restore and reset. Backup downloads one JSON file with all orders, customers, payments and measurements; photo files are not in it.
+
+TailorHelp installs as an app on a phone or computer (a web app manifest and a service worker). The screen opens without a connection; saving needs the shop computer running the server.
 
 **With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
 
@@ -50,16 +65,16 @@ Tap any order or customer, anywhere in the app, to open it: change an order's st
 1. **Hear.** The browser's speech recognition turns speech into text in the chosen language (`te-IN`, `hi-IN`, `ta-IN`, `en-IN`). Optionally, local Whisper (audio stays on the machine) or Sarvam (cloud, best for mixed Indian languages) does this instead.
 2. **Understand.** A rule-based parser written for this project reads the sentence in any of the four languages, including mixed sentences:
    - **Numbers** in digits or words: *muppai nalugu*, *ముప్పై నాలుగు*, *चौंतीस*, *முப்பத்து நான்கு* and *thirty-four* all become 34. *ఐదు వందల యాభై* is 550.
-   - **Dates**: *Friday*, *శుక్రవారం*, *कल*, *நாளை மறுநாள்*, *the 15th*.
+   - **Dates**: *Friday*, *శుక్రవారం*, *कल*, *நாளை மறுநாள்*, *the 15th*, *in 3 days*.
    - **Items** from the shop's own price list, in every language the list has.
    - **Customer names across scripts**: Telugu, Devanagari and Tamil script are transliterated and compared by sound, so *లక్ష్మి*, *लक्ष्मी*, *லக்ஷ்மி* and *Laxmi* all find *Lakshmi Devi*, and *లక్ష్మికి* ("for Lakshmi") does too. When two customers match, it asks. When a name is only close, it shows what it heard and offers a new customer, so *Meenakshi* is never booked to *Meena*.
-   - **What kind of sentence it is**: an order, measurements, a payment, a stage change or a question.
-3. **Check.** The draft opens as a normal form, already filled in. Nothing is saved until the person at the counter says "save" or taps Save. Anything can be corrected by tapping it or by saying it again.
+   - **What kind of sentence it is**: an order, measurements, a payment, a stage change, a question, a correction to the open card, or a move to another page.
+3. **Check.** The draft opens as a card, already filled in. Nothing is saved until the person at the counter says "save" or taps Save. Anything can be corrected by tapping it or by saying it again.
 4. **Save and answer.** The server checks the draft again, saves it in one transaction, and the app speaks a short reply in the same language. When an order becomes ready, it offers a WhatsApp message to the customer.
 
-Optionally, a local AI model through Ollama gets a second try at sentences the rules could not read. It only rephrases the sentence into a plain command; customers, prices and dates are still matched by the rules, so the model cannot invent a customer or a price.
+Optionally, a local model through Ollama gets a second try at sentences the rules could not read. It only rephrases the sentence into a plain command; customers, prices and dates are still matched by the rules, so the model cannot invent a customer or a price.
 
-## Optional speech and AI
+## Optional speech and Ollama
 
 All three are off by default, so the app starts with nothing to download and no key.
 
@@ -70,7 +85,7 @@ cp .env.example .env          # then set WHISPER_URL=http://whisper:9000
 docker compose --profile local-speech up --build
 ```
 
-Then choose **Speech: Local Whisper** in Settings. The first run downloads the Whisper model. Without a graphics card, the `small` model takes a few seconds per sentence; set `WHISPER_MODEL` to trade speed for accuracy.
+Then choose **Settings → Listening → This computer (Whisper)**. The first run downloads the Whisper model. Without a graphics card, the `small` model takes a few seconds per sentence; set `WHISPER_MODEL` to trade speed for accuracy.
 
 **Sarvam speech (cloud)**, the most accurate for Telugu, Tamil, Hindi and English mixed in one sentence:
 
@@ -79,9 +94,9 @@ cp .env.example .env          # then set SARVAM_API_KEY=<your key from dashboard
 docker compose up --build
 ```
 
-Then choose **Speech: Sarvam** in Settings. It uses the `saaras:v3` model in `codemix` mode (Indian words in their own script, English words in English letters, which the rules read directly). Set `SARVAM_MODEL=saaras:v4` to use the newer model, which is also given the shop's customer and service names to listen for. The key stays on the server; the browser sends the recorded sentence to TailorHelp, which passes it to Sarvam. This option needs internet and costs about ₹30 per hour of audio (a busy shop speaks about 4 hours a month). If the key is missing, the credit runs out, or Sarvam is unreachable, the app says so and the browser speech still works.
+Then choose **Settings → Listening → Sarvam (internet)**. It uses Sarvam's `saaras:v4` model in `codemix` mode (Indian words in their own script, English words in English letters, which the rules read directly). The shop's customer and service names are sent with each sentence as hints, so names come out right. `npm start` also reads `.env`. The key stays on the server; the browser sends the recorded sentence to TailorHelp, which passes it to Sarvam. This option needs internet and costs about ₹30 per hour of audio (a busy shop speaks about 4 hours a month). If the key is missing, the credit runs out, or Sarvam is unreachable, the app says so and the browser speech still works.
 
-**Local AI (Ollama)**, for unusual phrasing:
+**Local model (Ollama)**, for unusual phrasing:
 
 ```bash
 # in .env: OLLAMA_URL=http://ollama:11434
@@ -97,7 +112,7 @@ When one of these is not set, the app says so and carries on without it.
 | --- | --- | --- |
 | Speech recognition | The browser's built-in recognition (Chrome, Edge). Free, no key | Switch to local Whisper (open source, runs on the shop's own machine), or type |
 | Better Indian-language speech | Optional Sarvam (cloud, about ₹30 per hour of audio, needs a key) | Switch back to the browser or local Whisper; nothing else changes |
-| Understanding | Rules written for this project, no AI service | Nothing external to lose |
+| Understanding | Rules written for this project, no outside service | Nothing external to lose |
 | Unusual phrasing | Optional local Ollama model | Turned off, the rules still work |
 | Spoken replies | The browser's text-to-speech | Silent, the answer is still on screen |
 | Database | SQLite built into Node | Nothing external |
@@ -107,35 +122,36 @@ The default setup uses no paid service and no key. Sarvam is the only paid optio
 ## Privacy
 
 - Audio is never stored by TailorHelp. With local Whisper it never leaves the machine. Browser speech in Chrome sends audio to Google (Edge to Microsoft), and the Sarvam option sends it to Sarvam.
-- The shop's customers, measurements and money stay in a database on the shop's own machine.
+- The shop's customers, measurements, money and order photos stay on the shop's own machine, in `data/` (or `DATA_DIR`).
 - Demo data is made up. No real customers are included.
-- There is no login: TailorHelp is meant to run on the shop's own computer or a trusted shop network. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
+- There is no login: TailorHelp is meant to run on the shop's own computer or a trusted shop network. The owner PIN keeps prices, edits and backups with the owner. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
 
 ## Tests
 
 ```bash
-npm test               # 72 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
-npm run test:e2e       # starts the server on a fresh database and checks every API route (137 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (141 checks)
+npm test               # 95 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
+npm run test:e2e       # starts the server on a fresh database and checks every API route (191 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (217 checks)
 npm run test:all       # all three
 ```
 
-On GitHub, every push also builds the Docker image, starts it with `docker compose up` and checks that port 3000 answers.
+On GitHub, every push runs the tests on Node 22.13 and 24, builds the Docker image, starts it with `docker compose up` and checks that port 3000 answers.
 
 ## Project layout
 
 ```
 server/
-  index.js       HTTP server, API, saving a checked draft
-  parser.js      sentence -> draft (order, measurements, payment, stage, question)
+  index.js       HTTP server, API, owner PIN, photos, backup, saving a checked draft
+  parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
   text.js        normalising, number words, transliteration, keyword and date matching
   lexicon.js     the words it listens for, in four languages
   local-ai.js    optional local Whisper and Ollama
   sarvam.js      optional Sarvam speech (cloud)
-  db.js          SQLite tables, queries and demo data
+  db.js          SQLite tables, queries and demo orders
   seed-data.js   the demo price list and made-up customers
 public/
-  index.html, app.js, i18n.js, style.css   the counter screen
+  index.html, app.js, i18n.js, style.css   the app's pages and screen text in four languages
+  sw.js, manifest.webmanifest, icon-*      install and offline start
 test/
   parser.test.js   unit tests for the parser
   sarvam.test.js   Sarvam speech, against a stand-in server

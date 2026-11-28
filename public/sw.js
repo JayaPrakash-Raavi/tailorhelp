@@ -1,0 +1,31 @@
+// TailorHelp's service worker: keeps the page itself so the app opens without the network.
+// The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
+// Change CACHE when the shell changes, so phones drop the old copy.
+const CACHE = 'tailorhelp-shell-v1';
+const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
+
+self.addEventListener('install', (e) => {
+  // One missing file must not stop the rest from being kept
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+// The network first, so a working shop always gets the latest page; the kept copy when offline.
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/photos/')) return;
+  // Only the shell's own files are kept, each under its plain path (a ?lang=… link still finds "/")
+  const key = e.request.mode === 'navigate' ? '/' : url.pathname;
+  e.respondWith(fetch(e.request).then((res) => {
+    if (res.ok && SHELL.includes(key)) {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(key, copy));
+    }
+    return res;
+  }).catch(async () => (await caches.match(key)) ?? Response.error()));
+});

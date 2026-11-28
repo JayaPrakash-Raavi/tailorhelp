@@ -35,8 +35,12 @@ export const tokenize = (raw) => normalize(raw).split(' ').filter(Boolean);
 export const isNum = (t) => /^\d+(\.\d+)?$/.test(t ?? '');
 
 // A number word, including Telugu "నాలుగున్నర" and Tamil "நான்கரை" (four and a half).
+// The nukta dot (U+093C) is left out by some keyboards and recognisers. After NFC, ज़ ड़ ढ़ फ़ are base + nukta.
+export const stripNukta = (s) => String(s ?? '').replace(/़/g, '');
+const NUMBER_WORDS_PLAIN = new Map([...NUMBER_WORDS].map(([k, v]) => [stripNukta(k), v]));
+
 function numberWord(t) {
-  const w = NUMBER_WORDS.get(t);
+  const w = NUMBER_WORDS.get(t) ?? NUMBER_WORDS_PLAIN.get(stripNukta(t));
   if (w) return w;
   for (const h of HALF_ENDINGS) {
     if (t.length <= h.end.length + 1 || !t.endsWith(h.end)) continue;
@@ -143,7 +147,7 @@ function offsetIn(ch, base) {
   return cp >= base && cp < base + 0x80 ? cp - base : undefined;
 }
 
-export function translit(word) {
+function translit(word) {
   const chars = [...String(word)];
   let out = '';
   for (let i = 0; i < chars.length; i++) {
@@ -186,7 +190,7 @@ export function canon(s) {
     .replace(/(.)\1+/g, '$1');
 }
 
-export function levenshtein(a, b) {
+function levenshtein(a, b) {
   if (a === b) return 0;
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
@@ -230,7 +234,11 @@ function tokenMatches(tok, kt, mode) {
   if (!tok) return false;
   // English plurals, and the Telugu plural -lu on a romanised word ("blouselu", "kurtilu")
   if (mode === 'latin') return tok === kt || tok === `${kt}s` || tok === `${kt}es` || (kt.length >= 4 && tok === `${kt}lu`);
-  if (mode === 'exact') return tok === kt || hindiForms(kt).includes(tok);
+  if (mode === 'exact') {
+    // Hindi is written with or without the nukta dot (दर्ज़ी / दर्जी, हज़ार / हजार): both match.
+    const a = stripNukta(tok), b = stripNukta(kt);
+    return a === b || hindiForms(b).includes(a);
+  }
   return tok.startsWith(kt); // Telugu and Tamil: a stem plus any ending
 }
 
@@ -264,13 +272,15 @@ export const addDays = (iso, n) => fromUTC(toUTC(iso) + n * 86400000);
 
 // The date a sentence names, as YYYY-MM-DD, counted from `today`. Marks the tokens it used.
 export function findDate(tokens, today, used = new Set()) {
+  // Words already taken (a trial date read first) are not read again.
+  const free = (h) => ![...Array(h.n).keys()].some((k) => used.has(h.i + k));
   for (const r of PREPARED_RELATIVE) {
-    const hit = findKw(tokens, r.words)[0];
+    const hit = findKw(tokens, r.words).find(free);
     if (hit) { mark(used, hit); return addDays(today, r.days); }
   }
   const todayDow = new Date(toUTC(today)).getUTCDay();
   for (let dow = 0; dow < 7; dow++) {
-    const hit = findKw(tokens, PREPARED_WEEKDAYS[dow])[0];
+    const hit = findKw(tokens, PREPARED_WEEKDAYS[dow]).find(free);
     if (hit) {
       mark(used, hit);
       return addDays(today, ((dow - todayDow + 7) % 7) || 7); // the next one, never today
@@ -291,7 +301,7 @@ export function findDate(tokens, today, used = new Set()) {
   }
   // "Dec 3", "5th December", "पांच दिसंबर", "డిసెంబర్ ఐదు", "டிசம்பர் 5"
   for (let i = 0; i < tokens.length; i++) {
-    const month = monthOf(tokens[i]);
+    const month = used.has(i) ? -1 : monthOf(tokens[i]);
     if (month < 0) continue;
     const isSuffix = (k) => k >= 0 && k < tokens.length && findKw([tokens[k]], PREPARED_SUFFIX).length > 0;
     const options = [[i - 1, [i - 1]], [i - 2, isSuffix(i - 1) ? [i - 2, i - 1] : null], [i + 1, isSuffix(i + 2) ? [i + 1, i + 2] : [i + 1]]];
@@ -309,7 +319,7 @@ export function findDate(tokens, today, used = new Set()) {
     }
   }
   for (let i = 0; i < tokens.length - 1; i++) {
-    if (!isNum(tokens[i]) || !findKw([tokens[i + 1]], PREPARED_SUFFIX).length) continue;
+    if (!isNum(tokens[i]) || used.has(i) || !findKw([tokens[i + 1]], PREPARED_SUFFIX).length) continue;
     const day = Number(tokens[i]);
     if (day < 1 || day > 31) continue;
     used.add(i); used.add(i + 1);

@@ -21,12 +21,18 @@ const S = {
   lang: LANGS[remember('lang')] ? remember('lang') : browserLang(),
   mode: ['local', 'sarvam'].includes(remember('mode')) ? remember('mode') : 'browser',
   tab: 'home',
-  theme: ['light', 'dark'].includes(remember('theme')) ? remember('theme') : 'auto',
+  theme: remember('theme') === 'dark' ? 'dark' : 'light',
+  textSize: remember('textSize') === 'large' ? 'large' : 'normal',
+  pin: null, // the owner PIN, kept in memory only, until pinUntil
+  pinUntil: 0,
+  notifySent: new Set(), // orders whose ready message was sent from the "tell customers" list
+  installPrompt: null,
   orderFilter: 'all',
+  tailorFilter: '',
   orderQuery: '',
   customerFilter: 'all',
   customerQuery: '',
-  sheet: null, // { kind: 'order' | 'customer' | 'payments', id, owed? }
+  sheet: null, // { kind: 'order' | 'customer' | 'payments' | 'notify', id, owed? }
   data: null,
   draft: null,
   rec: null,
@@ -45,10 +51,13 @@ const todayISO = () => {
 };
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const fmtDate = (iso) => (iso
-  ? new Intl.DateTimeFormat(LANGS[S.lang].locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+  ? new Intl.DateTimeFormat(LANGS[S.lang].locale, { weekday: S.lang === 'hi' ? 'long' : 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
   : '—');
 const longToday = () => new Intl.DateTimeFormat(LANGS[S.lang].locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 const serviceName = (s) => (s ? s[`name_${S.lang}`] || s.name_en : '');
+// The garment itself ("Pant", "ప్యాంటు") where measurements are meant, not the stitching job ("Pant stitching").
+const STITCH_WORD = { en: /\s*\bstitching\b/i, te: /\s*కుట్టు/u, hi: /\s*सिलाई/u, ta: /\s*தையல்/u };
+const garmentName = (s) => { const full = serviceName(s); const short = full.replace(STITCH_WORD[S.lang] ?? STITCH_WORD.en, '').trim(); return short || full; };
 const serviceById = (id) => S.data.services.find((s) => s.id === Number(id));
 const serviceByKey = (key) => S.data.services.find((s) => s.key === key);
 const customerById = (id) => S.data.customers.find((c) => c.id === Number(id));
@@ -62,9 +71,17 @@ const phone10 = (p) => String(p ?? '').replace(/\D/g, '').slice(-10);
 const fmtPhone = (p) => { const d = phone10(p); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : String(p ?? ''); };
 const waLink = (p, text) => `https://wa.me/91${encodeURIComponent(phone10(p))}?text=${encodeURIComponent(text)}`;
 const todaysPayments = () => (S.data.payments ?? []).filter((p) => p.paidOn === todayISO());
-const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip'];
+const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip', 'thigh', 'knee', 'bottom'];
+// The boxes a measurement card shows: the chosen garment's own fields, in its order, then any other
+// value already said. A garment that names no fields shows them all.
+function measureFieldsFor(d) {
+  const garment = serviceByKey(d.garment ?? S.data.services.find((s) => s.kind === 'garment')?.key);
+  const own = garment?.fields?.length ? garment.fields.filter((f) => MEASURE_FIELDS.includes(f)) : MEASURE_FIELDS;
+  const said = MEASURE_FIELDS.filter((f) => d.values?.[f] !== undefined && d.values[f] !== null && d.values[f] !== '' && !own.includes(f));
+  return [...own, ...said];
+}
 const STAGES = ['received', 'cutting', 'stitching', 'ready', 'delivered'];
-const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status'];
+const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor'];
 const HAS_ITEMS = ['new_order', 'edit_order'];
 
 // "save" / "సేవ్" / "रद्द" said on its own while a draft is open. Anything longer is a new sentence.
@@ -104,6 +121,10 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   'theme-auto': '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/>',
+  type: '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
 };
 const icon = (name, cls = '') => `<span class="ico ${cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg></span>`;
@@ -111,7 +132,7 @@ const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) =
   el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.icon] ?? ''}</svg>`;
 });
 
-const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', question: 'speaker', unknown: 'help' };
+const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', question: 'speaker', unknown: 'help' };
 
 // ---------------------------------------------------------------- talking to the server
 // fetch() only throws when the server could not be reached at all (stopped, or the network is down).
@@ -119,8 +140,55 @@ async function reach(path, init) {
   try { return await fetch(path, init); } catch (e) { throw Object.assign(e, { offline: true }); }
 }
 
+// The owner PIN, once given, is sent with every request for 10 minutes. A request the server
+// refuses for want of it asks for the PIN and goes again.
+const PIN_MS = 10 * 60 * 1000;
+const pinHeader = () => (S.pin && Date.now() < S.pinUntil ? { 'x-owner-pin': S.pin } : {});
+async function request(path, init = {}, tries = 0) {
+  const res = await reach(path, { ...init, headers: { ...(init.headers ?? {}), ...pinHeader() } });
+  if (![403, 429].includes(res.status) || tries >= 3) return res;
+  const body = await res.clone().json().catch(() => ({}));
+  // Too many wrong tries: the server waits a while; the dialog says how long
+  const locked = res.status === 429 && body.error === 'pin_locked';
+  if (body.error !== 'pin_needed' && !locked) return res;
+  const wrong = Boolean(pinHeader()['x-owner-pin']);
+  S.pin = null;
+  const pin = await askPin(locked ? t('err_pin_locked', { seconds: body.seconds ?? '' }) : t(wrong ? 'pinWrong' : 'pinPrompt'));
+  if (!pin) return res;
+  S.pin = pin;
+  S.pinUntil = Date.now() + PIN_MS;
+  return request(path, init, tries + 1);
+}
+
+// Owner-only actions that open a card first (Edit order) ask for the PIN before, not at Save.
+// The PIN is then kept for 10 minutes like any other.
+async function ownerFirst() {
+  if (!S.data?.owner?.pinSet || pinHeader()['x-owner-pin']) return true;
+  const pin = await askPin(t('pinPrompt'));
+  if (!pin) return false;
+  S.pin = pin;
+  S.pinUntil = Date.now() + PIN_MS;
+  return true;
+}
+
+// A small dialog for the PIN, with the words to show. Gives the digits, or null when it is cancelled.
+function askPin(message) {
+  const dlg = $('#pin-dialog');
+  $('#pin-msg').textContent = message;
+  $('#pin-input').value = '';
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => {
+      const v = $('#pin-input').value.trim();
+      resolve(dlg.returnValue === 'ok' && /^\d{4,6}$/.test(v) ? v : null);
+    }, { once: true });
+    dlg.returnValue = '';
+    dlg.showModal();
+    $('#pin-input').focus();
+  });
+}
+
 async function api(path, body) {
-  const res = await reach(path, body === undefined ? {} : {
+  const res = await request(path, body === undefined ? {} : {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
@@ -202,15 +270,28 @@ function speak(text) {
 // A stage named inside a sentence: "Order 2 is now delivered". Only English has capitals to drop.
 const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_${s}`));
 
+// Reply keys that have a separate wording for exactly one ("1 order is late").
+const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
+// Where the mic's words go: the Counter's card, or the Ask thread.
+const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true }));
+
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
   const p = { ...params };
   if (p.date) p.date = fmtDate(p.date);
-  if (p.status) p.status = stageWord(p.status);
-  for (const k of ['amount', 'balance', 'price', 'paid']) if (typeof p[k] === 'number') p[k] = num(p[k]);
+  if (p.status) p.status = key === 'rOrderStatus' ? t(`stIn_${params.status}`) : stageWord(p.status);
+  for (const k of ['amount', 'balance', 'price', 'paid', 'total']) if (typeof p[k] === 'number') p[k] = num(p[k]);
+  if (params.period) p.period = t(`period_${params.period}`);
+  if (key === 'rGarmentCount' && params.key) p.garment = garmentName(serviceByKey(params.key)) || params.key;
+  if (key === 'askWhich') key = `askWhich_${params.what}`;
   if (key === 'rOrder' && params.date) key = 'rOrderDue';
-  if (['rDue', 'rReady', 'rOwers'].includes(key) && Number(params.n) === 1) key = `${key}1`;
+  // Nothing and one get their own sentences: never "0 orders are late"
+  if (key === 'rMoney' && Number(params.amount) === 0) key = 'rMoney0';
+  else if (Number(params.n) === 0 && hasText(`${key}0`)) key = `${key}0`;
+  else if (key === 'rGarmentCount' && Number(params.n) > 1 && Number(params.orders) === 1) key = 'rGarmentCountOne';
+  else if (SINGULAR.includes(key) && Number(params.n) === 1) key = `${key}1`;
   if (key === 'rPrice' && params.key) p.name = serviceName(serviceByKey(params.key)) || p.name;
+  if (key === 'rTailor' && !params.tailor) key = 'tlUntailor';
   return t(key, p);
 }
 
@@ -277,9 +358,9 @@ const dateText = (o) => (o.dueDate ? `<span class="${isLate(o) ? 'late' : ''}">$
 
 function orderLi(o) {
   return `<li><button type="button" class="row-btn" data-open-order="${o.id}">
-    <span class="row-main"><span class="oid">#${o.id}</span><span class="who">${esc(o.customer)}</span>${badge(o.status)}</span>
+    <span class="row-main"><span class="oid">#${o.id}</span><span class="who">${esc(o.customer)}</span>${isOpen(o) ? badge(o.status) : ''}</span>
     <span class="row-sub">${esc(itemsText(o))}</span>
-    <span class="row-meta">${dateText(o)}${owes(o) ? `<span class="owed">${esc(t('dueAmount', { amount: num(o.balance) }))}</span>` : ''}</span>
+    <span class="row-meta">${isOpen(o) ? dateText(o) : `<span class="${o.status === 'cancelled' ? 'owed' : ''}">${esc(t(`st_${o.status}`))}</span>`}${owes(o) ? `<span class="owed">${esc(t('dueAmount', { amount: num(o.balance) }))}</span>` : ''}</span>
   </button></li>`;
 }
 const listOrEmpty = (orders) => (orders.length ? orders.map(orderLi).join('') : `<li>${empty(t('noOrders'))}</li>`);
@@ -291,29 +372,42 @@ const DAY_FILTERS = {
   dueToday: (o) => working(o) && o.dueDate === todayISO(),
   tomorrow: (o) => working(o) && o.dueDate === addDays(todayISO(), 1),
   ready: (o) => o.status === 'ready',
+  trialToday: (o) => isOpen(o) && o.trialDate === todayISO(),
 };
 // Today's money, counted here from today's payments, so it is "today" by this phone's clock.
 const moneyToday = () => todaysPayments().reduce((s, p) => s + p.amount, 0);
+// "Cash ₹500, UPI ₹300": only the ways money actually came in today.
+const moneySplit = () => ['cash', 'upi', 'card'].map((m) => [m, todaysPayments().filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0)])
+  .filter(([, v]) => v > 0).map(([m, v]) => `${t(`m_${m}`)} ${money(v)}`).join(', ');
+
+// Ready orders the customer has not been told about, and ones told 3 or more days ago and not collected.
+const notTold = () => S.data.orders.filter((o) => o.status === 'ready' && !o.notifiedOn);
+const toRemind = () => S.data.orders.filter((o) => o.status === 'ready' && o.notifiedOn && o.notifiedOn <= addDays(todayISO(), -3));
 
 function renderToday() {
-  const groups = { late: 'late', 'due-today': 'dueToday', tomorrow: 'tomorrow', ready: 'ready' };
+  const groups = { 'trial-today': 'trialToday', late: 'late', 'due-today': 'dueToday', tomorrow: 'tomorrow', ready: 'ready' };
   const lists = Object.fromEntries(Object.entries(groups).map(([id, f]) => [id, S.data.orders.filter(DAY_FILTERS[f])]));
   for (const [id, list] of Object.entries(lists)) $(`#${id}`).innerHTML = listOrEmpty(list);
+  $('#count-trial').textContent = lists['trial-today'].length || '';
+  $('#sec-trial').hidden = !lists['trial-today'].length;
   $('#count-late').textContent = lists.late.length || '';
   $('#count-due').textContent = lists['due-today'].length || '';
   $('#count-tomorrow').textContent = lists.tomorrow.length || '';
   $('#count-ready').textContent = lists.ready.length || '';
-  // Late and tomorrow show only when there is something in them
   $('#sec-late').hidden = !lists.late.length;
   $('#sec-tomorrow').hidden = !lists.tomorrow.length;
   $('#money-today').textContent = t('moneyToday', { amount: num(moneyToday()) });
   $('#count-orders').textContent = S.data.orders.filter(isOpen).length || '';
 }
 
-// Home: one way in to the counter, today's money, the day's work in four counts, who owes, and what just happened.
+// Home: the way in to the counter, today's money, the day's work as counts, who owes, and what just happened.
 function renderHome() {
   $('#home-money').textContent = t('moneyCollected', { amount: num(moneyToday()) });
+  $('#home-split').textContent = moneySplit();
   const tiles = [['late', 'late'], ['dueToday', 'dueToday'], ['ready', 'readyCollect'], ['tomorrow', 'tomorrow']];
+  // A trial today gets its own count, only on days that have one
+  if (S.data.orders.some(DAY_FILTERS.trialToday)) tiles.unshift(['trialToday', 'trialToday']);
+  $('#home-tiles').style.setProperty('--tiles', tiles.length);
   $('#home-tiles').innerHTML = tiles.map(([f, label]) => {
     const n = S.data.orders.filter(DAY_FILTERS[f]).length;
     return `<button type="button" class="tile${n && f === 'late' ? ' is-late' : ''}${n && f === 'ready' ? ' is-ready' : ''}" data-day-filter="${f}">
@@ -324,6 +418,10 @@ function renderHome() {
   const collect = $('#home-collect');
   collect.textContent = !owers.length ? t('nothingToCollect') : t(owers.length === 1 ? 'toCollect1' : 'toCollect', { amount: num(total), n: owers.length });
   collect.disabled = !owers.length;
+  const tell = notTold().length, remind = toRemind().length;
+  const notify = $('#home-notify');
+  notify.hidden = !tell && !remind;
+  notify.textContent = tell ? t(tell === 1 ? 'notTold1' : 'notTold', { n: tell }) : `${t('toRemind')}: ${remind}`;
   // Recent: the latest orders and payments, newest day first
   const events = [
     ...S.data.orders.map((o) => ({ day: o.createdOn, rank: 0, id: o.id, html: orderLi(o) })),
@@ -343,15 +441,21 @@ function table(head, rows, attr) {
 const ORDER_FILTERS = {
   all: () => true, open: isOpen, ready: (o) => o.status === 'ready',
   delivered: (o) => o.status === 'delivered', cancelled: (o) => o.status === 'cancelled',
-  late: DAY_FILTERS.late, dueToday: DAY_FILTERS.dueToday, tomorrow: DAY_FILTERS.tomorrow,
+  late: DAY_FILTERS.late, dueToday: DAY_FILTERS.dueToday, tomorrow: DAY_FILTERS.tomorrow, trialToday: DAY_FILTERS.trialToday,
 };
 // Filters reached from Home rather than the row of buttons; shown as a chip that clears them.
-const CHIP_FILTERS = { late: 'late', dueToday: 'dueToday', tomorrow: 'tomorrow' };
+const CHIP_FILTERS = { late: 'late', dueToday: 'dueToday', tomorrow: 'tomorrow', trialToday: 'trialToday' };
+const tailors = () => S.data.tailors ?? [];
+const byTailor = (o) => !S.tailorFilter || (S.tailorFilter === 'none' ? !o.tailorId : o.tailorId === Number(S.tailorFilter));
 const dueCell = (amount) => (amount > 0 ? `<span class="owed">${money(amount)}</span>` : `<span class="muted">${money(0)}</span>`);
 
 function renderOrders() {
   const q = S.orderQuery.trim().toLowerCase();
-  const orders = S.data.orders.filter(ORDER_FILTERS[S.orderFilter]).filter((o) => !q
+  const tf = $('#tailor-filter');
+  $('#tailor-filter-wrap').hidden = !tailors().length;
+  tf.innerHTML = [['', t('allTailors')], ...tailors().map((x) => [String(x.id), x.name]), ['none', t('notAssigned')]]
+    .map(([v, l]) => `<option value="${esc(v)}"${v === S.tailorFilter ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const orders = S.data.orders.filter(ORDER_FILTERS[S.orderFilter]).filter(byTailor).filter((o) => !q
     || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || String(o.id) === q.replace(/^#/, ''));
   $$('#order-filter [data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === S.orderFilter)));
   const chip = $('#order-chip');
@@ -383,7 +487,7 @@ function renderCustomers() {
     [[t('name'), 'lead'], [t('measured'), 'meas'], [t('openOrders'), 'num'], [t('due'), 'num due']],
     customers.map((c) => {
       const m = S.data.measurements.filter((x) => x.customerId === c.id)
-        .map((x) => `<span class="mchip">${esc(serviceName(serviceByKey(x.garment)))}</span>`).join('');
+        .map((x) => `<span class="mchip">${esc(garmentName(serviceByKey(x.garment)))}</span>`).join('');
       const open = S.data.orders.filter((o) => o.customerId === c.id && isOpen(o));
       return [
         [`<strong>${esc(c.name)}</strong><div class="sub">${esc(fmtPhone(c.phone))}</div>`, 'lead'],
@@ -395,11 +499,17 @@ function renderCustomers() {
   ) : empty(t('noResults'), 'search', true);
 }
 
-// The rate list: two groups, a name and its price. Tapping a price lets it be changed.
+// The rate list: women's garments, men's garments, extra work; a name and its price.
+// Tapping a price lets it be changed. A garment for anyone ('all') sits with the women's.
+const PRICE_GROUPS = [
+  ['wearWomen', (s) => s.kind === 'garment' && s.wear !== 'men'],
+  ['wearMen', (s) => s.kind === 'garment' && s.wear === 'men'],
+  ['kind_addon', (s) => s.kind !== 'garment'],
+];
 function renderPrices() {
-  $('#prices-table').innerHTML = ['garment', 'addon'].map((kind) => `<section class="rate-group">
-    <h2>${esc(t(`kind_${kind}`))}</h2>
-    <ul>${S.data.services.filter((s) => s.kind === kind).map((s) => `<li class="rate">
+  $('#prices-table').innerHTML = PRICE_GROUPS.filter(([, has]) => S.data.services.some(has)).map(([title, has]) => `<section class="rate-group">
+    <h2>${esc(t(title))}</h2>
+    <ul>${S.data.services.filter(has).map((s) => `<li class="rate">
       <span class="rate-name">${esc(serviceName(s))}</span>
       <button type="button" class="rate-price" data-price-of="${s.id}" aria-label="${esc(t('priceOf', { name: serviceName(s) }))}">${money(s.price)}${icon('pencil')}</button>
     </li>`).join('')}</ul>
@@ -436,12 +546,20 @@ function editPrice(btn) {
 
 const greeting = () => { const h = new Date().getHours(); return t(h < 12 ? 'goodMorning' : h < 17 ? 'goodAfternoon' : 'goodEvening'); };
 
+// Orders' line under the title: how many are in progress, or with a tailor filter, "Ravi: 3 orders"
+function ordersSub() {
+  const x = S.tailorFilter && S.tailorFilter !== 'none' ? tailors().find((y) => String(y.id) === S.tailorFilter) : null;
+  if (!x) return t('ordersSub', { open: S.data.orders.filter(isOpen).length });
+  const n = S.data.orders.filter(ORDER_FILTERS[S.orderFilter]).filter(byTailor).length;
+  return t(n === 1 ? 'tailorSub1' : 'tailorSub', { name: x.name, n });
+}
+
 // The title says the tab, except on Home, which greets with the date under it.
 function renderHeader() {
   const counter = S.tab === 'counter';
   $('#page-title').textContent = S.tab === 'home' ? greeting() : t(S.tab);
   $('#page-sub').textContent = S.tab === 'home' || counter ? longToday()
-    : S.data && S.tab === 'orders' ? t('ordersSub', { open: S.data.orders.filter(isOpen).length }) : '';
+    : S.data && S.tab === 'orders' ? ordersSub() : '';
   $('#money-today').hidden = !counter || !S.data;
   // On the counter the mic's own language button is the one to use
   $('#lang-wrap').hidden = counter;
@@ -463,11 +581,12 @@ function showTab(tab, { history: how = 'push' } = {}) {
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
   renderHeader();
   window.scrollTo({ top: 0 });
+  applyDock();
 }
 
 // ---------------------------------------------------------------- what can I say
-// EXAMPLES come in the same order in every language: order, measurements, payment, stage, two questions.
-const EXAMPLE_KINDS = ['new_order', 'measurement', 'payment', 'status', 'question', 'question'];
+// EXAMPLES come in the same order in every language: order, measurements, payment, stage, two questions, order.
+const EXAMPLE_KINDS = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order'];
 function renderExamples() {
   const groups = [];
   EXAMPLES[S.lang].forEach((ex, i) => {
@@ -517,11 +636,24 @@ function orderSheet(o, owedAsk) {
       <h3>${esc(t('items'))}</h3>
       <div class="lines">
         ${o.items.map((i) => `<div class="line"><span>${i.qty}× ${esc(serviceName(serviceById(i.serviceId)))}</span><span class="num">${money(i.qty * i.price)}</span></div>`).join('')}
+        ${o.discount > 0 ? `<div class="line"><span>${esc(t('discount'))}</span><span class="num">−${money(o.discount)}</span></div>` : ''}
         <div class="line sum"><span>${esc(t('total'))}</span><span class="num">${money(o.total)}</span></div>
         <div class="line"><span>${esc(t('paid'))}</span><span class="num">${money(o.paid)}</span></div>
         <div class="line big"><span>${esc(t('balance'))}</span><span class="num${owes(o) ? ' owed' : ''}">${money(o.balance)}</span></div>
       </div>
       <div class="line"><span class="muted">${esc(t('readyOn'))}</span><span class="${isLate(o) ? 'late' : ''}">${esc(fmtDate(o.dueDate))}${isLate(o) ? ` <span class="late-tag">${esc(t('late'))}</span>` : ''}</span></div>
+      ${o.trialDate ? `<div class="line" data-trial><span class="muted">${esc(t('trialDate'))}</span><span>${esc(fmtDate(o.trialDate))}</span></div>` : ''}
+      ${tailors().length ? `<label class="line assign"><span class="muted">${esc(t('assignedTo'))}</span>
+        <select data-assign="${o.id}">${[['', t('notAssigned')], ...tailors().map((x) => [String(x.id), x.name])]
+          .map(([v, l]) => `<option value="${esc(v)}"${String(o.tailorId ?? '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
+    </div>
+    <div class="sheet-section">
+      <h3>${esc(t('photos'))}</h3>
+      <div class="thumbs">
+        ${(o.photos ?? []).map((p) => `<button type="button" class="thumb" data-photo="${p.id}" data-url="${esc(p.url)}"><img src="${esc(p.url)}" alt="" loading="lazy"></button>`).join('')}
+        <label class="thumb add-photo">${icon('plus')}<span>${esc(t('addPhoto'))}</span>
+          <input type="file" accept="image/*" capture="environment" data-photo-for="${o.id}" hidden></label>
+      </div>
     </div>
     ${owes(o) ? `<div class="sheet-section">
       <h3>${esc(t('recordPayment'))}</h3>
@@ -532,7 +664,11 @@ function orderSheet(o, owedAsk) {
       </form>
     </div>` : ''}
     ${o.spoken ? `<div class="sheet-section"><h3>${esc(t('takenByVoice'))}</h3><blockquote class="spoken">${esc(o.spoken)}</blockquote></div>` : ''}
+    <div class="sheet-section">
+      <details class="timeline" data-history="${o.id}"><summary>${esc(t('history'))}</summary><ol class="tl"></ol></details>
+    </div>
     <div class="sheet-section sheet-foot">
+      <button type="button" class="btn small" data-action="read-order">${icon('speaker')}${esc(t('readToMe'))}</button>
       ${o.status !== 'cancelled' ? `<button type="button" class="btn small" data-action="edit-order">${icon('pencil')}${esc(t('edit'))}</button>` : ''}
       ${isOpen(o) ? `<button type="button" class="link-btn quiet danger" data-set-stage="cancelled">${icon('x')}<span class="label">${esc(t('cancelOrder'))}</span></button>` : ''}
     </div>`;
@@ -549,10 +685,10 @@ function customerSheet(c) {
         <div><dt>${esc(t('due'))}</dt><dd class="${owed > 0 ? 'owed' : ''}">${money(owed)}</dd></div>
       </dl>
     </div>
-    <div class="sheet-section">
+    <div class="sheet-section" id="sheet-measures">
       <h3>${esc(t('measured'))}</h3>
       ${measures.length ? measures.map((m) => `<div class="measure-card">
-        <div class="line"><strong>${esc(serviceName(serviceByKey(m.garment)))}</strong><span class="meta">${esc(t('measTaken', { date: fmtDate(m.takenOn), unit: t(`unit_${m.unit}`) }))}</span></div>
+        <div class="line"><strong>${esc(garmentName(serviceByKey(m.garment)))}</strong><span class="meta">${esc(t('measTaken', { date: fmtDate(m.takenOn), unit: t(`unit_${m.unit}`) }))}</span></div>
         <dl class="kv">${Object.entries(m.values).map(([k, v]) => `<div><dt>${esc(t(`f_${k}`))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       </div>`).join('') : `<p class="muted">${esc(t('noMeasurements'))}</p>`}
     </div>
@@ -574,14 +710,35 @@ function paymentsSheet() {
         <span class="num pay-amt">${money(p.amount)}</span>
         <button type="button" class="btn small" data-undo-payment="${p.id}">${esc(t('undo'))}</button>
       </li>`).join('')}</ul>
-      <div class="line big pay-total"><span>${esc(t('total'))}</span><span class="num">${money(list.reduce((s, p) => s + p.amount, 0))}</span></div>`
+      <div class="line big pay-total"><span>${esc(t('total'))}</span><span class="num">${money(list.reduce((s, p) => s + p.amount, 0))}</span></div>
+      <p class="split" data-split>${esc(moneySplit())}</p>`
     : `<p class="muted">${esc(t('noPaymentsToday'))}</p>`}
     </div>`;
+}
+
+// Tell customers their order is ready: one Send per order opens WhatsApp, then it is marked as told.
+function notifySheet() {
+  const row = (o, remind) => {
+    const sent = S.notifySent.has(o.id);
+    const text = t(remind ? 'remindMsg' : 'readyMsg', { name: o.customer, id: o.id });
+    const action = sent ? `<span class="sent">${icon('check')}${esc(t('sent'))}</span>`
+      : phone10(o.phone) ? `<a class="btn small wa" href="${waLink(o.phone, text)}" target="_blank" rel="noopener" data-notify="${o.id}">${icon('chat')}${esc(t(remind ? 'remind' : 'send'))}</a>`
+        : `<span class="muted">${esc(t('noPhone'))}</span>`;
+    return `<li><button type="button" class="row-link" data-open-order="${o.id}"><span class="who">#${o.id} ${esc(o.customer)}</span>
+      <span class="sub">${esc(itemsText(o))}</span></button>${action}</li>`;
+  };
+  // Rows sent in this sitting stay in the list, ticked
+  const tell = S.data.orders.filter((o) => o.status === 'ready' && (!o.notifiedOn || S.notifySent.has(o.id)) && !toRemind().includes(o));
+  const remind = toRemind();
+  return `${sheetHead(esc(t('tellTitle')))}
+    <div class="sheet-section">${tell.length ? `<ul class="pay-list notify-list">${tell.map((o) => row(o, false)).join('')}</ul>` : `<p class="muted">${esc(t('noOrders'))}</p>`}</div>
+    ${remind.length ? `<div class="sheet-section"><h3>${esc(t('toRemind'))}</h3><ul class="pay-list notify-list">${remind.map((o) => row(o, true)).join('')}</ul></div>` : ''}`;
 }
 
 function openSheet(kind, id, extra = {}) {
   let html;
   if (kind === 'payments') html = paymentsSheet();
+  else if (kind === 'notify') html = notifySheet();
   else {
     const thing = kind === 'order' ? orderById(id) : customerById(id);
     if (!thing) return;
@@ -658,7 +815,16 @@ const select = (k, values, current, label) => `<select data-k="${k}">${values.ma
 
 // An item keeps the price it was taken at (an order being changed); a new one takes today's price.
 const itemPrice = (it) => it.price ?? serviceById(it.serviceId)?.price ?? 0;
-const draftTotal = (d) => (d.items ?? []).reduce((sum, it) => sum + itemPrice(it) * it.qty, 0);
+const itemsSum = (d) => (d.items ?? []).reduce((sum, it) => sum + itemPrice(it) * it.qty, 0);
+const draftTotal = (d) => Math.max(0, itemsSum(d) - (Number(d.discount) || 0));
+// A final price said aloud ("650 final") becomes the discount that gets there; a tailor's name, the tailor.
+function settleDraft(d) {
+  if (!d || ![...HAS_ITEMS, 'assign_tailor'].includes(d.intent)) return d;
+  if (d.finalPrice != null && Number.isFinite(Number(d.finalPrice))) { d.discount = Math.max(0, itemsSum(d) - Number(d.finalPrice)); delete d.finalPrice; }
+  if (d.tailorId == null && d.tailorName) d.tailorId = tailors().find((x) => x.name.toLowerCase() === String(d.tailorName).toLowerCase())?.id ?? null;
+  if (d.tailorId != null && !d.tailorName) d.tailorName = tailors().find((x) => x.id === d.tailorId)?.name ?? null;
+  return d;
+}
 
 function itemsField() {
   const rows = (S.draft.items ?? []).map((it, i) => `<tr data-row="${i}" data-sid="${esc(it.serviceId)}" data-price="${it.price ?? ''}">
@@ -669,7 +835,7 @@ function itemsField() {
     </tr>`).join('');
   return `<div class="field"><span>${esc(t('items'))}</span>
     <table class="items"><tbody>${rows}</tbody>
-      <tfoot><tr><td colspan="2"><button type="button" class="link-btn" data-action="add-item">${icon('plus')}${esc(t('addItem'))}</button></td><td class="num total">${money(draftTotal(S.draft))}</td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="2"><button type="button" class="link-btn" data-action="add-item">${icon('plus')}${esc(t('addItem'))}</button></td><td class="num total" data-total>${totalText(S.draft)}</td><td></td></tr></tfoot>
     </table></div>`;
 }
 
@@ -677,23 +843,47 @@ function itemsField() {
 const dueLabel = (iso) => (iso ? t('readyOnDate', { date: fmtDate(iso) }) : t('readyOn'));
 const dueField = (d) => fieldWrap(dueLabel(d.dueDate), `<input data-k="dueDate" type="date" value="${esc(d.dueDate)}">`);
 
+// "₹780 − ₹50 = ₹730" once there is a discount, else just the total.
+const totalText = (d) => (Number(d.discount) > 0 ? `${money(itemsSum(d))} − ${money(d.discount)} = ${money(draftTotal(d))}` : money(draftTotal(d)));
+
+// Discount, trial date and tailor: shown when they have a value, else behind a small link,
+// so a plain order stays a short card.
+function orderExtras(d) {
+  const showDiscount = Number(d.discount) > 0 || d.showDiscount;
+  const showTrial = Boolean(d.trialDate) || d.showTrial;
+  const fields = [
+    showDiscount ? fieldWrap(t('discount'), `<input data-k="discount" type="number" min="0" inputmode="numeric" value="${esc(d.discount || '')}">`) : '',
+    showTrial ? fieldWrap(d.trialDate ? t('trialOn', { date: fmtDate(d.trialDate) }) : t('trialDate'), `<input data-k="trialDate" type="date" value="${esc(d.trialDate)}">`) : '',
+    tailors().length ? fieldWrap(t('tailor'), select('tailorId', ['', ...tailors().map((x) => String(x.id))], String(d.tailorId ?? ''),
+      (v) => (v ? tailors().find((x) => String(x.id) === v)?.name : t('notAssigned')))) : '',
+  ].filter(Boolean);
+  const links = [
+    showDiscount ? '' : `<button type="button" class="link-btn" data-action="add-discount">${icon('plus')}${esc(t('addDiscount'))}</button>`,
+    showTrial ? '' : `<button type="button" class="link-btn" data-action="add-trial">${icon('plus')}${esc(t('addTrial'))}</button>`,
+  ].filter(Boolean);
+  return `${fields.length ? `<div class="grid-2">${fields.join('')}</div>` : ''}${links.length ? `<div class="add-links">${links.join('')}</div>` : ''}`;
+}
+
+// A repeat order says which order it copies; the items stay editable as usual.
+const repeatNote = (d) => (d.repeatOf ? `<p class="note">${icon('refresh')}<span>${esc(t('sameAs', { id: d.repeatOf }))}</span></p>` : '');
+
 function bodyFor(d) {
   if (d.intent === 'new_order') {
-    return `${customerField()}${itemsField()}
+    return `${repeatNote(d)}${customerField()}${itemsField()}
       <div class="grid-2">
         ${dueField(d)}
         ${fieldWrap(t('advance'), `<input data-k="advance" type="number" min="0" inputmode="numeric" value="${esc(d.advance)}">`)}
-      </div>`;
+      </div>${orderExtras(d)}`;
   }
-  if (d.intent === 'edit_order') return `${customerField()}${itemsField()}<div class="grid-2">${dueField(d)}</div>`;
+  if (d.intent === 'edit_order') return `${customerField()}${itemsField()}<div class="grid-2">${dueField(d)}</div>${orderExtras(d)}`;
   if (d.intent === 'measurement') {
     const garments = S.data.services.filter((s) => s.kind === 'garment');
     return `${customerField()}
       <div class="grid-2">
-        ${fieldWrap(t('garment'), select('garment', garments.map((g) => g.key), d.garment ?? garments[0].key, (k) => serviceName(serviceByKey(k))))}
+        ${fieldWrap(t('garment'), select('garment', garments.map((g) => g.key), d.garment ?? garments[0].key, (k) => garmentName(serviceByKey(k))))}
         ${fieldWrap(t('unit'), select('unit', ['in', 'cm'], d.unit ?? 'in', (u) => t(`unit_${u}`)))}
       </div>
-      <div class="measure-grid">${MEASURE_FIELDS.map((f) => fieldWrap(t(`f_${f}`),
+      <div class="measure-grid">${measureFieldsFor(d).map((f) => fieldWrap(t(`f_${f}`),
         `<input data-k="m_${f}" type="number" step="0.25" min="0" inputmode="decimal" value="${esc(d.values?.[f])}">`)).join('')}</div>`;
   }
   if (d.intent === 'payment') {
@@ -703,13 +893,19 @@ function bodyFor(d) {
         ${fieldWrap(t('method'), select('method', ['cash', 'upi', 'card'], d.method ?? 'cash', (m) => t(`m_${m}`)))}
       </div>`;
   }
+  if (d.intent === 'assign_tailor') {
+    return `${d.orderId ? whoField(d) : customerField()}${orderField(false)}
+      ${fieldWrap(t('tailor'), select('tailorId', ['', ...tailors().map((x) => String(x.id))], String(d.tailorId ?? ''),
+        (v) => (v ? tailors().find((x) => String(x.id) === v)?.name : t('notAssigned'))))}`;
+  }
   if (d.intent === 'status') {
     return `${d.orderId ? whoField(d) : customerField()}${orderField(false)}
       ${fieldWrap(t('stage'), select('status', ['received', 'cutting', 'stitching', 'ready', 'delivered', 'cancelled'], d.status, (s) => t(`st_${s}`)))}`;
   }
   if (d.intent === 'question') {
     const orders = (d.answer?.orderIds ?? []).map(orderById).filter(Boolean);
-    return `<p class="answer">${esc(replyText(d.answer))}</p>${orders.length ? `<ul class="order-list answer-list">${orders.map(orderLi).join('')}</ul>` : ''}`;
+    return `<p class="answer">${esc(askText(d.answer))}</p>${orders.length ? `<ul class="order-list answer-list">${orders.map(orderLi).join('')}</ul>` : ''}
+      <button type="button" class="link-btn ask-more" data-action="ask-home">${icon('chat')}${esc(t('askMoreHome'))}</button>`;
   }
   return `<p class="answer">${esc(t('unknownHint'))}</p>
     <div class="retry">
@@ -729,6 +925,7 @@ function draftSummary(d) {
   if (HAS_ITEMS.includes(d.intent)) {
     const n = (d.items ?? []).reduce((s, it) => s + Number(it.qty || 0), 0);
     parts.push(n === 1 ? t('itemsCount1') : t('itemsCount', { n }), money(draftTotal(d)));
+    if (Number(d.discount) > 0) parts.push(t('discountAmt', { amount: num(d.discount) }));
     if (d.advance) parts.push(t('advanceAmt', { amount: num(d.advance) }));
     if (d.dueDate) parts.push(fmtDate(d.dueDate));
   }
@@ -737,11 +934,14 @@ function draftSummary(d) {
   }
   if (d.intent === 'payment') parts.push(d.amount ? money(d.amount) : '', d.method ? t(`m_${d.method}`) : '', d.orderId ? `#${d.orderId}` : '');
   if (d.intent === 'status') parts.push(d.orderId ? `#${d.orderId}` : '', d.status ? t(`st_${d.status}`) : '');
+  if (d.intent === 'assign_tailor') parts.push(d.orderId ? `#${d.orderId}` : '', d.tailorName ?? '');
   return parts.filter(Boolean);
 }
 
 function draftTitle(d) {
-  return d.intent === 'edit_order' ? t('edit_order', { id: d.orderId }) : t(d.intent);
+  if (d.intent === 'edit_order') return t('edit_order', { id: d.orderId });
+  if (d.intent === 'assign_tailor' && d.orderId && d.tailorName) return t('giveOrderTo', { id: d.orderId, name: d.tailorName });
+  return t(d.intent);
 }
 
 function renderDraft() {
@@ -796,6 +996,12 @@ function readDraft() {
       return { serviceId, key: s?.key, kind: s?.kind, qty: Number(val('qty', row)) || 1, ...(keep ? { price: Number(row.dataset.price) } : {}) };
     });
     d.dueDate = val('dueDate') || null;
+    if (val('discount') !== undefined) d.discount = Math.max(0, Number(val('discount')) || 0);
+    if (val('trialDate') !== undefined) d.trialDate = val('trialDate') || null;
+    if (val('tailorId') !== undefined) {
+      d.tailorId = val('tailorId') ? Number(val('tailorId')) : null;
+      d.tailorName = tailors().find((x) => x.id === d.tailorId)?.name ?? null; // the box wins over the name that was said
+    }
   }
   if (d.intent === 'new_order') d.advance = val('advance') ? Number(val('advance')) : null;
   if (d.intent === 'measurement') {
@@ -805,6 +1011,10 @@ function readDraft() {
   }
   if (d.intent === 'payment') { d.amount = Number(val('amount')) || null; d.method = val('method'); }
   if (d.intent === 'status') d.status = val('status');
+  if (d.intent === 'assign_tailor' && val('tailorId') !== undefined) {
+    d.tailorId = val('tailorId') ? Number(val('tailorId')) : null;
+    d.tailorName = tailors().find((x) => x.id === d.tailorId)?.name ?? null;
+  }
   if (val('orderId') !== undefined) d.orderId = val('orderId') ? Number(val('orderId')) : null;
 }
 
@@ -812,6 +1022,7 @@ function readDraft() {
 const FIELD_CONTROLS = {
   customer: ['newName', 'customer'], items: ['serviceId', 'qty'], order: ['orderId'], amount: ['amount'],
   garment: ['garment'], values: MEASURE_FIELDS.map((f) => `m_${f}`), status: ['status'], due: ['dueDate'], advance: ['advance'],
+  discount: ['discount'], trial: ['trialDate'], tailor: ['tailorId'],
 };
 const PROBLEM_FIELDS = { overpaid: ['amount', 'advance'], order_closed: ['order', 'status'], below_paid: ['items'] };
 
@@ -939,7 +1150,7 @@ function editOrder(o) {
     intent: 'edit_order', orderId: o.id, text: '',
     customer: { id: o.customerId, name: o.customer, phone: o.phone },
     items: o.items.map((i) => ({ serviceId: i.serviceId, qty: i.qty, price: i.price })),
-    dueDate: o.dueDate,
+    dueDate: o.dueDate, discount: o.discount || 0, trialDate: o.trialDate ?? null, tailorId: o.tailorId ?? null,
   };
   $('#sheet').close();
   showTab('counter');
@@ -949,8 +1160,8 @@ function editOrder(o) {
   if (before) toast(t('cardPutAside'), { ms: 8000, action: { label: t('undo'), run: () => { S.draft = before; renderDraft(); showDraft(); } } });
 }
 
-// The card said back in a few words, so it can be checked without looking: "Lakshmi, 2 Blouse
-// stitching, Fri, 4 Dec, advance ₹300. Say save." After a correction, only what changed is said.
+// The card said back in a few words, so it can be checked without looking: "Lakshmi, 2 Blouse,
+// ready Fri, 4 Dec, advance ₹300. Say save." After a correction, only what changed is said.
 const AMENDABLE = ['new_order', 'edit_order', 'payment', 'measurement', 'status'];
 function readBack(d, changed, prev) {
   const name = d.customer?.name ?? d.newCustomer?.name ?? '';
@@ -969,14 +1180,20 @@ function readBack(d, changed, prev) {
     garment: serviceName(serviceByKey(d.garment)),
     status: d.status ? stageWord(d.status) : '',
     orderId: d.orderId ? `${t('order')} ${d.orderId}` : '',
+    discount: Number(d.discount) > 0 ? t('discountAmt', { amount: num(d.discount) }) : '',
+    trialDate: d.trialDate ? t('trialOn', { date: fmtDate(d.trialDate) }) : '',
+    tailorId: tailors().find((x) => x.id === d.tailorId)?.name ?? '',
   };
   part.fullBalance = part.amount;
+  part.finalPrice = part.discount;
+  part.tailorName = part.tailorId;
   let parts;
   if (changed) parts = [...new Set(changed)].map((c) => part[c]);
-  else if (d.intent === 'new_order') parts = [name, part.items, part.dueDate, part.advance];
+  else if (d.intent === 'new_order') parts = [name, part.items, part.dueDate, part.discount, part.advance];
   else if (d.intent === 'payment') parts = [name, part.amount, part.method];
   else if (d.intent === 'measurement') parts = [`${name} ${part.garment}`.trim(), valuesSaid(false)];
   else if (d.intent === 'status') parts = [d.orderId ? t('rbStatus', { id: d.orderId, status: part.status }) : `${name} ${part.status}`];
+  else if (d.intent === 'assign_tailor') parts = [draftTitle(d)];
   else return '';
   const said = [...new Set(parts.filter(Boolean))].join(', ');
   return said ? `${said}. ${t('saySave')}` : '';
@@ -987,6 +1204,7 @@ const CHANGED_KEYS = {
   advance: ['advance'], dueDate: ['dueDate'], items: ['serviceId', 'qty'], customer: ['customer', 'newName'], phone: ['newPhone'],
   amount: ['amount'], method: ['method'], fullBalance: ['amount'], values: MEASURE_FIELDS.map((f) => `m_${f}`),
   unit: ['unit'], garment: ['garment'], status: ['status'], orderId: ['orderId'],
+  discount: ['discount'], finalPrice: ['discount'], trialDate: ['trialDate'], tailorName: ['tailorId'], tailorId: ['tailorId'],
 };
 function flashChanged(changed) {
   const boxes = new Set(changed.flatMap((c) => CHANGED_KEYS[c] ?? []).flatMap((k) => $$(`#draft [data-k="${k}"]`))
@@ -1027,6 +1245,9 @@ async function understand(text, { spoken = false, typed = false } = {}) {
   }
   if (!draft) { renderDraft(); return; } // put back whatever was on the card before
   $('#type-input').value = '';
+  settleDraft(draft);
+  // Asked to go somewhere ("show late orders"): go there, say so, and leave the card as it was
+  if (draft.intent === 'navigate') { S.draft = prev ?? null; renderDraft(); navigate(draft, spoken); return; }
   if (changed?.length && prev) {
     // A correction: the same card with those fields changed, and only they are said back
     S.draft = { ...draft, ...(prev.allowOwed ? { allowOwed: true } : {}) };
@@ -1056,6 +1277,8 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const setConsole = (state) => { $('#console').dataset.state = state; };
 
 function setListening(on) {
+  $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
+  $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
   $('#mic').setAttribute('aria-pressed', String(on));
@@ -1077,6 +1300,7 @@ function listenInBrowser() {
       else interim += e.results[i][0].transcript;
     }
     $('#transcript').textContent = finalText + interim;
+    if (S.listenFor === 'ask') askInput().value = finalText + interim;
   };
   rec.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast(t('micBlocked'), 7000);
@@ -1085,7 +1309,7 @@ function listenInBrowser() {
   rec.onend = () => {
     setListening(false);
     const text = finalText.trim() || $('#transcript').textContent.trim();
-    if (text) understand(text, { spoken: true });
+    if (text) heard(text);
   };
   $('#transcript').textContent = '';
   S.rec = rec;
@@ -1125,7 +1349,7 @@ async function listenRecorded(engine) {
       const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
-      if (body.text) await understand(body.text, { spoken: true });
+      if (body.text) await heard(body.text);
     } catch (e) {
       const msg = e.status === 502 && !ERR_ALIAS[e.body?.error] ? t('speechFailed') : problemText(e);
       toast(msg, 7000);
@@ -1159,6 +1383,8 @@ function setMode(mode) {
 // The screen and the listening language are one choice, made from the header, the mic, or a retry.
 function setLang(lang) {
   if (!LANGS[lang]) return;
+  // Ask keeps what was said before; a thin line marks where the new language starts
+  if (lang !== S.lang && $('#ask-thread .bubble')) { const d = document.createElement('p'); d.className = 'ask-divider'; d.lang = lang; d.textContent = translate(lang, 'askLangChanged'); $('#ask-thread').append(d); saveAsk(); }
   if (S.draft) readDraft();
   S.lang = lang;
   remember('lang', lang);
@@ -1193,19 +1419,424 @@ function askLanguage() {
 // Welcome, once: what it does, three steps, two sentences to try.
 function showWelcome() {
   remember('welcomed', '1');
-  $('#welcome-examples').innerHTML = [EXAMPLES[S.lang][0], EXAMPLES[S.lang][4]].map((ex) => `<button type="button" class="chip">${esc(ex)}</button>`).join('');
+  $('#welcome-examples').innerHTML = [EXAMPLES[S.lang][0], EXAMPLES[S.lang][4]].map((ex) => `<button type="button" class="chip">${esc(ex)}</button>`).join('')
+    + `<button type="button" class="chip ask-chip" data-welcome-ask>${icon('chat')}${esc(t('askQ_money'))}</button>`;
   $('#welcome').showModal();
   $('#welcome [data-welcome="start"]').focus();
 }
 
+// ---------------------------------------------------------------- Ask about your shop
+// One conversation, in one box, shown two ways. On a wide screen the box is docked beside the page
+// (open or folded to a slim "Ask" tab, remembered per page). On a phone or narrow screen it opens as
+// a sheet from the header's Ask button or Home's bar. Answers come from the shop's own data; the
+// thread lasts the session, even across a reload. Spoken questions get spoken answers.
+const ASK_CHIPS = ['money', 'owes', 'late', 'tailor', 'picked', 'best'];
+const WIDE = window.matchMedia('(min-width: 1100px)');
+const DOCK_OPEN_BY_DEFAULT = ['home', 'orders', 'customers'];
+const askChipsHtml = () => ASK_CHIPS.map((c) => `<button type="button" class="chip ask-chip" data-ask="${c}">${esc(t(`askChip_${c}`))}</button>`).join('');
+const renderAskChips = () => { $('#ask-chips').innerHTML = askChipsHtml(); $('#ask-panel-chips').innerHTML = askChipsHtml(); renderAskEarlier(); renderAskClose(); };
+const askInput = () => (WIDE.matches || $('#ask-panel').open ? $('#ask-panel-input') : $('#ask-input'));
+
+let dockPrefs = {};
+try { dockPrefs = JSON.parse(remember('askDock') || '{}') ?? {}; } catch { dockPrefs = {}; }
+const dockWanted = (tab) => dockPrefs[tab] ?? DOCK_OPEN_BY_DEFAULT.includes(tab);
+
+// The box lives in the dock on a wide screen and in the sheet otherwise
+function placeAsk() {
+  const box = $('#ask-box');
+  if (WIDE.matches) {
+    if ($('#ask-panel').open) $('#ask-panel').close();
+    if (box.parentElement !== $('#ask-dock')) $('#ask-dock').append(box);
+  } else if (box.parentElement !== $('#ask-panel')) $('#ask-panel').append(box);
+  renderAskClose();
+  applyDock();
+}
+
+// Open or folded for this page. On the Counter the card keeps at least 520px: if the open panel
+// would squeeze it, the panel folds by itself.
+function applyDock() {
+  const app = $('.app');
+  const open = WIDE.matches && dockWanted(S.tab);
+  app.classList.toggle('ask-open', open);
+  app.classList.toggle('ask-folded', WIDE.matches && !open);
+  if (open && S.tab === 'counter' && $('#tab-counter .counter-main').getBoundingClientRect().width < 520) {
+    app.classList.remove('ask-open');
+    app.classList.add('ask-folded');
+  }
+}
+
+function setDock(open) {
+  dockPrefs[S.tab] = open;
+  remember('askDock', JSON.stringify(dockPrefs));
+  applyDock();
+}
+
+function renderAskClose() {
+  const label = t(WIDE.matches ? 'askHide' : 'close');
+  $('#ask-close-label').textContent = label;
+  $('#ask-close').title = label;
+}
+
+const scrollAsk = () => { const th = $('#ask-thread'); th.scrollTop = th.scrollHeight; };
+
+function openAskPanel({ focusInput = true } = {}) {
+  if (WIDE.matches) {
+    if (!$('.app').classList.contains('ask-open')) setDock(true);
+  } else if (!$('#ask-panel').open) {
+    hideToast();
+    $('#ask-panel').showModal();
+  }
+  if (focusInput) { scrollAsk(); $('#ask-panel-input').focus({ preventScroll: true }); }
+}
+
+// The thread is kept for the session, so a reload keeps the conversation
+function saveAsk() {
+  try { sessionStorage.setItem('askThread', $('#ask-thread').innerHTML); } catch { /* not kept */ }
+}
+function restoreAsk() {
+  try { $('#ask-thread').innerHTML = sessionStorage.getItem('askThread') ?? ''; } catch { /* nothing kept */ }
+  $$('#ask-thread .bubble.pending').forEach((b) => b.remove());
+  renderAskEarlier();
+}
+
+// "3 earlier questions" on Home's bar, once there is something to go back to
+function renderAskEarlier() {
+  const n = $$('#ask-thread .bubble.q').length;
+  const link = $('#ask-earlier');
+  link.hidden = !n;
+  link.textContent = n ? t(n === 1 ? 'askEarlier1' : 'askEarlier', { n }) : '';
+  $('#ask-clear').hidden = !n;
+}
+
+function askBubble(who, html) {
+  const el = document.createElement('div');
+  el.className = `bubble ${who}`;
+  el.innerHTML = html;
+  $('#ask-thread').append(el);
+  return el;
+}
+
+// The answer in words; a stage report says when it is due, what is still owed, and if it is late.
+function askText(a) {
+  let text = replyText(a);
+  if (a.key === 'rOrderStatus') {
+    if (a.params?.due) text += ` ${t('readyOnDate', { date: fmtDate(a.params.due) })}.`;
+    if (a.params?.late) text += ` ${t('itsLate')}`;
+    if (a.params?.balance > 0) text += ` ${t('dueAmount', { amount: num(a.params.balance) })}.`;
+  }
+  return text;
+}
+
+function answerHtml(a, text) {
+  const parts = [`<p class="ans">${esc(text)}</p>`];
+  if (a.key === 'rNotSure') parts.push(`<div class="ask-chips">${askChipsHtml()}</div>`);
+  if (a.key === 'rMoney') {
+    const split = ['cash', 'upi', 'card'].filter((m) => a.params?.[m] > 0).map((m) => `${t(`m_${m}`)} ${money(a.params[m])}`).join(', ');
+    if (split) parts.push(`<p class="split">${esc(split)}</p>`);
+  }
+  if (a.rows?.length) {
+    parts.push(`<ul class="ask-rows">${a.rows.map((r) => {
+      const value = a.key === 'rTailorLoad' ? t('tailorOpen', { n: r.value }) : money(r.value);
+      const target = r.customerId ? `data-open-customer="${Number(r.customerId)}"` : `data-ask-tailor="${r.tailorId ?? 'none'}"`;
+      return `<li><button type="button" class="row-btn ask-row" ${target}><span class="who">${esc(r.label || t('notAssigned'))}</span><span class="num">${esc(value)}</span></button></li>`;
+    }).join('')}</ul>`);
+  }
+  const orders = (a.orderIds ?? []).map(orderById).filter(Boolean);
+  if (orders.length) parts.push(`<ul class="order-list">${orders.map(orderLi).join('')}</ul>`);
+  return parts.join('');
+}
+
+// The new question goes to the top of the thread, so a long answer shows from its first line.
+// On a wide screen the cursor goes back to the box for the next question; on a phone, to the answer.
+function showAnswer(question, answer, said, spoken) {
+  const th = $('#ask-thread');
+  // A short answer leaves too little below it to scroll by: room is made at the end so the question can reach the top
+  th.style.paddingBottom = '';
+  const room = question.offsetTop - 8 + th.clientHeight - th.scrollHeight;
+  if (room > 0) th.style.paddingBottom = `calc(16px + ${room}px)`;
+  th.scrollTop = Math.max(0, question.offsetTop - 8);
+  if (WIDE.matches) $('#ask-panel-input').focus({ preventScroll: true });
+  else { answer.tabIndex = -1; answer.focus({ preventScroll: true }); }
+  renderAskEarlier();
+  saveAsk();
+  if (spoken) speak(said);
+  announce(said);
+}
+
+async function ask(text, { spoken = false } = {}) {
+  text = String(text ?? '').trim();
+  if (!text) return;
+  $('#ask-input').value = '';
+  $('#ask-panel-input').value = '';
+  openAskPanel({ focusInput: false });
+  const question = askBubble('q', `<p>${esc(text)}</p>`);
+  const reply = askBubble('a pending', '<span class="spinner"></span>');
+  $('#ask-thread').scrollTop = Math.max(0, question.offsetTop - 8);
+  let draft;
+  try {
+    ({ draft } = await api('/api/parse', { text, lang: S.lang, today: todayISO() }));
+  } catch (e) {
+    reply.classList.remove('pending');
+    reply.innerHTML = `<p>${esc(problemText(e))}</p>`;
+    showAnswer(question, reply, problemText(e), false);
+    return;
+  }
+  reply.classList.remove('pending');
+  let said;
+  if (draft.intent === 'question' && draft.answer) {
+    said = askText(draft.answer);
+    reply.innerHTML = answerHtml(draft.answer, said);
+  } else if (draft.intent === 'navigate') {
+    // "Show late orders": just go there
+    reply.remove();
+    question.remove();
+    if ($('#ask-panel').open) $('#ask-panel').close();
+    saveAsk();
+    navigate(draft, spoken);
+    return;
+  } else if (draft.intent === 'unknown') {
+    said = t('askTryChip');
+    reply.innerHTML = `<p>${esc(said)}</p><div class="ask-chips">${askChipsHtml()}</div>`;
+  } else {
+    // An order, a payment, a stage: that is done on the Counter, one tap away
+    said = t(HAS_ITEMS.includes(draft.intent) ? 'askLooksOrder' : 'askLooksOther');
+    reply.innerHTML = `<p>${esc(said)}</p><button type="button" class="btn small" data-ask-counter>${icon('arrow')}${esc(t('askOpenCounter'))}</button>`;
+    $('[data-ask-counter]', reply).dataset.text = text;
+  }
+  showAnswer(question, reply, said, spoken);
+}
+
+// A question answered on the Counter can be carried into Ask to ask more.
+function carryToAsk(d) {
+  if (!d?.answer) return;
+  openAskPanel({ focusInput: false });
+  const question = askBubble('q', `<p>${esc(d.text ?? '')}</p>`);
+  const said = askText(d.answer);
+  showAnswer(question, askBubble('a', answerHtml(d.answer, said)), said, false);
+}
+
+// ---------------------------------------------------------------- going somewhere by voice
+// "Show late orders", "open order 3", "Lakshmi's measurements": done at once, said back briefly.
+const NAV_FILTERS = { late: 'late', today: 'dueToday', tomorrow: 'tomorrow', ready: 'ready', progress: 'open', delivered: 'delivered', cancelled: 'cancelled' };
+const FILTER_WORD = { late: 'late', dueToday: 'dueToday', tomorrow: 'tomorrow', ready: 'f_ready', open: 'f_open', delivered: 'st_delivered', cancelled: 'st_cancelled' };
+function navigate(d, spoken) {
+  let tab = TABS.includes(d.target) ? d.target : 'home';
+  let said = [t(tab)];
+  if (d.filter === 'owes') {
+    tab = 'customers';
+    S.customerFilter = 'owes';
+    renderCustomers();
+    said = [t('customers'), t('owesFilter')];
+  } else if (NAV_FILTERS[d.filter]) {
+    tab = 'orders';
+    S.orderFilter = NAV_FILTERS[d.filter];
+    S.orderQuery = '';
+    $('#order-search').value = '';
+    renderOrders();
+    said = [t('orders'), t(FILTER_WORD[S.orderFilter])];
+  }
+  // "Ravi's orders": the Orders list for that tailor
+  const tailor = d.tailor ? tailors().find((x) => x.name.toLowerCase() === String(d.tailor).toLowerCase()) : null;
+  if (tailor) {
+    tab = 'orders';
+    if (!NAV_FILTERS[d.filter]) S.orderFilter = 'all';
+    S.tailorFilter = String(tailor.id);
+    renderOrders();
+    said = [t('orders'), tailor.name];
+  }
+  showTab(tab);
+  $('#type-input').value = '';
+  $('#transcript').textContent = '';
+  if (d.orderId && orderById(d.orderId)) {
+    openSheet('order', d.orderId);
+    said = [`${t('order')} ${d.orderId}`];
+  } else if (d.customer?.id && customerById(d.customer.id)) {
+    openSheet('customer', d.customer.id);
+    said = [customerById(d.customer.id).name];
+    if (d.show === 'measurements') {
+      $('#sheet-measures')?.scrollIntoView({ block: 'start' });
+      said.push(t('measured'));
+    }
+  }
+  const text = `${said.join(', ')}.`;
+  if (spoken) speak(text);
+  announce(text);
+}
+
+// ---------------------------------------------------------------- an order's photos, history, and reading it out
+// A phone photo is several MB; it is made about 1280px on the long side, as JPEG, before it goes up.
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; // JPEG has no see-through: a transparent PNG gets white, not black, corners
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.8));
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function uploadPhoto(orderId, file) {
+  try {
+    const blob = await shrinkImage(file);
+    const res = await request(`/api/photo?orderId=${Number(orderId)}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
+    S.data = body;
+    renderData();
+    if ($('#sheet').open && S.sheet?.kind === 'order') openSheet('order', S.sheet.id);
+    toast(t('photoAdded'));
+  } catch (e) {
+    toast(e.offline || e.body?.error ? problemText(e) : t('photoFailed'));
+  }
+}
+
+function showPhoto(btn) {
+  $('#photo-full').src = btn.dataset.url;
+  $('#photo-remove').dataset.id = btn.dataset.photo;
+  $('#photo-view').showModal();
+}
+
+// The order's history, plain dated lines, read from the server when it is opened.
+const TIMELINE = {
+  // The advance is logged with the order, not as a payment, so it is shown as a line of its own
+  'order.create': (d) => [t(d.spoken ? 'tlCreatedVoice' : 'tlCreated'), d.advance > 0 ? t('tlPaid', { amount: num(d.advance), method: t('m_cash') }) : ''],
+  'order.edit': () => t('tlEdited'),
+  'order.status': (d) => t('tlMoved', { status: stageWord(d.to ?? d.status) }),
+  'payment.add': (d) => t('tlPaid', { amount: num(d.amount), method: d.method ? t(`m_${d.method}`) : '' }).replace(' ()', ''),
+  'payment.undo': (d) => t('tlUnpaid', { amount: num(d.amount) }),
+  'order.tailor': (d) => { const name = 'to' in d ? d.to : d.tailor ?? d.name; return name ? t('tlTailor', { name }) : t('tlUntailor'); },
+  'order.photo': (d) => t(d.removed ? 'tlPhotoRemoved' : 'tlPhoto'),
+  'order.notified': () => t('tlNotified'),
+};
+// The log's times are SQLite's datetime('now'), in UTC without saying so: read as UTC, shown in local time.
+const shortDay = (at) => {
+  const when = new Date(`${String(at ?? '').trim().replace(' ', 'T')}Z`);
+  return Number.isNaN(when.getTime()) ? ''
+    : new Intl.DateTimeFormat(LANGS[S.lang].locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(when);
+};
+async function loadHistory(details) {
+  const list = $('.tl', details);
+  try {
+    const { events = [] } = await api(`/api/history?orderId=${Number(details.dataset.history)}`);
+    const lines = events.map((e) => {
+      let d = e.detail;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
+      return [TIMELINE[e.action]?.(d ?? {})].flat().filter(Boolean)
+        .map((text) => `<li><span class="tl-date">${esc(shortDay(e.at))}</span><span>${esc(text)}</span></li>`).join('');
+    }).filter(Boolean);
+    list.innerHTML = lines.length ? lines.join('') : `<li class="muted">${esc(t('noHistory'))}</li>`;
+  } catch (e) {
+    list.innerHTML = `<li class="muted">${esc(problemText(e))}</li>`;
+  }
+}
+
+// "Read this to me": who, what, where it has got to, when it is ready, and what is still due.
+function orderSpeech(o) {
+  return [
+    o.customer,
+    o.items.map((i) => `${i.qty} ${serviceName(serviceById(i.serviceId))}`).join(', '),
+    t(`st_${o.status}`),
+    o.dueDate ? t('rbReady', { date: fmtDate(o.dueDate) }) : '',
+    o.trialDate ? t('trialOn', { date: fmtDate(o.trialDate) }) : '',
+    owes(o) ? t('dueAmount', { amount: num(o.balance) }) : '',
+  ].filter(Boolean).join(', ').concat('.');
+}
+
+// ---------------------------------------------------------------- settings: text size, tailors, PIN, backup, install
+function setTextSize(size) {
+  S.textSize = size === 'large' ? 'large' : 'normal';
+  if (S.textSize === 'large') document.documentElement.dataset.size = 'large';
+  else delete document.documentElement.dataset.size;
+  remember('textSize', S.textSize);
+  $('#text-size').value = S.textSize;
+}
+
+function renderSettings() {
+  $('#text-size').value = S.textSize;
+  $('#tailor-list').innerHTML = tailors().length ? tailors().map((x) => `<li><span>${esc(x.name)}</span><span class="muted">${esc(t('tailorOpen', { n: x.open ?? 0 }))}</span></li>`).join('') : '';
+  const pinSet = Boolean(S.data?.owner?.pinSet);
+  $('#pin-save').textContent = t(pinSet ? 'changePin' : 'setPin');
+  $('#pin-remove').hidden = !pinSet;
+  // Hidden once installed; a browser that cannot prompt gets the menu hint instead (see #install-btn)
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
+  $('#install-row').hidden = Boolean(standalone);
+}
+
+async function downloadBackup(btn) {
+  btn.disabled = true;
+  try {
+    const res = await request('/api/backup');
+    if (!res.ok) { const body = await res.json().catch(() => ({})); throw Object.assign(new Error(body.error), { body, status: res.status }); }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `tailorhelp-backup-${todayISO()}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) {
+    toast(problemText(e));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Restore: choose the file (first step), then tap the red button that names what happens (second).
+let restoreText = null;
+async function pickRestore(file) {
+  restoreText = null;
+  $('#restore-go').hidden = true;
+  if (!file) return;
+  const text = await file.text();
+  try {
+    const json = JSON.parse(text);
+    if (json?.app !== 'TailorHelp' || typeof json.data !== 'object') throw new Error('not a backup');
+    restoreText = text;
+    $('#restore-go').hidden = false;
+    $('#restore-go').classList.add('armed');
+    $('#restore-go').focus();
+  } catch {
+    toast(t('restoreBad'));
+  }
+}
+async function doRestore(btn) {
+  if (!restoreText) return;
+  btn.disabled = true;
+  try {
+    const res = await request('/api/restore', { method: 'POST', headers: { 'content-type': 'application/json' }, body: restoreText });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
+    S.data = body;
+    S.draft = null;
+    restoreText = null;
+    btn.hidden = true;
+    $('#restore-file').value = '';
+    renderAll();
+    renderDraft();
+    toast(t('restoreDone'));
+  } catch (e) {
+    toast(['not_a_backup', 'bad_json'].includes(e.body?.error) ? t('restoreBad') : problemText(e));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // ---------------------------------------------------------------- theme
-const THEMES = ['auto', 'light', 'dark'];
-const THEME_ICON = { auto: 'theme-auto', light: 'sun', dark: 'moon' };
+// Light or dark; light until dark is chosen.
+const THEMES = ['light', 'dark'];
+const THEME_ICON = { light: 'sun', dark: 'moon' };
 function setTheme(mode, save = true) {
-  S.theme = THEMES.includes(mode) ? mode : 'auto';
-  const root = document.documentElement;
-  if (S.theme === 'auto') delete root.dataset.theme; else root.dataset.theme = S.theme;
-  if (save) { try { if (S.theme === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', S.theme); } catch { /* not remembered */ } }
+  S.theme = THEMES.includes(mode) ? mode : 'light';
+  document.documentElement.dataset.theme = S.theme;
+  $('#theme-color')?.setAttribute('content', S.theme === 'dark' ? '#1D191C' : '#F5F3F4'); // the phone's browser bar
+  if (save) { try { localStorage.setItem('theme', S.theme); } catch { /* not remembered */ } }
   renderTheme();
 }
 function renderTheme() {
@@ -1225,12 +1856,13 @@ function applyText() {
   $('#mic').setAttribute('aria-label', t('micIdle'));
   $('#lang').value = S.lang;
   renderExamples();
+  renderAskChips();
   renderMicLang();
   renderTheme();
 }
 
 function renderData() {
-  renderToday(); renderHome(); renderOrders(); renderCustomers(); renderPrices(); renderHeader();
+  renderToday(); renderHome(); renderOrders(); renderCustomers(); renderPrices(); renderSettings(); renderHeader();
 }
 
 function renderAll() {
@@ -1277,10 +1909,11 @@ function wire() {
     const go = e.target.closest('[data-welcome]');
     if (!chip && !go) return;
     $('#welcome').close();
-    if (chip) { showTab('counter'); understand(chip.textContent); } else showTab('home');
+    if (chip?.hasAttribute('data-welcome-ask')) { showTab('home'); ask(t('askQ_money')); }
+    else if (chip) { showTab('counter'); understand(chip.textContent); } else showTab('home');
   });
 
-  // Theme: the header button steps Automatic, Light, Dark; Settings has the same choice
+  // Theme: the header button switches between light and dark; Settings has the same choice
   $('#theme-btn').addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(S.theme) + 1) % THEMES.length]));
   $('#theme-mode').addEventListener('change', (e) => setTheme(e.target.value));
 
@@ -1298,6 +1931,48 @@ function wire() {
   $('#home-collect').addEventListener('click', () => { S.customerFilter = 'owes'; renderCustomers(); showTab('customers'); });
   $('#order-chip').addEventListener('click', () => { S.orderFilter = 'all'; renderOrders(); $('#order-filter [data-filter="all"]').focus(); });
   $('#settings-btn').addEventListener('click', () => showTab('settings'));
+
+  // Photos, tailor, tell-customers, and the Settings rows
+  $('#sheet').addEventListener('change', (e) => {
+    const pick = e.target.closest('[data-photo-for]');
+    if (pick?.files?.[0]) { uploadPhoto(pick.dataset.photoFor, pick.files[0]); return; }
+    const assign = e.target.closest('[data-assign]');
+    if (assign) commitTap({ intent: 'assign_tailor', orderId: Number(assign.dataset.assign), tailorId: assign.value ? Number(assign.value) : null }, assign);
+  });
+  $('#photo-remove').addEventListener('click', async (e) => {
+    if (await commitTap({ intent: 'remove_photo', photoId: Number(e.currentTarget.dataset.id) }, e.currentTarget)) $('#photo-view').close();
+  });
+  $('#home-notify').addEventListener('click', () => openSheet('notify'));
+  $('#tailor-filter').addEventListener('change', (e) => { S.tailorFilter = e.target.value; renderOrders(); renderHeader(); });
+  $('#tailor-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('#tailor-name').value.trim();
+    if (name && await commitTap({ intent: 'add_tailor', name }, $('[type=submit]', e.target))) $('#tailor-name').value = '';
+  });
+  $('#pin-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = $('#pin-new').value.trim();
+    if (!/^\d{4,6}$/.test(pin)) { toast(t('pinInvalid')); $('#pin-new').focus(); return; }
+    const draft = { intent: 'set_pin', pin, ...(S.pin ? { oldPin: S.pin } : {}) };
+    if (await commitTap(draft, $('#pin-save'))) { S.pin = pin; S.pinUntil = Date.now() + PIN_MS; $('#pin-new').value = ''; }
+  });
+  $('#pin-remove').addEventListener('click', async (e) => {
+    const pin = S.pin && Date.now() < S.pinUntil ? S.pin : await askPin(t('pinPrompt'));
+    if (!pin) return;
+    S.pin = pin; S.pinUntil = Date.now() + PIN_MS;
+    if (await commitTap({ intent: 'clear_pin', pin }, e.currentTarget)) S.pin = null;
+  });
+  $('#text-size').addEventListener('change', (e) => setTextSize(e.target.value));
+  $('#backup-download').addEventListener('click', (e) => downloadBackup(e.currentTarget));
+  $('#restore-file').addEventListener('change', (e) => pickRestore(e.target.files?.[0]));
+  $('#restore-go').addEventListener('click', (e) => doRestore(e.currentTarget));
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installPrompt = e; });
+  $('#install-btn').addEventListener('click', async () => {
+    if (!S.installPrompt) { toast(t('installHint'), 7000); return; }
+    S.installPrompt.prompt();
+    await S.installPrompt.userChoice.catch(() => null);
+    S.installPrompt = null;
+  });
   window.addEventListener('popstate', () => showTab(tabFromHash() ?? 'home', { history: 'none' }));
   $('#speech-mode').value = S.mode;
   $('#speech-mode').addEventListener('change', (e) => {
@@ -1305,8 +1980,39 @@ function wire() {
     const engine = RECORDED[S.mode];
     if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); setMode('browser'); }
   });
-  $('#mic').addEventListener('click', toggleMic);
-  $('#type-form').addEventListener('submit', (e) => {
+  $('#mic').addEventListener('click', () => { S.listenFor = 'counter'; toggleMic(); });
+  // Ask: open from Home or the Counter; chips, typing and the mic all ask
+  // Ask about your shop: Home's bar and chips ask; the panel shows the answers and takes more questions
+  $('#tab-home').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-ask]');
+    if (chip) { hush(); ask(t(`askQ_${chip.dataset.ask}`)); return; }
+    if (e.target.closest('#ask-earlier')) openAskPanel();
+  });
+  $('#ask-box').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-ask]');
+    if (chip) { hush(); ask(t(`askQ_${chip.dataset.ask}`)); return; }
+    const counter = e.target.closest('[data-ask-counter]');
+    if (counter) { if ($('#ask-panel').open) $('#ask-panel').close(); showTab('counter'); understand(counter.dataset.text); return; }
+    const tailor = e.target.closest('[data-ask-tailor]');
+    if (tailor) {
+      if ($('#ask-panel').open) $('#ask-panel').close();
+      S.orderFilter = 'open';
+      S.tailorFilter = tailor.dataset.askTailor;
+      renderOrders();
+      showTab('orders');
+      renderHeader();
+    }
+  });
+  $('#ask-clear').addEventListener('click', () => { $('#ask-thread').innerHTML = ''; renderAskEarlier(); saveAsk(); $('#ask-panel-input').focus(); });
+  $('#ask-close').addEventListener('click', () => { if (WIDE.matches) { setDock(false); $('#ask-tab').focus(); } else $('#ask-panel').close(); });
+  $('#ask-tab').addEventListener('click', () => openAskPanel());
+  $('#ask-head').addEventListener('click', () => openAskPanel());
+  WIDE.addEventListener('change', placeAsk);
+  window.addEventListener('resize', () => { if (S.tab === 'counter') applyDock(); });
+  $('#ask-form').addEventListener('submit', (e) => { e.preventDefault(); hush(); ask($('#ask-input').value); });
+  $('#ask-panel-form').addEventListener('submit', (e) => { e.preventDefault(); hush(); ask($('#ask-panel-input').value); });
+  $('#ask-mic').addEventListener('click', () => { S.listenFor = 'ask'; toggleMic(); });
+  $('#ask-panel-mic').addEventListener('click', () => { S.listenFor = 'ask'; toggleMic(); });  $('#type-form').addEventListener('submit', (e) => {
     e.preventDefault();
     hush();
     const text = $('#type-input').value.trim();
@@ -1375,12 +2081,26 @@ function wire() {
   $('#sheet').addEventListener('click', (e) => {
     const undoPay = e.target.closest('[data-undo-payment]');
     if (undoPay) { undoPayment(Number(undoPay.dataset.undoPayment)); return; }
+    // Tell customers: the WhatsApp link opens, and the order is marked as told
+    const notify = e.target.closest('[data-notify]');
+    if (notify) {
+      const id = Number(notify.dataset.notify);
+      S.notifySent.add(id);
+      commitTap({ intent: 'mark_notified', orderIds: [id] });
+      return;
+    }
     if (S.sheet?.kind !== 'order') return;
+    const photo = e.target.closest('[data-photo]');
+    if (photo) { showPhoto(photo); return; }
+    const summary = e.target.closest('.timeline summary');
+    if (summary && !summary.parentElement.dataset.loaded) { summary.parentElement.dataset.loaded = '1'; loadHistory(summary.parentElement); return; }
+    if (e.target.closest('[data-action="read-order"]')) { speak(orderSpeech(orderById(S.sheet.id))); return; }
     const orderId = S.sheet.id;
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'take-payment') { openSheet('order', orderId); focusPayment(); return; }
     if (action === 'deliver-anyway') { setStage(orderId, 'delivered', e.target.closest('button'), { allowOwed: true }); return; }
-    if (action === 'edit-order') { editOrder(orderById(orderId)); return; }
+    // Editing is the owner's: with a PIN set, it is asked for here rather than at Save
+    if (action === 'edit-order') { ownerFirst().then((go) => { if (go) editOrder(orderById(orderId)); }); return; }
     const stage = e.target.closest('[data-set-stage]');
     if (!stage) return;
     const status = stage.dataset.setStage;
@@ -1418,7 +2138,7 @@ function wire() {
     if (!S.draft) return;
     e.target.removeAttribute('aria-invalid');
     readDraft();
-    if (e.target.matches('[data-rerender], [data-k="serviceId"], [data-k="qty"], [data-k="newPhone"]')) renderDraft();
+    if (e.target.matches('[data-rerender], [data-k="serviceId"], [data-k="qty"], [data-k="newPhone"], [data-k="discount"], [data-k="trialDate"], [data-k="garment"], [data-k="tailorId"]')) renderDraft();
     else {
       if (e.target.matches('[data-k="dueDate"]')) $('span', e.target.closest('.field')).textContent = dueLabel(S.draft.dueDate);
       const sum = $('#draft .draft-sum');
@@ -1429,7 +2149,8 @@ function wire() {
     const btn = e.target.closest('[data-action]');
     const action = btn?.dataset.action;
     if (!action) return;
-    if (action === 'listen') { toggleMic(); return; }
+    if (action === 'listen') { S.listenFor = 'counter'; toggleMic(); return; }
+    if (action === 'ask-home') { const d = S.draft; closeDraft(); carryToAsk(d); return; }
     // Said in another language than the one set: switch to it and listen again straight away
     if (action === 'retry-lang') { setLang(btn.dataset.lang); toggleMic(); return; }
     if (action === 'examples') { examples.showModal(); return; }
@@ -1454,8 +2175,12 @@ function wire() {
     if (!S.draft) return;
     readDraft();
     if (action === 'add-item') S.draft.items.push({ serviceId: S.data.services[0].id, qty: 1 });
+    if (action === 'add-discount') S.draft.showDiscount = true;
+    if (action === 'add-trial') S.draft.showTrial = true;
     if (action === 'remove-item') S.draft.items.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
     renderDraft();
+    if (action === 'add-discount') $('#draft [data-k="discount"]')?.focus();
+    if (action === 'add-trial') $('#draft [data-k="trialDate"]')?.focus();
   });
 
   // Reset asks once more before wiping: the first tap arms it, a second within a few seconds resets.
@@ -1493,9 +2218,16 @@ try {
   toast(problemText(e), 600000);
   throw e;
 }
+// With a Sarvam key on this computer and no choice made yet, Sarvam listens (it hears every language).
+// The choice is not remembered, so it follows the key; a choice made in Settings is kept as it is.
+if (!remember('mode') && S.data.features?.sarvam) { S.mode = 'sarvam'; $('#speech-mode').value = 'sarvam'; }
 if (RECORDED[S.mode] && !RECORDED[S.mode].ready()) setMode('browser');
+// Installable, and starts without the network: the shell is kept by a small service worker.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 renderAll();
 // A sentence in the link lands on the counter; otherwise the address says the tab, or it is Home.
+restoreAsk();
+placeAsk();
 showTab(query.get('say') ? 'counter' : tabFromHash() ?? 'home', { history: 'replace' });
 if (firstRun) askLanguage();
 else if (needWelcome) showWelcome();

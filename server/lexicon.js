@@ -57,7 +57,7 @@ export const KEYWORDS = {
   // Handing a named garment over, without money: "Meena ko blouse de diya", "Meena collected her blouse".
   handedOver: ['collected', 'de diya', 'de di', 'de diye', 'दे दिया', 'दे दी', 'दे दिए', 'दे दिये'],
   // Words that start a yes/no question in English: "is Fatima's order ready"
-  questionStart: ['is', 'are', 'has', 'have', 'did', 'does', 'was', 'will', 'can'],
+  questionStart: ['is', 'are', 'has', 'have', 'did', 'does', 'was', 'will', 'can', 'any'],
   cancelled: ['cancel', 'cancelled', 'canceled', 'radd', 'रद्द', 'कैंसल', 'कैंसिल',
     'క్యాన్సల', 'క్యాన్సిల', 'రద్దు', 'கேன்சல', 'ரத்து'],
 
@@ -69,11 +69,14 @@ export const KEYWORDS = {
   sleeve: ['sleeve', 'aasteen', 'asteen', 'baju', 'baaju', 'banh', 'आस्तीन', 'बाजू', 'बांह', 'बाँह', 'स्लीव',
     'స్లీవ', 'చేతి', 'చేతి పొడవ', 'చేయి', 'చెయ్యి', 'చేతు', 'ஸ்லீவ',
     'கை', 'கை நீளம'],
-  neck: ['neck', 'gala', 'gale', 'गला', 'गले', 'మెడ', 'கழுத்து'],
-  hip: ['hip', 'हिप', 'कूल्हा', 'హిప', 'ஹிப'],
+  neck: ['neck', 'collar', 'gala', 'gale', 'गला', 'गले', 'कॉलर', 'कालर', 'మెడ', 'కాలర', 'கழுத்து', 'காலர'],
+  hip: ['hip', 'seat', 'हिप', 'कूल्हा', 'सीट', 'హిప', 'సీట', 'ஹிப', 'சீட்'],
+  thigh: ['thigh', 'jangh', 'jaangh', 'जांघ', 'जाँघ', 'తొడ', 'தொடை'],
+  knee: ['knee', 'ghutna', 'ghutne', 'घुटना', 'घुटने', 'మోకాలు', 'మోకాలి', 'முழங்கால்'],
+  // Trousers and pyjamas: mohri is the width at the ankle
+  bottom: ['bottom', 'mohri', 'mohari', 'moheri', 'मोहरी', 'బాటమ', 'మోహరి', 'பாட்டம்'],
   // Words for "measurements" itself: with a field and a number, the sentence is a measurement.
   measureWord: ['naap', 'maap', 'measurement', 'measurements', 'measure', 'नाप', 'माप', 'కొలత', 'அளவு'],
-  // "Meena still has to pay": a question about the balance, not a payment.
   // "who owes money", "kiska paisa baaki hai", "ఎవరెవరు డబ్బు ఇవ్వాలి", "யார் பணம் தரணும்": asking for everyone who owes.
   whoWord: ['who', 'whose', 'kiska', 'kiski', 'kiske', 'kis kis', 'kaun kaun', 'किसका', 'किसकी', 'किसके', 'किस किस', 'कौन कौन',
     'ఎవరు', 'ఎవరెవరు', 'ఎవరి', 'evaru', 'evarevaru', 'யார்', 'யாரு', 'யாருக்கு', 'யார் யார்', 'yaaru', 'yaar'],
@@ -82,8 +85,63 @@ export const KEYWORDS = {
   oweVerb: ['ivvali', 'ఇవ్వాలి', 'tharanum', 'தரணும்', 'கொடுக்கணும்', 'dena', 'dene', 'देना', 'देने'],
   // Earning words that make a question about today's money: "aaj kitna aaya", "how much did we make today"
   earnWord: ['aaya', 'aaye', 'aya', 'came', 'make', 'made', 'kamaya', 'आया', 'आए', 'आये', 'कमाया'],
+  // "Meena still has to pay": a question about the balance, not a payment.
   owePhrase: ['have to pay', 'has to pay', 'yet to pay', 'still to pay', 'needs to pay', 'kattali', 'kattaali', 'kattanum',
     'కట్టాలి', 'చెల్లించాలి', 'கட்டணும்', 'கட்டனும்'],
+
+  // Price changes on an order: "give 50 less", "50 discount", "50 kam karo", "650 final"
+  discountWord: ['discount', 'less', 'off', 'kam', 'kum', 'chhoot', 'chhut', 'कम', 'छूट', 'डिस्काउंट',
+    'తగ్గించ', 'తగ్గింపు', 'తగ్గించండి', 'thagginchandi', 'taggincandi', 'డిస్కౌంట', 'குறை', 'kurachu', 'kuraichu', 'டிஸ்கவுண்ட'],
+  finalWord: ['final', 'total', 'फाइनल', 'फ़ाइनल', 'टोटल', 'ఫైనల', 'టోటల', 'பைனல', 'ஃபைனல', 'டோட்டல'],
+  // "trial Wednesday", "ట్రయల్ బుధవారం": a fitting date, apart from the due date
+  trialWord: ['trial', 'fitting', 'ट्रायल', 'ट्राइल', 'फिटिंग', 'ట్రయల', 'ట్రైల', 'ఫిట్టింగ', 'டிரயல', 'ட்ரயல', 'டிரையல', 'பிட்டிங'],
+  // "Lakshmi same as last time": repeat the customer's last order
+  repeat: ['same as last time', 'same as before', 'like last time', 'same as last', 'last time jaisa', 'pichli baar jaisa',
+    'pichhli baar jaisa', 'pichli bar jaisa', 'pichli baar wala', 'pichli baar ki tarah', 'पिछली बार जैसा', 'पिछली बार जैसे',
+    'पिछली बार की तरह', 'पिछली बार वाला', 'munupatilage', 'munupati laage', 'mundu laage', 'మునుపటిలాగ', 'మునుపటి లాగ',
+    'ముందులాగ', 'ముందు లాగ', 'pona thadava maadhiri', 'pona thadava madhiri', 'போன தடவை மாதிரி', 'போன தடவ மாதிரி',
+    'போன முறை மாதிரி', 'முன்ன மாதிரி'],
+
+  // Moving around the app: "open order 5", "show late orders", "go home", "settings"
+  showWord: ['show', 'open', 'go to', 'go', 'display', 'see', 'dikhao', 'dikhaao', 'dikha', 'dikha do', 'kholo', 'khol', 'dekho',
+    'दिखाओ', 'दिखा', 'दिखाइए', 'खोलो', 'खोल', 'देखो', 'chupinchu', 'choopinchu', 'chupu', 'teruvu', 'theruvu',
+    'చూపించ', 'చూపు', 'తెరువ', 'తెరవ', 'kaattu', 'kaatu', 'kaami', 'thira', 'காட்டு', 'காமி', 'திற'],
+  homePage: ['home', 'home page', 'main screen', 'होम', 'హోమ', 'ஹோம'],
+  counterPage: ['counter', 'काउंटर', 'కౌంటర', 'கவுண்டர'],
+  customersPage: ['customers', 'customer list', 'grahak', 'ग्राहकों', 'కస్టమర్లు', 'కస్టమర్ల', 'வாடிக்கையாளர்கள்', 'கஸ்டமர்ஸ்'],
+  pricesPage: ['price list', 'prices', 'price', 'rate list', 'rates', 'rate card', 'daam', 'दाम', 'रेट', 'रेट लिस्ट',
+    'ధరల', 'ధరలు', 'రేట', 'விலை', 'ரேட்'],
+  settingsPage: ['settings', 'setting', 'सेटिंग', 'सेटिंग्स', 'సెట్టింగ', 'செட்டிங'],
+  lateWord: ['late', 'overdue', 'delayed', 'deri', 'der', 'derr', 'देरी', 'देर', 'लेट', 'ఆలస్య', 'లేట', 'aalasyam', 'லேட்', 'தாமத'],
+  progressWord: ['in progress', 'progress', 'chal rahe', 'pending work', 'चल रहे', 'జరుగుతున్న', 'நடக்கிற'],
+
+  // The Ask panel's questions
+  periodWeek: ['this week', 'week', 'is hafte', 'iss hafte', 'is hafta', 'hafte', 'इस हफ्ते', 'इस हफ़्ते', 'हफ्ते', 'हफ़्ते',
+    'ee vaaram', 'ee varam', 'ఈ వారం', 'intha vaaram', 'indha vaaram', 'இந்த வாரம'],
+  periodMonth: ['this month', 'month', 'is mahine', 'iss mahine', 'mahine', 'is mahina', 'इस महीने', 'महीने', 'ee nela', 'ఈ నెల',
+    'intha maasam', 'indha maasam', 'இந்த மாசம', 'இந்த மாதம'],
+  periodYesterday: ['yesterday', 'ninna', 'nethu', 'nettu', 'నిన్న', 'நேத்து', 'நேற்று'],
+  allTime: ['all time', 'ever', 'overall', 'so far', 'ab tak', 'abhi tak', 'अब तक', 'ippati varaku', 'ippativaraku', 'ippo varai', 'இதுவரை'],
+  // How many: a count, not an amount
+  countWord: ['how many', 'kitne', 'kitni', 'कितने', 'कितनी', 'enni', 'ఎన్ని', 'ethana', 'ethanai', 'எத்தனை'],
+  howMuch: ['how much', 'kitna', 'कितना', 'entha', 'ఎంత', 'evlo', 'evvalavu', 'எவ்வளவு'],
+  tailorWord: ['tailor', 'tailors', 'darzi', 'darji', 'karigar', 'दर्जी', 'कारीगर', 'టైలర', 'డర్జీ', 'దర్జీ', 'దర్జి', 'டெய்லர',
+    'தையல்காரர', 'தையல்கார'],
+  workWord: ['work', 'load', 'busy', 'kaam', 'काम', 'pani', 'panulu', 'పని', 'పనుల', 'velai', 'வேலை'],
+  topWord: ['best customers', 'best customer', 'top customers', 'top customer', 'most orders', 'biggest customers', 'most work',
+    'most business', 'brings most', 'biggest customer', 'sabse bada', 'sabse bade', 'sabse badi', 'सबसे बड़ा', 'सबसे बड़े',
+    'sabse zyada', 'sabse jyada', 'sabse acche', 'सबसे ज़्यादा', 'सबसे ज्यादा', 'ఎక్కువ', 'అత్యధిక', 'அதிகம', 'அதிகமா'],
+  historyWord: ['ordered', 'old orders', 'past orders', 'previous orders', 'history', 'purane', 'pichle', 'pehle', 'पुराने', 'पिछले',
+    'पहले', 'paata', 'పాత', 'intaku mundu', 'ఇంతకు ముందు', 'ఇంతకుముందు', 'pazhaya', 'பழைய', 'munnadi', 'முன்னாடி'],
+  // "when" for an order ("Kavya ka order kab tak")
+  whenWord: ['when', 'kab', 'कब', 'eppudu', 'ఎప్పుడు', 'eppo', 'எப்போ', 'எப்ப'],
+  // "is Meena's order ready" asked with a question ending: "ready hua", "రెడీనా", "ரெடியா"
+  askEnding: ['hua', 'hui', 'हुआ', 'हुई'],
+  notPicked: ['not picked', 'not picked up', 'not collected', 'not taken', 'nahi le gaye', 'nahi le gayi', 'nahi le gaya', 'nahi liya',
+    'nahin le gaye', 'नहीं ले गए', 'नहीं ले गई', 'नहीं ले गया', 'teesukellaledu', 'తీసుకెళ్లలేదు', 'తీసుకోలేదు',
+    'edukkala', 'vaangala', 'எடுக்கல', 'எடுக்கவில்லை', 'வாங்கல'],
+  whereWord: ['where', 'status', 'kahan', 'kahaan', 'कहाँ', 'कहां', 'ekkada', 'ఎక్కడ', 'enga', 'engey', 'எங்கே', 'எங்க'],
+  inHand: ['in hand', 'on hand', 'open orders', 'haath mein', 'हाथ में', 'chetilo', 'చేతిలో', 'kaiyila', 'கையில'],
 };
 
 // "Fatima paid 1200 no wait 1000": the number after one of these replaces the number before it.
@@ -99,7 +157,8 @@ export const AMEND_FILLERS = ['no', 'wait', 'sorry', 'i mean', 'actually', 'corr
   'nahi', 'nahin', 'नहीं', 'कर दो', 'कर दीजिए', 'करो', 'kar do', 'kar dijiye', 'karo', 'kar', 'kardo', 'hai', 'है',
   'matlab', 'मतलब', 'ko', 'को', 'ka', 'ke', 'का', 'के', 'की', 'tak', 'तक', 'se', 'से', 'for', 'on', 'by', 'till', 'only',
   'sirf', 'सिर्फ', 'hona', 'होना', 'chahiye', 'चाहिए', 'kiya', 'kiye', 'किया', 'किए', 'किये', 'chesaru', 'చేశారు', 'చేసారు',
-  'pannanga', 'பண்ணாங்க',
+  'pannanga', 'பண்ணாங்க', 'give', 'de do', 'dijiye', 'दे दो', 'दीजिए',
+  'ye', 'yeh', 'ise', 'ये', 'यह', 'इसे', 'idi', 'ఇది', 'దీన్ని', 'idhai', 'இதை', 'இத',
   'kaadu', 'కాదు', 'చేయండి', 'చెయ్యండి', 'cheyandi', 'cheyyi', 'ante', 'అంటే', 'ki', 'కి', 'lo', 'లో', 'varaku', 'వరకు',
   'ga', 'గా', 'undali', 'ఉండాలి',
   'illa', 'illai', 'இல்ல', 'இல்லை', 'பண்ணுங்க', 'pannunga', 'pannu', 'பண்ணு', 'ku', 'la', 'ல', 'kulla', 'குள்ள'];
@@ -139,7 +198,7 @@ export const MONTHS = [
 export const DAYS_WORDS = ['days', 'day', 'din', 'दिन', 'రోజుల', 'రోజు', 'நாள', 'naal', 'rojulu', 'rojullo'];
 export const AFTER_WORDS = ['baad', 'bad', 'later', 'after', 'mein', 'me', 'बाद', 'में', 'తర్వాత', 'లో', 'கழித்து', 'பிறகு'];
 
-export const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip'];
+export const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip', 'thigh', 'knee', 'bottom'];
 export const STATUSES = ['received', 'cutting', 'stitching', 'ready', 'delivered', 'cancelled'];
 
 // Relative days, checked longest phrase first so "day after tomorrow" wins over "tomorrow".
@@ -254,6 +313,6 @@ export const NUMBER_WORDS = new Map([
     ['paune', -0.25], ['पौने', -0.25]].map(([w, v]) => [w, { type: 'frac', v }]),
 ].map(([w, v]) => [w.normalize('NFC'), v]));
 
-// Telugu "నాలుగున్నర" (four and a half) and Tamil "நான்கரை" (four and a half) join "and a half" onto the number.
+// Endings that add a half: Telugu "నాలుగున్నర" and Tamil "நான்கரை" are both four and a half.
 export const HALF_ENDINGS = [{ end: 'న్నర', add: '' }, { end: 'nnara', add: '' }, { end: 'ரை', add: 'ு' },
   { end: 'arai', add: 'u' }]; // romanised Tamil "naalarai" = naalu + arai

@@ -1,27 +1,22 @@
-// Optional cloud speech through Sarvam (https://docs.sarvam.ai), built for Indian languages.
-// Off unless SARVAM_API_KEY is set; without it the browser does speech as before.
-// The key stays on this server: the browser sends audio here, never to Sarvam directly.
-//   SARVAM_API_KEY  the key from the Sarvam dashboard
-//   SARVAM_MODEL    saaras:v3 (default) or saaras:v4 (v4 also takes the shop's names as hints)
-//   SARVAM_MODE     codemix (default): Indian words in their own script, English words in English
+// Optional speech-to-text through Sarvam (docs.sarvam.ai). Off unless SARVAM_API_KEY is set.
+// The browser sends audio to this server, which adds the key, so the key never reaches the page.
+//   SARVAM_MODEL  saaras:v4 by default; it also takes customer and service names as hints
+//   SARVAM_MODE   codemix by default: Indian words in their own script, English words in English
 
 const KEY = process.env.SARVAM_API_KEY || '';
-const MODEL = process.env.SARVAM_MODEL || 'saaras:v3';
+const MODEL = process.env.SARVAM_MODEL || 'saaras:v4';
 const MODE = process.env.SARVAM_MODE || 'codemix';
 const URL_BASE = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/$/, ''); // tests point this at a stand-in
 
 export const sarvamSet = () => Boolean(KEY);
 
-// The screen language picks the spoken language; in English the model detects it, since staff
-// using an English screen often still speak Telugu, Hindi or Tamil.
+// English screen: let Sarvam detect the language, since staff often still speak Telugu, Hindi or Tamil.
 const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
-// Audio in, text out. `hints` (customer and service names) are sent only to saaras:v4.
-// Nothing is stored here or asked to be stored there.
 export async function transcribeSarvam(audio, contentType, lang, hints = []) {
-  if (!KEY) throw fail(503, 'sarvam_not_set', 'Sarvam is not set. Set SARVAM_API_KEY to use it.');
+  if (!KEY) throw fail(503, 'sarvam_not_set', 'Sarvam is not set up. Add SARVAM_API_KEY to .env.');
   const type = (contentType || 'audio/webm').split(';')[0];
   const form = new FormData();
   form.append('file', new Blob([audio], { type }), `speech.${type.split('/')[1] || 'webm'}`);
@@ -29,7 +24,7 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
   form.append('mode', MODE);
   form.append('language_code', LANG[lang] ?? 'unknown');
   if (MODEL.startsWith('saaras:v4')) {
-    const terms = [...new Set(hints.map((h) => String(h).trim().slice(0, 64)).filter(Boolean))].slice(0, 50);
+    const terms = [...new Set(hints.map((h) => String(h).trim().slice(0, 64)).filter(Boolean))].slice(0, 50); // Sarvam's limits
     if (terms.length) form.append('keyterms', JSON.stringify(terms));
   }
   let res;
@@ -41,13 +36,13 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
       signal: AbortSignal.timeout(30000),
     });
   } catch {
-    throw fail(502, 'sarvam_unreachable', 'Could not reach Sarvam. Check the internet, or switch speech to Browser.');
+    throw fail(502, 'sarvam_unreachable', 'Could not reach Sarvam. Check the internet, or switch Listening to the browser.');
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 403) throw fail(502, 'sarvam_key', 'Sarvam refused the key. Check SARVAM_API_KEY in .env.');
+    if (res.status === 402 || res.status === 429) throw fail(502, 'sarvam_quota', 'Sarvam credit or rate limit reached. Switch Listening to the browser for now.');
     const said = body.error?.message || body.detail || `status ${res.status}`;
-    if (res.status === 403) throw fail(502, 'sarvam_key', 'Sarvam refused the key. Check SARVAM_API_KEY.');
-    if (res.status === 429) throw fail(502, 'sarvam_quota', 'Sarvam credit or rate limit reached. Switch speech to Browser for now.');
     throw fail(502, 'sarvam_error', `Sarvam could not read that: ${String(said).slice(0, 200)}`);
   }
   return String(body.transcript ?? '').trim();

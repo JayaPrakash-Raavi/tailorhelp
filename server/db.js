@@ -1,7 +1,7 @@
 // A small SQLite database built into Node (node:sqlite), so the app needs no
 // database server and no keys. Starts with made-up demo customers and orders.
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { SERVICES, CUSTOMERS } from './seed-data.js';
 
@@ -37,7 +37,27 @@ CREATE TABLE IF NOT EXISTS measurements (
   version INTEGER NOT NULL, taken_on TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')), action TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tailors (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS photos (
+  id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  file TEXT NOT NULL, taken_on TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
+
+// Columns added after the first release: added in place, so an existing shop database keeps its data.
+const addColumn = (table, column, type) => {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+};
+addColumn('orders', 'discount', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('orders', 'trial_date', 'TEXT');
+addColumn('orders', 'tailor_id', 'INTEGER REFERENCES tailors (id)');
+addColumn('orders', 'notified_on', 'TEXT');
+addColumn('history', 'order_id', 'INTEGER');
+addColumn('services', 'wear', "TEXT NOT NULL DEFAULT 'all'");
+addColumn('services', 'fields', "TEXT NOT NULL DEFAULT '[]'");
+
+export const photoDir = path.join(dataDir, 'photos');
+mkdirSync(photoDir, { recursive: true });
 
 export function localToday() {
   const d = new Date();
@@ -45,35 +65,60 @@ export function localToday() {
 }
 const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
+function insertService([key, kind, price, en, te, hi, ta, kw, wear = 'all', fields = []], sort) {
+  db.prepare('INSERT INTO services (key, kind, price, name_en, name_te, name_hi, name_ta, keywords, sort, wear, fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(key, kind, price, en, te, hi, ta, JSON.stringify(kw), sort, wear, JSON.stringify(fields));
+}
+
+// A shop that started on an older version gets new garments added, and the words and fields of
+// existing ones refreshed. Its own prices are left as they are.
+function syncServices() {
+  const have = new Map(db.prepare('SELECT key, id FROM services').all().map((s) => [s.key, s.id]));
+  const update = db.prepare('UPDATE services SET name_en = ?, name_te = ?, name_hi = ?, name_ta = ?, keywords = ?, sort = ?, wear = ?, fields = ? WHERE key = ?');
+  SERVICES.forEach((row, i) => {
+    const [key, , , en, te, hi, ta, kw, wear = 'all', fields = []] = row;
+    if (have.has(key)) update.run(en, te, hi, ta, JSON.stringify(kw), i, wear, JSON.stringify(fields), key);
+    else insertService(row, i);
+  });
+}
+
 export function seed() {
   const today = localToday();
   db.exec('BEGIN');
   try {
-    db.exec('DELETE FROM payments; DELETE FROM order_items; DELETE FROM orders; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
-    const addService = db.prepare('INSERT INTO services (key, kind, price, name_en, name_te, name_hi, name_ta, keywords, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    SERVICES.forEach(([key, kind, price, en, te, hi, ta, kw], i) => addService.run(key, kind, price, en, te, hi, ta, JSON.stringify(kw), i));
+    db.exec('DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM tailors; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
+    for (const f of readdirSync(photoDir)) rmSync(path.join(photoDir, f), { force: true });
+    const addTailor = db.prepare('INSERT INTO tailors (name) VALUES (?)');
+    const tailorIds = ['Ravi', 'Salma'].map((n) => Number(addTailor.run(n).lastInsertRowid));
+    SERVICES.forEach((row, i) => insertService(row, i));
     const addCustomer = db.prepare('INSERT INTO customers (name, phone) VALUES (?, ?)');
     const ids = CUSTOMERS.map(([n, p]) => Number(addCustomer.run(n, p).lastInsertRowid));
     const sid = Object.fromEntries(db.prepare('SELECT key, id, price FROM services').all().map((s) => [s.key, s]));
 
     const demo = [
-      // customer, status, due in days, items, paid
-      [ids[4], 'stitching', 0, [['kurti', 1]], 200],
-      [ids[5], 'ready', 0, [['blouse', 2], ['fall', 1]], 300],
-      [ids[3], 'cutting', 3, [['churidar', 2]], 0],
-      [ids[6], 'received', 7, [['lehenga', 1], ['embroidery', 1]], 1000],
-      [ids[1], 'delivered', -2, [['alteration', 2]], 200],
+      // customer, status, due in days, items, paid, paid by, tailor, paid how many days ago
+      // Fatima's order is a day late and Kavya paid today, so the first screen has something to show.
+      [ids[4], 'stitching', 0, [['kurti', 1]], 200, 'cash', tailorIds[0], 3],
+      [ids[5], 'ready', 0, [['blouse', 2], ['fall', 1]], 300, 'upi', tailorIds[1], 3],
+      [ids[3], 'cutting', -1, [['churidar', 2]], 0, 'cash', tailorIds[0], 3],
+      [ids[6], 'received', 7, [['lehenga', 1], ['embroidery', 1]], 1000, 'upi', null, 0],
+      [ids[1], 'delivered', -2, [['alteration', 2]], 200, 'cash', tailorIds[1], 3],
+      ...(ids[7] && sid.shirt && sid.pant ? [[ids[7], 'cutting', 5, [['shirt', 2], ['pant', 1]], 500, 'upi', tailorIds[0], 3]] : []),
     ];
-    for (const [cid, status, due, items, paid] of demo) {
-      const oid = Number(db.prepare('INSERT INTO orders (customer_id, status, due_date, created_on) VALUES (?, ?, ?, ?)')
-        .run(cid, status, shift(today, due), shift(today, -3)).lastInsertRowid);
+    for (const [cid, status, due, items, paid, method, tailor, paidAgo] of demo) {
+      const oid = Number(db.prepare('INSERT INTO orders (customer_id, status, due_date, created_on, tailor_id) VALUES (?, ?, ?, ?, ?)')
+        .run(cid, status, shift(today, due), shift(today, -3), tailor).lastInsertRowid);
       for (const [key, qty] of items) {
         db.prepare('INSERT INTO order_items (order_id, service_id, qty, price) VALUES (?, ?, ?, ?)').run(oid, sid[key].id, qty, sid[key].price);
       }
-      if (paid) db.prepare('INSERT INTO payments (order_id, amount, method, paid_on) VALUES (?, ?, ?, ?)').run(oid, paid, 'cash', shift(today, -3));
+      if (paid) db.prepare('INSERT INTO payments (order_id, amount, method, paid_on) VALUES (?, ?, ?, ?)').run(oid, paid, method, shift(today, -paidAgo));
     }
     db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
       .run(ids[0], 'blouse', 'in', JSON.stringify({ chest: 34, waist: 30, length: 14, shoulder: 14 }), 1, shift(today, -30));
+    if (ids[7] && sid.shirt) {
+      db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(ids[7], 'shirt', 'in', JSON.stringify({ chest: 40, waist: 36, length: 29, shoulder: 18, sleeve: 24, neck: 15.5 }), 1, shift(today, -60));
+    }
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -82,23 +127,74 @@ export function seed() {
 }
 
 if (!db.prepare('SELECT COUNT(*) AS n FROM services').get().n) seed();
+else syncServices();
 
 export const listServices = () => db.prepare('SELECT * FROM services ORDER BY sort').all()
-  .map((s) => ({ ...s, keywords: JSON.parse(s.keywords) }));
+  .map((s) => ({ ...s, keywords: JSON.parse(s.keywords), fields: JSON.parse(s.fields || '[]') }));
 
 export const listCustomers = () => db.prepare('SELECT id, name, phone FROM customers ORDER BY name').all();
 
 export function listOrders() {
   const orders = db.prepare(`
     SELECT o.id, o.status, o.due_date AS dueDate, o.created_on AS createdOn, o.spoken,
+           o.discount, o.trial_date AS trialDate, o.tailor_id AS tailorId, t.name AS tailor, o.notified_on AS notifiedOn,
            c.id AS customerId, c.name AS customer, c.phone,
-           COALESCE((SELECT SUM(qty * price) FROM order_items WHERE order_id = o.id), 0) AS total,
+           COALESCE((SELECT SUM(qty * price) FROM order_items WHERE order_id = o.id), 0) - o.discount AS total,
            COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.id), 0) AS paid
-    FROM orders o JOIN customers c ON c.id = o.customer_id
+    FROM orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN tailors t ON t.id = o.tailor_id
     ORDER BY o.status IN ('delivered', 'cancelled'), o.due_date IS NULL, o.due_date, o.id DESC`).all();
   const items = db.prepare(`SELECT i.order_id AS orderId, i.qty, i.price, s.key, s.id AS serviceId
     FROM order_items i JOIN services s ON s.id = i.service_id ORDER BY i.id`).all();
-  return orders.map((o) => ({ ...o, balance: o.total - o.paid, items: items.filter((i) => i.orderId === o.id) }));
+  const photos = db.prepare('SELECT id, order_id AS orderId, file FROM photos ORDER BY id').all();
+  return orders.map((o) => ({
+    ...o, balance: o.total - o.paid, items: items.filter((i) => i.orderId === o.id),
+    photos: photos.filter((p) => p.orderId === o.id).map((p) => ({ id: p.id, url: `/photos/${p.file}` })),
+  }));
+}
+
+export const listTailors = () => db.prepare(`SELECT t.id, t.name,
+  (SELECT COUNT(*) FROM orders o WHERE o.tailor_id = t.id AND o.status NOT IN ('delivered', 'cancelled')) AS open
+  FROM tailors t ORDER BY t.name`).all();
+export const addTailor = (name) => Number(db.prepare('INSERT INTO tailors (name) VALUES (?)').run(name).lastInsertRowid);
+export const setTailor = (orderId, tailorId) => db.prepare('UPDATE orders SET tailor_id = ? WHERE id = ?').run(tailorId, orderId);
+export const setNotified = (orderId, day) => db.prepare('UPDATE orders SET notified_on = ? WHERE id = ?').run(day, orderId);
+export const setOrderExtras = (orderId, { discount, trialDate }) =>
+  db.prepare('UPDATE orders SET discount = ?, trial_date = ? WHERE id = ?').run(discount, trialDate || null, orderId);
+
+export const addPhoto = (orderId, file, day) => Number(db.prepare('INSERT INTO photos (order_id, file, taken_on) VALUES (?, ?, ?)').run(orderId, file, day).lastInsertRowid);
+export const getPhoto = (id) => db.prepare('SELECT id, order_id AS orderId, file FROM photos WHERE id = ?').get(id);
+export const deletePhoto = (id) => db.prepare('DELETE FROM photos WHERE id = ?').run(id);
+
+export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
+export const setSetting = (key, value) => (value === null
+  ? db.prepare('DELETE FROM settings WHERE key = ?').run(key)
+  : db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value));
+
+export const orderHistory = (orderId) => db.prepare('SELECT at, action, detail FROM history WHERE order_id = ? ORDER BY id').all(orderId)
+  .map((h) => ({ at: h.at, action: h.action, detail: JSON.parse(h.detail) }));
+
+// After a restore, photo files that no order points to any more are removed.
+export function prunePhotoFiles() {
+  const keep = new Set(db.prepare('SELECT file FROM photos').all().map((p) => p.file));
+  for (const f of readdirSync(photoDir)) if (!keep.has(f)) rmSync(path.join(photoDir, f), { force: true });
+}
+
+// Everything a shop has, for a backup file; and putting it back.
+const TABLES = ['services', 'customers', 'tailors', 'orders', 'order_items', 'payments', 'measurements', 'photos', 'history'];
+export const dump = () => Object.fromEntries(TABLES.map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
+const SAFE_FILE = /^[\w-]+\.(jpg|png|webp)$/;
+export function load(data) {
+  // A backup is a file someone hands us: a photo row may only name a plain file in the photo folder.
+  if ((data.photos ?? []).some((p) => !SAFE_FILE.test(String(p?.file ?? '')))) throw new Error('bad photo file name');
+  for (const t of [...TABLES].reverse()) db.exec(`DELETE FROM ${t}`);
+  for (const t of TABLES) {
+    const rows = Array.isArray(data[t]) ? data[t] : [];
+    const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    for (const row of rows) {
+      const keys = cols.filter((c) => c in row);
+      db.prepare(`INSERT INTO ${t} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map((k) => row[k]));
+    }
+  }
 }
 
 export function latestMeasurements() {
@@ -122,7 +218,8 @@ export function tx(fn) {
   }
 }
 
-export const log = (action, detail) => db.prepare('INSERT INTO history (action, detail) VALUES (?, ?)').run(action, JSON.stringify(detail));
+export const log = (action, detail, orderId = null) =>
+  db.prepare('INSERT INTO history (action, detail, order_id) VALUES (?, ?, ?)').run(action, JSON.stringify(detail), orderId);
 
 export function createCustomer(name, phone) {
   return Number(db.prepare('INSERT INTO customers (name, phone) VALUES (?, ?)').run(name, phone || '').lastInsertRowid);

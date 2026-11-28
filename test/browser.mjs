@@ -76,6 +76,8 @@ try {
     return n;
   };
 
+  // Counted from the sample data the server starts with, so adding sample customers or orders does not break checks
+  const seed = await (await fetch(`${BASE}/api/state`)).json();
   const cases = [
     ['te', 'లక్ష్మి రెండు బ్లౌజులు ఒకటి జిగ్ జాగ్ శుక్రవారం రెడీ అడ్వాన్స్ 300', 'new_order'],
     ['hi', 'फातिमा ने 500 यूपीआई से दिए', 'payment'],
@@ -196,7 +198,7 @@ try {
   // "What can I say?" opens the examples; picking one closes it and runs it
   await evalJs(`document.querySelector('[data-tab="counter"]').click(); document.querySelector('#open-examples').click()`);
   ok(await evalJs(`document.querySelector('#examples-dialog').open`), 'examples dialog opens');
-  await evalJs(`document.querySelectorAll('#examples .chip')[2].click()`);
+  await evalJs(`[...document.querySelectorAll('#examples .chip')].find(c => c.textContent.includes('paid')).click()`);
   await sleep(800);
   ok(await evalJs(`!document.querySelector('#examples-dialog').open && document.querySelector('#draft h2')?.textContent === 'Payment'`), 'example from dialog runs');
 
@@ -242,17 +244,17 @@ try {
   ok(await evalJs(`document.querySelector('#reset').classList.contains('armed')`), 'reset asks again');
   await evalJs(`document.querySelector('#reset').click()`);
   await sleep(800);
-  ok(await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.every(o => o.status !== 'cancelled') && s.orders.length === 5)`), 'second tap resets');
+  ok(await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.every(o => o.status !== 'cancelled') && s.orders.length === ${seed.orders.length})`), 'second tap resets');
   // Sarvam without a key: choosing it falls back to Browser and says why
   await evalJs(`const m = document.querySelector('#speech-mode'); m.value = 'sarvam'; m.dispatchEvent(new Event('change'))`);
-  ok(await evalJs(`document.querySelector('#speech-mode').value === 'browser' && /Not set up/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key falls back to Browser');
+  ok(await evalJs(`document.querySelector('#speech-mode').value === 'browser' && /isn't set up/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key falls back to Browser');
   ok(await evalJs(`[...document.querySelectorAll('#speech-mode option')].map(o => o.textContent).join('|').includes('Sarvam')`), 'Sarvam is listed in Settings');
   // Mic with no speech support in headless Chrome must not crash
   await evalJs(`document.querySelector('#mic').click()`);
   await sleep(500);
   ok(!errorsSince(n).filter((e) => !JSON.stringify(e).includes('speech')).length, 'no errors in typing/tabs/lang/reset/mic', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 800));
 
-  // ---- The flows added with the redesign. The data was just reset: order 2 (Anjali) is ready and owes 500.
+  // ---- Money owed, undo, edits and prices. The data was just reset: order 2 (Anjali) is ready and owes 500.
   const state = () => evalJs(`fetch('/api/state').then(r => r.json())`);
   const orderOf = async (oid) => (await state()).orders.find((o) => o.id === oid);
   n = await open(`${BASE}/?lang=en`);
@@ -322,10 +324,11 @@ try {
   await sleep(300);
   const paySheet = await evalJs(`({ open: document.querySelector('#sheet').open, rows: document.querySelectorAll('#sheet .pay-list li').length,
     text: document.querySelector('#sheet .pay-list')?.textContent ?? '', money: document.querySelector('#money-today').textContent })`);
-  ok(paySheet.open && paySheet.rows >= 1 && paySheet.text.includes('Meena') && paySheet.money.includes('₹50'), "today's payments sheet lists the payment", JSON.stringify(paySheet));
-  await evalJs(`document.querySelector('#sheet [data-undo-payment]').click()`);
+  ok(paySheet.open && paySheet.rows >= 1 && paySheet.text.includes('Meena') && paySheet.money.includes(`₹${(await state()).collectedToday.toLocaleString('en-IN')}`), "today's payments sheet lists the payment", JSON.stringify(paySheet));
+  const sheetMoney = (await state()).collectedToday;
+  await evalJs(`document.querySelector('#sheet [data-undo-payment]').click()`); // the newest, Meena's 50
   await sleep(800);
-  ok((await state()).collectedToday === 0 && await evalJs(`document.querySelectorAll('#sheet .pay-list li').length === 0`), "undo from today's payments sheet");
+  ok((await state()).collectedToday === sheetMoney - 50 && await evalJs(`document.querySelectorAll('#sheet .pay-list li').length === ${paySheet.rows - 1}`), "undo from today's payments sheet");
   await evalJs(`document.querySelector('#sheet').close()`);
 
   // Edit an order: its items change, the old ones keep their price
@@ -370,8 +373,11 @@ try {
   ok(!dots.length, 'no " · " in visible text (en)', JSON.stringify(dots));
   await evalJs(`document.querySelector('#sheet').close()`);
 
-  // Dark mode: the wine buttons keep readable text
+  // Dark mode (chosen in the app; a dark device alone keeps the default light): the wine buttons keep readable text
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, s);
+  await open(`${BASE}/?lang=en`);
+  ok(await evalJs(`document.documentElement.dataset.theme === 'light' && getComputedStyle(document.body).backgroundColor === 'rgb(245, 243, 244)'`), 'light is the default even on a dark device');
+  await evalJs(`localStorage.setItem('theme', 'dark')`);
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
   const contrast = await evalJs(`(() => {
     const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
@@ -381,6 +387,7 @@ try {
   })()`);
   ok(contrast.save >= 4.5 && contrast.mic >= 4.5 && contrast.dark !== 'rgb(245, 243, 244)', 'dark mode: primary button text contrast at least 4.5:1', JSON.stringify(contrast));
   await shot('dark-draft');
+  await evalJs(`localStorage.removeItem('theme')`);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }, s);
   const flowErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network');
   ok(!flowErrs.length, 'no page errors in the new flows', JSON.stringify(flowErrs.map((e) => e.params)).slice(0, 600));
@@ -460,17 +467,19 @@ try {
   ok(await evalJs(`!document.querySelector('#tab-settings').hidden && document.querySelector('#page-title').textContent === 'Settings'`), 'a #settings link opens Settings');
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Meena paid 50')}#orders`);
   ok(await evalJs(`!document.querySelector('#tab-counter').hidden && location.hash === '#counter' && !!document.querySelector('#draft h2')`), 'a ?say= link lands on the Counter');
-  // Theme: the header button steps Automatic, Light, Dark, and the choice is kept
+  // Theme: starts as the device is set (light here), the header button switches light and dark, and the choice is kept
   await open(`${BASE}/?lang=en`);
   const bg = () => evalJs(`getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toUpperCase()`);
-  const bgAuto = await bg();
-  await evalJs(`document.querySelector('#theme-btn').click(); document.querySelector('#theme-btn').click()`);
+  const bgLight = await bg();
+  const startTheme = await evalJs(`document.documentElement.dataset.theme`);
+  await evalJs(`document.querySelector('#theme-btn').click()`);
   const bgDark = await bg();
   await open(`${BASE}/?lang=en`);
   const kept = { theme: await evalJs(`document.documentElement.dataset.theme`), bg: await bg(), select: await evalJs(`document.querySelector('#theme-mode').value`) };
-  ok(bgAuto === '#F5F3F4' && bgDark === '#1D191C' && kept.theme === 'dark' && kept.bg === '#1D191C' && kept.select === 'dark', 'theme switch changes the colours and is kept after reload', JSON.stringify({ bgAuto, bgDark, kept }));
-  await evalJs(`(() => { const m = document.querySelector('#theme-mode'); m.value = 'auto'; m.dispatchEvent(new Event('change')); })()`);
-  ok(await evalJs(`!document.documentElement.dataset.theme && localStorage.getItem('theme') === null`), 'Automatic theme forgets the choice');
+  ok(startTheme === 'light' && bgLight === '#F5F3F4' && bgDark === '#1D191C' && kept.theme === 'dark' && kept.bg === '#1D191C' && kept.select === 'dark', 'theme switch changes the colours and is kept after reload', JSON.stringify({ startTheme, bgLight, bgDark, kept }));
+  ok(await evalJs(`[...document.querySelectorAll('#theme-mode option')].map((o) => o.value).join() === 'light,dark'`), 'theme offers only light and dark');
+  await evalJs(`(() => { const m = document.querySelector('#theme-mode'); m.value = 'light'; m.dispatchEvent(new Event('change')); })()`);
+  ok(await evalJs(`document.documentElement.dataset.theme === 'light' && localStorage.getItem('theme') === 'light'`), 'choosing light in Settings is kept');
 
   // Stale cards: a "still due" question goes once the money is taken in the panel
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Order 2 is delivered')}`);
@@ -508,11 +517,309 @@ try {
   const welcome = await evalJs(`({ open: document.querySelector('#welcome').open, steps: document.querySelectorAll('#welcome .steps li').length, tries: document.querySelectorAll('#welcome-examples .chip').length })`);
   await evalJs(`document.querySelector('#welcome [data-welcome="start"]').click()`);
   await sleep(200);
-  ok(welcome.open && welcome.steps === 3 && welcome.tries === 2 && await evalJs(`!document.querySelector('#welcome').open && !document.querySelector('#tab-home').hidden`), 'welcome shows after the language, Start goes Home', JSON.stringify(welcome));
+  ok(welcome.open && welcome.steps === 3 && welcome.tries === 3 && await evalJs(`!document.querySelector('#welcome').open && !document.querySelector('#tab-home').hidden`), 'welcome shows after the language, Start goes Home', JSON.stringify(welcome));
   await open(`${BASE}/`);
   ok(await evalJs(`!document.querySelector('#lang-pick').open && !document.querySelector('#welcome').open && document.documentElement.lang === 'hi'`), 'the language and the welcome are asked only once');
   const voiceErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
   ok(!voiceErrs.length, 'no page errors in the voice and language checks', JSON.stringify(voiceErrs.map((e) => e.params)).slice(0, 600));
+
+  // ---- Voice navigation, order extras, photos, tailors, notifying, settings and install
+  await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const st = () => evalJs(`fetch('/api/state').then(r => r.json())`);
+  const todayStr = await evalJs(`(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()`);
+  // A parse reply put in place of the server's, to show what the page does with it
+  const stubParse = (draft) => evalJs(`(() => { const f = window.__realFetch ?? window.fetch; window.__realFetch = f;
+    window.fetch = (u, i) => String(u).includes('/api/parse') ? Promise.resolve(new Response(JSON.stringify({ draft: ${JSON.stringify(draft)} }), { headers: { 'content-type': 'application/json' } })) : f(u, i); })()`);
+  const typeSay = async (text) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(text)}; document.querySelector('#type-form').requestSubmit()`); await sleep(700); };
+  n = await open(`${BASE}/?lang=en`);
+
+  // Going somewhere by voice: no card, the list or panel opens
+  await stubParse({ intent: 'navigate', target: 'orders', filter: 'ready', text: 'show ready orders' });
+  await typeSay('show ready orders');
+  ok(await evalJs(`!document.querySelector('#tab-orders').hidden && document.querySelector('#order-filter [data-filter="ready"]').getAttribute('aria-pressed') === 'true' && document.querySelector('#draft').hidden`), 'voice navigation opens the filtered list');
+  const lakshmi = (await st()).customers.find((c) => c.name.startsWith('Lakshmi'));
+  await stubParse({ intent: 'navigate', target: 'customers', customer: { id: lakshmi.id, name: lakshmi.name }, show: 'measurements', text: 'Lakshmi measurements' });
+  await typeSay('Lakshmi measurements');
+  ok(await evalJs(`document.querySelector('#sheet').open && !!document.querySelector('#sheet #sheet-measures')`), 'voice navigation opens a customer at the measurements');
+  await evalJs(`document.querySelector('#sheet').close()`);
+
+  // A repeat order says which order it copies
+  await stubParse({ intent: 'new_order', repeatOf: 3, customer: { id: lakshmi.id, name: lakshmi.name, phone: lakshmi.phone }, items: [{ serviceId: 1, qty: 1 }], text: 'Lakshmi same as last time', missing: [] });
+  await typeSay('Lakshmi same as last time');
+  ok((await evalJs(`document.querySelector('#draft .note')?.textContent ?? ''`)).includes('Same as order #3'), 'repeat card says which order it copies');
+  await evalJs(`window.fetch = window.__realFetch`);
+
+  // Discount and trial date on the card, saved with the order
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
+  await evalJs(`document.querySelector('#draft [data-action="add-discount"]').click()`);
+  await evalJs(`(() => { const i = document.querySelector('#draft [data-k="discount"]'); i.value = '50'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(200);
+  const totalLine = await evalJs(`document.querySelector('#draft [data-total]').textContent`);
+  ok(totalLine === '₹700 − ₹50 = ₹650', 'discount shows as items − discount = total', totalLine);
+  await evalJs(`document.querySelector('#draft [data-action="add-trial"]').click()`);
+  await evalJs(`(() => { const i = document.querySelector('#draft [data-k="trialDate"]'); i.value = '${todayStr}'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(200);
+  const tailorOnCard = await evalJs(`document.querySelectorAll('#draft [data-k="tailorId"] option').length`);
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  const newId = Number(await evalJs(`document.querySelector('#draft .slip-no')?.textContent`));
+  const newOrder = (await st()).orders.find((o) => o.id === newId);
+  ok(newOrder?.discount === 50 && newOrder.total === 650 && newOrder.trialDate === todayStr, 'discount and trial date are saved', JSON.stringify(newOrder && { d: newOrder.discount, t: newOrder.total, tr: newOrder.trialDate }));
+  ok(tailorOnCard >= 3, 'the order card offers the tailors', String(tailorOnCard));
+  ok(await evalJs(`!document.querySelector('#sec-trial').hidden && !!document.querySelector('#home-tiles [data-day-filter="trialToday"]')`), 'a trial today shows in Today and on Home');
+
+  // Cash, UPI and card split of today's money
+  await evalJs(`document.querySelector('#money-today').click()`);
+  await sleep(300);
+  ok((await evalJs(`document.querySelector('#sheet [data-split]')?.textContent ?? ''`)).includes('Cash ₹300') && (await evalJs(`document.querySelector('#home-split').textContent`)).includes('Cash ₹300'), "today's money is split by how it was paid");
+  await evalJs(`document.querySelector('#sheet').close()`);
+
+  // The order's history, and reading it out
+  await evalJs(`document.querySelector('[data-open-order="${newId}"]').click()`);
+  await sleep(300);
+  ok(await evalJs(`!!document.querySelector('#sheet [data-trial]') && document.querySelector('#sheet .lines').textContent.includes('−₹50')`), 'panel shows the trial date and the discount');
+  await evalJs(`document.querySelector('#sheet .timeline summary').click()`);
+  await sleep(600);
+  const tl = await evalJs(`[...document.querySelectorAll('#sheet .tl li')].map(l => l.textContent)`);
+  ok(tl.some((l) => l.includes('Taken by voice')) && tl.some((l) => l.includes('₹300 paid')), 'the order history lists what happened', JSON.stringify(tl));
+  await evalJs(`window.__said.length = 0; document.querySelector('#sheet [data-action="read-order"]').click()`);
+  const readOut = await evalJs(`window.__said.join(' ')`);
+  ok(readOut.includes('Lakshmi') && readOut.includes('Received') && readOut.includes('₹350 due'), 'Read this to me speaks the order', readOut);
+
+  // A photo: made smaller in the page, uploaded, shown, removed
+  await evalJs(`(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); x.fillStyle = '#89234b'; x.fillRect(0, 0, 3000, 2000);
+    window.__sent = null; const f = window.fetch; window.fetch = (u, i) => { if (String(u).includes('/api/photo')) window.__sent = i.body; return f(u, i); };
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')); const dt = new DataTransfer(); dt.items.add(new File([blob], 'cloth.png', { type: 'image/png' }));
+    const input = document.querySelector('#sheet [data-photo-for]'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(2000);
+  const shrunk = await evalJs(`(async () => { const b = window.__sent; if (!b) return null; const img = await createImageBitmap(b); return { type: b.type, w: img.width, h: img.height }; })()`);
+  const withPhoto = (await st()).orders.find((o) => o.id === newId);
+  ok(shrunk?.type === 'image/jpeg' && shrunk.w === 1280 && shrunk.h === 853 && withPhoto.photos.length === 1, 'photo is shrunk to 1280px JPEG and saved', JSON.stringify(shrunk));
+  await evalJs(`document.querySelector('#sheet [data-photo]').click()`);
+  await sleep(300);
+  ok(await evalJs(`document.querySelector('#photo-view').open && document.querySelector('#photo-full').src.includes('/photos/')`), 'a thumbnail opens the photo full size');
+  await evalJs(`document.querySelector('#photo-remove').click()`);
+  await sleep(800);
+  ok((await st()).orders.find((o) => o.id === newId).photos.length === 0 && await evalJs(`!document.querySelector('#photo-view').open`), 'a photo can be removed');
+
+  // Tailors: assign in the panel, filter in Orders, add in Settings
+  const salma = (await st()).tailors.find((x) => x.name === 'Salma');
+  await evalJs(`(() => { const s = document.querySelector('#sheet [data-assign]'); s.value = '${salma.id}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(800);
+  ok((await st()).orders.find((o) => o.id === newId).tailorId === salma.id, 'an order is given to a tailor from the panel');
+  await evalJs(`document.querySelector('#sheet').close(); document.querySelector('.tabs [data-tab="orders"]').click(); document.querySelector('#order-filter [data-filter="all"]').click()`);
+  await evalJs(`(() => { const s = document.querySelector('#tailor-filter'); s.value = '${salma.id}'; s.dispatchEvent(new Event('change')); })()`);
+  const salmaRows = await evalJs(`[...document.querySelectorAll('#orders-table tbody tr')].map(r => Number(r.dataset.openOrder))`);
+  const salmaOrders = (await st()).orders.filter((o) => o.tailorId === salma.id).map((o) => o.id);
+  ok(salmaRows.length === salmaOrders.length && salmaRows.every((id) => salmaOrders.includes(id)), 'Orders can be filtered by tailor', JSON.stringify({ salmaRows, salmaOrders }));
+  await evalJs(`(() => { const s = document.querySelector('#tailor-filter'); s.value = ''; s.dispatchEvent(new Event('change')); })()`);
+  await evalJs(`document.querySelector('.tabs [data-tab="settings"]').click(); document.querySelector('#tailor-name').value = 'Kiran'; document.querySelector('#tailor-form').requestSubmit()`);
+  await sleep(800);
+  ok((await st()).tailors.some((x) => x.name === 'Kiran') && (await evalJs(`document.querySelector('#tailor-list').textContent`)).includes('Kiran'), 'a tailor is added in Settings');
+
+  // Tell customers their order is ready: Send opens WhatsApp and marks it
+  await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
+  const notifyLine = await evalJs(`document.querySelector('#home-notify').hidden ? '' : document.querySelector('#home-notify').textContent`);
+  await evalJs(`document.querySelector('#home-notify').click()`);
+  await sleep(300);
+  const waHref = await evalJs(`document.querySelector('#sheet [data-notify]')?.href ?? ''`);
+  await evalJs(`document.addEventListener('click', (e) => e.preventDefault(), { capture: true, once: true }); document.querySelector('#sheet [data-notify]').click()`);
+  await sleep(800);
+  const told = (await st()).orders.find((o) => o.status === 'ready');
+  ok(/ready, not told yet/.test(notifyLine) && waHref.startsWith('https://wa.me/91') && told.notifiedOn === todayStr && await evalJs(`!!document.querySelector('#sheet .sent')`), 'ready orders not told: Send opens WhatsApp and ticks the row', JSON.stringify({ notifyLine, waHref: waHref.slice(0, 30), notified: told.notifiedOn }));
+  await evalJs(`document.querySelector('#sheet').close()`);
+
+  // Bigger text is kept
+  await evalJs(`document.querySelector('.tabs [data-tab="settings"]').click(); (() => { const s = document.querySelector('#text-size'); s.value = 'large'; s.dispatchEvent(new Event('change')); })()`);
+  await open(`${BASE}/?lang=en&fresh=2#settings`);
+  ok(await evalJs(`document.documentElement.dataset.size === 'large' && document.querySelector('#text-size').value === 'large'`), 'bigger text is applied and kept');
+  await evalJs(`(() => { const s = document.querySelector('#text-size'); s.value = 'normal'; s.dispatchEvent(new Event('change')); })()`);
+
+  // Backup and restore
+  const backupText = await evalJs(`fetch('/api/backup').then(r => r.text())`);
+  ok(JSON.parse(backupText).app === 'TailorHelp', 'backup gives a TailorHelp file');
+  await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(backupText)}], 'tailorhelp-backup.json', { type: 'application/json' }));
+    const i = document.querySelector('#restore-file'); i.files = dt.files; i.dispatchEvent(new Event('change')); })()`);
+  await sleep(300);
+  await evalJs(`document.querySelector('#tailor-name').value = 'Temp'; document.querySelector('#tailor-form').requestSubmit()`);
+  await sleep(700);
+  const beforeRestore = (await st()).tailors.length;
+  ok(await evalJs(`!document.querySelector('#restore-go').hidden`), 'a chosen backup file asks before replacing the data');
+  await evalJs(`document.querySelector('#restore-go').click()`);
+  await sleep(1000);
+  const afterRestore = (await st()).tailors;
+  ok(beforeRestore === afterRestore.length + 1 && !afterRestore.some((x) => x.name === 'Temp'), 'restore puts the backup back', `${beforeRestore} -> ${afterRestore.length}`);
+
+  // Owner PIN: set it, then an owner-only change asks for it (a wrong one asks again)
+  await evalJs(`document.querySelector('#pin-new').value = '1234'; document.querySelector('#pin-form').requestSubmit()`);
+  await sleep(800);
+  ok((await st()).owner.pinSet === true && await evalJs(`!document.querySelector('#pin-remove').hidden`), 'owner PIN is set from Settings');
+  await open(`${BASE}/?lang=en&fresh=1#prices`); // a new page: the PIN given in Settings is no longer in memory
+  await evalJs(`document.querySelector('#prices-table [data-price-of]').click()`);
+  await evalJs(`(() => { const i = document.querySelector('#prices-table .rate-input'); i.value = '377'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  await sleep(600);
+  const asked1 = await evalJs(`document.querySelector('#pin-dialog').open`);
+  await evalJs(`document.querySelector('#pin-input').value = '0000'; document.querySelector('#pin-dialog button[value=ok]').click()`);
+  await sleep(600);
+  const asked2 = await evalJs(`({ open: document.querySelector('#pin-dialog').open, msg: document.querySelector('#pin-msg').textContent })`);
+  await evalJs(`document.querySelector('#pin-input').value = '1234'; document.querySelector('#pin-dialog button[value=ok]').click()`);
+  await sleep(800);
+  ok(asked1 && asked2.open && /not right/.test(asked2.msg) && (await st()).services[0].price === 377, 'an owner-only change asks for the PIN, again when wrong', JSON.stringify({ asked1, asked2 }));
+  // With a PIN set, Edit asks for it when tapped, not at Save
+  await open(`${BASE}/?lang=en&fresh=4#counter`);
+  await evalJs(`document.querySelector('#tab-counter .today [data-open-order]').click()`);
+  await sleep(300);
+  await evalJs(`document.querySelector('#sheet [data-action="edit-order"]').click()`);
+  await sleep(300);
+  const editAsk = await evalJs(`document.querySelector('#pin-dialog').open`);
+  await evalJs(`document.querySelector('#pin-input').value = '1234'; document.querySelector('#pin-dialog button[value=ok]').click()`);
+  await sleep(500);
+  ok(editAsk && (await evalJs(`document.querySelector('#draft h2')?.textContent ?? ''`)).startsWith('Edit order'), 'Edit asks for the owner PIN when tapped');
+  await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`);
+  await evalJs(`document.querySelector('.tabs [data-tab="settings"]').click(); document.querySelector('#pin-remove').click()`);
+  await sleep(800);
+  ok((await st()).owner.pinSet === false, 'owner PIN is removed with the PIN kept for 10 minutes');
+
+  // A tailor said by name: a small card that gives the order to them; "Salma's orders" filters the list
+  await open(`${BASE}/?lang=en&fresh=5`);
+  await stubParse({ intent: 'assign_tailor', orderId: 3, tailorName: 'Ravi', text: 'give order 3 to Ravi', missing: [] });
+  await typeSay('give order 3 to Ravi');
+  const assignTitle = await evalJs(`document.querySelector('#draft h2')?.textContent`);
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(800);
+  const ravi = (await st()).tailors.find((x) => x.name === 'Ravi');
+  ok(assignTitle === 'Give order #3 to Ravi' && (await st()).orders.find((o) => o.id === 3).tailorId === ravi.id, 'a spoken "give to Ravi" card saves the tailor', assignTitle);
+  await stubParse({ intent: 'navigate', target: 'orders', tailor: 'Salma', text: 'Salma orders' });
+  await typeSay('Salma orders');
+  ok(await evalJs(`!document.querySelector('#tab-orders').hidden && document.querySelector('#tailor-filter').selectedOptions[0]?.textContent === 'Salma'`), 'voice navigation can filter by tailor');
+  await evalJs(`window.fetch = window.__realFetch; (() => { const s = document.querySelector('#tailor-filter'); s.value = ''; s.dispatchEvent(new Event('change')); })()`);
+  // Measurements name the garment, not the stitching job
+  await evalJs(`document.querySelector('.tabs [data-tab="customers"]').click()`);
+  const chips = await evalJs(`[...document.querySelectorAll('#customers-table .mchip')].map(c => c.textContent)`);
+  ok(chips.includes('Blouse') && !chips.some((c) => /stitching/i.test(c)), 'measurement tags show the garment only', JSON.stringify(chips));
+  // Home: a delivered order says so, not its old ready date
+  await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
+  const deliveredRow = await evalJs(`[...document.querySelectorAll('#home-recent li')].find(li => li.textContent.includes('Priya Sharma'))?.querySelector('.row-meta')?.textContent ?? ''`);
+  ok(deliveredRow.includes('Delivered') && !deliveredRow.includes('Ready on'), 'Home recent: a delivered order says Delivered', deliveredRow);
+  // A Home filter's chip sits on its own row, so the search box keeps its width
+  await evalJs(`document.querySelector('#home-tiles [data-day-filter="dueToday"]').click()`);
+  const searchW = await evalJs(`document.querySelector('#order-search').getBoundingClientRect().width`);
+  ok(searchW >= 300, 'the Orders search keeps its width with a filter chip', String(searchW));
+  await evalJs(`document.querySelector('#order-chip').click()`);
+
+  // Menswear: the price list in three groups, and a measurement card that shows the garment's own fields
+  await open(`${BASE}/?lang=en&fresh=3#prices`);
+  const groups = await evalJs(`[...document.querySelectorAll('#prices-table .rate-group h2')].map(h => h.textContent)`);
+  const menList = await evalJs(`[...document.querySelectorAll('#prices-table .rate-group')][1]?.textContent ?? ''`);
+  ok(JSON.stringify(groups) === JSON.stringify(['Women', 'Men', 'Extra work']) && menList.includes('Shirt') && !menList.includes('Blouse'), 'price list is grouped Women, Men, Extra work', JSON.stringify(groups));
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('Priya Reddy blouse chest 34 waist 30 length 15 shoulder 14')}`);
+  const blouseKeys = await evalJs(`[...document.querySelectorAll('#draft .measure-grid [data-k]')].map(i => i.dataset.k)`);
+  await evalJs(`(() => { const g = document.querySelector('#draft [data-k="garment"]'); g.value = 'pant'; g.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(200);
+  const pant = await evalJs(`({ keys: [...document.querySelectorAll('#draft .measure-grid [data-k]')].map(i => i.dataset.k), chest: document.querySelector('#draft [data-k="m_chest"]')?.value,
+    labels: [...document.querySelectorAll('#draft .measure-grid .field > span')].map(s => s.textContent) })`);
+  ok(!blouseKeys.includes('m_thigh') && pant.keys.slice(0, 6).join() === 'm_waist,m_hip,m_length,m_thigh,m_knee,m_bottom' && pant.chest === '34' && pant.labels.includes('Bottom'),
+    "measurement card shows the garment's fields and keeps what was said", JSON.stringify({ blouseKeys, pant }));
+
+  // Installable: manifest, PNG icons, service worker
+  const pwa = await evalJs(`(async () => { const m = await fetch('/manifest.webmanifest').then(r => r.json()); const icon = await fetch('/icon-512.png');
+    await new Promise(r => setTimeout(r, 500)); const reg = await navigator.serviceWorker.getRegistration();
+    return { name: m.name, start: m.start_url, icons: m.icons.length, maskable: m.icons.some(i => i.purpose === 'maskable'), png: icon.headers.get('content-type'), sw: !!reg }; })()`);
+  ok(pwa.name === 'TailorHelp' && pwa.start === '/#home' && pwa.maskable && pwa.png === 'image/png' && pwa.sw, 'installable: manifest, icons and service worker', JSON.stringify(pwa));
+  const extraErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
+  ok(!extraErrs.length, 'no page errors in the order extras, settings and install checks', JSON.stringify(extraErrs.map((e) => e.params)).slice(0, 600));
+
+  // ---- Ask about your shop, on a wide screen: docked beside the page, folded per page
+  await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  await evalJs(`localStorage.removeItem('askDock'); sessionStorage.clear()`);
+  n = await open(`${BASE}/?lang=en&ask=1#home`);
+  const dockGeo = () => evalJs(`(() => { const d = document.querySelector('#ask-dock').getBoundingClientRect(); const m = document.querySelector('.main-col').getBoundingClientRect();
+    return { dockW: Math.round(d.width), dockLeft: Math.round(d.left), mainRight: Math.round(m.right), right: Math.round(d.right), vw: innerWidth,
+      open: document.querySelector('.app').classList.contains('ask-open'), inDock: document.querySelector('#ask-box').parentElement.id === 'ask-dock',
+      modal: document.querySelector('#ask-panel').open, homeBar: document.querySelector('.ask-home').getBoundingClientRect().height }; })()`);
+  const homeDock = await dockGeo();
+  ok(homeDock.open && homeDock.inDock && !homeDock.modal && homeDock.dockW >= 320 && homeDock.dockW <= 360 && homeDock.mainRight <= homeDock.dockLeft + 0.5 && homeDock.right <= homeDock.vw && homeDock.homeBar === 0,
+    'wide screen: Ask is docked open on Home beside the page, nothing overlaps, no bar in the middle', JSON.stringify(homeDock));
+  const tilesTop = await evalJs(`document.querySelector('#home-tiles').getBoundingClientRect().top`);
+  const lastAnswer = `[...document.querySelectorAll('#ask-thread .bubble.a')].at(-1)`;
+  const askIn = async (text) => { await evalJs(`document.querySelector('#ask-panel-input').value = ${JSON.stringify(text)}; document.querySelector('#ask-panel-form').requestSubmit()`); await sleep(800); };
+  await evalJs(`[...document.querySelectorAll('#ask-panel-chips .ask-chip')].find(c => c.textContent === 'Tailor work').click()`);
+  await sleep(800);
+  const tailorAns = await evalJs(`(() => { const b = ${lastAnswer}; return { text: b?.querySelector('.ans')?.textContent ?? '', rows: b?.querySelectorAll('.ask-row').length ?? 0, inputFocused: document.activeElement?.id === 'ask-panel-input' }; })()`);
+  ok(/Work in hand/.test(tailorAns.text) && tailorAns.rows >= 2 && tailorAns.inputFocused, 'a chip is answered with rows; the cursor goes back to the box', JSON.stringify(tailorAns));
+  await askIn('how much this week');
+  const moneyAns = await evalJs(`(() => { const b = ${lastAnswer}; return { text: b.querySelector('.ans')?.textContent ?? '', split: b.querySelector('.split')?.textContent ?? '' }; })()`);
+  ok(/came in this week/.test(moneyAns.text) && /(Cash|UPI|Card) ₹/.test(moneyAns.split), 'a typed money question answers with the cash/UPI/card split', JSON.stringify(moneyAns));
+  await askIn('where is order 2');
+  const statusAns = await evalJs(`${lastAnswer}.querySelector('.ans')?.textContent ?? ''`);
+  await evalJs(`${lastAnswer}.querySelector('[data-open-order="2"]').click()`);
+  await sleep(300);
+  ok(/Order 2 for Anjali Verma is ready/.test(statusAns) && await evalJs(`document.querySelector('#sheet').open`), 'an order question answers and its row opens the order', statusAns);
+  await evalJs(`document.querySelector('#sheet').close()`);
+  await askIn('which orders are late?');
+  await askIn('who owes money?');
+  // The newest question sits at the top of the thread, so its answer reads from the first line
+  const atTop = await evalJs(`(() => { const th = document.querySelector('#ask-thread'); const q = [...th.querySelectorAll('.bubble.q')].at(-1);
+    const d = q.getBoundingClientRect().top - th.getBoundingClientRect().top; const f = document.querySelector('#ask-panel-form').getBoundingClientRect();
+    return { d: Math.round(d), scrolls: th.scrollHeight > th.clientHeight, formIn: f.bottom <= innerHeight }; })()`);
+  ok(atTop.d >= 0 && atTop.d <= 24 && atTop.scrolls && atTop.formIn, 'the new question is scrolled to the top of the thread; the box stays in view', JSON.stringify(atTop));
+  ok(await evalJs(`document.querySelector('#home-tiles').getBoundingClientRect().top`) === tilesTop, 'asking does not move Home');
+  // Nothing / one wording, and the not-sure answer with its suggestions (answers put in place of the server's)
+  await stubParse({ intent: 'question', text: 'money yesterday', answer: { key: 'rMoney', params: { amount: 0, period: 'yesterday', cash: 0, upi: 0, card: 0, n: 0 }, orderIds: [] } });
+  await askIn('money yesterday');
+  const zero1 = await evalJs(`${lastAnswer}.querySelector('.ans').textContent`);
+  await stubParse({ intent: 'question', text: 'trials today', answer: { key: 'rTrials', params: { n: 0, date: todayStr }, orderIds: [] } });
+  await askIn('trials today');
+  const zero2 = await evalJs(`${lastAnswer}.querySelector('.ans').textContent`);
+  await stubParse({ intent: 'question', text: 'blouses', answer: { key: 'rGarmentCount', params: { n: 3, orders: 1, key: 'blouse', period: 'month' }, orderIds: [] } });
+  await askIn('blouses');
+  const oneOrder = await evalJs(`${lastAnswer}.querySelector('.ans').textContent`);
+  ok(zero1 === 'Nothing came in yesterday.' && /^No trials/.test(zero2) && /in 1 order\.$/.test(oneOrder) && ![zero1, zero2, oneOrder].some((x) => /^0 /.test(x)), 'nothing and one get their own wording', JSON.stringify([zero1, zero2, oneOrder]));
+  await stubParse({ intent: 'question', text: 'weather', answer: { key: 'rNotSure', params: {}, orderIds: [] } });
+  await askIn('how is the weather');
+  ok(await evalJs(`/not sure/.test(${lastAnswer}.textContent) && ${lastAnswer}.querySelectorAll('.ask-chip').length === 6`), 'a question it is not sure about offers the suggestions');
+  await evalJs(`window.fetch = window.__realFetch`);
+  // Folded per page: hide on Home, Orders still open by default, Home stays folded after a reload
+  await evalJs(`document.querySelector('#ask-close').click()`);
+  const folded = await dockGeo();
+  await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`);
+  const ordersDock = await dockGeo();
+  const ordersFit = await evalJs(`(() => { const w = document.querySelector('#orders-table'); return { side: w.scrollWidth - w.clientWidth, shown: w.clientWidth > 0 }; })()`);
+  ok(ordersFit.shown && ordersFit.side <= 0, 'Orders with Ask open fits without sideways scroll', JSON.stringify(ordersFit));
+  await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
+  const homeAgain = await dockGeo();
+  await open(`${BASE}/?lang=en&ask=2#home`);
+  const afterReload = await dockGeo();
+  const threadKept = await evalJs(`document.querySelectorAll('#ask-thread .bubble.q').length`);
+  ok(!folded.open && folded.dockW <= 60 && ordersDock.open && !homeAgain.open && !afterReload.open, 'folding Ask is remembered per page', JSON.stringify({ folded: folded.dockW, orders: ordersDock.open, home: homeAgain.open, reload: afterReload.open }));
+  ok(threadKept === 9, 'the thread is kept after a reload', String(threadKept));
+  await evalJs(`document.querySelector('#ask-tab').click()`);
+  ok((await dockGeo()).open, 'the folded tab opens Ask again');
+  // Counter: folded by default; opened, the card still gets at least 520px
+  await evalJs(`document.querySelector('.tabs [data-tab="counter"]').click()`);
+  const counterFolded = await dockGeo();
+  await evalJs(`document.querySelector('#ask-tab').click()`);
+  const card = await evalJs(`(() => { const c = document.querySelector('#tab-counter .counter-main').getBoundingClientRect(); const m = document.querySelector('.main-col').getBoundingClientRect(); const d = document.querySelector('#ask-dock').getBoundingClientRect();
+    return { card: Math.round(c.width), overlap: m.right > d.left + 0.5 }; })()`);
+  ok(!counterFolded.open && card.card >= 520 && !card.overlap, 'Counter: Ask folded by default; opened, the card keeps at least 520px', JSON.stringify({ counterFolded: counterFolded.open, ...card }));
+  // An order typed in Ask is taken on the Counter
+  await askIn('Lakshmi two blouses ready Friday');
+  const looks = await evalJs(`${lastAnswer}.textContent`);
+  await evalJs(`${lastAnswer}.querySelector('[data-ask-counter]').click()`);
+  await sleep(900);
+  ok(/That's an order/.test(looks) && await evalJs(`document.querySelector('#draft h2')?.textContent === 'New order'`), 'an order typed in Ask is taken on the Counter', looks);
+  // A question answered on the Counter goes into Ask with "Ask more"
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('Which orders are late?')}`);
+  ok(await evalJs(`document.querySelector('#draft [data-action="ask-home"]').textContent.trim() === 'Ask more'`), 'the Counter answer card says "Ask more"');
+  await evalJs(`document.querySelector('#draft [data-action="ask-home"]').click()`);
+  await sleep(300);
+  const carried = await evalJs(`({ open: document.querySelector('.app').classList.contains('ask-open'), q: [...document.querySelectorAll('#ask-thread .bubble.q')].at(-1)?.textContent ?? '' })`);
+  ok(carried.open && /late/.test(carried.q), '"Ask more" opens Ask with the question in the thread', JSON.stringify(carried));
+  await evalJs(`document.querySelector('#ask-clear').click()`);
+  ok(await evalJs(`document.querySelectorAll('#ask-thread .bubble').length === 0 && document.querySelector('#ask-clear').hidden`), 'Clear empties the thread');
+  await evalJs(`localStorage.removeItem('askDock')`);
+  const askErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
+  ok(!askErrs.length, 'no page errors in Ask', JSON.stringify(askErrs.map((e) => e.params)).slice(0, 600));
 
   // Phone width: no sideways scroll
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 800, deviceScaleFactor: 2, mobile: true }, s);
@@ -543,6 +850,67 @@ try {
     ok(cancelledBtn.l >= 0 && cancelledBtn.r <= cancelledBtn.w && cancelledBtn.h > 0, `phone ${lang} Cancelled filter fully visible`, JSON.stringify(cancelledBtn));
     await shot(`phone-${lang}-orders`);
   }
+  // Ask on a phone: an Ask button in the header on every page opens the sheet; Home keeps "Take an order" first
+  await open(`${BASE}/?lang=en&ask=3#home`);
+  const headAsk = [];
+  for (const tab of ['home', 'counter', 'orders', 'customers', 'prices', 'settings']) {
+    await evalJs(`document.querySelector('.tabs [data-tab="${tab}"]').click()`);
+    const seen = await evalJs(`(() => { const b = document.querySelector('#ask-head'); const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.top >= 0; })()`);
+    if (!seen) headAsk.push(tab);
+  }
+  await evalJs(`document.querySelector('#ask-head').click()`);
+  ok(!headAsk.length && await evalJs(`document.querySelector('#ask-panel').open && document.querySelector('#ask-box').parentElement.id === 'ask-panel'`), 'phone: the header Ask button is on every page and opens the sheet', JSON.stringify(headAsk));
+  await evalJs(`document.querySelector('#ask-panel').close(); document.querySelector('.tabs [data-tab="home"]').click()`);
+  ok(await evalJs(`document.querySelector('#take-order').getBoundingClientRect().top < document.querySelector('.ask-home').getBoundingClientRect().top`), 'phone: Take an order comes before the Ask bar');
+  for (const lang of ['te', 'ta']) {
+    await open(`${BASE}/?lang=${lang}&ask=2#home`);
+    await evalJs(`document.querySelectorAll('#ask-chips .ask-chip')[0].click()`);
+    await sleep(800);
+    const askFit = await evalJs(`(() => { const r = document.querySelector('#ask-panel').getBoundingClientRect(); const f = document.querySelector('#ask-panel-form').getBoundingClientRect();
+      return { l: r.left, r: r.right, top: r.top, w: innerWidth, formIn: f.bottom <= innerHeight, spill: document.documentElement.scrollWidth - innerWidth,
+        threadSide: document.querySelector('#ask-thread').scrollWidth - document.querySelector('#ask-thread').clientWidth, answered: document.querySelectorAll('#ask-thread .bubble.a').length,
+        answerFocused: document.activeElement?.classList.contains('a') }; })()`);
+    ok(askFit.l >= -0.5 && askFit.r <= askFit.w + 0.5 && askFit.top > 0 && askFit.formIn && askFit.spill <= 0 && askFit.threadSide <= 0 && askFit.answered >= 1 && askFit.answerFocused,
+      `phone ${lang}: the Ask sheet fits, nothing sideways, the answer gets focus`, JSON.stringify(askFit));
+    await shot(`phone-${lang}-ask`);
+    await evalJs(`document.querySelector('#ask-panel').close()`);
+  }
+
+  // Bigger text on a phone: still nothing sideways, and Save above the tab bar with a card open
+  await evalJs(`localStorage.setItem('textSize', 'large')`);
+  for (const lang of ['ta', 'te']) {
+    await open(`${BASE}/?lang=${lang}`);
+    for (const tab of ['home', 'counter', 'orders', 'customers', 'prices', 'settings']) {
+      await evalJs(`document.querySelector('.tabs [data-tab="${tab}"]').click()`);
+      await sleep(150);
+      const spill = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
+      ok(spill <= 0, `phone large text ${lang} ${tab} has no sideways scroll`, String(spill));
+    }
+  }
+  await open(`${BASE}/?lang=te&say=${encodeURIComponent('లక్ష్మి రెండు బ్లౌజులు శుక్రవారం రెడీ అడ్వాన్స్ 300')}`);
+  const bigSave = await evalJs(`(() => { const b = document.querySelector('#draft button[type=submit]'); const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { bottom: r.bottom, h: innerHeight, covered: !b.contains(hit), spill: document.documentElement.scrollWidth - innerWidth }; })()`);
+  ok(!bigSave.covered && bigSave.bottom <= bigSave.h && bigSave.spill <= 0, 'phone large text: Save visible and nothing sideways', JSON.stringify(bigSave));
+  // ...and the panels and dialogs fit the screen at Large too
+  for (const lang of ['te', 'ta', 'en']) {
+    await open(`${BASE}/?lang=${lang}&big=1#counter`);
+    await evalJs(`document.querySelector('#tab-counter .today [data-open-order]').click()`);
+    await sleep(300);
+    const sheetFit = await evalJs(`(() => { const r = document.querySelector('#sheet').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; })()`);
+    await evalJs(`document.querySelector('#sheet').close(); document.querySelector('#open-examples').click()`);
+    const exFit = await evalJs(`(() => { const r = document.querySelector('#examples-dialog').getBoundingClientRect(); document.querySelector('#examples-dialog').close(); return { l: r.left, r: r.right, w: innerWidth }; })()`);
+    await evalJs(`document.querySelector('#pin-dialog').showModal()`);
+    const pinFit = await evalJs(`(() => { const r = document.querySelector('#pin-dialog').getBoundingClientRect(); document.querySelector('#pin-dialog').close(); return { l: r.left, r: r.right, w: innerWidth }; })()`);
+    const fits = [sheetFit, exFit, pinFit].every((x) => x.l >= -0.5 && x.r <= x.w + 0.5);
+    ok(fits, `phone large text ${lang}: order panel and dialogs fit the screen`, JSON.stringify({ sheetFit, exFit, pinFit }));
+  }
+  await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`);
+  const filterRows = await evalJs(`(() => { const tops = [...document.querySelectorAll('#order-filter button')].map(b => Math.round(b.getBoundingClientRect().top)); const ws = [...document.querySelectorAll('#order-filter button')].map(b => Math.round(b.getBoundingClientRect().width));
+    return { rows: [...new Set(tops)].length, perRow: tops.filter(t => t === tops[0]).length, even: Math.max(...ws) - Math.min(...ws) <= 1 }; })()`);
+  ok(filterRows.rows === 2 && filterRows.perRow === 3 && filterRows.even, 'phone Orders filters sit three over two, equal widths', JSON.stringify(filterRows));
+  await shot('phone-en-large-orders');
+  await shot('phone-te-large');
+  await evalJs(`localStorage.removeItem('textSize')`);
 } finally {
   try { ws?.close(); } catch {}
   chrome.kill(); server.kill();

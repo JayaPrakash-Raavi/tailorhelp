@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>TailorHelp</title>
   <meta name="description" content="Orders, measurements and payments for a tailoring shop, by voice.">
-  <meta name="theme-color" content="#F5F3F4" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1D191C" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F5F3F4" id="theme-color">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- The chosen theme is set before anything paints, so a dark screen never flashes light -->
-  <script>try { var th = localStorage.getItem('theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; } catch (e) {}</script>
+  <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' ? 'dark' : 'light'; if (localStorage.getItem('textSize') === 'large') document.documentElement.dataset.size = 'large'; } catch (e) {}</script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -38,8 +39,9 @@
           <div class="page-title">
             <h1 id="page-title"></h1>
             <p id="page-sub"></p>
-            <button type="button" class="money-btn" id="money-today" data-action="payments"></button>
+            <button type="button" class="money-btn" id="money-today"></button>
           </div>
+          <button type="button" class="btn small ask-head-btn" id="ask-head"><span class="ico" data-icon="chat"></span><span data-t="askTab"></span></button>
           <button type="button" class="icon-btn quiet-btn" id="theme-btn"><span class="ico" data-icon="theme-auto"></span></button>
           <button type="button" class="icon-btn quiet-btn phone-only" id="settings-btn"><span class="ico" data-icon="settings"></span><span class="sr-only" data-t="settings"></span></button>
           <label class="select-wrap" id="lang-wrap">
@@ -55,11 +57,27 @@
         <section id="tab-home" class="tab-panel">
           <div class="home-top">
             <button type="button" class="btn primary big" id="take-order"><span class="ico" data-icon="mic"></span><span data-t="takeOrder"></span></button>
-            <button type="button" class="money-line" id="home-money"></button>
+            <div class="money-block">
+              <button type="button" class="money-line" id="home-money"></button>
+              <p class="split" id="home-split"></p>
+            </div>
           </div>
+          <!-- Ask about your shop: questions answered from the shop's own data, right here on Home -->
+          <section class="ask-home" aria-labelledby="ask-label">
+            <h2 id="ask-label" class="ask-label" data-t="askLabel"></h2>
+            <form class="type-form ask-form" id="ask-form" role="search" aria-labelledby="ask-label">
+              <button type="button" class="icon-btn ask-mic" id="ask-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
+              <input id="ask-input" type="text" autocomplete="off" enterkeyhint="send" aria-labelledby="ask-label" data-t-placeholder="askPlaceholder">
+              <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
+            </form>
+            <div class="ask-chips" id="ask-chips"></div>
+            <!-- One line kept from the start, so Home never moves when the first answer comes -->
+            <p class="ask-earlier-row"><button type="button" class="link-btn quiet" id="ask-earlier" hidden></button></p>
+          </section>
           <div class="surface home-board">
             <div class="tiles" id="home-tiles"></div>
             <button type="button" class="collect-line" id="home-collect"></button>
+            <button type="button" class="collect-line notify-line" id="home-notify" hidden></button>
             <div class="home-recent">
               <h2 data-t="recent"></h2>
               <ul class="order-list" id="home-recent"></ul>
@@ -93,7 +111,6 @@
                   <input id="type-input" type="text" autocomplete="off" enterkeyhint="send" data-t-placeholder="typeHere">
                   <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
                 </form>
-
                 <button type="button" class="link-btn quiet help-link" id="open-examples"><span class="ico" data-icon="help"></span><span data-t="whatCanISay"></span></button>
               </div>
 
@@ -105,6 +122,10 @@
               <div class="today-section" id="sec-late">
                 <h3><span data-t="late"></span><span class="count late" id="count-late"></span></h3>
                 <ul id="late" class="order-list"></ul>
+              </div>
+              <div class="today-section" id="sec-trial">
+                <h3><span data-t="trialToday"></span><span class="count" id="count-trial"></span></h3>
+                <ul id="trial-today" class="order-list"></ul>
               </div>
               <div class="today-section">
                 <h3><span data-t="dueToday"></span><span class="count" id="count-due"></span></h3>
@@ -126,7 +147,11 @@
           <div class="surface">
             <div class="toolbar">
               <label class="search"><span class="ico" data-icon="search"></span><input id="order-search" type="search" data-t-placeholder="search"></label>
-              <button type="button" class="filter-chip" id="order-chip" hidden></button>
+              <label class="select-wrap" id="tailor-filter-wrap" hidden>
+                <span class="ico" data-icon="users"></span>
+                <span class="sr-only" data-t="tailor"></span>
+                <select id="tailor-filter"></select>
+              </label>
               <div class="segmented" id="order-filter" role="group">
                 <button type="button" data-filter="all" data-t="f_all"></button>
                 <button type="button" data-filter="open" data-t="f_open"></button>
@@ -134,6 +159,8 @@
                 <button type="button" data-filter="delivered" data-t="st_delivered"></button>
                 <button type="button" data-filter="cancelled" data-t="st_cancelled"></button>
               </div>
+              <!-- A filter from Home (Late, Due today…) gets its own row, so the search box keeps its width -->
+              <div class="chip-row"><button type="button" class="filter-chip" id="order-chip" hidden></button></div>
             </div>
             <div id="orders-table" class="table-wrap"></div>
           </div>
@@ -183,11 +210,63 @@
                 <span class="ico" data-icon="theme-auto"></span>
                 <span class="sr-only" data-t="theme"></span>
                 <select id="theme-mode">
-                  <option value="auto" data-t="themeAuto"></option>
                   <option value="light" data-t="themeLight"></option>
                   <option value="dark" data-t="themeDark"></option>
                 </select>
               </label>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <h2 data-t="textSize"></h2>
+                <p class="muted" data-t="textSizeDesc"></p>
+              </div>
+              <label class="select-wrap wide">
+                <span class="ico" data-icon="type"></span>
+                <span class="sr-only" data-t="textSize"></span>
+                <select id="text-size">
+                  <option value="normal" data-t="textNormal"></option>
+                  <option value="large" data-t="textLarge"></option>
+                </select>
+              </label>
+            </div>
+            <div class="setting setting-block">
+              <div class="setting-text">
+                <h2 data-t="tailors"></h2>
+              </div>
+              <ul class="tailor-list" id="tailor-list"></ul>
+              <form class="inline-form" id="tailor-form">
+                <label class="field"><span data-t="tailorName"></span><input id="tailor-name" autocomplete="off" maxlength="40"></label>
+                <button type="submit" class="btn"><span class="ico" data-icon="plus"></span><span data-t="addTailor"></span></button>
+              </form>
+            </div>
+            <div class="setting setting-block">
+              <div class="setting-text">
+                <h2 data-t="ownerPin"></h2>
+                <p class="muted" data-t="ownerPinDesc"></p>
+              </div>
+              <form class="inline-form" id="pin-form">
+                <label class="field"><span data-t="newPin"></span><input id="pin-new" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label>
+                <button type="submit" class="btn" id="pin-save"></button>
+                <button type="button" class="btn danger" id="pin-remove" hidden><span data-t="removePin"></span></button>
+              </form>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <h2 data-t="backup"></h2>
+                <p class="muted" data-t="backupDesc"></p>
+              </div>
+              <div class="setting-actions">
+                <button type="button" class="btn" id="backup-download"><span class="ico" data-icon="download"></span><span data-t="downloadBackup"></span></button>
+                <label class="btn" id="restore-pick"><span class="ico" data-icon="upload"></span><span data-t="restoreFile"></span><input type="file" id="restore-file" accept="application/json,.json" hidden></label>
+                <button type="button" class="btn danger" id="restore-go" hidden><span id="restore-label" data-t="restoreConfirm"></span></button>
+              </div>
+            </div>
+            <div class="setting" id="install-row">
+              <div class="setting-text">
+                <h2 data-t="installApp"></h2>
+                <p class="muted" data-t="installDesc"></p>
+              </div>
+              <button type="button" class="btn" id="install-btn"><span class="ico" data-icon="download"></span><span data-t="installApp"></span></button>
             </div>
             <div class="setting">
               <div class="setting-text">
@@ -200,6 +279,26 @@
         </section>
       </main>
     </div>
+    <!-- Ask about your shop: docked beside the page on a wide screen; folds to a slim "Ask" tab -->
+    <aside class="ask-dock" id="ask-dock" aria-labelledby="ask-panel-title">
+      <button type="button" class="ask-tab" id="ask-tab"><span class="ico" data-icon="chat"></span><span class="ask-tab-label" data-t="askTab"></span></button>
+      <div class="ask-box" id="ask-box">
+        <div class="sheet-head">
+          <h2 id="ask-panel-title" data-t="askLabel"></h2>
+          <div class="head-tools">
+            <button type="button" class="link-btn quiet" id="ask-clear" hidden><span data-t="askClear"></span></button>
+            <button type="button" class="x-btn" id="ask-close"><span class="ico" data-icon="x"></span><span class="sr-only" id="ask-close-label"></span></button>
+          </div>
+        </div>
+        <div class="ask-thread" id="ask-thread" aria-live="polite"></div>
+        <div class="ask-chips" id="ask-panel-chips"></div>
+        <form class="type-form ask-form" id="ask-panel-form" aria-labelledby="ask-panel-title">
+          <button type="button" class="icon-btn ask-mic" id="ask-panel-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
+          <input id="ask-panel-input" type="text" autocomplete="off" enterkeyhint="send" aria-labelledby="ask-panel-title" data-t-placeholder="askPlaceholder">
+          <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
+        </form>
+      </div>
+    </aside>
   </div>
 
   <!-- First run: which language? Asked once, in every language, before anything else -->
@@ -232,6 +331,34 @@
         <button type="button" class="link-btn quiet" data-welcome="skip" data-t="skip"></button>
       </div>
     </div>
+  </dialog>
+
+  <!-- Ask about your shop: the answers, in a panel over the page, so Home stays where it is.
+       The thread scrolls; the box to type in stays at the bottom, like a messaging app. -->
+  <!-- On a phone or narrow screen, Ask opens as a sheet: the same box moves in here -->
+  <dialog id="ask-panel" class="sheet side-sheet ask-panel" aria-labelledby="ask-panel-title"></dialog>
+
+  <!-- The owner PIN, asked for an owner-only action and kept for 10 minutes -->
+  <dialog id="pin-dialog" class="sheet center small-dialog" aria-labelledby="pin-title">
+    <form method="dialog" class="pin-box">
+      <h2 id="pin-title" data-t="ownerPin"></h2>
+      <p class="muted" id="pin-msg"></p>
+      <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="6" aria-labelledby="pin-title">
+      <div class="actions">
+        <button type="submit" class="btn" value="cancel" formnovalidate data-t="cancel"></button>
+        <button type="submit" class="btn primary" value="ok" data-t="ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A fabric or design photo, full size -->
+  <dialog id="photo-view" class="sheet center photo-dialog" aria-label="">
+    <div class="sheet-head">
+      <h2 data-t="photos"></h2>
+      <button type="button" class="x-btn" data-close><span class="ico" data-icon="x"></span><span class="sr-only" data-t="close"></span></button>
+    </div>
+    <img id="photo-full" alt="">
+    <div class="photo-actions"><button type="button" class="btn danger small" id="photo-remove"><span class="ico" data-icon="x"></span><span data-t="removePhoto"></span></button></div>
   </dialog>
 
   <!-- What can I say: the examples, grouped by what they do -->

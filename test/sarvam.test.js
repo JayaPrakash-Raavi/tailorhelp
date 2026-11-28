@@ -43,7 +43,7 @@ test('without a key Sarvam is off and says so', async () => {
   await assert.rejects(transcribeSarvam(Buffer.from('x'), 'audio/webm', 'te'), (e) => e.status === 503 && e.code === 'sarvam_not_set');
 });
 
-test('saaras:v3 in codemix mode, with the spoken language and the key in the header', async () => {
+test('saaras:v4 by default, in codemix mode, with the spoken language, the shop names and the key in the header', async () => {
   const { sarvamSet, transcribeSarvam } = await load({ SARVAM_API_KEY: 'test-key' });
   assert.equal(sarvamSet(), true);
   seen.length = 0;
@@ -52,11 +52,19 @@ test('saaras:v3 in codemix mode, with the spoken language and the key in the hea
   const [call] = seen;
   assert.equal(call.url, '/speech-to-text');
   assert.equal(call.key, 'test-key');
-  assert.equal(call.form.model, 'saaras:v3');
+  assert.equal(call.form.model, 'saaras:v4');
   assert.equal(call.form.mode, 'codemix');
   assert.equal(call.form.language_code, 'te-IN');
   assert.equal(call.form.file, 'audio');
-  assert.equal(call.form.keyterms, undefined, 'v3 does not take hints');
+  assert.deepEqual(JSON.parse(call.form.keyterms), ['Lakshmi', 'Blouse']);
+});
+
+test('saaras:v3 can still be chosen, and gets no hints', async () => {
+  const { transcribeSarvam } = await load({ SARVAM_API_KEY: 'k', SARVAM_MODEL: 'saaras:v3' });
+  seen.length = 0;
+  await transcribeSarvam(Buffer.from('a'), 'audio/webm', 'te', ['Lakshmi']);
+  assert.equal(seen[0].form.model, 'saaras:v3');
+  assert.equal(seen[0].form.keyterms, undefined);
 });
 
 test('an English screen lets Sarvam detect the language', async () => {
