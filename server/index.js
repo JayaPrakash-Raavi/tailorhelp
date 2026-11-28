@@ -6,6 +6,7 @@ import * as db from './db.js';
 import { parse } from './parser.js';
 import { transcribe, rephrase, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
+import { transcribeSarvam, sarvamSet } from './sarvam.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -22,7 +23,7 @@ const state = () => ({
   orders: db.listOrders(),
   measurements: db.latestMeasurements(),
   collectedToday: db.paymentsOn(db.localToday()),
-  features: { localSpeech: localSpeechSet(), localAi: localAiSet() },
+  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() },
 });
 
 const today = (body) => (ISO_DATE.test(body?.today ?? '') ? body.today : db.localToday());
@@ -219,9 +220,16 @@ const routes = {
   'POST /api/parse': async (req) => understand(await json(req)),
   'POST /api/commit': async (req) => ({ reply: commit(await json(req)), ...state() }),
   'POST /api/reset': () => { db.seed(); return state(); },
-  'POST /api/transcribe': async (req, url) => ({
-    text: await transcribe(await readBody(req, 15e6), req.headers['content-type'], url.searchParams.get('lang')),
-  }),
+  'POST /api/transcribe': async (req, url) => {
+    const audio = await readBody(req, 15e6);
+    const type = req.headers['content-type'];
+    const lang = url.searchParams.get('lang');
+    if (url.searchParams.get('engine') === 'sarvam') {
+      const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().map((s) => s.name_en)];
+      return { text: await transcribeSarvam(audio, type, lang, hints) };
+    }
+    return { text: await transcribe(audio, type, lang) };
+  },
 };
 
 const server = http.createServer(async (req, res) => {
@@ -242,4 +250,5 @@ server.listen(PORT, () => {
   console.log(`TailorHelp is running on http://localhost:${PORT}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   console.log(`  local AI (Ollama):      ${localAiSet() ? 'on' : 'not set, rules only'}`);
+  console.log(`  Sarvam speech (cloud):  ${sarvamSet() ? `on (${process.env.SARVAM_MODEL || 'saaras:v3'})` : 'not set'}`);
 });

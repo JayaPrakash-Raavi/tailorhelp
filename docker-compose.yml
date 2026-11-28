@@ -9,6 +9,7 @@
 #   Local AI (Ollama):       set OLLAMA_URL=http://ollama:11434 in .env, then
 #                            docker compose --profile local-ai up --build
 #                            docker compose exec ollama ollama pull llama3.2
+#   Sarvam speech (cloud):   set SARVAM_API_KEY in .env, then docker compose up --build
 
 services:
   app:
@@ -19,6 +20,9 @@ services:
       WHISPER_URL: ${WHISPER_URL:-}
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_MODEL: ${SARVAM_MODEL:-saaras:v3}
+      SARVAM_MODE: ${SARVAM_MODE:-codemix}
     volumes:
       - tailorhelp-data:/data
     restart: unless-stopped

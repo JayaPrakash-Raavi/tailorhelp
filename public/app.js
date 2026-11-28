@@ -605,9 +605,16 @@ function listenInBrowser() {
   setListening(true);
 }
 
-async function listenLocally() {
-  if (!S.data.features.localSpeech) {
-    toast(t('localNotSet'), 7000);
+// Engines that record here and send the audio to the server: local Whisper, or Sarvam (cloud).
+const RECORDED = {
+  local: { ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
+  sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=sarvam' },
+};
+const MAX_RECORDING_MS = 28000; // Sarvam takes up to 30 s per sentence
+
+async function listenRecorded(engine) {
+  if (!engine.ready()) {
+    toast(t(engine.notSet), 7000);
     setMode('browser');
     return listenInBrowser();
   }
@@ -616,14 +623,16 @@ async function listenLocally() {
   const chunks = [];
   const rec = new MediaRecorder(stream);
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  const limit = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, MAX_RECORDING_MS);
   rec.onstop = async () => {
+    clearTimeout(limit);
     stream.getTracks().forEach((tr) => tr.stop());
     setListening(false);
     setConsole('working');
     $('#mic-label').textContent = t('micWorking');
     const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
     try {
-      const res = await fetch(`/api/transcribe?lang=${S.lang}`, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+      const res = await fetch(`/api/transcribe?lang=${S.lang}${engine.query}`, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message || body.error);
       if (body.text) await understand(body.text);
@@ -643,7 +652,8 @@ async function listenLocally() {
 function toggleMic() {
   if (S.listening) { S.rec?.stop(); return; }
   window.speechSynthesis?.cancel();
-  (S.mode === 'local' ? listenLocally : listenInBrowser)();
+  if (RECORDED[S.mode]) listenRecorded(RECORDED[S.mode]);
+  else listenInBrowser();
 }
 
 function setMode(mode) {
@@ -679,7 +689,8 @@ function wire() {
   $('#speech-mode').value = S.mode;
   $('#speech-mode').addEventListener('change', (e) => {
     setMode(e.target.value);
-    if (S.mode === 'local' && !S.data.features.localSpeech) { toast(t('localNotSet'), 7000); setMode('browser'); }
+    const engine = RECORDED[S.mode];
+    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); setMode('browser'); }
   });
   $('#mic').addEventListener('click', toggleMic);
   $('#type-form').addEventListener('submit', (e) => {
@@ -784,6 +795,6 @@ if (LANGS[query.get('lang')]) S.lang = query.get('lang');
 
 wire();
 S.data = await api('/api/state');
-if (S.mode === 'local' && !S.data.features.localSpeech) setMode('browser');
+if (RECORDED[S.mode] && !RECORDED[S.mode].ready()) setMode('browser');
 renderAll();
 if (query.get('say')) understand(query.get('say').slice(0, 500));

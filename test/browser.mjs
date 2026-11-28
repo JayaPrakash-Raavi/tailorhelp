@@ -24,7 +24,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL $
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata' },
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '' },
 });
 const chrome = spawn(CHROME, [
   '--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
@@ -186,6 +186,10 @@ try {
   await evalJs(`document.querySelector('#reset').click()`);
   await sleep(800);
   ok(await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.every(o => o.status !== 'cancelled') && s.orders.length === 5)`), 'second tap resets');
+  // Sarvam without a key: choosing it falls back to Browser and says why
+  await evalJs(`const m = document.querySelector('#speech-mode'); m.value = 'sarvam'; m.dispatchEvent(new Event('change'))`);
+  ok(await evalJs(`document.querySelector('#speech-mode').value === 'browser' && /Sarvam/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key falls back to Browser');
+  ok(await evalJs(`[...document.querySelectorAll('#speech-mode option')].map(o => o.textContent).join('|').includes('Sarvam')`), 'Sarvam is listed in Settings');
   // Mic with no speech support in headless Chrome must not crash
   await evalJs(`document.querySelector('#mic').click()`);
   await sleep(500);

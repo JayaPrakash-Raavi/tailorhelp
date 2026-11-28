@@ -68,7 +68,16 @@ cp .env.example .env          # then set WHISPER_URL=http://whisper:9000
 docker compose --profile local-speech up --build
 ```
 
-Then choose **Speech: Local Whisper** at the top of the page. The first run downloads the Whisper model. Without a graphics card, the `small` model takes a few seconds per sentence; set `WHISPER_MODEL` to trade speed for accuracy.
+Then choose **Speech: Local Whisper** in Settings. The first run downloads the Whisper model. Without a graphics card, the `small` model takes a few seconds per sentence; set `WHISPER_MODEL` to trade speed for accuracy.
+
+**Sarvam speech (cloud)**, the most accurate for Telugu, Tamil, Hindi and English mixed in one sentence:
+
+```bash
+cp .env.example .env          # then set SARVAM_API_KEY=<your key from dashboard.sarvam.ai>
+docker compose up --build
+```
+
+Then choose **Speech: Sarvam** in Settings. It uses the `saaras:v3` model in `codemix` mode (Indian words in their own script, English words in English letters, which the rules read directly). Set `SARVAM_MODEL=saaras:v4` to use the newer model, which is also given the shop's customer and service names to listen for. The key stays on the server; the browser sends the recorded sentence to TailorHelp, which passes it to Sarvam. This option needs internet and costs about ₹30 per hour of audio (a busy shop speaks about 4 hours a month). If the key is missing, the credit runs out, or Sarvam is unreachable, the app says so and the browser speech still works.
 
 **Local AI (Ollama)**, for unusual phrasing:
 
@@ -101,9 +110,9 @@ No paid API and no secret key anywhere.
 ## Tests
 
 ```bash
-npm test               # 27 parser tests: numbers, dates, names across scripts, every kind of sentence in four languages
-npm run test:e2e       # starts the server on a fresh database and checks every API route (97 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (56 checks)
+npm test               # 33 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
+npm run test:e2e       # starts the server on a fresh database and checks every API route (99 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (69 checks)
 npm run test:all       # all three
 ```
 

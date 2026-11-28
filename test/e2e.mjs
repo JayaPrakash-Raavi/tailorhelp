@@ -15,7 +15,7 @@ let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${extra}`); } };
 
 const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-  cwd: appDir, env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '' },
+  cwd: appDir, env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '' },
 });
 let log = '';
 child.stdout.on('data', (d) => { log += d; });
@@ -50,7 +50,7 @@ try {
 
   // Health and state
   const health = JSON.parse((await get('/api/health')).body);
-  ok(health.ok === true && health.localSpeech === false && health.localAi === false, 'health body', JSON.stringify(health));
+  ok(health.ok === true && health.localSpeech === false && health.localAi === false && health.sarvam === false, 'health body', JSON.stringify(health));
   const st = JSON.parse((await get('/api/state')).body);
   ok(st.services.length === 9 && st.customers.length === 7 && st.orders.length === 5 && st.measurements.length === 1, 'seeded state');
   ok(st.services.every((s) => !('keywords' in s)), 'keywords hidden from state');
@@ -160,6 +160,9 @@ try {
   const tr = await fetch(`${BASE}/api/transcribe?lang=te`, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: new Uint8Array(10) });
   const trb = await tr.json();
   ok(tr.status === 503 && trb.error === 'local_speech_not_set', 'transcribe off', JSON.stringify(trb));
+  const ts = await fetch(`${BASE}/api/transcribe?lang=te&engine=sarvam`, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: new Uint8Array(10) });
+  const tsb = await ts.json();
+  ok(ts.status === 503 && tsb.error === 'sarvam_not_set' && /SARVAM_API_KEY/.test(tsb.message), 'Sarvam off without a key', JSON.stringify(tsb));
 
   // Reset
   r = await post('/api/reset', {});
