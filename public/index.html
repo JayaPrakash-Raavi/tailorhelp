@@ -64,7 +64,7 @@
                   <div class="mic-text">
                     <p id="mic-label" class="mic-label" data-t="micIdle"></p>
                     <p class="mic-hint" data-t="micHint"></p>
-                    <p id="transcript" class="transcript" aria-live="polite"></p>
+                    <p id="transcript" class="transcript"></p>
                   </div>
                 </div>
 
@@ -83,7 +83,7 @@
             <aside class="card today" aria-labelledby="today-title">
               <div class="today-head">
                 <h2 id="today-title" data-t="today"></h2>
-                <span class="today-money"><span class="ico" data-icon="rupee"></span><span id="today-money"></span></span>
+                <span class="today-money"><span class="today-money-label" data-t="collectedToday"></span><span class="ico" data-icon="rupee"></span><span id="today-money"></span></span>
               </div>
               <div class="today-section">
                 <h3><span class="ico tone-amber" data-icon="clock"></span><span data-t="dueToday"></span><span class="count" id="count-due"></span></h3>
@@ -176,7 +176,9 @@
     <div id="sheet-body" tabindex="-1" autofocus></div>
   </dialog>
 
-  <div id="toast" class="toast" role="status" hidden></div>
+  <!-- The toast is for eyes; #announce reads the same news (and more) to a screen reader -->
+  <div id="toast" class="toast" aria-hidden="true" hidden></div>
+  <div id="announce" class="sr-only" aria-live="polite"></div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

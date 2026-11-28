@@ -11,9 +11,15 @@ const remember = (k, v) => {
   return null;
 };
 
+// With nothing remembered, start in the phone's or browser's own language when it is one of ours.
+const browserLang = () => {
+  const l = String(navigator.language ?? '').slice(0, 2).toLowerCase();
+  return LANGS[l] ? l : 'en';
+};
+
 const S = {
-  lang: LANGS[remember('lang')] ? remember('lang') : 'te',
-  mode: remember('mode') === 'local' ? 'local' : 'browser',
+  lang: LANGS[remember('lang')] ? remember('lang') : browserLang(),
+  mode: ['local', 'sarvam'].includes(remember('mode')) ? remember('mode') : 'browser',
   tab: 'counter',
   orderFilter: 'all',
   orderQuery: '',
@@ -23,6 +29,8 @@ const S = {
   draft: null,
   rec: null,
   listening: false,
+  busy: false, // a sentence is being understood
+  saving: false, // a save is on its way to the server
 };
 
 const t = (key, params) => translate(S.lang, key, params);
@@ -98,8 +106,13 @@ const INTENT_LOOK = {
 };
 
 // ---------------------------------------------------------------- talking to the server
+// fetch() only throws when the server could not be reached at all (stopped, or the network is down).
+async function reach(path, init) {
+  try { return await fetch(path, init); } catch (e) { throw Object.assign(e, { offline: true }); }
+}
+
 async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
+  const res = await reach(path, body === undefined ? {} : {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
@@ -107,17 +120,46 @@ async function api(path, body) {
   return json;
 }
 
+// Tells a screen reader what just happened. Emptied first so the same words are read again.
+function announce(msg) {
+  const el = $('#announce');
+  el.textContent = '';
+  clearTimeout(announce.timer);
+  announce.timer = setTimeout(() => { el.textContent = msg; }, 60);
+}
+
 function toast(msg, ms = 4000) {
   const el = $('#toast');
   el.textContent = msg;
   el.hidden = false;
+  announce(msg);
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { el.hidden = true; }, ms);
 }
-const problemText = (e) => {
-  const fields = e.body?.fields?.map((f) => t(`e_${f}`)).join(', ');
-  return fields ? `${t('missing')} ${fields}` : String(e.message);
+
+// Server problems that already have words of their own elsewhere.
+const ERR_ALIAS = {
+  local_speech_not_set: 'localNotSet', sarvam_not_set: 'sarvamNotSet',
+  sarvam_unreachable: 'speechFailed', sarvam_key: 'speechFailed', sarvam_quota: 'speechFailed', sarvam_error: 'speechFailed',
 };
+const hasText = (key) => translate('en', key) !== key; // t() gives the key back when there is no text for it
+
+// Any failure, in the shop's language. Never a raw "Failed to fetch".
+function problemText(e) {
+  if (e?.offline) return t('offline');
+  const b = e?.body ?? {};
+  const fields = b.fields?.map((f) => t(`e_${f}`)).join(', ');
+  if (fields) return `${t('missing')} ${fields}`;
+  if (ERR_ALIAS[b.error]) return t(ERR_ALIAS[b.error]);
+  if (b.error && hasText(`err_${b.error}`)) {
+    return t(`err_${b.error}`, {
+      ...b,
+      status: b.status ? t(`st_${b.status}`) : '',
+      balance: b.balance === undefined ? '' : Number(b.balance).toLocaleString('en-IN'),
+    });
+  }
+  return t('tryAgainLater');
+}
 
 function speak(text) {
   if (!('speechSynthesis' in window) || !text) return;
@@ -139,16 +181,36 @@ function replyText({ key, params = {} }) {
 }
 
 // Saves a change made by tapping (an order's stage, a payment) the same way a spoken one is saved.
-async function commitTap(draft) {
+// Says whether it worked. A second tap while the first is on its way is ignored.
+async function commitTap(draft, btn) {
+  if (S.saving) return false;
+  S.saving = true;
+  if (btn) btn.disabled = true;
   try {
     const { reply, ...data } = await api('/api/commit', { draft, today: todayISO() });
     S.data = data;
     renderData();
     if (S.sheet) openSheet(S.sheet.kind, S.sheet.id);
     toast(replyText(reply));
+    return true;
   } catch (e) {
     toast(problemText(e));
+    return false;
+  } finally {
+    S.saving = false;
+    if (btn?.isConnected) btn.disabled = false;
   }
+}
+
+// A risky button asks once more: the first tap arms it, a second within a few seconds goes ahead.
+function confirmed(btn, label, askKey, restoreKey) {
+  clearTimeout(btn.timer);
+  if (btn.classList.contains('armed')) { btn.classList.remove('armed'); return true; }
+  btn.classList.add('armed');
+  label.textContent = t(askKey);
+  announce(t(askKey));
+  btn.timer = setTimeout(() => { btn.classList.remove('armed'); label.textContent = t(restoreKey); }, 4000);
+  return false;
 }
 
 // ---------------------------------------------------------------- lists
@@ -239,7 +301,7 @@ function renderSettings() {
 
 const PAGE_SUB = {
   counter: () => longToday(),
-  orders: () => t('nOrders', { n: S.data.orders.length }),
+  orders: () => t('ordersSub', { n: S.data.orders.length, open: S.data.orders.filter(ORDER_FILTERS.open).length }),
   customers: () => t('nCustomers', { n: S.data.customers.length }),
   prices: () => t('nServices', { n: S.data.services.length }),
   settings: () => '',
@@ -318,7 +380,7 @@ function orderSheet(o) {
       </form>
     </div>` : ''}
     ${o.spoken ? `<div class="sheet-section"><h3>${esc(t('takenByVoice'))}</h3><blockquote class="spoken">${esc(o.spoken)}</blockquote></div>` : ''}
-    ${isOpen(o) ? `<div class="sheet-section"><button type="button" class="link-btn quiet" data-set-stage="cancelled">${icon('x')}${esc(t('cancelOrder'))}</button></div>` : ''}`;
+    ${isOpen(o) ? `<div class="sheet-section"><button type="button" class="link-btn quiet danger" data-set-stage="cancelled">${icon('x')}<span class="label">${esc(t('cancelOrder'))}</span></button></div>` : ''}`;
 }
 
 function customerSheet(c) {
@@ -413,7 +475,7 @@ function bodyFor(d) {
   if (d.intent === 'new_order') {
     return `${customerField()}${itemsField()}
       <div class="grid-2">
-        ${fieldWrap(t('due'), `<input data-k="dueDate" type="date" value="${esc(d.dueDate)}">`)}
+        ${fieldWrap(dueLabel(d.dueDate), `<input data-k="dueDate" type="date" value="${esc(d.dueDate)}">`)}
         ${fieldWrap(t('advance'), `<input data-k="advance" type="number" min="0" inputmode="numeric" value="${esc(d.advance)}">`)}
       </div>`;
   }
@@ -422,7 +484,7 @@ function bodyFor(d) {
     return `${customerField()}
       <div class="grid-2">
         ${fieldWrap(t('garment'), select('garment', garments.map((g) => g.key), d.garment ?? garments[0].key, (k) => serviceName(serviceByKey(k))))}
-        ${fieldWrap(t('unit'), select('unit', ['in', 'cm'], d.unit ?? 'in', (u) => u))}
+        ${fieldWrap(t('unit'), select('unit', ['in', 'cm'], d.unit ?? 'in', (u) => t(`unit_${u}`)))}
       </div>
       <div class="measure-grid">${MEASURE_FIELDS.map((f) => fieldWrap(t(`f_${f}`),
         `<input data-k="m_${f}" type="number" step="0.25" min="0" inputmode="decimal" value="${esc(d.values?.[f])}">`)).join('')}</div>`;
@@ -442,8 +504,15 @@ function bodyFor(d) {
     const orders = S.data.orders.filter((o) => d.answer?.orderIds?.includes(o.id));
     return `<p class="answer">${esc(replyText(d.answer))}</p>${orders.length ? `<ul class="order-list answer-list">${orders.map(orderLi).join('')}</ul>` : ''}`;
   }
-  return `<p class="answer">${esc(t('rUnknown'))}</p><button type="button" class="link-btn" data-action="examples">${icon('help')}${esc(t('whatCanISay'))}</button>`;
+  return `<p class="answer">${esc(t('rUnknown'))}</p>
+    <div class="retry">
+      <button type="button" class="btn primary" data-action="listen">${icon('mic')}${esc(t('tryAgain'))}</button>
+      <button type="button" class="link-btn" data-action="examples">${icon('help')}${esc(t('whatCanISay'))}</button>
+    </div>`;
 }
+
+// A date box shows 12/04/2026, which reads two ways; the label says the day in words.
+const dueLabel = (iso) => (iso ? `${t('due')} · ${fmtDate(iso)}` : t('due'));
 
 function renderDraft() {
   const d = S.draft;
@@ -496,18 +565,50 @@ function readDraft() {
   if (val('orderId') !== undefined) d.orderId = val('orderId') ? Number(val('orderId')) : null;
 }
 
-async function save() {
+// The server names what is missing; these are the boxes on the card that hold it.
+const FIELD_CONTROLS = {
+  customer: ['newName', 'customer'], items: ['serviceId', 'qty'], order: ['orderId'], amount: ['amount'],
+  garment: ['garment'], values: MEASURE_FIELDS.map((f) => `m_${f}`), status: ['status'], due: ['dueDate'], advance: ['advance'],
+};
+const PROBLEM_FIELDS = { overpaid: ['amount', 'advance'], order_closed: ['order', 'status'] };
+
+// Marks the boxes that need fixing and puts the cursor in the first one.
+function markProblems(e) {
+  const fields = e.body?.fields ?? PROBLEM_FIELDS[e.body?.error] ?? [];
+  const bad = fields.flatMap((f) => {
+    const keys = FIELD_CONTROLS[f] ?? [];
+    // A new customer's name box, when there is one, is the thing to fill in rather than the select above it.
+    const found = keys.flatMap((k) => $$(`#draft [data-k="${k}"]`));
+    return f === 'customer' && found.length > 1 ? found.slice(0, 1) : found;
+  });
+  bad.forEach((el) => el.setAttribute('aria-invalid', 'true'));
+  const first = bad[0] ?? (fields.includes('items') ? $('#draft [data-action="add-item"]') : null);
+  first?.focus();
+}
+
+async function save({ spoken = false } = {}) {
+  if (S.saving || !S.draft) return;
   readDraft();
+  S.saving = true;
+  const btn = $('#draft button[type=submit]');
+  if (btn) btn.disabled = true;
   try {
-    const out = await api('/api/commit', { draft: S.draft, today: todayISO() });
-    const { reply, ...data } = out;
+    const { reply, ...data } = await api('/api/commit', { draft: S.draft, today: todayISO() });
     S.data = data;
     const text = replyText(reply);
     speak(text);
     renderAfterSave(reply, text);
     renderData();
+    announce(text);
+    $('#draft .saved [data-action="close"]')?.focus({ preventScroll: spoken });
   } catch (e) {
-    toast(problemText(e));
+    const msg = problemText(e);
+    toast(msg);
+    speak(msg);
+    markProblems(e);
+  } finally {
+    S.saving = false;
+    if (btn?.isConnected) btn.disabled = false;
   }
 }
 
@@ -521,11 +622,26 @@ function renderAfterSave(reply, text) {
     <p class="answer">${esc(text)}</p>
     <div class="actions">
       ${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">${icon('chat')}${esc(t('sendWhatsApp'))}</a>` : ''}
+      ${p.id ? `<button type="button" class="btn" data-open-order="${Number(p.id)}">${icon('orders')}${esc(t('openOrder', { id: p.id }))}</button>` : ''}
       <button type="button" class="btn primary" data-action="close">${icon('mic')}${esc(t('newEntry'))}</button>
     </div>
+    ${reply.key === 'rOrder' && p.id ? `<button type="button" class="link-btn quiet" data-action="undo" data-id="${Number(p.id)}">${icon('reset')}${esc(t('undo'))}</button>` : ''}
   </div>`;
   el.hidden = false;
+  el.removeAttribute('aria-busy');
   $('#console').classList.add('compact');
+}
+
+// While a sentence is being understood: the typing box waits, and the card shows that work is going on.
+function setBusy(on) {
+  S.busy = on;
+  $$('#type-form input, #type-form button').forEach((c) => { c.disabled = on; });
+  const el = $('#draft');
+  if (!on) { el.removeAttribute('aria-busy'); return; }
+  el.setAttribute('aria-busy', 'true');
+  el.innerHTML = `<div class="loading"><span class="spinner"></span><span>${esc(t('micWorking'))}</span></div>
+    <div class="skeleton"><span></span><span></span><span class="short"></span></div>`;
+  el.hidden = false;
 }
 
 function showDraft() {
@@ -534,33 +650,50 @@ function showDraft() {
 }
 
 function closeDraft() {
+  const hadFocus = $('#draft').contains(document.activeElement);
   S.draft = null;
   renderDraft();
+  if (hadFocus) $('#mic').focus({ preventScroll: true });
   $('#type-input').value = '';
   $('#transcript').textContent = '';
 }
 
-async function understand(text) {
-  $('#transcript').textContent = text;
+// spoken: the sentence came from the mic, so problems are said out loud too.
+// typed: it came from the typing box, so the cursor goes on to Save.
+async function understand(text, { spoken = false, typed = false } = {}) {
+  if (S.busy || S.saving) return; // the card is being replaced or saved: a "save" now would read the wrong card
   const command = S.draft && SAVABLE.includes(S.draft.intent) ? voiceCommand(text) : null;
-  if (command === 'save') return save();
+  if (command === 'save') { $('#type-input').value = ''; return save({ spoken }); }
   if (command === 'cancel') { closeDraft(); return; }
+  $('#transcript').textContent = text;
   setConsole('working');
   $('#mic-label').textContent = t('micWorking');
+  if (S.draft) readDraft(); // keep edits made on the card, in case this sentence is not understood
+  setBusy(true);
+  let draft = null;
   try {
-    const { draft } = await api('/api/parse', { text, lang: S.lang, today: todayISO() });
-    S.draft = draft;
-    renderDraft();
-    showDraft();
-    if (draft.intent === 'question') speak(replyText(draft.answer));
-    else if (draft.intent === 'unknown') speak(t('rUnknown'));
-    else if (draft.candidates?.length && !draft.customer) speak(t('whichOne'));
+    ({ draft } = await api('/api/parse', { text, lang: S.lang, today: todayISO() }));
   } catch (e) {
-    toast(String(e.message));
+    const msg = problemText(e);
+    toast(msg);
+    if (spoken) speak(msg);
   } finally {
+    setBusy(false);
     setConsole('idle');
     $('#mic-label').textContent = t('micIdle');
   }
+  if (!draft) { renderDraft(); return; } // put back whatever was on the card before
+  S.draft = draft;
+  $('#type-input').value = '';
+  renderDraft();
+  showDraft();
+  let said = '';
+  if (draft.intent === 'question') said = replyText(draft.answer);
+  else if (draft.intent === 'unknown') said = t('rUnknown');
+  else if (draft.candidates?.length && !draft.customer) said = t('whichOne');
+  speak(said);
+  announce([`${t(draft.intent)}.`, `${t('heard')}: ${text}.`, said].filter(Boolean).join(' '));
+  if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------- listening
@@ -592,12 +725,12 @@ function listenInBrowser() {
   };
   rec.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast(t('micBlocked'), 7000);
-    else if (!['no-speech', 'aborted'].includes(e.error)) toast(e.error);
+    else if (!['no-speech', 'aborted'].includes(e.error)) toast(t('speechFailed'), 7000);
   };
   rec.onend = () => {
     setListening(false);
     const text = finalText.trim() || $('#transcript').textContent.trim();
-    if (text) understand(text);
+    if (text) understand(text, { spoken: true });
   };
   $('#transcript').textContent = '';
   S.rec = rec;
@@ -632,12 +765,15 @@ async function listenRecorded(engine) {
     $('#mic-label').textContent = t('micWorking');
     const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
     try {
-      const res = await fetch(`/api/transcribe?lang=${S.lang}${engine.query}`, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.message || body.error);
-      if (body.text) await understand(body.text);
+      // The server takes only audio/*; a recorder that names no type still records WebM.
+      const res = await reach(`/api/transcribe?lang=${S.lang}${engine.query}`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
+      if (body.text) await understand(body.text, { spoken: true });
     } catch (e) {
-      toast(String(e.message));
+      const msg = e.status === 502 && !ERR_ALIAS[e.body?.error] ? t('speechFailed') : problemText(e);
+      toast(msg, 7000);
+      speak(msg);
     } finally {
       setConsole('idle');
       $('#mic-label').textContent = t('micIdle');
@@ -696,7 +832,7 @@ function wire() {
   $('#type-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('#type-input').value.trim();
-    if (text) understand(text);
+    if (text) understand(text, { typed: true });
   });
 
   // What can I say
@@ -728,17 +864,22 @@ function wire() {
   document.addEventListener('keydown', (e) => {
     const row = e.target.closest?.('tr[data-open-order], tr[data-open-customer]');
     if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
-    if (e.key === 'Escape' && S.draft && !$('dialog[open]')) closeDraft();
+    // Escape in a box only leaves the box (a date picker, a select); it does not throw the card away.
+    if (e.key === 'Escape' && S.draft && !$('dialog[open]') && !e.target.matches?.('input, select, textarea')) closeDraft();
   });
   $('#sheet').addEventListener('click', (e) => {
     const stage = e.target.closest('[data-set-stage]');
-    if (stage && S.sheet?.kind === 'order') commitTap({ intent: 'status', orderId: S.sheet.id, status: stage.dataset.setStage });
+    if (!stage || S.sheet?.kind !== 'order') return;
+    const status = stage.dataset.setStage;
+    if (status === 'cancelled' && !confirmed(stage, $('.label', stage), 'cancelConfirm', 'cancelOrder')) return;
+    // A tap on the panel is deliberate, so it may also reopen a delivered or cancelled order.
+    commitTap({ intent: 'status', orderId: S.sheet.id, status, reopen: true }, stage);
   });
   $('#sheet').addEventListener('submit', (e) => {
     const form = e.target.closest('[data-pay]');
     if (!form) return;
     e.preventDefault();
-    commitTap({ intent: 'payment', orderId: Number(form.dataset.pay), amount: Number(form.amount.value), method: form.method.value });
+    commitTap({ intent: 'payment', orderId: Number(form.dataset.pay), amount: Number(form.amount.value), method: form.method.value }, $('[type=submit]', form));
   });
 
   $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -751,17 +892,27 @@ function wire() {
 
   const draft = $('#draft');
   draft.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+  draft.addEventListener('input', (e) => e.target.removeAttribute?.('aria-invalid'));
   draft.addEventListener('change', (e) => {
     if (!S.draft) return;
+    e.target.removeAttribute('aria-invalid');
     readDraft();
     if (e.target.matches('[data-rerender], [data-k="serviceId"], [data-k="qty"]')) renderDraft();
+    else if (e.target.matches('[data-k="dueDate"]')) $('span', e.target.closest('.field')).textContent = dueLabel(S.draft.dueDate);
   });
-  draft.addEventListener('click', (e) => {
-    const action = e.target.closest('[data-action]')?.dataset.action;
+  draft.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    const action = btn?.dataset.action;
     if (!action) return;
     if (action === 'listen') { toggleMic(); return; }
     if (action === 'examples') { examples.showModal(); return; }
     if (action === 'close') { closeDraft(); return; }
+    // Undo a new order just saved by mistake: it is removed with its advance, as if never taken.
+    if (action === 'undo') {
+      if (await commitTap({ intent: 'undo_order', orderId: Number(btn.dataset.id) }, btn)) closeDraft();
+      return;
+    }
+    if (!S.draft) return;
     readDraft();
     if (action === 'add-item') S.draft.items.push({ serviceId: S.data.services[0].id, qty: 1 });
     if (action === 'remove-item') S.draft.items.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
@@ -771,21 +922,20 @@ function wire() {
   // Reset asks once more before wiping: the first tap arms it, a second within a few seconds resets.
   $('#reset').addEventListener('click', async () => {
     const btn = $('#reset');
-    if (!btn.classList.contains('armed')) {
-      btn.classList.add('armed');
-      $('#reset-label').textContent = t('resetConfirm');
-      clearTimeout(btn.timer);
-      btn.timer = setTimeout(() => { btn.classList.remove('armed'); $('#reset-label').textContent = t('reset'); }, 4000);
-      return;
-    }
-    clearTimeout(btn.timer);
-    btn.classList.remove('armed');
-    try { S.data = await api('/api/reset', {}); } catch (e) { toast(String(e.message)); return; }
+    if (!confirmed(btn, $('#reset-label'), 'resetConfirm', 'reset')) return;
+    try { S.data = await api('/api/reset', {}); } catch (e) { toast(problemText(e)); return; }
     S.draft = null;
     renderAll();
     renderDraft();
-    toast(t('savedOk'));
+    toast(t('resetDone'));
   });
+
+  // The bottom tab bar on a phone grows when a label takes two lines; Save sits just above it.
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--tabbar-h', `${Math.ceil($('.side').getBoundingClientRect().height)}px`);
+    }).observe($('.side'));
+  }
 }
 
 // A link can open the counter in a language with a sentence already said:
@@ -794,7 +944,13 @@ const query = new URLSearchParams(location.search);
 if (LANGS[query.get('lang')]) S.lang = query.get('lang');
 
 wire();
-S.data = await api('/api/state');
+try {
+  S.data = await api('/api/state');
+} catch (e) {
+  applyText();
+  toast(problemText(e), 600000);
+  throw e;
+}
 if (RECORDED[S.mode] && !RECORDED[S.mode].ready()) setMode('browser');
 renderAll();
 if (query.get('say')) understand(query.get('say').slice(0, 500));

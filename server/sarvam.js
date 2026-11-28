@@ -16,7 +16,7 @@ export const sarvamSet = () => Boolean(KEY);
 // using an English screen often still speak Telugu, Hindi or Tamil.
 const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
 
-const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
+const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
 // Audio in, text out. `hints` (customer and service names) are sent only to saaras:v4.
 // Nothing is stored here or asked to be stored there.

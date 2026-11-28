@@ -152,6 +152,63 @@ try {
   const big = await post('/api/commit', null, JSON.stringify({ x: 'a'.repeat(1.1e6) })).catch((e) => ({ status: e.cause?.code ?? e.message }));
   ok(big.status === 413, 'body too large', String(big.status));
   ok((await get('/api/health')).status === 200, 'server still answers after a refused upload');
+
+  // Money and stages that make no sense are refused, not saved
+  const open = before.orders.find((o) => !['delivered', 'cancelled'].includes(o.status) && o.balance > 0);
+  const delivered = before.orders.find((o) => o.status === 'delivered');
+  r = await post('/api/commit', { draft: { intent: 'payment', orderId: open.id, amount: open.balance + 1 } });
+  ok(r.status === 409 && r.json.error === 'overpaid' && r.json.balance === open.balance, 'paying more than is owed refused', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'payment', orderId: delivered.id, amount: 500 } });
+  ok(r.status === 409 && r.json.error === 'overpaid', 'paying a settled order refused', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'status', orderId: delivered.id, status: 'ready' } });
+  ok(r.status === 409 && r.json.error === 'order_closed' && r.json.status === 'delivered', 'a sentence cannot reopen a delivered order', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'new_order', customer: { id: 1 }, items: [{ serviceId: before.services[0].id, qty: 1 }], advance: 99999 } });
+  ok(r.status === 409 && r.json.error === 'overpaid', 'advance above the order total refused', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'new_order', customer: { id: 1 }, items: [{ serviceId: before.services[0].id, qty: 1 }], dueDate: '2026-02-30' } });
+  ok(r.status === 400 && r.json.fields.includes('due'), 'impossible date refused', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'new_order', customer: { id: 1 }, items: [{ serviceId: before.services[0].id, qty: 1, price: 1e300 }] } });
+  ok(r.status === 400 && r.json.fields.includes('items'), 'absurd price refused', JSON.stringify(r.json));
+  r = await post('/api/commit', { draft: { intent: 'measurement', customer: { id: 1 }, garment: 'blouse', values: { chest: 34, hip: 300 } } });
+  ok(r.status === 400 && r.json.fields.includes('values'), 'one bad measurement refuses the lot, nothing dropped quietly', JSON.stringify(r.json));
+  for (const raw of ['null', '5', '"x"']) {
+    r = await post('/api/commit', null, raw);
+    ok(r.status === 400 && r.json.error === 'nothing_to_save', `body ${raw} is refused cleanly`, JSON.stringify(r.json));
+  }
+  r = await post('/api/parse', { text: 5 });
+  ok(r.status === 200, 'a number as text is read, not a crash');
+
+  // Other websites cannot change the shop's data
+  let x = await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' });
+  ok(x.status === 415, 'reset without JSON refused', String(x.status));
+  x = await fetch(`${BASE}/api/commit`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }, body: '{}' });
+  ok(x.status === 403, 'cross-site post refused', String(x.status));
+  x = await fetch(`${BASE}/api/transcribe`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' });
+  ok(x.status === 415, 'transcribe takes only audio', String(x.status));
+  x = await fetch(`${BASE}/`);
+  ok(x.headers.get('x-frame-options') === 'DENY', 'page cannot be framed');
+
+  r = await post('/api/commit', { draft: { intent: 'new_order', customer: { id: 1 }, items: [{ serviceId: before.services[0].id, qty: 1 }], dueDate: '2026-13-45' } });
+  ok(r.status === 400 && r.json.fields.includes('due'), 'nonsense date refused cleanly, not a crash', JSON.stringify(r.json));
+
+  // A single measurement said again keeps the others
+  const m0 = before.measurements.find((m) => m.garment === 'blouse');
+  r = await post('/api/commit', { draft: { intent: 'measurement', customer: { id: m0.customerId }, garment: 'blouse', unit: m0.unit, values: { length: 15 } } });
+  const m1 = r.json.measurements?.find((m) => m.customerId === m0.customerId && m.garment === 'blouse');
+  ok(r.status === 200 && m1.values.length === 15 && Object.keys(m1.values).length === Object.keys({ ...m0.values, length: 15 }).length, 'one field updated, the rest kept', JSON.stringify(m1));
+
+  // Undo removes a just-made order and its advance; an older order cannot be undone
+  const made = await post('/api/commit', { draft: { intent: 'new_order', customer: { id: 1 }, items: [{ serviceId: before.services[0].id, qty: 1 }], advance: 100 } });
+  const madeId = made.json.reply.params.id;
+  const money0 = made.json.collectedToday;
+  r = await post('/api/commit', { draft: { intent: 'undo_order', orderId: madeId } });
+  ok(r.status === 200 && r.json.reply.key === 'rUndone' && !r.json.orders.some((o) => o.id === madeId) && r.json.collectedToday === money0 - 100, 'undo removes the order and its advance', JSON.stringify(r.json.reply));
+  r = await post('/api/commit', { draft: { intent: 'undo_order', orderId: delivered.id } });
+  ok(r.status === 409, 'an old order cannot be undone', JSON.stringify(r.json));
+
+  // A malformed address must not stop the server
+  for (const bad of ['/%', '/%E0%A4%A', '/api/%']) ok([400, 404].includes((await get(bad)).status), `malformed ${bad} answered`);
+  ok((await get('/api/health')).status === 200, 'server still up after malformed addresses');
+
   const after = JSON.parse((await get('/api/state')).body);
   ok(JSON.stringify(before.orders) === JSON.stringify(after.orders), 'refusals saved nothing');
 

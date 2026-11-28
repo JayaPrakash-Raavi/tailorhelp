@@ -60,7 +60,7 @@ export function seed() {
       // customer, status, due in days, items, paid
       [ids[4], 'stitching', 0, [['kurti', 1]], 200],
       [ids[5], 'ready', 0, [['blouse', 2], ['fall', 1]], 300],
-      [ids[3], 'cutting', 3, [['churidar', 1]], 0],
+      [ids[3], 'cutting', 3, [['churidar', 2]], 0],
       [ids[6], 'received', 7, [['lehenga', 1], ['embroidery', 1]], 1000],
       [ids[1], 'delivered', -2, [['alteration', 2]], 200],
     ];
@@ -141,9 +141,20 @@ export const addPayment = (orderId, amount, method, today) =>
 
 export const setStatus = (orderId, status) => db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, orderId);
 
+// A new version keeps the fields that were not said again, so "length 15" alone does not
+// wipe the chest and waist taken last time. A change of unit starts afresh.
 export function addMeasurement({ customerId, garment, unit, values, today }) {
-  const v = db.prepare('SELECT COALESCE(MAX(version), 0) + 1 AS v FROM measurements WHERE customer_id = ? AND garment = ?').get(customerId, garment).v;
+  const last = db.prepare('SELECT unit, values_json, version FROM measurements WHERE customer_id = ? AND garment = ? ORDER BY version DESC LIMIT 1').get(customerId, garment);
+  const merged = last && last.unit === unit ? { ...JSON.parse(last.values_json), ...values } : values;
+  const v = (last?.version ?? 0) + 1;
   db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(customerId, garment, unit, JSON.stringify(values), v, today);
+    .run(customerId, garment, unit, JSON.stringify(merged), v, today);
   return v;
+}
+
+// Undo of an order taken by mistake: removes it with its items and payments, as if never said.
+export function deleteOrder(orderId) {
+  db.prepare('DELETE FROM payments WHERE order_id = ?').run(orderId);
+  db.prepare('DELETE FROM order_items WHERE order_id = ?').run(orderId);
+  db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);
 }

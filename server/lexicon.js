@@ -4,7 +4,9 @@
 // Devanagari and Latin entries must match a whole word.
 
 export const KEYWORDS = {
-  question: ['what', 'how', 'which', 'who', 'when', 'kitna', 'kitne', 'kya', 'kaun',
+  question: ['what', 'how', 'which', 'who', 'when', 'kitna', 'kitne', 'kitni', 'kya', 'kaun', 'kab', 'kaunse', 'kaunsa',
+    'entha', 'enta', 'enni', 'emiti', 'eppudu', 'evaru',
+    'evlo', 'evvalavu', 'evalavu', 'ethana', 'ethanai', 'eththanai', 'eppo', 'yaaru',
     'क्या', 'कितना', 'कितने', 'कितनी', 'कौन', 'कब',
     'ఎంత', 'ఏమి', 'ఏవి', 'ఎన్ని', 'ఎవరు', 'ఎప్పుడు',
     'எவ்வளவு', 'என்ன', 'எந்த', 'எத்தனை', 'யார்', 'எப்போ'],
@@ -13,19 +15,24 @@ export const KEYWORDS = {
     'బాకీ', 'బకాయి', 'మిగిలిన',
     'பாக்கி', 'மீதி', 'நிலுவை'],
   collection: ['collection', 'collect', 'collected', 'came in', 'come in', 'earned', 'income', 'kamai',
-    'कलेक्शन', 'कमाई', 'आमदनी', 'पैसे',
-    'కలెక్షన', 'వసూల', 'ఆదాయ', 'డబ్బు',
-    'கலெக்ஷன', 'வசூல', 'வருமான', 'பணம்'],
+    'paisa aaya', 'paise aaye', 'paisa aya', 'paise aye', 'vachindi', 'vachchindi', 'vandhuchu', 'vanduchu', 'vandhudhu',
+    'कलेक्शन', 'कमाई', 'आमदनी', 'पैसे', 'पैसा आया',
+    'కలెక్షన', 'వసూల', 'ఆదాయ', 'డబ్బు', 'వచ్చింది',
+    'கலெக்ஷன', 'வசூல', 'வருமான', 'பணம்', 'வந்துச்சு', 'வந்தது'],
   advance: ['advance', 'एडवांस', 'एडवान्स', 'అడ్వాన్స', 'அட்வான்ஸ', 'முன்பணம'],
-  paid: ['paid', 'pay', 'payment', 'gave', 'jama', 'diye', 'diya',
+  paid: ['paid', 'pay', 'payment', 'gave', 'received', 'jama', 'diye', 'diya', 'kattaru', 'kattesaru', 'icharu', 'ichaaru',
+    'koduthanga', 'kuduthanga', 'kattinanga',
     'दिया', 'दिए', 'दिये', 'जमा', 'भुगतान', 'पेमेंट',
     'కట్టార', 'కట్టింద', 'కట్టేశ', 'ఇచ్చార', 'ఇచ్చింద', 'చెల్లించ', 'చెల్లింప', 'పేమెంట',
-    'கொடுத்தா', 'கட்டினா', 'செலுத்தின', 'பேமெண்ட'],
+    'கொடுத்தா', 'கட்டினா', 'கட்டிட்ட', 'செலுத்தின', 'பேமெண்ட'],
+  // A currency word makes a small number money: "50 rupaye diye"
+  currency: ['rupaye', 'rupaiye', 'rupay', 'rupaya', 'रुपये', 'रुपए', 'रुपया', 'रुपय', 'రూపాయ', 'ரூபா'],
   cash: ['cash', 'nakad', 'नकद', 'नगद', 'कैश', 'క్యాష', 'నగదు', 'கேஷ', 'ரொக்கம'],
-  upi: ['upi', 'gpay', 'phonepe', 'paytm', 'google pay', 'phone pe',
-    'यूपीआई', 'गूगल पे', 'फोनपे', 'फ़ोनपे',
-    'యూపీఐ', 'యుపిఐ', 'గూగుల్ పే', 'ఫోన్ పే',
-    'யுபிஐ', 'யூபிஐ', 'கூகுள் பே'],
+  upi: ['upi', 'gpay', 'g pay', 'googlepay', 'google pay', 'google pe', 'phonepe', 'phonepay', 'phone pe', 'phone pay',
+    'paytm', 'pay tm', 'bhim',
+    'यूपीआई', 'गूगल पे', 'फोनपे', 'फ़ोनपे', 'फोन पे', 'फ़ोन पे', 'जीपे', 'जी पे', 'पेटीएम',
+    'యూపీఐ', 'యుపిఐ', 'గూగుల్ పే', 'ఫోన్ పే', 'ఫోన్పే', 'జీపే', 'జీ పే', 'పేటీఎం',
+    'யுபிஐ', 'யூபிஐ', 'கூகுள் பே', 'ஜிபே', 'ஜி பே', 'போன்பே', 'போன் பே', 'பேடிஎம்'],
   card: ['card', 'कार्ड', 'కార్డ', 'கார்டு'],
   cm: ['cm', 'centimeter', 'centimetre', 'सेंटीमीटर', 'సెంటీమీటర', 'சென்டிமீட்டர'],
   order: ['order', 'ऑर्डर', 'आर्डर', 'ఆర్డర', 'ஆர்டர'],
@@ -36,59 +43,146 @@ export const KEYWORDS = {
 
   // Order stages
   cutting: ['cutting', 'cut', 'कटिंग', 'కటింగ', 'கட்டிங'],
-  stitching: ['stitching', 'stitched', 'सिलाई', 'सिल', 'కుట్టు', 'కుట్టడ', 'కుట్టార', 'தையல', 'தைச்சா', 'ஸ்டிச்சிங'],
-  ready: ['ready', 'तैयार', 'रेडी', 'రెడీ', 'సిద్ధ', 'తయార', 'தயார', 'ரெடி'],
-  delivered: ['delivered', 'collected', 'picked up', 'डिलीवर', 'ले गए', 'ले गई', 'ले गया',
-    'డెలివర', 'తీసుకెళ్ల', 'ఇచ్చేశా', 'டெலிவர', 'எடுத்துட்டு', 'கொடுத்தாச்சு'],
+  stitching: ['stitching', 'stitched', 'silai', 'silayi', 'सिलाई', 'सिल', 'కుట్టు', 'కుట్టడ', 'కుట్టార', 'కుడుత',
+    // Tamil "தைக்கணும்" (has to be stitched) is how an order is placed, so only the ongoing forms of தைக்க are here.
+    'தையல', 'தைச்சா', 'தைச்சு', 'தைக்கிற', 'தைக்கற', 'தைக்கிட்டு', 'ஸ்டிச்சிங'],
+  ready: ['ready', 'taiyar', 'taiyaar', 'tayyar', 'tayar', 'तैयार', 'रेडी', 'రెడీ', 'సిద్ధ', 'తయార', 'தயார', 'ரெடி'],
+  // "collected" is not here: "collected 500 from Meena" is money (see handedOver).
+  delivered: ['delivered', 'deliver', 'picked up', 'le gaya', 'le gayi', 'le gai', 'le gaye', 'le gyi',
+    'डिलीवर', 'ले गए', 'ले गई', 'ले गया', 'ले गयी',
+    'delivery aachu', 'delivery achu', 'delivery ayipoyindi', 'delivery ayindi', 'delivery aindi', 'delivery ho gaya',
+    'delivery ho gayi', 'delivery ho gai', 'delivery done',
+    'డెలివర', 'తీసుకెళ్ల', 'ఇచ్చేశా', 'டெலிவர', 'எடுத்துட்டு', 'கொடுத்தாச்சு', 'வாங்கிட்டு போ', 'வாங்கிட்டுப் போ',
+    'எடுத்துட்டுப் போ'],
+  // Handing a named garment over, without money: "Meena ko blouse de diya", "Meena collected her blouse".
+  handedOver: ['collected', 'de diya', 'de di', 'de diye', 'दे दिया', 'दे दी', 'दे दिए', 'दे दिये'],
+  // Words that start a yes/no question in English: "is Fatima's order ready"
+  questionStart: ['is', 'are', 'has', 'have', 'did', 'does', 'was', 'will', 'can'],
   cancelled: ['cancel', 'cancelled', 'canceled', 'radd', 'रद्द', 'कैंसल', 'कैंसिल',
     'క్యాన్సల', 'క్యాన్సిల', 'రద్దు', 'கேன்சல', 'ரத்து'],
 
-  // Measurements
-  chest: ['chest', 'bust', 'छाती', 'सीना', 'ఛాతీ', 'ఛాతి', 'చాతీ', 'చాతి', 'மார்பு'],
-  waist: ['waist', 'कमर', 'నడు', 'இடுப்பு'],
-  length: ['length', 'लंबाई', 'लम्बाई', 'పొడవు', 'నిడివి', 'நீளம'],
-  shoulder: ['shoulder', 'कंधा', 'कंधे', 'భుజ', 'தோள'],
-  sleeve: ['sleeve', 'आस्तीन', 'बाजू', 'స్లీవ', 'ஸ்லீவ'],
-  neck: ['neck', 'गला', 'गले', 'మెడ', 'கழுத்து'],
-  hip: ['hip', 'कूल्हा', 'హిప', 'ஹிப'],
+  // Measurements. When two fields overlap ("கை நீளம்" is sleeve, "நீளம்" alone is length) the longer wins.
+  chest: ['chest', 'bust', 'chhati', 'chati', 'chhaati', 'chaati', 'seena', 'छाती', 'सीना', 'ఛాతీ', 'ఛాతి', 'చాతీ', 'చాతి', 'மார்பு'],
+  waist: ['waist', 'kamar', 'कमर', 'నడు', 'இடுப்பு'],
+  length: ['length', 'lambai', 'lambaai', 'lambayi', 'लंबाई', 'लम्बाई', 'పొడవు', 'నిడివి', 'நீளம'],
+  shoulder: ['shoulder', 'kandha', 'kandhe', 'कंधा', 'कंधे', 'భుజ', 'தோள'],
+  sleeve: ['sleeve', 'aasteen', 'asteen', 'baju', 'baaju', 'आस्तीन', 'बाजू', 'స్లీవ', 'చేతి', 'చేతి పొడవ', 'ஸ்லீவ',
+    'கை', 'கை நீளம'],
+  neck: ['neck', 'gala', 'gale', 'गला', 'गले', 'మెడ', 'கழுத்து'],
+  hip: ['hip', 'हिप', 'कूल्हा', 'హిప', 'ஹிப'],
+  // Words for "measurements" itself: with a field and a number, the sentence is a measurement.
+  measureWord: ['naap', 'maap', 'measurement', 'measurements', 'measure', 'नाप', 'माप', 'కొలత', 'அளவு'],
+  // "Meena still has to pay": a question about the balance, not a payment.
+  owePhrase: ['have to pay', 'has to pay', 'yet to pay', 'still to pay', 'needs to pay', 'kattali', 'kattaali', 'kattanum',
+    'కట్టాలి', 'చెల్లించాలి', 'கட்டணும்', 'கட்டனும்'],
 };
+
+// "Fatima paid 1200 no wait 1000": the number after one of these replaces the number before it.
+export const CORRECTIONS = ['no wait', 'no no', 'wait', 'sorry', 'i mean', 'actually', 'correction', 'not',
+  'nahi nahi', 'nahin nahin', 'nahi', 'nahin', 'matlab', 'नहीं नहीं', 'नही नही', 'नहीं', 'मतलब',
+  'kaadu kaadu', 'kadu kadu', 'kaadu', 'కాదు కాదు', 'కాదు', 'అంటే',
+  'illa illa', 'illai illai', 'illa', 'illai', 'இல்ல இல்ல', 'இல்லை இல்லை', 'இல்ல', 'இல்லை'];
+
+// Said before a new customer's name and never part of it: "umm", "new customer", "Mrs", "అంటే".
+export const NAME_FILLERS = ['umm', 'um', 'uh', 'hmm', 'ok', 'okay', 'so', 'please', 'i', 'new', 'customer', 'naya', 'nayi',
+  'mrs', 'mr', 'ms', 'miss', 'madam', 'mam', 'maam', 'sir', 'akka', 'amma', 'didi', 'behen', 'bhabhi', 'aunty', 'anna',
+  'garu', 'gaaru', 'ji', 'for', 'matlab', 'yani', 'ante', 'athavathu', 'the', 'a',
+  'मतलब', 'यानी', 'नया', 'नई', 'नयी', 'ग्राहक', 'जी', 'दीदी', 'बहन', 'मैडम',
+  'అంటే', 'కొత్త', 'కస్టమర్', 'గారు', 'గారికి', 'గారి', 'అక్క', 'అమ్మ', 'మేడం',
+  'அதாவது', 'புதிய', 'புது', 'கஸ்டமர்', 'அக்கா', 'அம்மா', 'மேடம்'];
+
+// Months for "Dec 3", "पांच दिसंबर", "డిసెంబర్ ఐదు", "டிசம்பர் 5". Index 0 is January.
+export const MONTHS = [
+  ['january', 'jan', 'जनवरी', 'జనవరి', 'ஜனவரி'],
+  ['february', 'feb', 'फरवरी', 'फ़रवरी', 'ఫిబ్రవరి', 'பிப்ரவரி'],
+  ['march', 'mar', 'मार्च', 'మార్చి', 'மார்ச்'],
+  ['april', 'apr', 'अप्रैल', 'ఏప్రిల్', 'ஏப்ரல்'],
+  ['may', 'मई', 'మే', 'மே'],
+  ['june', 'jun', 'जून', 'జూన్', 'ஜூன்'],
+  ['july', 'jul', 'जुलाई', 'జూలై', 'జులై', 'ஜூலை'],
+  ['august', 'aug', 'अगस्त', 'ఆగస్టు', 'ఆగస్ట్', 'ஆகஸ்ட்'],
+  ['september', 'sep', 'sept', 'सितंबर', 'सितम्बर', 'సెప్టెంబర్', 'செப்டம்பர்'],
+  ['october', 'oct', 'अक्टूबर', 'अक्तूबर', 'అక్టోబర్', 'அக்டோபர்'],
+  ['november', 'nov', 'नवंबर', 'नवम्बर', 'నవంబర్', 'நவம்பர்'],
+  ['december', 'dec', 'दिसंबर', 'दिसम्बर', 'డిసెంబర్', 'டிசம்பர்'],
+];
+
+// "in 3 days", "teen din baad", "3 రోజుల్లో", "3 நாளில்": a count of days from today.
+export const DAYS_WORDS = ['days', 'day', 'din', 'दिन', 'రోజుల', 'రోజు', 'நாள', 'naal', 'rojulu', 'rojullo'];
+export const AFTER_WORDS = ['baad', 'bad', 'later', 'after', 'mein', 'me', 'बाद', 'में', 'తర్వాత', 'లో', 'கழித்து', 'பிறகு'];
 
 export const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip'];
 export const STATUSES = ['received', 'cutting', 'stitching', 'ready', 'delivered', 'cancelled'];
 
 // Relative days, checked longest phrase first so "day after tomorrow" wins over "tomorrow".
 export const RELATIVE_DAYS = [
-  { days: 2, words: ['day after tomorrow', 'parson', 'परसों', 'ఎల్లుండి', 'நாளை மறுநாள்', 'நாளன்னைக்கு'] },
-  { days: 7, words: ['next week', 'agle hafte', 'अगले हफ्ते', 'अगले हफ़्ते', 'వచ్చే వారం', 'அடுத்த வாரம'] },
-  { days: 0, words: ['today', 'aaj', 'आज', 'ఈరోజు', 'ఈ రోజు', 'இன்று', 'இன்னைக்கு'] },
-  { days: 1, words: ['tomorrow', 'kal', 'कल', 'రేపు', 'நாளை'] },
+  { days: 2, words: ['day after tomorrow', 'parson', 'parso', 'parsoon', 'ellundi', 'nalai marunal', 'naalai marunaal',
+    'परसों', 'ఎల్లుండి', 'நாளை மறுநாள்', 'நாளன்னைக்கு'] },
+  { days: 7, words: ['next week', 'agle hafte', 'vachche vaaram', 'vache varam', 'adutha vaaram', 'adutha varam',
+    'अगले हफ्ते', 'अगले हफ़्ते', 'వచ్చే వారం', 'அடுத்த வாரம'] },
+  { days: 0, words: ['today', 'aaj', 'ivala', 'ivvala', 'eeroju', 'ee roju', 'inniki', 'innaikku', 'innikku', 'indru',
+    'आज', 'ఈరోజు', 'ఈ రోజు', 'இன்று', 'இன்னைக்கு'] },
+  { days: 1, words: ['tomorrow', 'kal', 'repu', 'naalai', 'nalai', 'naalaikku', 'nalaikku', 'naalaiku', 'nalaiku',
+    'कल', 'రేపు', 'நாளை'] },
 ];
 
 // Index 0 is Sunday, matching Date#getUTCDay.
 export const WEEKDAYS = [
-  ['sunday', 'ravivar', 'रविवार', 'ఆదివార', 'ஞாயிறு'],
-  ['monday', 'somvar', 'सोमवार', 'సోమవార', 'திங்கள'],
-  ['tuesday', 'mangalvar', 'मंगलवार', 'మంగళవార', 'செவ்வாய'],
-  ['wednesday', 'budhvar', 'बुधवार', 'బుధవార', 'புதன'],
-  ['thursday', 'guruvar', 'गुरुवार', 'గురువార', 'வியாழ'],
-  ['friday', 'shukravar', 'शुक्रवार', 'శుక్రవార', 'வெள்ளி'],
-  ['saturday', 'shanivar', 'शनिवार', 'శనివార', 'சனி'],
+  ['sunday', 'ravivar', 'itvaar', 'itwar', 'aadivaaram', 'adivaram', 'nyayiru', 'रविवार', 'इतवार', 'ఆదివార', 'ஞாயிறு'],
+  ['monday', 'somvar', 'somavaaram', 'somavaram', 'thingal', 'सोमवार', 'సోమవార', 'திங்கள'],
+  ['tuesday', 'mangalvar', 'mangalavaaram', 'mangalavaram', 'sevvai', 'मंगलवार', 'మంగళవార', 'செவ்வாய'],
+  ['wednesday', 'budhvar', 'budhavaaram', 'budhavaram', 'budhan', 'बुधवार', 'బుధవార', 'புதன'],
+  ['thursday', 'guruvar', 'guruvaaram', 'guruvaram', 'viyazhan', 'गुरुवार', 'గురువార', 'வியாழ'],
+  ['friday', 'shukravar', 'sukravaaram', 'sukravaram', 'shukravaram', 'velli', 'शुक्रवार', 'శుక్రవార', 'வெள்ளி'],
+  ['saturday', 'shanivar', 'shanivaaram', 'shanivaram', 'sanivaram', 'शनिवार', 'శనివార', 'சனி'],
 ];
 
 export const DATE_SUFFIX = ['th', 'st', 'nd', 'rd', 'tarikh', 'तारीख', 'तारीख़', 'తేదీ', 'తారీఖు', 'தேதி'];
 
-// Number words. 'add' values are summed, 'hundred' and 'thousand' multiply what came before:
+// Number words. 'add' values are summed, 'hundred' and 'big' multiply what came before:
 // "ఐదు వందల యాభై" = 5 × 100 + 50 = 550, "muppai nalugu" = 30 + 4 = 34.
+// 'frac' words (saade, sawa, paune) change the number that follows: "saade teen sau" = 3.5 × 100.
 const add = (pairs) => pairs.map(([w, v]) => [w, { type: 'add', v }]);
+export const ENGLISH_UNITS = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']);
+export const ENGLISH_TENS = new Set(['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']);
 export const NUMBER_WORDS = new Map([
   ...add([
     ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9],
     ['ten', 10], ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15], ['sixteen', 16],
     ['seventeen', 17], ['eighteen', 18], ['nineteen', 19], ['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50],
     ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90],
-    // Romanised Hindi and Telugu
-    ['ek', 1], ['teen', 3], ['char', 4], ['paanch', 5], ['das', 10], ['bees', 20], ['tees', 30], ['pachaas', 50],
-    ['rendu', 2], ['moodu', 3], ['naalugu', 4], ['nalugu', 4], ['aidu', 5], ['padi', 10], ['muppai', 30],
+    // Romanised Hindi ("saath" is left out: it also means "with")
+    ['ek', 1], ['do', 2], ['teen', 3], ['char', 4], ['chaar', 4], ['paanch', 5], ['panch', 5], ['chhe', 6], ['chhah', 6],
+    ['saat', 7], ['aath', 8], ['nau', 9], ['das', 10], ['gyarah', 11], ['barah', 12], ['baarah', 12], ['terah', 13],
+    ['chaudah', 14], ['pandrah', 15], ['pandra', 15], ['solah', 16], ['satrah', 17], ['atharah', 18], ['unnis', 19],
+    ['bees', 20], ['ikkees', 21], ['bais', 22], ['baees', 22], ['teis', 23], ['chaubees', 24], ['pachees', 25],
+    ['pachchees', 25], ['chhabbees', 26], ['sattaees', 27], ['athaees', 28], ['atthaees', 28], ['untees', 29],
+    ['tees', 30], ['iktees', 31], ['battees', 32], ['batees', 32], ['taintees', 33], ['tetees', 33], ['chauntees', 34],
+    ['chautees', 34], ['paintees', 35], ['pentees', 35], ['chhattees', 36], ['chattees', 36], ['saintees', 37],
+    ['adtees', 38], ['artees', 38], ['untalees', 39], ['chalees', 40], ['chalis', 40], ['chaalis', 40], ['chaalees', 40],
+    ['iktalees', 41], ['bayalees', 42], ['taintalees', 43], ['chavalees', 44], ['paintalees', 45],
+    ['pachaas', 50], ['pachas', 50], ['sattar', 70], ['assi', 80], ['nabbe', 90],
+    ['dedh', 1.5], ['dedhh', 1.5], ['dhai', 2.5], ['dhaai', 2.5], ['adhai', 2.5],
+    // Romanised Telugu
+    ['okati', 1], ['oka', 1], ['rendu', 2], ['moodu', 3], ['mudu', 3], ['naalugu', 4], ['nalugu', 4], ['aidu', 5],
+    ['aidhu', 5], ['ayidu', 5], ['aaru', 6], ['eedu', 7], ['enimidi', 8], ['tommidi', 9], ['padi', 10],
+    ['padakondu', 11], ['pannendu', 12], ['padamoodu', 13], ['padnaalugu', 14], ['padihenu', 15], ['padahaaru', 16],
+    ['padihedu', 17], ['paddenimidi', 18], ['pandommidi', 19], ['iravai', 20], ['muppai', 30], ['nalabhai', 40],
+    ['nalabai', 40], ['yabhai', 50], ['yaabhai', 50], ['yabai', 50], ['aravai', 60], ['debbai', 70], ['enabhai', 80],
+    ['tombhai', 90],
+    // Romanised Tamil
+    ['onnu', 1], ['oru', 1], ['moonu', 3], ['munu', 3], ['naalu', 4], ['nalu', 4], ['anju', 5], ['ainthu', 5],
+    ['ezhu', 7], ['ettu', 8], ['onbadhu', 9], ['ombodhu', 9], ['pathu', 10], ['patthu', 10], ['irubathu', 20],
+    ['muppathu', 30], ['naarpathu', 40], ['aimbathu', 50],
+    // Romanised Tamil teens, tens and the forms tens take before another number ("muppathi aaru" = 36)
+    ['pathinonnu', 11], ['pannendu', 12], ['panirendu', 12], ['pathimoonu', 13], ['pathinaalu', 14], ['pathinanju', 15],
+    ['pathinaaru', 16], ['pathinezhu', 17], ['pathinettu', 18], ['pathonbathu', 19],
+    ['irubathi', 20], ['irupathu', 20], ['irupathi', 20], ['muppathi', 30], ['mupathu', 30], ['mupathi', 30],
+    ['naarpathi', 40], ['narpathu', 40], ['narpathi', 40], ['aimbathi', 50], ['ambathu', 50], ['ambathi', 50],
+    ['arubathu', 60], ['arubathi', 60], ['ezhubathu', 70], ['ezhubathi', 70], ['enbathu', 80], ['enbathi', 80],
+    ['thonnooru', 90], ['thonnootri', 90], ['naangu', 4], ['moondru', 3], ['irandu', 2], ['onru', 1],
+    ['irunooru', 200], ['munnooru', 300], ['naanooru', 400],
+    ['ainooru', 500], ['anjooru', 500], ['arunooru', 600], ['ezhunooru', 700], ['ennooru', 800], ['thollayiram', 900],
     // Hindi
     ['एक', 1], ['दो', 2], ['तीन', 3], ['चार', 4], ['पांच', 5], ['पाँच', 5], ['छह', 6], ['छः', 6], ['छे', 6], ['सात', 7],
     ['आठ', 8], ['नौ', 9], ['दस', 10], ['ग्यारह', 11], ['बारह', 12], ['तेरह', 13], ['चौदह', 14], ['पंद्रह', 15], ['पन्द्रह', 15],
@@ -97,6 +191,7 @@ export const NUMBER_WORDS = new Map([
     ['इकतीस', 31], ['बत्तीस', 32], ['तैंतीस', 33], ['चौंतीस', 34], ['पैंतीस', 35], ['छत्तीस', 36], ['सैंतीस', 37],
     ['अड़तीस', 38], ['उनतालीस', 39], ['चालीस', 40], ['इकतालीस', 41], ['बयालीस', 42], ['तैंतालीस', 43], ['चवालीस', 44],
     ['पैंतालीस', 45], ['पचास', 50], ['साठ', 60], ['सत्तर', 70], ['अस्सी', 80], ['नब्बे', 90],
+    ['डेढ़', 1.5], ['डेढ', 1.5], ['ढाई', 2.5], ['अढ़ाई', 2.5],
     // Telugu
     ['ఒకటి', 1], ['ఒక', 1], ['రెండు', 2], ['మూడు', 3], ['నాలుగు', 4], ['ఐదు', 5], ['అయిదు', 5], ['ఆరు', 6], ['ఏడు', 7],
     ['ఎనిమిది', 8], ['తొమ్మిది', 9], ['పది', 10], ['పదకొండు', 11], ['పన్నెండు', 12], ['పదమూడు', 13], ['పద్నాలుగు', 14],
@@ -111,7 +206,26 @@ export const NUMBER_WORDS = new Map([
     ['ஐம்பது', 50], ['ஐம்பத்து', 50], ['அறுபது', 60], ['எழுபது', 70], ['எண்பது', 80], ['தொண்ணூறு', 90],
     ['இருநூறு', 200], ['முந்நூறு', 300], ['நானூறு', 400], ['ஐந்நூறு', 500], ['அறுநூறு', 600], ['எழுநூறு', 700],
     ['எண்ணூறு', 800], ['தொள்ளாயிரம்', 900],
+    // Tamil numbers change form when another number follows: "இருநூற்று ஐம்பது" = 250, "முப்பத்தி நான்கு" = 34
+    ['பதினொன்று', 11], ['பன்னிரண்டு', 12], ['பதிமூன்று', 13], ['பதினான்கு', 14], ['பதினைந்து', 15], ['பதினாறு', 16],
+    ['பதினேழு', 17], ['பதினெட்டு', 18], ['பத்தொன்பது', 19],
+    ['இருபத்தி', 20], ['முப்பத்தி', 30], ['நாற்பத்தி', 40], ['ஐம்பத்தி', 50], ['அறுபத்து', 60], ['அறுபத்தி', 60],
+    ['எழுபத்து', 70], ['எழுபத்தி', 70], ['எண்பத்து', 80], ['எண்பத்தி', 80], ['தொண்ணூற்று', 90],
+    ['ஐநூறு', 500], ['இருநூற்று', 200], ['முந்நூற்று', 300], ['நானூற்று', 400], ['ஐந்நூற்று', 500], ['ஐநூற்று', 500],
+    ['அறுநூற்று', 600], ['எழுநூற்று', 700], ['எண்ணூற்று', 800], ['தொள்ளாயிரத்து', 900],
+    ['இரண்டாயிரம்', 2000], ['ரெண்டாயிரம்', 2000], ['இரண்டாயிரத்து', 2000], ['ரெண்டாயிரத்து', 2000],
+    ['மூவாயிரம்', 3000], ['மூவாயிரத்து', 3000], ['நாலாயிரம்', 4000], ['ஐயாயிரம்', 5000], ['பத்தாயிரம்', 10000],
   ]),
-  ...['hundred', 'sau', 'सौ', 'వంద', 'వందలు', 'వందల', 'నూరు', 'நூறு', 'நூற்று'].map((w) => [w, { type: 'hundred' }]),
-  ...['thousand', 'hazaar', 'हज़ार', 'हजार', 'వెయ్యి', 'వేలు', 'వేల', 'ஆயிரம்'].map((w) => [w, { type: 'thousand' }]),
-]);
+  ...['hundred', 'sau', 'सौ', 'vanda', 'vandalu', 'vandala', 'nooru', 'వంద', 'వందలు', 'వందల', 'నూరు', 'நூறு', 'நூற்று']
+    .map((w) => [w, { type: 'hundred' }]),
+  ...['thousand', 'hazaar', 'hazar', 'hajar', 'veyyi', 'velu', 'vela', 'aayiram', 'ayiram',
+    'हज़ार', 'हजार', 'వెయ్యి', 'వేలు', 'వేల', 'ஆயிரம்', 'ஆயிரத்து'].map((w) => [w, { type: 'big', v: 1000 }]),
+  ...['lakh', 'lakhs', 'lac', 'lacs', 'लाख', 'లక్ష', 'లక్షలు', 'లక్షల', 'லட்சம்', 'லட்சத்து'].map((w) => [w, { type: 'big', v: 100000 }]),
+  // saade = and a half, sawa = and a quarter, paune = less a quarter
+  ...[['saade', 0.5], ['sade', 0.5], ['saadhe', 0.5], ['साढ़े', 0.5], ['साढे', 0.5], ['sawa', 0.25], ['सवा', 0.25],
+    ['paune', -0.25], ['पौने', -0.25]].map(([w, v]) => [w, { type: 'frac', v }]),
+].map(([w, v]) => [w.normalize('NFC'), v]));
+
+// Telugu "నాలుగున్నర" (four and a half) and Tamil "நான்கரை" (four and a half) join "and a half" onto the number.
+export const HALF_ENDINGS = [{ end: 'న్నర', add: '' }, { end: 'nnara', add: '' }, { end: 'ரை', add: 'ு' },
+  { end: 'arai', add: 'u' }]; // romanised Tamil "naalarai" = naalu + arai

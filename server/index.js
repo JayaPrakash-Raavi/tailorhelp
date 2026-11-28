@@ -12,6 +12,13 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// A real calendar day, not just the right shape: 2026-02-30 is refused.
+const realDate = (v) => {
+  if (typeof v !== 'string' || !ISO_DATE.test(v)) return false;
+  const d = new Date(`${v}T00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+};
+const MAX_QTY = 100;
 
 class Problem extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
@@ -26,10 +33,10 @@ const state = () => ({
   features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() },
 });
 
-const today = (body) => (ISO_DATE.test(body?.today ?? '') ? body.today : db.localToday());
+const today = (body) => (realDate(body?.today) ? body.today : db.localToday());
 
 async function understand(body) {
-  const text = String(body.text ?? '').slice(0, 500);
+  const text = String(body?.text ?? '').slice(0, 500);
   const ctx = { customers: db.listCustomers(), services: db.listServices(), today: today(body) };
   let draft = parse(text, ctx);
   if (draft.intent === 'unknown' && localAiSet()) {
@@ -78,7 +85,7 @@ function customerFor(d, missing) {
     const c = db.listCustomers().find((x) => x.id === int(d.customer.id));
     if (c) return c;
   }
-  if (d.newCustomer?.name?.trim()) return null; // created inside the transaction
+  if (String(d.newCustomer?.name ?? '').trim()) return null; // created inside the transaction
   missing.push('customer');
   return undefined;
 }
@@ -88,6 +95,8 @@ function orderFor(d, customer, missing, { active }) {
   if (d.orderId) {
     const o = orders.find((x) => x.id === int(d.orderId));
     if (o) return o;
+    missing.push('order');
+    return undefined;
   }
   const mine = orders.filter((o) => customer && o.customerId === customer.id && !['delivered', 'cancelled'].includes(o.status));
   const pick = active === 'balance' ? mine.find((o) => o.balance > 0) ?? mine[0] : mine[0];
@@ -95,30 +104,38 @@ function orderFor(d, customer, missing, { active }) {
   return pick;
 }
 
+const MAX_MONEY = 1e7;
+const money = (v) => { const n = int(v); return n >= 0 && n < MAX_MONEY ? n : NaN; };
+const CLOSED = ['delivered', 'cancelled'];
+
 function commit(body) {
-  const d = body.draft ?? {};
+  const d = body.draft && typeof body.draft === 'object' ? body.draft : {};
   const day = today(body);
   const missing = [];
+  const spoken = String(d.text ?? '').slice(0, 500);
 
   if (d.intent === 'new_order') {
     const customer = customerFor(d, missing);
     const services = db.listServices();
-    const items = (d.items ?? []).map((it) => {
-      const s = services.find((x) => x.id === int(it.serviceId));
-      const qty = int(it.qty);
-      return s && qty > 0 && qty <= 100 ? { serviceId: s.id, qty, price: Number.isFinite(int(it.price)) && int(it.price) >= 0 ? int(it.price) : s.price } : null;
+    const items = (Array.isArray(d.items) ? d.items : []).map((it) => {
+      const s = services.find((x) => x.id === int(it?.serviceId));
+      const qty = int(it?.qty);
+      const price = it?.price === undefined || it?.price === null || it?.price === '' ? s?.price : money(it.price);
+      return s && qty > 0 && qty <= MAX_QTY && Number.isFinite(price) ? { serviceId: s.id, qty, price } : null;
     }).filter(Boolean);
-    if (!items.length) missing.push('items');
-    const advance = d.advance ? int(d.advance) : 0;
-    if (!(advance >= 0)) missing.push('advance');
-    if (d.dueDate && !ISO_DATE.test(d.dueDate)) missing.push('due');
+    if (!items.length || items.length !== (d.items ?? []).length) missing.push('items');
+    const advance = d.advance ? money(d.advance) : 0;
+    if (!Number.isFinite(advance)) missing.push('advance');
+    if (d.dueDate && !realDate(d.dueDate)) missing.push('due');
     if (missing.length) throw new Problem(400, 'missing', { fields: missing });
+    const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+    if (advance > total) throw new Problem(409, 'overpaid', { balance: total });
     return db.tx(() => {
-      const customerId = customer ? customer.id : db.createCustomer(d.newCustomer.name.trim().slice(0, 80), String(d.newCustomer.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15));
-      const name = customer ? customer.name : d.newCustomer.name.trim();
-      const id = db.createOrder({ customerId, items, dueDate: d.dueDate, spoken: d.text?.slice(0, 500), today: day });
+      const customerId = customer ? customer.id : db.createCustomer(String(d.newCustomer.name).trim().slice(0, 80), String(d.newCustomer.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15));
+      const name = customer ? customer.name : String(d.newCustomer.name).trim();
+      const id = db.createOrder({ customerId, items, dueDate: d.dueDate || null, spoken, today: day });
       if (advance > 0) db.addPayment(id, advance, 'cash', day);
-      db.log('order.create', { id, customerId, items, advance, spoken: d.text });
+      db.log('order.create', { id, customerId, items, advance, spoken });
       return { key: 'rOrder', params: { id, name, date: d.dueDate || '' } };
     });
   }
@@ -127,8 +144,10 @@ function commit(body) {
     const customer = customerFor(d, missing);
     const garments = db.listServices().filter((s) => s.kind === 'garment').map((s) => s.key);
     if (!garments.includes(d.garment)) missing.push('garment');
-    const values = Object.fromEntries(MEASURE_FIELDS.filter((f) => Number(d.values?.[f]) > 0 && Number(d.values[f]) < 200).map((f) => [f, Number(d.values[f])]));
-    if (!Object.keys(values).length) missing.push('values');
+    const given = MEASURE_FIELDS.filter((f) => d.values?.[f] !== undefined && d.values[f] !== null && d.values[f] !== '');
+    const values = Object.fromEntries(given.map((f) => [f, Number(d.values[f])]));
+    // A value out of range is refused, not dropped, so a misheard number is never saved quietly.
+    if (!given.length || given.some((f) => !(values[f] > 0 && values[f] < 200))) missing.push('values');
     if (!customer) missing.push('customer');
     if (missing.length) throw new Problem(400, 'missing', { fields: [...new Set(missing)] });
     return db.tx(() => {
@@ -141,10 +160,12 @@ function commit(body) {
   if (d.intent === 'payment') {
     const customer = d.orderId ? null : customerFor(d, missing);
     const order = orderFor(d, customer, missing, { active: 'balance' });
-    const amount = int(d.amount);
-    if (!(amount > 0 && amount < 1e7)) missing.push('amount');
+    const amount = money(d.amount);
+    if (!(amount > 0)) missing.push('amount');
     const method = ['cash', 'upi', 'card'].includes(d.method) ? d.method : 'cash';
     if (missing.length) throw new Problem(400, 'missing', { fields: [...new Set(missing)] });
+    if (order.status === 'cancelled') throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
+    if (amount > order.balance) throw new Problem(409, 'overpaid', { balance: order.balance, id: order.id });
     return db.tx(() => {
       db.addPayment(order.id, amount, method, day);
       db.log('payment.add', { orderId: order.id, amount, method });
@@ -157,10 +178,26 @@ function commit(body) {
     const order = orderFor(d, customer, missing, { active: 'open' });
     if (!STATUSES.includes(d.status)) missing.push('status');
     if (missing.length) throw new Problem(400, 'missing', { fields: [...new Set(missing)] });
+    // A delivered or cancelled order is reopened only by a deliberate tap on its panel, never by a stray sentence.
+    if (CLOSED.includes(order.status) && order.status !== d.status && d.reopen !== true) {
+      throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
+    }
     return db.tx(() => {
       db.setStatus(order.id, d.status);
       db.log('order.status', { orderId: order.id, from: order.status, to: d.status });
       return { key: 'rStatus', params: { id: order.id, status: d.status, name: order.customer, phone: order.phone } };
+    });
+  }
+
+  // Undo right after saving: only an order taken today and not yet worked on can vanish.
+  if (d.intent === 'undo_order') {
+    const order = db.listOrders().find((o) => o.id === int(d.orderId));
+    if (!order) throw new Problem(400, 'missing', { fields: ['order'] });
+    if (order.createdOn !== day || order.status !== 'received') throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
+    return db.tx(() => {
+      db.deleteOrder(order.id);
+      db.log('order.undo', { orderId: order.id, spoken: order.spoken });
+      return { key: 'rUndone', params: { id: order.id } };
     });
   }
 
@@ -185,26 +222,34 @@ function readBody(req, limit) {
   });
 }
 
+// Only application/json is accepted, so a page on another site cannot post here with a plain form
+// or a "simple" fetch: the browser would have to ask first, and this server never says yes.
 const json = async (req) => {
-  try { return JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}'); } catch (e) {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new Problem(415, 'json_only');
+  let body;
+  try { body = JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}'); } catch (e) {
     if (e instanceof Problem) throw e;
     throw new Problem(400, 'bad_json');
   }
+  return body && typeof body === 'object' ? body : {};
 };
 
+const SECURITY = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' };
+
 function send(res, status, body) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY });
   res.end(JSON.stringify(body));
 }
 
 async function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
-  const rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+  let rel;
+  try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return send(res, 404, { error: 'not_found' }); }
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep)) return send(res, 404, { error: 'not_found' });
   try {
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' });
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...SECURITY });
     res.end(body);
   } catch {
     send(res, 404, { error: 'not_found' });
@@ -216,10 +261,11 @@ const routes = {
   'GET /api/health': () => ({ ok: true, ...state().features }),
   'POST /api/parse': async (req) => understand(await json(req)),
   'POST /api/commit': async (req) => ({ reply: commit(await json(req)), ...state() }),
-  'POST /api/reset': () => { db.seed(); return state(); },
+  'POST /api/reset': async (req) => { await json(req); db.seed(); return state(); },
   'POST /api/transcribe': async (req, url) => {
+    const type = req.headers['content-type'] ?? '';
+    if (!/^audio\//i.test(type)) throw new Problem(415, 'audio_only');
     const audio = await readBody(req, 15e6);
-    const type = req.headers['content-type'];
     const lang = url.searchParams.get('lang');
     if (url.searchParams.get('engine') === 'sarvam') {
       const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().map((s) => s.name_en)];
@@ -230,16 +276,19 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const route = routes[`${req.method} ${url.pathname}`];
-  if (!route) return url.pathname.startsWith('/api/') ? send(res, 404, { error: 'not_found' }) : serveStatic(req, res);
   try {
+    const url = new URL(req.url, 'http://x');
+    const route = routes[`${req.method} ${url.pathname}`];
+    if (!route) return url.pathname.startsWith('/api/') ? send(res, 404, { error: 'not_found' }) : await serveStatic(req, res);
+    // Another website open in the same browser must not be able to change the shop's data.
+    if (req.method === 'POST' && req.headers['sec-fetch-site'] === 'cross-site') throw new Problem(403, 'cross_site');
     send(res, 200, await route(req, url));
   } catch (e) {
-    const status = e.status ?? 500;
-    const known = Boolean(e.code); // our own errors carry a code and a message safe to show
+    // Only our own errors are shown as they are; anything else is logged and reported plainly.
+    const known = e instanceof Problem || e.expose === true;
     if (!known) console.error(e);
-    send(res, status, { error: e.code ?? 'server_error', message: known ? e.message : undefined, ...(e.extra ?? {}) });
+    if (res.headersSent) return res.end();
+    send(res, known ? e.status : 500, { error: known ? e.code : 'server_error', message: known ? e.message : undefined, ...(known ? e.extra : {}) });
   }
 });
 

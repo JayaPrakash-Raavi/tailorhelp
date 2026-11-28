@@ -59,6 +59,8 @@ try {
   await send('Page.enable', {}, s);
   await send('Log.enable', {}, s);
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  // The page and the server must agree on what "today" is, as they do in a shop in India.
+  await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' }, s);
   const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, s)).result?.value;
   const shot = async (name) => {
     const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, s);
@@ -118,6 +120,38 @@ try {
   const toast = await evalJs(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent`);
   ok(toast.length > 0, 'refused save shows a toast', toast);
 
+  // Save tapped twice quickly makes one order, not two
+  const orderCount = () => evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.length)`);
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
+  const before = await orderCount();
+  await evalJs(`(() => { const b = document.querySelector('#draft button[type=submit]'); b.click(); b.click(); document.querySelector('#draft-form')?.requestSubmit(); })()`);
+  await sleep(1000);
+  ok(await orderCount() === before + 1, 'double save makes one order', `${before} -> ${await orderCount()}`);
+  const after = await evalJs(`({ open: !!document.querySelector('#draft .saved [data-open-order]'), undo: !!document.querySelector('#draft .saved [data-action=undo]'),
+    focus: document.activeElement?.dataset?.action })`);
+  ok(after.open && after.undo, 'saved card offers Open order and Undo', JSON.stringify(after));
+  ok(after.focus === 'close', 'focus moves to Next customer after save', JSON.stringify(after));
+  // Undo removes the order just made, and its advance with it
+  const moneyBefore = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.collectedToday)`);
+  await evalJs(`document.querySelector('#draft .saved [data-action=undo]').click()`);
+  await sleep(800);
+  const undone = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => ({ n: s.orders.length, money: s.collectedToday, toast: document.querySelector('#toast').textContent }))`);
+  ok(undone.n === before && undone.money === moneyBefore - 300, 'undo removes the new order and its advance', JSON.stringify(undone));
+
+  // A missing customer is marked on the card itself, with the cursor put there
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
+  await evalJs(`(() => { const sel = document.querySelector('#draft [data-k=customer]'); sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(200);
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(800);
+  const invalid = await evalJs(`({ marked: document.querySelector('#draft [data-k=customer]')?.getAttribute('aria-invalid'), focused: document.activeElement?.dataset?.k,
+    announce: document.querySelector('#announce').textContent })`);
+  ok(invalid.marked === 'true' && invalid.focused === 'customer', 'missing customer is marked and focused', JSON.stringify(invalid));
+  ok(/customer/i.test(invalid.announce), 'missing customer is announced', JSON.stringify(invalid));
+  // The refused save above is a 400 on purpose; only script errors count here.
+  const scriptErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network');
+  ok(!scriptErrs.length, 'no page errors in save checks', JSON.stringify(scriptErrs.map((e) => e.params)).slice(0, 600));
+
   // Saying "save" while a draft is open saves it; "रद्द" drops it. (Typed here: the mic needs a person.)
   for (const [lang, say, word, saves] of [['hi', 'मीना ने 100 रुपये नकद दिए', 'सेव करो', true], ['te', 'మీనా 100 ఇచ్చారు', 'సేవ్', true], ['hi', 'मीना ने 50 दिए', 'रद्द', false]]) {
     n = await open(`${BASE}/?lang=${lang}&say=${encodeURIComponent(say)}`);
@@ -170,6 +204,19 @@ try {
   await sleep(800);
   const bal = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.find(o => o.id === ${Number(sheetOrder.id)}).paid)`);
   ok(bal === paidBefore + 50, 'payment recorded from sheet', `${paidBefore} -> ${bal}`);
+  // Cancelling an order takes two taps
+  const cancelId = Number(sheetOrder.id);
+  const statusOf = (oid) => evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.find(o => o.id === ${oid}).status)`);
+  await evalJs(`document.querySelector('#sheet [data-set-stage="cancelled"]').click()`);
+  await sleep(500);
+  ok(await evalJs(`document.querySelector('#sheet [data-set-stage="cancelled"]').classList.contains('armed')`) && await statusOf(cancelId) !== 'cancelled', 'cancel asks again');
+  await evalJs(`document.querySelector('#sheet [data-set-stage="cancelled"]').click()`);
+  await sleep(800);
+  ok(await statusOf(cancelId) === 'cancelled', 'second tap cancels the order');
+  // A tap on the panel may reopen it (a deliberate tap sends reopen)
+  await evalJs(`document.querySelector('#sheet .stepper [data-set-stage="stitching"]').click()`);
+  await sleep(800);
+  ok(await statusOf(cancelId) === 'stitching', 'stage tap reopens a cancelled order');
   await evalJs(`document.querySelector('#sheet [data-close]').click()`);
   ok(await evalJs(`!document.querySelector('#sheet').open`), 'sheet closes');
 
@@ -200,7 +247,24 @@ try {
   await open(`${BASE}/?lang=te&say=${encodeURIComponent('లక్ష్మి రెండు బ్లౌజులు శుక్రవారం రెడీ అడ్వాన్స్ 300')}`);
   const overflow = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
   ok(overflow <= 0, 'phone width has no sideways scroll', String(overflow));
+  // Save is on screen, above the tab bar, and nothing covers it
+  const saveSeen = await evalJs(`(() => { const b = document.querySelector('#draft button[type=submit]'); const r = b.getBoundingClientRect();
+    const bar = document.querySelector('.side').getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { top: r.top, bottom: r.bottom, bar: bar.top, h: innerHeight, covered: !b.contains(hit) }; })()`);
+  ok(saveSeen.top >= 0 && saveSeen.bottom <= saveSeen.bar + 0.5 && !saveSeen.covered, 'phone: Save visible with a draft open', JSON.stringify(saveSeen));
   await shot('phone-te');
+  for (const lang of ['ta', 'te']) {
+    await open(`${BASE}/?lang=${lang}`);
+    for (const tab of ['orders', 'customers', 'prices', 'settings']) {
+      await evalJs(`document.querySelector('.tabs [data-tab="${tab}"]').click()`);
+      await sleep(150);
+      const spill = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
+      ok(spill <= 0, `phone ${lang} ${tab} tab has no sideways scroll`, String(spill));
+    }
+    await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`);
+    await shot(`phone-${lang}-orders`);
+  }
 } finally {
   try { ws?.close(); } catch {}
   chrome.kill(); server.kill();

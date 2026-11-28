@@ -1,7 +1,9 @@
 // Turning spoken text into tokens the parser can match: normalising scripts and digits,
 // reading number words, transliterating Indian scripts so names match across them,
 // and finding keywords and dates.
-import { NUMBER_WORDS, RELATIVE_DAYS, WEEKDAYS, DATE_SUFFIX } from './lexicon.js';
+import {
+  NUMBER_WORDS, HALF_ENDINGS, ENGLISH_UNITS, ENGLISH_TENS, RELATIVE_DAYS, WEEKDAYS, DATE_SUFFIX, MONTHS, DAYS_WORDS, AFTER_WORDS,
+} from './lexicon.js';
 
 const ZERO_WIDTH = /[​-‍﻿]/g;
 const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6]; // Devanagari, Telugu, Tamil
@@ -13,7 +15,14 @@ export function normalize(raw) {
     return String(cp - DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9));
   });
   s = s.replace(/'s\b/g, '').replace(/₹|\brs\b|\brupees?\b/g, ' ');
-  s = s.replace(/(\d),(?=\d{3}\b)/g, '$1'); // 1,500 -> 1500
+  // Thousands separators, Western (1,500,000) or Indian (1,50,000), are dropped. Other commas stay
+  // and split the numbers: "34,30" is two numbers.
+  s = s.replace(/(?<![\d.])\d{1,3}(?:,\d{2,3})+(?![\d.])/g, (m) => {
+    const g = m.split(',');
+    const western = g.slice(1).every((x) => x.length === 3);
+    const indian = g.at(-1).length === 3 && g.slice(1, -1).every((x) => x.length === 2);
+    return western || indian ? g.join('') : m;
+  });
   // A full stop is punctuation unless it sits between two digits (34.5).
   s = s.replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
   s = s.replace(/[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥]/g, ' ');
@@ -25,24 +34,82 @@ export function normalize(raw) {
 export const tokenize = (raw) => normalize(raw).split(' ').filter(Boolean);
 export const isNum = (t) => /^\d+(\.\d+)?$/.test(t ?? '');
 
+// A number word, including Telugu "నాలుగున్నర" and Tamil "நான்கரை" (four and a half).
+function numberWord(t) {
+  const w = NUMBER_WORDS.get(t);
+  if (w) return w;
+  for (const h of HALF_ENDINGS) {
+    if (t.length <= h.end.length + 1 || !t.endsWith(h.end)) continue;
+    const base = NUMBER_WORDS.get(t.slice(0, -h.end.length) + h.add);
+    if (base?.type === 'add' && Number.isInteger(base.v) && base.v < 100) return { type: 'add', v: base.v + 0.5 };
+  }
+  return null;
+}
+
+// The smallest place a number fills: 30 -> 10, 500 -> 100, 2000 -> 1000, 34 -> 1.
+function place(n) {
+  if (!Number.isInteger(n) || n === 0) return 1;
+  let p = 1;
+  while (n % (p * 10) === 0) p *= 10;
+  return p;
+}
+
+const MULTIPLIERS = new Set(['hundred', 'big']);
+
 // Collapse runs of number words into one numeric token: ["muppai", "nalugu"] -> ["34"].
+// Also "5 thousand" -> 5000, "saade teen sau" -> 350, "two fifty" -> 250, "34 and a half" -> 34.5.
 export function groupNumbers(tokens) {
   const out = [];
-  let cur = 0, total = 0, open = false;
+  let cur = 0, total = 0, open = false, enUnit = false, frac = null;
   const flush = () => {
-    if (open) out.push(String(total + cur));
-    cur = 0; total = 0; open = false;
+    if (open) out.push(String(Math.round((total + cur) * 100) / 100));
+    cur = 0; total = 0; open = false; enUnit = false;
   };
-  for (const t of tokens) {
-    if (isNum(t)) { flush(); out.push(t); continue; }
-    const w = NUMBER_WORDS.get(t);
-    if (!w) { flush(); out.push(t); continue; }
-    open = true;
-    if (w.type === 'add') cur += w.v;
-    else if (w.type === 'hundred') cur = (cur || 1) * 100;
-    else { total += (cur || 1) * 1000; cur = 0; }
+  const dropFrac = () => { if (frac) { out.push(frac.t); frac = null; } };
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (isNum(t)) {
+      const v = Number(t) + (frac?.v ?? 0);
+      const scaled = frac || MULTIPLIERS.has(NUMBER_WORDS.get(tokens[i + 1])?.type);
+      flush(); frac = null;
+      // A digit before "hundred", "हजार", "వేలు": the digit is multiplied, not dropped.
+      if (scaled) { open = true; cur = v; } else out.push(t);
+      continue;
+    }
+    // "one hundred and fifty": the "and" joins, it does not split. Not before a small number, which is
+    // more likely a count: "five hundred and two blouses".
+    const nextWord = numberWord(tokens[i + 1] ?? '');
+    if (t === 'and' && open && (total > 0 || (cur > 0 && cur % 100 === 0)) && nextWord?.type === 'add' && nextWord.v >= 10) continue;
+    const w = numberWord(t);
+    if (!w) { flush(); dropFrac(); out.push(t); continue; }
+    if (w.type === 'frac') { flush(); dropFrac(); frac = { v: w.v, t }; continue; }
+    if (w.type === 'add') {
+      const v = w.v + (frac?.v ?? 0);
+      frac = null;
+      if (open && enUnit && total === 0 && ENGLISH_TENS.has(t)) {
+        cur = cur * 100 + v; // "two fifty" is 250, the way prices are said
+      } else {
+        // Words only join when the new one fills a smaller place: 30 + 4, 500 + 50, but "do teen" stays 2 and 3.
+        if (open && cur !== 0 && !(v < place(cur))) flush();
+        open = true;
+        enUnit = ENGLISH_UNITS.has(t) && cur === 0 && total === 0;
+        cur += v;
+        continue;
+      }
+    } else if (frac && !open) { open = true; cur = (1 + frac.v) * (w.type === 'hundred' ? 100 : w.v); // "sawa sau" = 125
+    } else if (w.type === 'hundred') { open = true; cur = (cur || 1) * 100; } else { open = true; total += (cur || 1) * w.v; cur = 0; }
+    frac = null;
+    enUnit = false;
   }
   flush();
+  dropFrac();
+  // "thirty four and a half", "34 and half", "thirty four point five"
+  for (let i = 0; i < out.length; i++) {
+    if (!isNum(out[i])) continue;
+    if (out[i + 1] === 'and' && out[i + 2] === 'a' && out[i + 3] === 'half') out.splice(i, 4, String(Number(out[i]) + 0.5));
+    else if (out[i + 1] === 'and' && out[i + 2] === 'half') out.splice(i, 3, String(Number(out[i]) + 0.5));
+    else if (out[i + 1] === 'point' && /^\d$/.test(out[i + 2] ?? '') && /^\d+$/.test(out[i])) out.splice(i, 3, `${out[i]}.${out[i + 2]}`);
+  }
   return out;
 }
 
@@ -139,16 +206,29 @@ const isLatin = (s) => /^[a-z0-9 .]+$/.test(s);
 const isDevanagari = (s) => /[ऀ-ॿ]/.test(s);
 
 export function prepare(words) {
-  return words.map((w) => {
+  // A word normalize() removes entirely ("rupees") would match everything, so it is dropped.
+  return words.filter((w) => normalize(w) !== '').map((w) => {
     const n = normalize(w);
     return { word: w, toks: n.split(' '), mode: isLatin(n) ? 'latin' : isDevanagari(n) ? 'exact' : 'stem' };
   });
 }
 
+// Hindi plural and oblique forms: ब्लाउज -> ब्लाउजों, कुर्ता -> कुर्ते, कुर्ती -> कुर्तियां.
+function hindiForms(kt) {
+  const last = kt.at(-1);
+  const stem = kt.slice(0, -1);
+  if (last === 'ा') return [`${stem}े`, `${stem}ों`, `${stem}ाओं`];
+  if (last === 'ी') return [`${stem}ियां`, `${stem}ियाँ`, `${stem}ियों`];
+  const cp = last.codePointAt(0);
+  if ((cp >= 0x0915 && cp <= 0x0939) || cp === 0x093c) return [`${kt}ों`, `${kt}ें`, `${kt}े`];
+  return [];
+}
+
 function tokenMatches(tok, kt, mode) {
   if (!tok) return false;
-  if (mode === 'latin') return tok === kt || tok === `${kt}s` || tok === `${kt}es`;
-  if (mode === 'exact') return tok === kt;
+  // English plurals, and the Telugu plural -lu on a romanised word ("blouselu", "kurtilu")
+  if (mode === 'latin') return tok === kt || tok === `${kt}s` || tok === `${kt}es` || (kt.length >= 4 && tok === `${kt}lu`);
+  if (mode === 'exact') return tok === kt || hindiForms(kt).includes(tok);
   return tok.startsWith(kt); // Telugu and Tamil: a stem plus any ending
 }
 
@@ -166,6 +246,15 @@ export function findKw(tokens, prepared) {
 const PREPARED_RELATIVE = RELATIVE_DAYS.map((r) => ({ days: r.days, words: prepare(r.words) }));
 const PREPARED_WEEKDAYS = WEEKDAYS.map(prepare);
 const PREPARED_SUFFIX = prepare(DATE_SUFFIX);
+const PREPARED_DAYS = prepare(DAYS_WORDS);
+const PREPARED_AFTER = prepare(AFTER_WORDS);
+const MONTH_WORDS = MONTHS.map((list) => list.map((w) => normalize(w)));
+
+// Month index 0-11, or -1. Telugu and Tamil may add an ending ("డిసెంబర్లో"), but short words like "మే" must match whole.
+function monthOf(tok) {
+  return MONTH_WORDS.findIndex((list) => list.some((w) => tok === w
+    || (!isLatin(w) && !isDevanagari(w) && [...w].length >= 4 && tok.startsWith(w) && tok.length <= w.length + 4)));
+}
 
 const toUTC = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 const fromUTC = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -183,6 +272,38 @@ export function findDate(tokens, today, used = new Set()) {
     if (hit) {
       mark(used, hit);
       return addDays(today, ((dow - todayDow + 7) % 7) || 7); // the next one, never today
+    }
+  }
+  // "in 3 days", "teen din baad", "3 రోజుల్లో"
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (!isNum(tokens[i]) || used.has(i) || !findKw([tokens[i + 1]], PREPARED_DAYS).length) continue;
+    const n = Number(tokens[i]);
+    if (!Number.isInteger(n) || n < 1 || n > 60) continue;
+    const after = tokens[i + 2] !== undefined && findKw([tokens[i + 2]], PREPARED_AFTER).length > 0;
+    const inflected = !isLatin(tokens[i + 1]) && /(లో|ల్లో|ில்|ல)$/.test(tokens[i + 1]);
+    if (!after && !inflected && tokens[i - 1] !== 'in' && tokens[i - 1] !== 'within') continue;
+    used.add(i); used.add(i + 1);
+    if (after) used.add(i + 2);
+    if (tokens[i - 1] === 'in' || tokens[i - 1] === 'within') used.add(i - 1);
+    return addDays(today, n);
+  }
+  // "Dec 3", "5th December", "पांच दिसंबर", "డిసెంబర్ ఐదు", "டிசம்பர் 5"
+  for (let i = 0; i < tokens.length; i++) {
+    const month = monthOf(tokens[i]);
+    if (month < 0) continue;
+    const isSuffix = (k) => k >= 0 && k < tokens.length && findKw([tokens[k]], PREPARED_SUFFIX).length > 0;
+    const options = [[i - 1, [i - 1]], [i - 2, isSuffix(i - 1) ? [i - 2, i - 1] : null], [i + 1, isSuffix(i + 2) ? [i + 1, i + 2] : [i + 1]]];
+    for (const [j, marks] of options) {
+      if (!marks || j < 0 || j >= tokens.length || used.has(j) || !isNum(tokens[j])) continue;
+      const day = Number(tokens[j]);
+      if (!Number.isInteger(day) || day < 1 || day > 31) continue;
+      const [y] = today.split('-').map(Number);
+      let at = Date.UTC(y, month, day);
+      if (new Date(at).getUTCDate() !== day) continue; // 30 February
+      if (at < toUTC(today)) at = Date.UTC(y + 1, month, day);
+      used.add(i);
+      for (const k of marks) used.add(k);
+      return fromUTC(at);
     }
   }
   for (let i = 0; i < tokens.length - 1; i++) {

@@ -13,20 +13,22 @@ export const localAiSet = () => Boolean(OLLAMA_URL);
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta' };
 
 // Audio from the browser's recorder in, text out. Nothing is stored.
+const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
+
 export async function transcribe(audio, contentType, lang) {
-  if (!WHISPER_URL) {
-    const e = new Error('Local speech is not set. Set WHISPER_URL to use it.');
-    e.status = 503;
-    e.code = 'local_speech_not_set';
-    throw e;
-  }
+  if (!WHISPER_URL) throw fail(503, 'local_speech_not_set', 'Local speech is not set. Set WHISPER_URL to use it.');
   const form = new FormData();
   form.append('audio_file', new Blob([audio], { type: contentType || 'audio/webm' }), 'speech.webm');
   const params = new URLSearchParams({ task: 'transcribe', output: 'json', encode: 'true' });
   if (WHISPER_LANG[lang]) params.set('language', WHISPER_LANG[lang]);
-  const res = await fetch(`${WHISPER_URL}/asr?${params}`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
-  if (!res.ok) throw Object.assign(new Error(`Local speech answered ${res.status}`), { status: 502 });
-  const body = await res.json();
+  let res;
+  try {
+    res = await fetch(`${WHISPER_URL}/asr?${params}`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+  } catch {
+    throw fail(502, 'local_speech_unreachable', 'Could not reach local Whisper. Is its container running? Or switch speech to Browser.');
+  }
+  if (!res.ok) throw fail(502, 'local_speech_error', `Local Whisper answered ${res.status}.`);
+  const body = await res.json().catch(() => ({}));
   return String(body.text ?? '').trim();
 }
 
