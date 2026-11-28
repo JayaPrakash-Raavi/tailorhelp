@@ -1564,6 +1564,7 @@ function askText(a) {
 
 function answerHtml(a, text) {
   const parts = [`<p class="ans">${esc(text)}</p>`];
+  if (a.readAs) parts.unshift(`<p class="read-as">${esc(t('readAs', { q: a.readAs }))}</p>`);
   if (a.key === 'rNotSure') parts.push(`<div class="ask-chips">${askChipsHtml()}</div>`);
   if (a.key === 'rMoney') {
     const split = ['cash', 'upi', 'card'].filter((m) => a.params?.[m] > 0).map((m) => `${t(`m_${m}`)} ${money(a.params[m])}`).join(', ');

@@ -24,7 +24,7 @@ export const SERVICES = [
     ['pant', 'pants', 'trouser', 'trousers', 'patloon', 'patlun', 'पैंट', 'पैन्ट', 'पतलून', 'ప్యాంట', 'ప్యాంటు', 'பேண்ட', 'பேன்ட'],
     'men', ['waist', 'hip', 'length', 'thigh', 'knee', 'bottom']],
   ['kurta', 'garment', 600, 'Kurta stitching (men)', 'కుర్తా కుట్టు', 'कुर्ता सिलाई', 'குர்தா தையல்',
-    ['kurta', 'kurtha', 'कुर्ता', 'కుర్తా', 'குர்தா'],
+    ['kurta', 'kurtha', 'kurte', 'कुर्ता', 'कुर्ते', 'కుర్తా', 'குர்தா'],
     'men', ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck']],
   ['pyjama', 'garment', 300, 'Pyjama stitching', 'పైజామా కుట్టు', 'पायजामा सिलाई', 'பைஜாமா தையல்',
     ['pyjama', 'pajama', 'payjama', 'paijama', 'pyjamas', 'pajamas', 'पायजामा', 'पजामा', 'पाजामा', 'పైజామా', 'పైజామ', 'பைஜாமா'],

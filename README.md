@@ -72,7 +72,12 @@ TailorHelp installs as an app on a phone or computer (a web app manifest and a s
 3. **Check.** The draft opens as a card, already filled in. Nothing is saved until the person at the counter says "save" or taps Save. Anything can be corrected by tapping it or by saying it again.
 4. **Save and answer.** The server checks the draft again, saves it in one transaction, and the app speaks a short reply in the same language. When an order becomes ready, it offers a WhatsApp message to the customer.
 
-Optionally, a local model through Ollama gets a second try at sentences the rules could not read. It only rephrases the sentence into a plain command; customers, prices and dates are still matched by the rules, so the model cannot invent a customer or a price.
+Optionally, a local model through Ollama gets a second try at what the rules could not read:
+
+- **A sentence the rules could not read** is rephrased into one plain command. Customers, prices and dates are still matched by the rules, so the model cannot invent a customer or a price. Anything off-topic gets `NONE` and changes nothing.
+- **A Shop Insights question the rules could not place** ("Lakshmi ka hisaab kya hai?", "kaun se kapde abhi tak liye nahi?", "how was business this week?"). The model only picks which of the shop's fixed questions it is (what is due, who owes, money this week, top customers and so on). That pick becomes a plain question for the rules, and every number is worked out from the shop's own data. Names, periods and garments the rules heard take priority over the model's, and the answer shows **Understood as: …** so a wrong guess is easy to see. A question that is none of these still gets an honest "not sure".
+
+Questions the rules already understand never reach the model. Picks are remembered for repeated wording, a request gives up after 15 seconds, and a missing or slow model leaves the rules' answer unchanged.
 
 ## Optional speech and Ollama
 
@@ -96,13 +101,15 @@ docker compose up --build
 
 Then choose **Settings → Listening → Sarvam (internet)**. It uses Sarvam's `saaras:v4` model in `codemix` mode (Indian words in their own script, English words in English letters, which the rules read directly). The shop's customer and service names are sent with each sentence as hints, so names come out right. `npm start` also reads `.env`. The key stays on the server; the browser sends the recorded sentence to TailorHelp, which passes it to Sarvam. This option needs internet and costs about ₹30 per hour of audio (a busy shop speaks about 4 hours a month). If the key is missing, the credit runs out, or Sarvam is unreachable, the app says so and the browser speech still works.
 
-**Local model (Ollama)**, for unusual phrasing:
+**Local model (Ollama)**, for unusual phrasing and Shop Insights questions the rules cannot place:
 
 ```bash
 # in .env: OLLAMA_URL=http://ollama:11434
 docker compose --profile local-ai up --build
-docker compose exec ollama ollama pull llama3.2
+docker compose exec ollama ollama pull qwen2.5:3b
 ```
+
+The default model is `qwen2.5:3b` (about 2 GB; about half a second per question on our test laptop once loaded, longer for the first question while it loads). It reads Hindi, Telugu and Tamil in Latin letters better than `llama3.2`, which picked "summary" for most questions in our test. Set `OLLAMA_MODEL` to use another. Nothing is sent outside the machine and there is no per-question cost.
 
 When one of these is not set, the app says so and carries on without it.
 
@@ -113,7 +120,7 @@ When one of these is not set, the app says so and carries on without it.
 | Speech recognition | The browser's built-in recognition (Chrome, Edge). Free, no key | Switch to local Whisper (open source, runs on the shop's own machine), or type |
 | Better Indian-language speech | Optional Sarvam (cloud, about ₹30 per hour of audio, needs a key) | Switch back to the browser or local Whisper; nothing else changes |
 | Understanding | Rules written for this project, no outside service | Nothing external to lose |
-| Unusual phrasing | Optional local Ollama model | Turned off, the rules still work |
+| Unusual phrasing and Shop Insights questions | Optional local Ollama model (`qwen2.5:3b`), free, on the shop's own machine | Turned off, the rules still answer the common questions and say "not sure" for the rest |
 | Spoken replies | The browser's text-to-speech | Silent, the answer is still on screen |
 | Database | SQLite built into Node | Nothing external |
 
@@ -129,7 +136,7 @@ The default setup uses no paid service and no key. Sarvam is the only paid optio
 ## Tests
 
 ```bash
-npm test               # 95 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
+npm test               # 101 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages), and Sarvam speech and the local model against stand-in servers
 npm run test:e2e       # starts the server on a fresh database and checks every API route (191 checks)
 npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (229 checks)
 npm run test:all       # all three
@@ -155,6 +162,7 @@ public/
 test/
   parser.test.js   unit tests for the parser
   sarvam.test.js   Sarvam speech, against a stand-in server
+  local-ai.test.js the optional local model, against a stand-in Ollama
   e2e.mjs          the server, end to end
   browser.mjs      the page, in a real browser
 ```

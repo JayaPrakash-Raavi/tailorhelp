@@ -6,7 +6,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
-import { transcribe, rephrase, localSpeechSet, localAiSet } from './local-ai.js';
+import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, sarvamSet } from './sarvam.js';
 
@@ -60,8 +60,29 @@ async function understand(body) {
       if (second.intent !== 'unknown') draft = { ...second, text, via: 'local-ai', rephrased: plain };
     }
   }
+  if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet()) draft = await askModel(text, draft, ctx);
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
+  if (draft.answer && draft.via === 'local-ai') draft.answer.readAs = draft.rephrased; // shown, so a wrong guess is seen
   return { draft: withTailor(withRepeat(withBalance(draft)), ctx) };
+}
+
+// A question the rules could not place: the local model picks which of the shop's questions it is,
+// and the rules read that pick as a plain question. Anything odd keeps the rules' "not sure".
+async function askModel(text, draft, ctx) {
+  const pick = await pickQuestion(text, ctx.services.map((s) => s.key));
+  if (!pick) return draft;
+  // The rules' own reading of names, periods and garments beats the model's; the model only fills gaps.
+  const heard = draft.question;
+  const plain = questionFrom({
+    ...pick,
+    name: draft.customer?.name || String(pick.name ?? '').trim(),
+    period: heard.period ?? (['money', 'today'].includes(pick.kind) ? 'today' : 'all'),
+    garment: heard.serviceKey ?? pick.garment,
+  });
+  if (!plain) return draft;
+  const second = parser.parse(plain, ctx);
+  if (second.intent !== 'question' || second.question?.kind === 'unsure') return draft;
+  return { ...second, text, via: 'local-ai', rephrased: plain };
 }
 
 // "Same as last time": the items of the customer's last order that was not cancelled, at today's prices.

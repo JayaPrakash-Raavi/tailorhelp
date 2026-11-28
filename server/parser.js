@@ -515,8 +515,9 @@ export function parse(raw, ctx) {
     else if (has('earnWord') && !has('order') && !statusHit) draft.question = { kind: 'today' };
     else if (statusHit?.s === 'ready') draft.question = { kind: 'ready' };
     else if (dueDate) draft.question = { kind: 'due', date: dueDate };
-    // Not understood: say so honestly rather than answer something else
-    else draft.question = { kind: 'unsure' };
+    // Not understood: say so honestly rather than answer something else. What the words did show
+    // (a period, a garment) goes along, for the optional local model to use.
+    else draft.question = { kind: 'unsure', ...(period && { period }), ...(service && { serviceKey: service.key }) };
     if (draft.question.kind === 'owe' && !draft.customer) draft.missing.push('customer');
     return draft;
   }
