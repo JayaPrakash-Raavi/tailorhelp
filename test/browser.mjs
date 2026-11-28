@@ -17,8 +17,8 @@ const CHROME = [process.env.CHROME_PATH,
 if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
 const BASE = `http://localhost:${PORT}`;
 mkdirSync(outDir, { recursive: true });
-const dataDir = mkdtempSync(path.join(tmpdir(), 'bolo-ui-'));
-const profile = mkdtempSync(path.join(tmpdir(), 'bolo-chrome-'));
+const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-ui-'));
+const profile = mkdtempSync(path.join(tmpdir(), 'tailorhelp-chrome-'));
 let pass = 0, fail = 0;
 const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

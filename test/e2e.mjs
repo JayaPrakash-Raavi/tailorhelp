@@ -10,7 +10,7 @@ const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
 const portArg = process.argv[3];
 const PORT = Number(portArg || 3456);
 const BASE = `http://localhost:${PORT}`;
-const dataDir = mkdtempSync(path.join(tmpdir(), 'bolo-e2e-'));
+const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-e2e-'));
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${extra}`); } };
 
