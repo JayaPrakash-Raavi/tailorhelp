@@ -85,7 +85,6 @@ try {
   ok(d.intent === 'unknown', 'empty body');
 
   // Save each kind of draft, check the reply and the data
-  const today = st.orders[0] && new Date().toISOString().slice(0, 10);
   d = (await post('/api/parse', { text: EXAMPLES.en[0] })).json.draft;
   let r = await post('/api/commit', { draft: d });
   ok(r.status === 200 && r.json.reply.key === 'rOrder' && r.json.orders.length === 6, 'commit new order', JSON.stringify(r.json.reply ?? r.json));
@@ -156,7 +155,7 @@ try {
   const after = JSON.parse((await get('/api/state')).body);
   ok(JSON.stringify(before.orders) === JSON.stringify(after.orders), 'refusals saved nothing');
 
-  // Local services are off: transcribe says so clearly
+  // No speech engine is set up: transcribe says which one is missing
   const tr = await fetch(`${BASE}/api/transcribe?lang=te`, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: new Uint8Array(10) });
   const trb = await tr.json();
   ok(tr.status === 503 && trb.error === 'local_speech_not_set', 'transcribe off', JSON.stringify(trb));

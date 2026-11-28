@@ -1,6 +1,4 @@
-/* TailorHelp. A working tool for a shop counter: quiet surfaces, one wine accent used only
-   where something can be acted on, warm neutrals (a pure grey beside the wine reads cold),
-   and the information itself carrying the emphasis. */
+/* TailorHelp. Warm neutrals and one wine accent; a pure grey beside the wine reads cold. */
 
 :root {
   --bg: #f6f3f0;
@@ -218,7 +216,7 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
 .order-list li { border-top: 1px solid var(--line-2); }
 .order-list li:first-child { border-top: 0; }
 .row-btn {
-  display: grid; gap: 3px; width: 100%; padding: 10px 8px; margin: 0 -8px; width: calc(100% + 16px);
+  display: grid; gap: 3px; padding: 10px 8px; margin: 0 -8px; width: calc(100% + 16px);
   border: 0; border-radius: var(--radius-sm); background: none; text-align: left;
 }
 .row-btn:hover { background: var(--surface-2); }
@@ -430,7 +428,6 @@ table.data { border-collapse: collapse; width: 100%; font-size: .9rem; }
 .pay-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .measure-card { display: grid; gap: 8px; }
 .measure-card .meta { font-size: .8rem; color: var(--muted); }
-.figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
 /* ---------------------------------------------------------------- toast */
 .toast {

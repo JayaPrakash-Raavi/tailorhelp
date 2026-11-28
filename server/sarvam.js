@@ -18,8 +18,8 @@ const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 
-// Audio in, text out. `hints` are words to listen for (customer and service names); only
-// saaras:v4 accepts them. Nothing is stored here or asked to be stored there.
+// Audio in, text out. `hints` (customer and service names) are sent only to saaras:v4.
+// Nothing is stored here or asked to be stored there.
 export async function transcribeSarvam(audio, contentType, lang, hints = []) {
   if (!KEY) throw fail(503, 'sarvam_not_set', 'Sarvam is not set. Set SARVAM_API_KEY to use it.');
   const type = (contentType || 'audio/webm').split(';')[0];

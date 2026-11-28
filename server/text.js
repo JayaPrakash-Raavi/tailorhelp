@@ -46,7 +46,6 @@ export function groupNumbers(tokens) {
   return out;
 }
 
-// ---------------------------------------------------------------- transliteration
 // Devanagari (U+0900), Tamil (U+0B80) and Telugu (U+0C00) share one layout inside
 // their blocks, inherited from ISCII, so one table keyed by offset reads all three.
 const BLOCKS = [0x0900, 0x0b80, 0x0c00];
@@ -136,7 +135,6 @@ export function similarity(a, b) {
   return 1 - levenshtein(a, b) / Math.max(a.length, b.length);
 }
 
-// ---------------------------------------------------------------- keywords
 const isLatin = (s) => /^[a-z0-9 .]+$/.test(s);
 const isDevanagari = (s) => /[ऀ-ॿ]/.test(s);
 
@@ -165,7 +163,6 @@ export function findKw(tokens, prepared) {
   return hits.sort((a, b) => a.i - b.i || b.n - a.n);
 }
 
-// ---------------------------------------------------------------- dates
 const PREPARED_RELATIVE = RELATIVE_DAYS.map((r) => ({ days: r.days, words: prepare(r.words) }));
 const PREPARED_WEEKDAYS = WEEKDAYS.map(prepare);
 const PREPARED_SUFFIX = prepare(DATE_SUFFIX);
@@ -194,7 +191,8 @@ export function findDate(tokens, today, used = new Set()) {
     if (day < 1 || day > 31) continue;
     used.add(i); used.add(i + 1);
     const [y, m, d] = today.split('-').map(Number);
-    const month = day >= d ? m - 1 : m; // this month if still ahead, otherwise next
+    let month = day >= d ? m - 1 : m; // this month if still ahead, otherwise next
+    while (new Date(Date.UTC(y, month, day)).getUTCDate() !== day) month++; // skip months too short, e.g. the 31st
     return fromUTC(Date.UTC(y, month, day));
   }
   return null;

@@ -36,6 +36,10 @@ test('dates', () => {
   assert.equal(d('day after tomorrow'), '2026-11-29');
   assert.equal(d('நாளை மறுநாள்'), '2026-11-29');
   assert.equal(d('on the 15th'), '2026-12-15');
+  // A day the next month does not have moves on to the first month that does.
+  const on = (s, day) => findDate(groupNumbers(tokenize(s)), day);
+  assert.equal(on('on the 31st', '2026-11-27'), '2026-12-31');
+  assert.equal(on('on the 30th', '2027-01-31'), '2027-03-30');
 });
 
 const orders = {
@@ -94,7 +98,7 @@ test('stage changes', () => {
   assert.equal(d.intent, 'status'); assert.equal(d.orderId, 3);
   d = p('ऑर्डर 2 तैयार है');
   assert.equal(d.intent, 'status'); assert.equal(d.orderId, 2);
-  // The "Try saying" examples on the screen
+  // The on-screen examples
   for (const s of ['Order 2 is delivered', 'ఆర్డర్ 2 డెలివరీ అయింది', 'ऑर्डर 2 डिलीवर हो गया', 'ஆர்டர் 2 டெலிவரி ஆச்சு']) {
     d = p(s);
     assert.equal(d.intent, 'status', s); assert.equal(d.status, 'delivered', s); assert.equal(d.orderId, 2, s);

@@ -28,7 +28,6 @@ const state = () => ({
 
 const today = (body) => (ISO_DATE.test(body?.today ?? '') ? body.today : db.localToday());
 
-// ---------------------------------------------------------------- understanding
 async function understand(body) {
   const text = String(body.text ?? '').slice(0, 500);
   const ctx = { customers: db.listCustomers(), services: db.listServices(), today: today(body) };
@@ -72,7 +71,6 @@ function answer(draft, day) {
   return { key: 'rSummary', params: { n: open.length }, orderIds: open.map((o) => o.id) };
 }
 
-// ---------------------------------------------------------------- saving a checked draft
 const int = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : NaN);
 
 function customerFor(d, missing) {
@@ -169,7 +167,6 @@ function commit(body) {
   throw new Problem(400, 'nothing_to_save');
 }
 
-// ---------------------------------------------------------------- http
 // Reads a request body up to `limit` bytes. A body over the limit is read to the end and thrown
 // away, so the client gets a clean 413 instead of a dropped connection; one far over the limit
 // is cut off at once.

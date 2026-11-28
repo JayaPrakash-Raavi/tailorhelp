@@ -39,7 +39,6 @@ CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')), action TEXT NOT NULL, detail TEXT NOT NULL);
 `);
 
-// ---------------------------------------------------------------- demo data
 export function localToday() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -84,7 +83,6 @@ export function seed() {
 
 if (!db.prepare('SELECT COUNT(*) AS n FROM services').get().n) seed();
 
-// ---------------------------------------------------------------- reads
 export const listServices = () => db.prepare('SELECT * FROM services ORDER BY sort').all()
   .map((s) => ({ ...s, keywords: JSON.parse(s.keywords) }));
 
@@ -112,7 +110,6 @@ export function latestMeasurements() {
 
 export const paymentsOn = (date) => db.prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE paid_on = ?').get(date).total;
 
-// ---------------------------------------------------------------- writes
 export function tx(fn) {
   db.exec('BEGIN');
   try {

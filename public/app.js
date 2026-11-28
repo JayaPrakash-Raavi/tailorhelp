@@ -610,7 +610,7 @@ const RECORDED = {
   local: { ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
   sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=sarvam' },
 };
-const MAX_RECORDING_MS = 28000; // Sarvam takes up to 30 s per sentence
+const MAX_RECORDING_MS = 28000; // Sarvam refuses audio longer than 30 s
 
 async function listenRecorded(engine) {
   if (!engine.ready()) {
@@ -780,7 +780,7 @@ function wire() {
     }
     clearTimeout(btn.timer);
     btn.classList.remove('armed');
-    S.data = await api('/api/reset', {});
+    try { S.data = await api('/api/reset', {}); } catch (e) { toast(String(e.message)); return; }
     S.draft = null;
     renderAll();
     renderDraft();

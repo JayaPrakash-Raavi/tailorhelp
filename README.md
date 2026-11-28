@@ -22,7 +22,7 @@ npm start
 
 ## Try it
 
-Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type a sentence or tap one of the examples under "Try saying".
+Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type a sentence, or open **What can I say?** under the microphone and tap an example.
 
 | Say | What happens |
 | --- | --- |
@@ -39,13 +39,13 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 A link can also open the counter with a sentence already said, which is handy for demos:
 `http://localhost:3000/?lang=hi&say=मीना का कितना बाकी है?`
 
-Not sure what to say? **What can I say?** under the microphone lists examples by task. Tap any order or customer, anywhere in the app, to open it: change an order's stage with one tap, record a payment, see what was said when it was taken, or call or WhatsApp the customer. **Settings → Reset demo data** puts the made-up customers and orders back.
+Tap any order or customer, anywhere in the app, to open it: change an order's stage with one tap, record a payment, see what was said when it was taken, or call or WhatsApp the customer. **Settings → Reset demo data** puts the made-up customers and orders back.
 
 **With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
 
 ## How it works
 
-1. **Hear.** The browser's speech recognition turns speech into text in the chosen language (`te-IN`, `hi-IN`, `ta-IN`, `en-IN`). Optionally, a local Whisper service does this instead, so audio never leaves the machine.
+1. **Hear.** The browser's speech recognition turns speech into text in the chosen language (`te-IN`, `hi-IN`, `ta-IN`, `en-IN`). Optionally, local Whisper (audio stays on the machine) or Sarvam (cloud, best for mixed Indian languages) does this instead.
 2. **Understand.** A rule-based parser written for this project reads the sentence in any of the four languages, including mixed sentences:
    - **Numbers** in digits or words: *muppai nalugu*, *ముప్పై నాలుగు*, *चौंतीस*, *முப்பத்து நான்கு* and *thirty-four* all become 34. *ఐదు వందల యాభై* is 550.
    - **Dates**: *Friday*, *శుక్రవారం*, *कल*, *நாளை மறுநாள்*, *the 15th*.
@@ -57,9 +57,9 @@ Not sure what to say? **What can I say?** under the microphone lists examples by
 
 Optionally, a local AI model through Ollama gets a second try at sentences the rules could not read. It only rephrases the sentence into a plain command; customers, prices and dates are still matched by the rules, so the model cannot invent a customer or a price.
 
-## Optional: fully local speech and AI
+## Optional speech and AI
 
-Both are off by default, so the app always starts with nothing to download.
+All three are off by default, so the app starts with nothing to download and no key.
 
 **Local speech (Whisper)**, so audio never leaves your machine:
 
@@ -87,23 +87,24 @@ docker compose --profile local-ai up --build
 docker compose exec ollama ollama pull llama3.2
 ```
 
-When either is not set, the app says so and carries on without it.
+When one of these is not set, the app says so and carries on without it.
 
 ## What it depends on
 
 | Part | Default | If it gets costly or stops working |
 | --- | --- | --- |
 | Speech recognition | The browser's built-in recognition (Chrome, Edge). Free, no key | Switch to local Whisper (open source, runs on the shop's own machine), or type |
+| Better Indian-language speech | Optional Sarvam (cloud, about ₹30 per hour of audio, needs a key) | Switch back to the browser or local Whisper; nothing else changes |
 | Understanding | Rules written for this project, no AI service | Nothing external to lose |
 | Unusual phrasing | Optional local Ollama model | Turned off, the rules still work |
 | Spoken replies | The browser's text-to-speech | Silent, the answer is still on screen |
 | Database | SQLite built into Node | Nothing external |
 
-No paid API and no secret key anywhere.
+The default setup uses no paid service and no key. Sarvam is the only paid option, and it is off unless you add a key.
 
 ## Privacy
 
-- Audio is never stored. With local Whisper it never leaves the machine.
+- Audio is never stored by TailorHelp. With local Whisper it never leaves the machine. Browser speech in Chrome sends audio to Google (Edge to Microsoft), and the Sarvam option sends it to Sarvam.
 - The shop's customers, measurements and money stay in a database on the shop's own machine.
 - Demo data is made up. No real customers are included.
 
@@ -127,12 +128,14 @@ server/
   text.js        normalising, number words, transliteration, keyword and date matching
   lexicon.js     the words it listens for, in four languages
   local-ai.js    optional local Whisper and Ollama
+  sarvam.js      optional Sarvam speech (cloud)
   db.js          SQLite tables, queries and demo data
   seed-data.js   the demo price list and made-up customers
 public/
   index.html, app.js, i18n.js, style.css   the counter screen
 test/
   parser.test.js   unit tests for the parser
+  sarvam.test.js   Sarvam speech, against a stand-in server
   e2e.mjs          the server, end to end
   browser.mjs      the page, in a real browser
 ```

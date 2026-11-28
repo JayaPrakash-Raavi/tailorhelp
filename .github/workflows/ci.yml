@@ -1,4 +1,4 @@
-# Every push: run all the tests, then start the app exactly the way the judges will
+# Every push and pull request: run all the tests, then start the app exactly the way the judges will
 # (docker compose up, no .env, no keys) and check that port 3000 answers.
 name: CI
 
