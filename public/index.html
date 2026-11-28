@@ -21,6 +21,8 @@
         <img src="icon.svg" alt="" width="32" height="32">
         <span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span>
       </div>
+      <!-- Voice first: one tap from any page starts a new order by voice -->
+      <button type="button" class="side-mic" id="side-mic"><span class="ico" data-icon="mic"></span><span class="side-mic-label" data-t="takeOrder"></span></button>
 
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="home" aria-selected="true"><span class="ico" data-icon="home"></span><span class="tab-label" data-t="home"></span></button>
@@ -41,14 +43,22 @@
             <p id="page-sub"></p>
             <button type="button" class="money-btn" id="money-today"></button>
           </div>
-          <button type="button" class="btn small ask-head-btn" id="ask-head"><span class="ico" data-icon="chat"></span><span data-t="askTab"></span></button>
-          <button type="button" class="icon-btn quiet-btn" id="theme-btn"><span class="ico" data-icon="theme-auto"></span></button>
-          <button type="button" class="icon-btn quiet-btn phone-only" id="settings-btn"><span class="ico" data-icon="settings"></span><span class="sr-only" data-t="settings"></span></button>
-          <label class="select-wrap" id="lang-wrap">
-            <span class="ico" data-icon="globe"></span>
-            <span class="sr-only" data-t="language"></span>
-            <select id="lang"></select>
-          </label>
+          <button type="button" class="btn small ask-head-btn" id="ask-head"><span class="ico" data-icon="insights"></span><span data-t="askTab"></span></button>
+          <button type="button" class="icon-btn quiet-btn wide-only" id="theme-btn"><span class="ico" data-icon="theme-auto"></span></button>
+          <div class="lang-wrap wide-only" id="lang-wrap">
+            <button type="button" class="lang-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-pop">
+              <span class="ico" data-icon="globe"></span><span id="lang-btn-text"></span><span class="ico chev" data-icon="chevron"></span>
+            </button>
+            <div class="lang-pop" id="lang-pop" role="menu" hidden></div>
+          </div>
+          <!-- On a phone: language, theme and Settings live under More -->
+          <button type="button" class="icon-btn quiet-btn phone-only" id="more-btn" aria-haspopup="dialog"><span class="ico" data-icon="menu"></span><span class="sr-only" data-t="more"></span></button>
+        </div>
+        <!-- An order not saved yet, on any other page: one tap back to it -->
+        <div class="draft-bar" id="draft-bar" hidden>
+          <span class="intent-tile" id="draft-bar-icon"></span>
+          <p class="draft-bar-text"><strong id="draft-bar-title"></strong><span id="draft-bar-sum"></span></p>
+          <button type="button" class="btn primary small" id="draft-bar-go"><span data-t="continueOrder"></span><span class="ico" data-icon="arrow"></span></button>
         </div>
       </header>
 
@@ -279,17 +289,20 @@
         </section>
       </main>
     </div>
-    <!-- Ask about your shop: docked beside the page on a wide screen; folds to a slim "Ask" tab -->
+    <!-- Shop Insights: always beside the page on a wide screen -->
     <aside class="ask-dock" id="ask-dock" aria-labelledby="ask-panel-title">
-      <button type="button" class="ask-tab" id="ask-tab"><span class="ico" data-icon="chat"></span><span class="ask-tab-label" data-t="askTab"></span></button>
       <div class="ask-box" id="ask-box">
-        <div class="sheet-head">
-          <h2 id="ask-panel-title" data-t="askLabel"></h2>
+        <div class="sheet-head ask-head">
+          <div class="ask-title">
+            <span class="ask-badge"><span class="ico" data-icon="insights"></span></span>
+            <div><h2 id="ask-panel-title" data-t="askLabel"></h2><p class="ask-sub" data-t="askSub"></p></div>
+          </div>
           <div class="head-tools">
             <button type="button" class="link-btn quiet" id="ask-clear" hidden><span data-t="askClear"></span></button>
-            <button type="button" class="x-btn" id="ask-close"><span class="ico" data-icon="x"></span><span class="sr-only" id="ask-close-label"></span></button>
+            <button type="button" class="x-btn" id="ask-close"><span class="ico" data-icon="x"></span><span class="sr-only" data-t="close"></span></button>
           </div>
         </div>
+        <p class="ask-empty" id="ask-empty" data-t="askEmpty"></p>
         <div class="ask-thread" id="ask-thread" aria-live="polite"></div>
         <div class="ask-chips" id="ask-panel-chips"></div>
         <form class="type-form ask-form" id="ask-panel-form" aria-labelledby="ask-panel-title">
@@ -337,6 +350,24 @@
        The thread scrolls; the box to type in stays at the bottom, like a messaging app. -->
   <!-- On a phone or narrow screen, Ask opens as a sheet: the same box moves in here -->
   <dialog id="ask-panel" class="sheet side-sheet ask-panel" aria-labelledby="ask-panel-title"></dialog>
+
+  <!-- More, on a phone: the language, light or dark, and Settings -->
+  <dialog id="more-sheet" class="sheet center small-dialog more-sheet" aria-labelledby="more-title">
+    <div class="sheet-head">
+      <h2 id="more-title" data-t="more"></h2>
+      <button type="button" class="x-btn" data-close><span class="ico" data-icon="x"></span><span class="sr-only" data-t="close"></span></button>
+    </div>
+    <div class="more-body">
+      <h3 data-t="language"></h3>
+      <div class="more-langs" id="more-langs"></div>
+      <h3 data-t="theme"></h3>
+      <div class="segmented more-theme" id="more-theme" role="group">
+        <button type="button" data-theme-pick="light"><span class="ico" data-icon="sun"></span><span data-t="themeLight"></span></button>
+        <button type="button" data-theme-pick="dark"><span class="ico" data-icon="moon"></span><span data-t="themeDark"></span></button>
+      </div>
+      <button type="button" class="more-link" data-more-tab="settings"><span class="ico" data-icon="settings"></span><span data-t="settings"></span><span class="ico" data-icon="arrow"></span></button>
+    </div>
+  </dialog>
 
   <!-- The owner PIN, asked for an owner-only action and kept for 10 minutes -->
   <dialog id="pin-dialog" class="sheet center small-dialog" aria-labelledby="pin-title">

@@ -179,6 +179,7 @@ try {
   ok(addNew.includes('Fathimah'), 'new customer option takes the heard name', addNew);
 
   // Typing box, tabs, language switch, reset
+  await evalJs(`sessionStorage.removeItem('draft')`); // no card left open from the checks above
   n = await open(`${BASE}/?lang=en`);
   await evalJs(`document.querySelector('#type-input').value = 'How much does Meena owe?'; document.querySelector('#type-form').requestSubmit()`);
   await sleep(800);
@@ -192,9 +193,17 @@ try {
     await shot(`tab-${tab}`);
   }
   for (const lang of ['te', 'hi', 'ta', 'en']) {
-    await evalJs(`(() => { const l = document.querySelector('#lang'); l.value = '${lang}'; l.dispatchEvent(new Event('change')); })()`);
+    await evalJs(`document.querySelector('#lang-btn').click(); document.querySelector('#lang-pop [data-pop-lang="${lang}"]').click()`);
     ok(await evalJs(`document.documentElement.lang`) === lang, `switch to ${lang}`);
   }
+  // The language menu: each language in its own script with its English name, the current one ticked
+  await evalJs(`document.querySelector('.tabs [data-tab="home"]').click(); document.querySelector('#lang-btn').click()`);
+  const langMenu = await evalJs(`(() => { const p = document.querySelector('#lang-pop'); const r = p.getBoundingClientRect();
+    return { open: !p.hidden, n: p.querySelectorAll('[data-pop-lang]').length, ticked: p.querySelector('[aria-checked="true"]')?.dataset.popLang, te: p.querySelector('[data-pop-lang="te"]').textContent.trim(),
+      expanded: document.querySelector('#lang-btn').getAttribute('aria-expanded'), inView: r.right <= innerWidth && r.width > 0, focused: document.activeElement?.dataset.popLang }; })()`);
+  await evalJs(`document.querySelector('#lang-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  ok(langMenu.open && langMenu.n === 4 && langMenu.ticked === 'en' && /తెలుగు\s*Telugu/.test(langMenu.te) && langMenu.expanded === 'true' && langMenu.inView && langMenu.focused === 'en'
+    && await evalJs(`document.querySelector('#lang-pop').hidden`), 'the language menu lists each language with its English name, ticks the current one, and Escape closes it', JSON.stringify(langMenu));
   // "What can I say?" opens the examples; picking one closes it and runs it
   await evalJs(`document.querySelector('[data-tab="counter"]').click(); document.querySelector('#open-examples').click()`);
   ok(await evalJs(`document.querySelector('#examples-dialog').open`), 'examples dialog opens');
@@ -422,7 +431,7 @@ try {
   await open(`${BASE}/?lang=en`);
   ok(await evalJs(`document.querySelector('#lang-pill').textContent.trim() === 'English' && document.querySelector('#lang-menu').hidden`), 'mic shows the listening language');
   await evalJs(`document.querySelector('#lang-pill').click(); document.querySelector('#lang-menu [data-pick-lang="ta"]').click()`);
-  ok(await evalJs(`document.documentElement.lang === 'ta' && document.querySelector('#lang-pill').textContent.trim() === 'தமிழ்' && document.querySelector('#lang').value === 'ta'`), 'mic language switch changes the language');
+  ok(await evalJs(`document.documentElement.lang === 'ta' && document.querySelector('#lang-pill').textContent.trim() === 'தமிழ்' && document.querySelector('#lang-btn-text').textContent === 'தமிழ்'`), 'mic language switch changes the language');
 
   // Not understood: try again in another language
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('the weather is lovely')}`);
@@ -531,6 +540,7 @@ try {
   const stubParse = (draft) => evalJs(`(() => { const f = window.__realFetch ?? window.fetch; window.__realFetch = f;
     window.fetch = (u, i) => String(u).includes('/api/parse') ? Promise.resolve(new Response(JSON.stringify({ draft: ${JSON.stringify(draft)} }), { headers: { 'content-type': 'application/json' } })) : f(u, i); })()`);
   const typeSay = async (text) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(text)}; document.querySelector('#type-form').requestSubmit()`); await sleep(700); };
+  await evalJs(`sessionStorage.removeItem('draft')`);
   n = await open(`${BASE}/?lang=en`);
 
   // Going somewhere by voice: no card, the list or panel opens
@@ -729,9 +739,9 @@ try {
   const extraErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
   ok(!extraErrs.length, 'no page errors in the order extras, settings and install checks', JSON.stringify(extraErrs.map((e) => e.params)).slice(0, 600));
 
-  // ---- Ask about your shop, on a wide screen: docked beside the page, folded per page
+  // ---- Shop Insights, on a wide screen: always beside the page
   await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-  await evalJs(`localStorage.removeItem('askDock'); sessionStorage.clear()`);
+  await evalJs(`sessionStorage.clear()`);
   n = await open(`${BASE}/?lang=en&ask=1#home`);
   const dockGeo = () => evalJs(`(() => { const d = document.querySelector('#ask-dock').getBoundingClientRect(); const m = document.querySelector('.main-col').getBoundingClientRect();
     return { dockW: Math.round(d.width), dockLeft: Math.round(d.left), mainRight: Math.round(m.right), right: Math.round(d.right), vw: innerWidth,
@@ -779,29 +789,26 @@ try {
   await askIn('how is the weather');
   ok(await evalJs(`/not sure/.test(${lastAnswer}.textContent) && ${lastAnswer}.querySelectorAll('.ask-chip').length === 6`), 'a question it is not sure about offers the suggestions');
   await evalJs(`window.fetch = window.__realFetch`);
-  // Folded per page: hide on Home, Orders still open by default, Home stays folded after a reload
-  await evalJs(`document.querySelector('#ask-close').click()`);
-  const folded = await dockGeo();
+  // Always open beside every page on a wide screen, with nothing to close it
+  const openOn = [];
+  for (const tab of ['home', 'counter', 'orders', 'customers', 'prices', 'settings']) {
+    await evalJs(`document.querySelector('.tabs [data-tab="${tab}"]').click()`);
+    const g = await dockGeo();
+    if (!g.open || g.dockW < 320 || g.mainRight > g.dockLeft + 0.5) openOn.push(tab);
+  }
+  ok(!openOn.length && !await evalJs(`document.querySelector('#ask-close').getBoundingClientRect().width`), 'wide screen: Shop Insights is open beside every page and has no close button', JSON.stringify(openOn));
+  ok(await evalJs(`document.querySelector('#ask-panel-title').textContent === 'Shop Insights' && /orders, payments/.test(document.querySelector('.ask-sub').textContent)`), 'the panel is headed Shop Insights, with where the answers come from');
   await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`);
-  const ordersDock = await dockGeo();
   const ordersFit = await evalJs(`(() => { const w = document.querySelector('#orders-table'); return { side: w.scrollWidth - w.clientWidth, shown: w.clientWidth > 0 }; })()`);
   ok(ordersFit.shown && ordersFit.side <= 0, 'Orders with Ask open fits without sideways scroll', JSON.stringify(ordersFit));
-  await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
-  const homeAgain = await dockGeo();
   await open(`${BASE}/?lang=en&ask=2#home`);
-  const afterReload = await dockGeo();
   const threadKept = await evalJs(`document.querySelectorAll('#ask-thread .bubble.q').length`);
-  ok(!folded.open && folded.dockW <= 60 && ordersDock.open && !homeAgain.open && !afterReload.open, 'folding Ask is remembered per page', JSON.stringify({ folded: folded.dockW, orders: ordersDock.open, home: homeAgain.open, reload: afterReload.open }));
-  ok(threadKept === 9, 'the thread is kept after a reload', String(threadKept));
-  await evalJs(`document.querySelector('#ask-tab').click()`);
-  ok((await dockGeo()).open, 'the folded tab opens Ask again');
-  // Counter: folded by default; opened, the card still gets at least 520px
+  ok(threadKept === 9 && await evalJs(`document.querySelector('#ask-empty').hidden`), 'the thread is kept after a reload', String(threadKept));
+  // Counter: with the panel open, the card still gets at least 520px
   await evalJs(`document.querySelector('.tabs [data-tab="counter"]').click()`);
-  const counterFolded = await dockGeo();
-  await evalJs(`document.querySelector('#ask-tab').click()`);
   const card = await evalJs(`(() => { const c = document.querySelector('#tab-counter .counter-main').getBoundingClientRect(); const m = document.querySelector('.main-col').getBoundingClientRect(); const d = document.querySelector('#ask-dock').getBoundingClientRect();
     return { card: Math.round(c.width), overlap: m.right > d.left + 0.5 }; })()`);
-  ok(!counterFolded.open && card.card >= 520 && !card.overlap, 'Counter: Ask folded by default; opened, the card keeps at least 520px', JSON.stringify({ counterFolded: counterFolded.open, ...card }));
+  ok(card.card >= 520 && !card.overlap, 'Counter: beside Shop Insights the card keeps at least 520px', JSON.stringify(card));
   // An order typed in Ask is taken on the Counter
   await askIn('Lakshmi two blouses ready Friday');
   const looks = await evalJs(`${lastAnswer}.textContent`);
@@ -816,8 +823,37 @@ try {
   const carried = await evalJs(`({ open: document.querySelector('.app').classList.contains('ask-open'), q: [...document.querySelectorAll('#ask-thread .bubble.q')].at(-1)?.textContent ?? '' })`);
   ok(carried.open && /late/.test(carried.q), '"Ask more" opens Ask with the question in the thread', JSON.stringify(carried));
   await evalJs(`document.querySelector('#ask-clear').click()`);
-  ok(await evalJs(`document.querySelectorAll('#ask-thread .bubble').length === 0 && document.querySelector('#ask-clear').hidden`), 'Clear empties the thread');
-  await evalJs(`localStorage.removeItem('askDock')`);
+  ok(await evalJs(`document.querySelectorAll('#ask-thread .bubble').length === 0 && document.querySelector('#ask-clear').hidden && !document.querySelector('#ask-empty').hidden`), 'Clear empties the thread and the empty note comes back');
+
+  // An order not saved yet is not lost: other pages show a bar back to it, a reload keeps it
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses advance 300')}`);
+  await sleep(600);
+  const steps = await evalJs(`[...document.querySelectorAll('#draft .steps-strip li')].map(li => (li.classList.contains('done') ? '+' : '-') + li.textContent).join(' ')`);
+  ok(steps === '+Customer +Items -Ready on +Advance', 'the order card shows which steps are heard and which are still to say', steps);
+  await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`);
+  const bar = await evalJs(`({ shown: !document.querySelector('#draft-bar').hidden, text: document.querySelector('#draft-bar').textContent, dot: document.querySelector('.tabs [data-tab="counter"]').classList.contains('has-draft') })`);
+  ok(bar.shown && /Not saved yet: New order/.test(bar.text) && /Lakshmi/.test(bar.text) && bar.dot, 'leaving the Counter with an order open shows a bar back to it, and a dot on Counter', JSON.stringify(bar));
+  await open(`${BASE}/?lang=en&r=1#customers`);
+  ok(await evalJs(`!document.querySelector('#draft-bar').hidden`), 'a reload keeps the order not saved yet');
+  await evalJs(`document.querySelector('#draft-bar-go').click()`);
+  await sleep(400);
+  ok(await evalJs(`location.hash === '#counter' && document.querySelector('#draft h2')?.textContent === 'New order' && document.querySelector('#draft [data-k="advance"]').value === '300'`), 'Continue goes back to the same card');
+  await evalJs(`document.querySelector('#side-mic').click()`);
+  ok(await evalJs(`location.hash === '#counter' && document.querySelector('#draft h2')?.textContent === 'New order'`), 'Take an order with a card open goes back to that card, never over it');
+  // Noise or a half word with a card open never takes its place; a question is answered in Shop Insights
+  const cardSay = async (text) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(text)}; document.querySelector('#type-form').requestSubmit()`); await sleep(900); };
+  await cardSay('hmm wait one second');
+  ok(await evalJs(`document.querySelector('#draft h2')?.textContent === 'New order' && document.querySelector('#draft [data-k="advance"]').value === '300' && /still here/.test(document.querySelector('#toast .toast-text').textContent)`), 'a sentence not understood keeps the order card and says so');
+  await cardSay('how much does Fatima owe');
+  ok(await evalJs(`document.querySelector('#draft h2')?.textContent === 'New order' && /Fatima/.test([...document.querySelectorAll('#ask-thread .bubble.a')].at(-1)?.textContent ?? '')`), 'a question mid-order is answered in Shop Insights; the card stays');
+  // The next customer speaks too soon: a new card, and Undo brings the first one back
+  await cardSay('Meena one kurti');
+  const aside = await evalJs(`({ who: document.querySelector('#draft [data-k="customer"] option:checked')?.textContent ?? '', undo: document.querySelector('#toast .toast-action').textContent })`);
+  await evalJs(`document.querySelector('#toast .toast-action').click()`);
+  ok(/Meena/.test(aside.who) && aside.undo === 'Undo' && await evalJs(`/Lakshmi/.test(document.querySelector('#draft [data-k="customer"] option:checked').textContent) && document.querySelector('#draft [data-k="advance"]').value === '300'`),
+    'a new order over an unsaved one offers Undo, which brings the first back', JSON.stringify(aside));
+  await evalJs(`document.querySelector('#draft [data-action="close"]').click()`);
+  ok(await evalJs(`sessionStorage.getItem('draft') === null && !document.querySelector('.tabs [data-tab="counter"]').classList.contains('has-draft')`), 'Cancel clears the kept order');
   const askErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
   ok(!askErrs.length, 'no page errors in Ask', JSON.stringify(askErrs.map((e) => e.params)).slice(0, 600));
 
@@ -861,6 +897,14 @@ try {
   await evalJs(`document.querySelector('#ask-head').click()`);
   ok(!headAsk.length && await evalJs(`document.querySelector('#ask-panel').open && document.querySelector('#ask-box').parentElement.id === 'ask-panel'`), 'phone: the header Ask button is on every page and opens the sheet', JSON.stringify(headAsk));
   await evalJs(`document.querySelector('#ask-panel').close(); document.querySelector('.tabs [data-tab="home"]').click()`);
+  await evalJs(`document.querySelector('#more-btn').click()`);
+  await evalJs(`document.querySelector('#more-sheet [data-more-lang="hi"]').click()`);
+  const moreHi = await evalJs(`({ lang: document.documentElement.lang, open: document.querySelector('#more-sheet').open, pressed: document.querySelector('#more-sheet [data-more-lang="hi"]').getAttribute('aria-checked') })`);
+  await evalJs(`document.querySelector('#more-sheet [data-more-lang="en"]').click(); document.querySelector('#more-sheet [data-more-tab="settings"]').click()`);
+  ok(moreHi.lang === 'hi' && moreHi.open && moreHi.pressed === 'true' && await evalJs(`location.hash === '#settings' && !document.querySelector('#more-sheet').open`), 'phone: More switches the language and opens Settings', JSON.stringify(moreHi));
+  const bar3 = await evalJs(`[...document.querySelectorAll('.tabs button')].filter(b => getComputedStyle(b).display !== 'none').sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(b => b.dataset.tab).join(',')`);
+  ok(bar3 === 'home,orders,counter,customers,prices', 'phone: the Counter mic sits in the middle of the bar', bar3);
+  await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
   ok(await evalJs(`document.querySelector('#take-order').getBoundingClientRect().top < document.querySelector('.ask-home').getBoundingClientRect().top`), 'phone: Take an order comes before the Ask bar');
   for (const lang of ['te', 'ta']) {
     await open(`${BASE}/?lang=${lang}&ask=2#home`);

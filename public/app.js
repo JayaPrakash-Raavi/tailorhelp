@@ -115,6 +115,9 @@ const ICONS = {
   help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  insights: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16v-4M12 16V8M17 16v-7"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
   phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
@@ -572,6 +575,7 @@ const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash
 function showTab(tab, { history: how = 'push' } = {}) {
   if (!TABS.includes(tab)) tab = 'home';
   const changed = S.tab !== tab;
+  if (changed && S.tab === 'counter' && S.draft && $('#draft-form')) { readDraft(); keepDraft(); }
   S.tab = tab;
   hideToast();
   if (changed) hush();
@@ -579,9 +583,10 @@ function showTab(tab, { history: how = 'push' } = {}) {
   $$('.tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
+  $('.app').dataset.tab = tab;
   renderHeader();
+  renderDraftBar();
   window.scrollTo({ top: 0 });
-  applyDock();
 }
 
 // ---------------------------------------------------------------- what can I say
@@ -944,16 +949,58 @@ function draftTitle(d) {
   return t(d.intent);
 }
 
+// A new order in four steps, ticked as they are heard or typed, so it is clear what is still to say.
+function stepsHtml(d) {
+  if (!['new_order', 'edit_order'].includes(d.intent)) return '';
+  const steps = [['customer', d.customer || d.newCustomer?.name], ['items', (d.items ?? []).some((i) => i.serviceId)],
+    ['readyOn', d.dueDate], ['advance', Number(d.advance) > 0]];
+  return `<ol class="steps-strip">${steps.map(([k, done]) => `<li class="${done ? 'done' : ''}">${done ? icon('check') : '<span class="dot"></span>'}${esc(t(k))}</li>`).join('')}</ol>`;
+}
+
+// An order not saved yet is kept for the session, so a reload or a wrong tap does not lose it, and
+// every other page shows a bar that leads back to it. The Counter in the menu gets a dot.
+const openDraft = () => (S.draft && SAVABLE.includes(S.draft.intent) ? S.draft : null);
+function keepDraft() {
+  const d = openDraft();
+  try { if (d) sessionStorage.setItem('draft', JSON.stringify(d)); else sessionStorage.removeItem('draft'); } catch { /* not kept */ }
+  renderDraftBar();
+}
+function renderDraftBar() {
+  const d = openDraft();
+  $$('.tabs [data-tab="counter"]').forEach((b) => b.classList.toggle('has-draft', Boolean(d)));
+  const show = Boolean(d) && S.tab !== 'counter';
+  $('#draft-bar').hidden = !show;
+  if (!show) return;
+  $('#draft-bar-icon').innerHTML = icon(INTENT_ICON[d.intent] ?? 'bag');
+  $('#draft-bar-title').textContent = `${t('notSaved')}: ${draftTitle(d)}`;
+  $('#draft-bar-sum').textContent = draftSummary(d).join(', ');
+}
+function backToDraft() {
+  showTab('counter');
+  renderDraft();
+  showDraft();
+  ($('#draft button[type=submit]') ?? $('#mic')).focus({ preventScroll: true });
+}
+// Voice first: from anywhere, one tap starts listening on the Counter. An order already on the
+// card is never replaced by it: the tap goes back to that card instead.
+function startOrder() {
+  if (openDraft()) { backToDraft(); return; }
+  showTab('counter');
+  S.listenFor = 'counter';
+  if (!S.listening) toggleMic();
+}
+
 function renderDraft() {
   const d = S.draft;
   const el = $('#draft');
   $('#console').classList.toggle('compact', Boolean(d));
+  keepDraft();
   if (!d) { el.hidden = true; el.innerHTML = ''; return; }
   const canSave = SAVABLE.includes(d.intent);
   el.innerHTML = `
     <div class="draft-head">
       <span class="intent-tile">${icon(INTENT_ICON[d.intent] ?? 'help')}</span>
-      <div class="titles"><h2>${esc(draftTitle(d))}</h2>${d.text ? `<p class="heard">${esc(t('heard'))}: <q>${esc(d.text)}</q></p>` : ''}</div>
+      <div class="titles"><h2>${esc(draftTitle(d))}</h2>${d.text ? `<p class="heard">${esc(t('heard'))}: <q>${esc(d.text)}</q></p>` : ''}${stepsHtml(d)}</div>
     </div>
     <form id="draft-form">
       <div class="draft-body">
@@ -1090,6 +1137,7 @@ function slipLink(o) {
 
 function renderAfterSave(reply, text) {
   S.draft = null;
+  keepDraft();
   const el = $('#draft');
   const p = reply.params ?? {};
   const slip = ['rOrder', 'rEdited'].includes(reply.key) && p.id;
@@ -1112,6 +1160,7 @@ function renderAfterSave(reply, text) {
   el.hidden = false;
   el.removeAttribute('aria-busy');
   $('#console').classList.add('compact');
+  showDraft(); // the order number in full view
 }
 
 // While a sentence is being understood: the typing box waits, and the card shows that work is going on.
@@ -1128,7 +1177,9 @@ function setBusy(on) {
 
 function showDraft() {
   const r = $('#draft').getBoundingClientRect();
-  if (r.top < 70 || r.top > window.innerHeight * 0.5) $('#draft').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // On a phone the card goes to the top, so its Save bar can sit above the tab bar with the card in view
+  const phone = window.matchMedia('(max-width: 860px)').matches;
+  if (r.top < 70 || r.top > (phone ? 90 : window.innerHeight * 0.5)) $('#draft').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function closeDraft() {
@@ -1248,6 +1299,18 @@ async function understand(text, { spoken = false, typed = false } = {}) {
   settleDraft(draft);
   // Asked to go somewhere ("show late orders"): go there, say so, and leave the card as it was
   if (draft.intent === 'navigate') { S.draft = prev ?? null; renderDraft(); navigate(draft, spoken); return; }
+  // With an order open, a sentence not understood (noise, a half word) or a question never takes its
+  // place: the card stays, and a question's answer goes to Shop Insights.
+  if (prev && SAVABLE.includes(prev.intent) && ['unknown', 'question'].includes(draft.intent)) {
+    S.draft = prev;
+    renderDraft();
+    const said = draft.intent === 'question' && draft.answer ? replyText(draft.answer) : t('notCaughtKept');
+    if (draft.intent === 'question' && draft.answer) carryToAsk({ ...draft, text });
+    else toast(said, 6000);
+    if (spoken) speak(said);
+    announce(said);
+    return;
+  }
   if (changed?.length && prev) {
     // A correction: the same card with those fields changed, and only they are said back
     S.draft = { ...draft, ...(prev.allowOwed ? { allowOwed: true } : {}) };
@@ -1262,6 +1325,9 @@ async function understand(text, { spoken = false, typed = false } = {}) {
   S.draft = draft;
   renderDraft();
   showDraft();
+  // A new card in place of one not saved (the next customer spoke too soon): the old one is one tap back
+  const putAside = prev && SAVABLE.includes(prev.intent) && SAVABLE.includes(draft.intent);
+  if (putAside) toast(t('cardPutAside'), { ms: 8000, action: { label: t('undo'), run: () => { S.draft = prev; renderDraft(); showDraft(); } } });
   let said = '';
   if (draft.intent === 'question') said = replyText(draft.answer);
   else if (draft.intent === 'unknown') said = t('rUnknown');
@@ -1388,7 +1454,6 @@ function setLang(lang) {
   if (S.draft) readDraft();
   S.lang = lang;
   remember('lang', lang);
-  $('#lang').value = lang;
   $('#lang-menu').hidden = true;
   $('#lang-pill').setAttribute('aria-expanded', 'false');
   renderAll();
@@ -1425,21 +1490,16 @@ function showWelcome() {
   $('#welcome [data-welcome="start"]').focus();
 }
 
-// ---------------------------------------------------------------- Ask about your shop
-// One conversation, in one box, shown two ways. On a wide screen the box is docked beside the page
-// (open or folded to a slim "Ask" tab, remembered per page). On a phone or narrow screen it opens as
-// a sheet from the header's Ask button or Home's bar. Answers come from the shop's own data; the
-// thread lasts the session, even across a reload. Spoken questions get spoken answers.
+// ---------------------------------------------------------------- Shop Insights
+// One conversation, in one box, shown two ways. On a wide screen the box is always beside the page.
+// On a phone or narrow screen it opens as a sheet from the header's Insights button or Home's bar.
+// Answers come from the shop's own data; the thread lasts the session, even across a reload.
+// Spoken questions get spoken answers.
 const ASK_CHIPS = ['money', 'owes', 'late', 'tailor', 'picked', 'best'];
 const WIDE = window.matchMedia('(min-width: 1100px)');
-const DOCK_OPEN_BY_DEFAULT = ['home', 'orders', 'customers'];
 const askChipsHtml = () => ASK_CHIPS.map((c) => `<button type="button" class="chip ask-chip" data-ask="${c}">${esc(t(`askChip_${c}`))}</button>`).join('');
-const renderAskChips = () => { $('#ask-chips').innerHTML = askChipsHtml(); $('#ask-panel-chips').innerHTML = askChipsHtml(); renderAskEarlier(); renderAskClose(); };
+const renderAskChips = () => { $('#ask-chips').innerHTML = askChipsHtml(); $('#ask-panel-chips').innerHTML = askChipsHtml(); renderAskEarlier(); };
 const askInput = () => (WIDE.matches || $('#ask-panel').open ? $('#ask-panel-input') : $('#ask-input'));
-
-let dockPrefs = {};
-try { dockPrefs = JSON.parse(remember('askDock') || '{}') ?? {}; } catch { dockPrefs = {}; }
-const dockWanted = (tab) => dockPrefs[tab] ?? DOCK_OPEN_BY_DEFAULT.includes(tab);
 
 // The box lives in the dock on a wide screen and in the sheet otherwise
 function placeAsk() {
@@ -1448,40 +1508,14 @@ function placeAsk() {
     if ($('#ask-panel').open) $('#ask-panel').close();
     if (box.parentElement !== $('#ask-dock')) $('#ask-dock').append(box);
   } else if (box.parentElement !== $('#ask-panel')) $('#ask-panel').append(box);
-  renderAskClose();
-  applyDock();
-}
-
-// Open or folded for this page. On the Counter the card keeps at least 520px: if the open panel
-// would squeeze it, the panel folds by itself.
-function applyDock() {
-  const app = $('.app');
-  const open = WIDE.matches && dockWanted(S.tab);
-  app.classList.toggle('ask-open', open);
-  app.classList.toggle('ask-folded', WIDE.matches && !open);
-  if (open && S.tab === 'counter' && $('#tab-counter .counter-main').getBoundingClientRect().width < 520) {
-    app.classList.remove('ask-open');
-    app.classList.add('ask-folded');
-  }
-}
-
-function setDock(open) {
-  dockPrefs[S.tab] = open;
-  remember('askDock', JSON.stringify(dockPrefs));
-  applyDock();
-}
-
-function renderAskClose() {
-  const label = t(WIDE.matches ? 'askHide' : 'close');
-  $('#ask-close-label').textContent = label;
-  $('#ask-close').title = label;
+  $('.app').classList.toggle('ask-open', WIDE.matches);
 }
 
 const scrollAsk = () => { const th = $('#ask-thread'); th.scrollTop = th.scrollHeight; };
 
 function openAskPanel({ focusInput = true } = {}) {
   if (WIDE.matches) {
-    if (!$('.app').classList.contains('ask-open')) setDock(true);
+    // always open beside the page: just go to the box
   } else if (!$('#ask-panel').open) {
     hideToast();
     $('#ask-panel').showModal();
@@ -1506,6 +1540,7 @@ function renderAskEarlier() {
   link.hidden = !n;
   link.textContent = n ? t(n === 1 ? 'askEarlier1' : 'askEarlier', { n }) : '';
   $('#ask-clear').hidden = !n;
+  $('#ask-empty').hidden = Boolean($('#ask-thread .bubble'));
 }
 
 function askBubble(who, html) {
@@ -1854,11 +1889,57 @@ function applyText() {
   $$('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   $$('[data-t-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.tPlaceholder); });
   $('#mic').setAttribute('aria-label', t('micIdle'));
-  $('#lang').value = S.lang;
+  renderLangMenu();
   renderExamples();
   renderAskChips();
   renderMicLang();
   renderTheme();
+  renderDraftBar();
+}
+
+// The header's language menu: each language in its own script, with its English name beside it
+const LANG_EN = { te: 'Telugu', hi: 'Hindi', ta: 'Tamil', en: 'English' };
+const langItemHtml = (k, v, attr) => `<button type="button" ${attr}="${k}" lang="${k}" aria-checked="${k === S.lang}" role="menuitemradio">
+  <span class="lang-native">${esc(v.label)}</span>${k === 'en' ? '' : `<span class="lang-en" lang="en">${LANG_EN[k]}</span>`}${icon('check', 'lang-tick')}</button>`;
+function renderLangMenu() {
+  $('#lang-btn-text').textContent = LANGS[S.lang].label;
+  $('#lang-btn').setAttribute('aria-label', `${t('language')}: ${LANGS[S.lang].label}`);
+  $('#lang-pop').innerHTML = Object.entries(LANGS).map(([k, v]) => langItemHtml(k, v, 'data-pop-lang')).join('');
+}
+function closeLangPop(focusBtn) {
+  if ($('#lang-pop').hidden) return;
+  $('#lang-pop').hidden = true;
+  $('#lang-btn').setAttribute('aria-expanded', 'false');
+  if (focusBtn) $('#lang-btn').focus();
+}
+function wireLangMenu() {
+  const pop = $('#lang-pop');
+  $('#lang-btn').addEventListener('click', () => {
+    if (!pop.hidden) { closeLangPop(false); return; }
+    pop.hidden = false;
+    $('#lang-btn').setAttribute('aria-expanded', 'true');
+    ($('[aria-checked="true"]', pop) ?? $('button', pop))?.focus();
+  });
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pop-lang]');
+    if (!b) return;
+    remember('lang', b.dataset.popLang);
+    setLang(b.dataset.popLang);
+    closeLangPop(true);
+  });
+  // Up and down move through the list; Escape or a tap elsewhere closes it
+  pop.addEventListener('keydown', (e) => {
+    const items = $$('button', pop);
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); closeLangPop(true); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#lang-wrap')) closeLangPop(false); });
+}
+
+function renderMore() {
+  $('#more-langs').innerHTML = Object.entries(LANGS).map(([k, v]) => langItemHtml(k, v, 'data-more-lang')).join('');
+  $$('#more-theme [data-theme-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === S.theme)));
 }
 
 function renderData() {
@@ -1874,8 +1955,7 @@ function renderAll() {
 
 function wire() {
   hydrateIcons();
-  $('#lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${k === S.lang ? ' selected' : ''}>${v.label}</option>`).join('');
-  $('#lang').addEventListener('change', (e) => setLang(e.target.value));
+  wireLangMenu();
   $('#lang-pill').addEventListener('click', () => {
     const menu = $('#lang-menu');
     menu.hidden = !menu.hidden;
@@ -1918,7 +1998,7 @@ function wire() {
   $('#theme-mode').addEventListener('change', (e) => setTheme(e.target.value));
 
   // Home
-  $('#take-order').addEventListener('click', () => { showTab('counter'); toggleMic(); });
+  $('#take-order').addEventListener('click', startOrder);
   $('#home-tiles').addEventListener('click', (e) => {
     const b = e.target.closest('[data-day-filter]');
     if (!b) return;
@@ -1930,7 +2010,6 @@ function wire() {
   });
   $('#home-collect').addEventListener('click', () => { S.customerFilter = 'owes'; renderCustomers(); showTab('customers'); });
   $('#order-chip').addEventListener('click', () => { S.orderFilter = 'all'; renderOrders(); $('#order-filter [data-filter="all"]').focus(); });
-  $('#settings-btn').addEventListener('click', () => showTab('settings'));
 
   // Photos, tailor, tell-customers, and the Settings rows
   $('#sheet').addEventListener('change', (e) => {
@@ -2004,11 +2083,20 @@ function wire() {
     }
   });
   $('#ask-clear').addEventListener('click', () => { $('#ask-thread').innerHTML = ''; renderAskEarlier(); saveAsk(); $('#ask-panel-input').focus(); });
-  $('#ask-close').addEventListener('click', () => { if (WIDE.matches) { setDock(false); $('#ask-tab').focus(); } else $('#ask-panel').close(); });
-  $('#ask-tab').addEventListener('click', () => openAskPanel());
+  $('#ask-close').addEventListener('click', () => $('#ask-panel').close());
+  $('#side-mic').addEventListener('click', startOrder);
+  $('#draft-bar-go').addEventListener('click', backToDraft);
+  $('#more-btn').addEventListener('click', () => { renderMore(); $('#more-sheet').showModal(); });
+  $('#more-sheet').addEventListener('click', (e) => {
+    const lang = e.target.closest('[data-more-lang]');
+    if (lang) { setLang(lang.dataset.moreLang); remember('lang', lang.dataset.moreLang); renderMore(); return; }
+    const theme = e.target.closest('[data-theme-pick]');
+    if (theme) { setTheme(theme.dataset.themePick); renderMore(); return; }
+    const tab = e.target.closest('[data-more-tab]');
+    if (tab) { $('#more-sheet').close(); showTab(tab.dataset.moreTab); }
+  });
   $('#ask-head').addEventListener('click', () => openAskPanel());
   WIDE.addEventListener('change', placeAsk);
-  window.addEventListener('resize', () => { if (S.tab === 'counter') applyDock(); });
   $('#ask-form').addEventListener('submit', (e) => { e.preventDefault(); hush(); ask($('#ask-input').value); });
   $('#ask-panel-form').addEventListener('submit', (e) => { e.preventDefault(); hush(); ask($('#ask-panel-input').value); });
   $('#ask-mic').addEventListener('click', () => { S.listenFor = 'ask'; toggleMic(); });
@@ -2115,7 +2203,10 @@ function wire() {
       $('[type=submit]', form), { undo: paymentUndo });
   });
 
-  $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.tab === 'counter' && S.tab === 'counter' && !WIDE.matches && window.matchMedia('(max-width: 860px)').matches && !openDraft()) { S.listenFor = 'counter'; toggleMic(); return; }
+    showTab(b.dataset.tab);
+  }));
   $('#order-filter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
     if (b) { S.orderFilter = b.dataset.filter; renderOrders(); }
@@ -2143,7 +2234,10 @@ function wire() {
       if (e.target.matches('[data-k="dueDate"]')) $('span', e.target.closest('.field')).textContent = dueLabel(S.draft.dueDate);
       const sum = $('#draft .draft-sum');
       if (sum) sum.innerHTML = draftSummaryHtml(S.draft);
+      const steps = $('#draft .steps-strip');
+      if (steps) steps.outerHTML = stepsHtml(S.draft);
     }
+    keepDraft();
   });
   draft.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]');
@@ -2228,6 +2322,9 @@ renderAll();
 // A sentence in the link lands on the counter; otherwise the address says the tab, or it is Home.
 restoreAsk();
 placeAsk();
+if (query.get('say')) { try { sessionStorage.removeItem('draft'); } catch { /* nothing kept */ } } else {
+  try { const kept = JSON.parse(sessionStorage.getItem('draft') ?? 'null'); if (kept && SAVABLE.includes(kept.intent)) { S.draft = kept; renderDraft(); } } catch { /* nothing kept */ }
+}
 showTab(query.get('say') ? 'counter' : tabFromHash() ?? 'home', { history: 'replace' });
 if (firstRun) askLanguage();
 else if (needWelcome) showWelcome();

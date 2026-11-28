@@ -131,7 +131,7 @@ The default setup uses no paid service and no key. Sarvam is the only paid optio
 ```bash
 npm test               # 95 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages) and Sarvam speech against a stand-in server
 npm run test:e2e       # starts the server on a fresh database and checks every API route (191 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (217 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (229 checks)
 npm run test:all       # all three
 ```
 
