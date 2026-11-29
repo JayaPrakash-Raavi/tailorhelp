@@ -52,6 +52,7 @@ On the first visit TailorHelp asks which language you speak and shows a short we
 - **Orders**: search, and filter by stage or tailor. Tap an order to change its stage with one tap (with Undo), take a payment, edit it, assign a tailor, add photos of the cloth or design (made smaller on the phone before upload), see its history and what was said when it was taken, read it out loud, or call or WhatsApp the customer. Handing over an order that still owes money asks first.
 - **Customers**: search, filter to those who owe, and open a customer to see their orders and latest measurements for each garment.
 - **Price list**: women's garments, menswear (shirt, pant, kurta, pyjama, Nehru jacket, blazer, sherwani) and extra work such as fall, pico and embroidery. Tap a price to change it; orders already taken keep their price.
+- **Sriram Changes (Voice Bill)**: mic-first dynamic customer billing & custom measurement workspace supporting continuous long recordings across pauses (browser SpeechRecognition auto-restart and 22-second rolling segments for Sarvam/Whisper), two-stage AI speech refinement (Sarvam AI / Gemini / Ollama with zero-key rule-based fallback), garment category/subcategory grouping (`Dress 1`, `Dress 2`, `Top`, `Pant`, `Blouse`), descriptive style notes & unmeasured slots, duplicate-customer voice disambiguation with natural regional TTS (`bulbul:v3`), and one-tap **Bill / Invoice** generation with multilingual voice pricing and WhatsApp summaries.
 - **Settings**: listening engine, theme (light by default, or dark; also switchable from the header), text size, tailors, an owner PIN, backup and restore, Install app, and **Sample data → Reset sample data**, which puts the made-up customers and orders back.
 
 The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before price changes, order edits, photo removal, backup, restore and reset. Backup downloads one JSON file with all orders, customers, payments and measurements; photo files are not in it.
@@ -118,13 +119,13 @@ When one of these is not set, the app says so and carries on without it.
 | Part | Default | If it gets costly or stops working |
 | --- | --- | --- |
 | Speech recognition | The browser's built-in recognition (Chrome, Edge). Free, no key | Switch to local Whisper (open source, runs on the shop's own machine), or type |
-| Better Indian-language speech | Optional Sarvam (cloud, about ₹30 per hour of audio, needs a key) | Switch back to the browser or local Whisper; nothing else changes |
+| Better Indian-language speech & AI refinement | Optional Sarvam (`saaras:v4` STT, `bulbul:v3` TTS, `sarvam-105b-conversations` refiner) or Gemini (`GEMINI_API_KEY`), needs a key | Falls back automatically to built-in rules, browser speech, and browser TTS with no key needed |
 | Understanding | Rules written for this project, no outside service | Nothing external to lose |
 | Unusual phrasing and Shop Insights questions | Optional local Ollama model (`qwen2.5:3b`), free, on the shop's own machine | Turned off, the rules still answer the common questions and say "not sure" for the rest |
-| Spoken replies | The browser's text-to-speech | Silent, the answer is still on screen |
+| Spoken replies | Browser text-to-speech (or optional Sarvam `bulbul:v3`) | Silent, the answer is still on screen |
 | Database | SQLite built into Node | Nothing external |
 
-The default setup uses no paid service and no key. Sarvam is the only paid option, and it is off unless you add a key.
+The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_KEY`, `GEMINI_API_KEY`) are optional and off by default unless added to `.env`.
 
 ## Privacy
 
@@ -136,9 +137,9 @@ The default setup uses no paid service and no key. Sarvam is the only paid optio
 ## Tests
 
 ```bash
-npm test               # 101 tests: the parser (numbers, dates, names across scripts, every kind of sentence in four languages), and Sarvam speech and the local model against stand-in servers
-npm run test:e2e       # starts the server on a fresh database and checks every API route (191 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (229 checks)
+npm test               # 124 tests: parser, dynamic voice bills, AI refiner, Sarvam, and Ollama against stand-in servers
+npm run test:e2e       # starts the server on a fresh database and checks every API route (192 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (230 checks)
 npm run test:all       # all three
 ```
 
@@ -150,21 +151,26 @@ On GitHub, every push runs the tests on Node 22.13 and 24, builds the Docker ima
 server/
   index.js       HTTP server, API, owner PIN, photos, backup, saving a checked draft
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
+  voice-bill.js  multilingual voice bill parser, invoice voice pricing, and category/style-note extraction
+  ai-refiner.js  two-stage AI speech refiner & structured bill converter (Sarvam / Gemini / Ollama with rule fallback)
   text.js        normalising, number words, transliteration, keyword and date matching
   lexicon.js     the words it listens for, in four languages
   local-ai.js    optional local Whisper and Ollama
-  sarvam.js      optional Sarvam speech (cloud)
-  db.js          SQLite tables, queries and demo orders
+  sarvam.js      optional Sarvam speech-to-text & natural Indian voice TTS
+  db.js          SQLite tables, queries, demo orders, and voice bills
   seed-data.js   the demo price list and made-up customers
 public/
-  index.html, app.js, i18n.js, style.css   the app's pages and screen text in four languages
-  sw.js, manifest.webmanifest, icon-*      install and offline start
+  index.html, app.js, voice-bill.js, i18n.js, style.css   pages, dynamic voice billing UI, and screen text in four languages
+  sw.js, manifest.webmanifest, icon-*                     install and offline start
 test/
-  parser.test.js   unit tests for the parser
-  sarvam.test.js   Sarvam speech, against a stand-in server
-  local-ai.test.js the optional local model, against a stand-in Ollama
-  e2e.mjs          the server, end to end
-  browser.mjs      the page, in a real browser
+  parser.test.js          unit tests for the parser
+  voice-bill.test.js      unit tests for multilingual voice bills & pricing
+  voice-bill-api.test.js  HTTP workflow tests for voice bills & duplicate detection
+  ai-refiner.test.js      two-stage AI refiner tests against stand-in Sarvam, Gemini & Ollama servers
+  sarvam.test.js          Sarvam speech, against a stand-in server
+  local-ai.test.js        the optional local model, against a stand-in Ollama
+  e2e.mjs                 the server, end to end
+  browser.mjs             the page, in a real browser
 ```
 
 ## License
