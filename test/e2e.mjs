@@ -385,6 +385,11 @@ try {
   const oldPay = r.json.payments.find((p) => p.paidOn !== r.json.payments[0].paidOn) ?? r.json.payments.at(-1);
   r = await post('/api/commit', { draft: { intent: 'undo_payment', paymentId: oldPay.id } });
   ok(r.status === 409 && r.json.error === 'too_old', 'an older payment cannot be undone', JSON.stringify(r.json));
+  // ...not even by a request that claims the old payment's day is today
+  const farBack = r.json.payments?.find((p) => p.paidOn < new Date(Date.parse(`${serverToday}T00:00:00Z`) - 2 * 864e5).toISOString().slice(0, 10))
+    ?? JSON.parse((await get('/api/state')).body).payments.find((p) => p.paidOn < new Date(Date.parse(`${serverToday}T00:00:00Z`) - 2 * 864e5).toISOString().slice(0, 10));
+  r = await post('/api/commit', { today: farBack?.paidOn, draft: { intent: 'undo_payment', paymentId: farBack?.id } });
+  ok(farBack && r.status === 409 && r.json.error === 'too_old', 'a made-up "today" cannot undo an old payment', JSON.stringify({ farBack, res: r.json }));
 
   // Edit an order: new customer and items; the total cannot drop below what was paid
   s2 = JSON.parse((await get("/api/state")).body);

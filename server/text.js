@@ -321,7 +321,7 @@ export function findDate(tokens, today, used = new Set()) {
   for (let i = 0; i < tokens.length - 1; i++) {
     if (!isNum(tokens[i]) || used.has(i) || !findKw([tokens[i + 1]], PREPARED_SUFFIX).length) continue;
     const day = Number(tokens[i]);
-    if (day < 1 || day > 31) continue;
+    if (!Number.isInteger(day) || day < 1 || day > 31) continue; // "1.5th" would never find its month
     used.add(i); used.add(i + 1);
     const [y, m, d] = today.split('-').map(Number);
     let month = day >= d ? m - 1 : m; // this month if still ahead, otherwise next

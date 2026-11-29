@@ -43,7 +43,15 @@ const state = () => ({
   features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() },
 });
 
-const today = (body) => (realDate(body?.today) ? body.today : db.localToday());
+// The phone's own date is "today", so a phone a few hours ahead of the shop computer still agrees
+// with its own screen. It is believed only within a day of the server's clock: otherwise a request
+// could claim an old date to undo an old payment or order, or book money on a past day.
+const today = (body) => {
+  const server = db.localToday();
+  const said = body?.today;
+  if (!realDate(said)) return server;
+  return Math.abs(Date.parse(`${said}T00:00:00Z`) - Date.parse(`${server}T00:00:00Z`)) <= 864e5 ? said : server;
+};
 
 async function understand(body) {
   const text = String(body?.text ?? '').slice(0, 500);
@@ -168,7 +176,7 @@ function moreAnswers(draft, q, day, orders, open) {
   const inPeriod = (date) => date >= from && date <= to;
 
   if (q.kind === 'money') {
-    const pays = db.listPayments().filter((p) => inPeriod(p.paidOn));
+    const pays = db.paymentsBetween(from, to);
     const sum = (m) => pays.filter((p) => !m || p.method === m).reduce((s, p) => s + p.amount, 0);
     return { key: 'rMoney', params: { amount: sum(), period: q.period ?? 'today', cash: sum('cash'), upi: sum('upi'), card: sum('card'), n: pays.length }, orderIds: [] };
   }

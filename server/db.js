@@ -241,7 +241,11 @@ export const listPayments = () => db.prepare(`
   FROM payments p JOIN orders o ON o.id = p.order_id JOIN customers c ON c.id = o.customer_id
   ORDER BY p.paid_on DESC, p.id DESC LIMIT 500`).all();
 
-export const deletePayment = (id) => db.prepare('DELETE FROM payments WHERE id = ?').run(id);
+// Every payment in a period, for totals. Not capped like listPayments, so a busy month adds up.
+export const paymentsBetween = (from, to) => db.prepare(
+  'SELECT amount, method FROM payments WHERE paid_on >= ? AND paid_on <= ?').all(from, to);
+
+export const deletePayment =(id) => db.prepare('DELETE FROM payments WHERE id = ?').run(id);
 
 // Changes who the order is for, its due date and its items. Payments stay with the order.
 export function updateOrder(orderId, { customerId, dueDate, items }) {

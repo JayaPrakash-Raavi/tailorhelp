@@ -40,6 +40,9 @@ test('dates', () => {
   const on = (s, day) => findDate(groupNumbers(tokenize(s)), day);
   assert.equal(on('on the 31st', '2026-11-27'), '2026-12-31');
   assert.equal(on('on the 30th', '2027-01-31'), '2027-03-30');
+  // A day that is not a whole number is not a date (it used to loop forever and hang the server)
+  assert.equal(d('blouse ready 1.5th'), null);
+  assert.equal(p('Lakshmi blouse 1.5th').dueDate ?? null, null);
 });
 
 const orders = {
