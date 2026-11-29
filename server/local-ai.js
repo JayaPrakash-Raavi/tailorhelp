@@ -1,14 +1,61 @@
-// Optional local services. Both are off unless their address is set, and the app
-// works fully without them: the browser does speech, the rule parser does the rest.
-//   WHISPER_URL  a local Whisper speech service (see docker-compose.yml, profile local-speech)
-//   OLLAMA_URL   a local Ollama, used only for sentences and questions the rules could not read
+// Optional helpers. All are off unless set, and the app works fully without them:
+// the browser does speech, the rule parser does the rest.
+//   WHISPER_URL     a local Whisper speech service (see docker-compose.yml, profile local-speech)
+//   GEMINI_API_KEY  Google Gemini (cloud), for sentences the rules could not read or were unsure of
+//   OLLAMA_URL      a local Ollama, used for the same when no Gemini key is set (nothing leaves the machine)
+// The model only ever rewrites a sentence or picks a question; the rules still match customers,
+// prices and dates against the shop's own data.
 
 const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/$/, '');
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
+const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
+// GEMINI_COUNTER_MODEL sets the counter's model on its own; otherwise GEMINI_MODEL, which the voice bill also uses.
+const GEMINI_MODEL = process.env.GEMINI_COUNTER_MODEL || process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+const GEMINI_URL = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
+const COUNTER_AI = process.env.COUNTER_AI !== 'off';
 
 export const localSpeechSet = () => Boolean(WHISPER_URL);
-export const localAiSet = () => Boolean(OLLAMA_URL);
+// Which model the counter asks: Gemini when its key is set, else a local Ollama, else none.
+export const aiProvider = () => (!COUNTER_AI ? null : GEMINI_KEY ? { kind: 'gemini', model: GEMINI_MODEL }
+  : OLLAMA_URL ? { kind: 'ollama', model: OLLAMA_MODEL } : null);
+export const localAiSet = () => Boolean(aiProvider());
+
+// One prompt in, the model's text out, or null on any failure: a missing, slow or failing model
+// never breaks the counter. Thinking is off and replies are short, so a call costs a fraction of a paisa.
+async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 } = {}) {
+  const ai = aiProvider();
+  if (!ai) return null;
+  try {
+    if (ai.kind === 'gemini') {
+      const res = await fetch(`${GEMINI_URL}/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, // in a header, never in the URL
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0, maxOutputTokens: maxTokens, thinkingConfig: { thinkingBudget: 0 },
+            ...(json ? { responseMimeType: 'application/json' } : {}),
+          },
+        }),
+        signal: AbortSignal.timeout(timeout),
+      });
+      if (!res.ok) return null;
+      const body = await res.json();
+      return (body?.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? '').join('').trim();
+    }
+    const res = await fetch(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, ...(json ? { format: 'json' } : {}), options: { temperature: 0, num_predict: maxTokens } }),
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (!res.ok) return null;
+    return String((await res.json()).response ?? '').trim();
+  } catch {
+    return null;
+  }
+}
 
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta' };
 
@@ -37,31 +84,27 @@ export async function transcribe(audio, contentType, lang) {
 // stays in the rule parser, so the model cannot invent a customer or a price.
 // `items` is the shop's own price list in English, so new garments are known without changing this prompt.
 export async function rephrase(text, items = []) {
-  if (!OLLAMA_URL) return null;
+  if (!localAiSet()) return null;
   const prompt = `You help a tailoring shop counter in India. Staff speak in any Indian language, often mixed with English.
 Rewrite the sentence below as ONE short English command in one of these forms, keeping names as spoken but in Latin letters:
-- "<name> <quantity> <item> ready <day> advance <amount>"   (items: ${items.join(', ')})
+- "new order <name> phone <number> <quantity> <item> ready <day> advance <amount>"   (items: ${items.join(', ')})
 - "<name> <garment> chest <n> waist <n> length <n> shoulder <n> sleeve <n> neck <n> hip <n> thigh <n> knee <n> bottom <n>" (only the ones said)
 - "<name> paid <amount> <cash|upi|card>"
 - "<name> order is <cutting|stitching|ready|delivered>"
 - "what is due <day>?" / "how much does <name> owe?" / "what is ready?" / "how much came in today?"
+Leave out any part that was not said. Keep phone numbers and amounts exactly as said, in digits.
+The name is the customer's name only, never a word like take, write, book, please or order.
+Write "new order" only when a new order is being taken.
 If the sentence is not about the shop's orders, money or customers, reply NONE.
 Reply with the command only.
 
 Sentence: ${text}`;
-  try {
-    const res = await fetch(`${OLLAMA_URL}/api/generate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0 } }),
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) return null;
-    const out = String((await res.json()).response ?? '').trim().split('\n')[0].replace(/^["']|["']$/g, '');
-    return out && !/^none\b/i.test(out) ? out : null;
-  } catch {
-    return null; // a missing or slow local model never breaks the counter
-  }
+  const reply = await generate(prompt, { maxTokens: 80, timeout: 15000 });
+  const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '')
+    // Slots the model left empty ("phone", "advance" with no number) are dropped, so they cannot take another number
+    .replace(/\bphone\b(?!\s*\+?\d{7,})/gi, '').replace(/\badvance\b(?!\s*\d)/gi, '')
+    .replace(/\bready\b(?=\s+(?:advance\b|\d))/gi, '').replace(/\s{2,}/g, ' ').trim();
+  return out && !/^none\b/i.test(out) ? out : null;
 }
 
 // Shop Insights questions the rules could not place. The model only picks which of the
@@ -125,7 +168,7 @@ const picks = new Map(); // the same words asked again skip the model
 const PICKS_KEPT = 200;
 
 export async function pickQuestion(text, garments = []) {
-  if (!OLLAMA_URL) return null;
+  if (!localAiSet()) return null;
   const key = String(text).trim().toLowerCase();
   if (picks.has(key)) return picks.get(key);
   const prompt = `A tailoring shop owner in India asked a question about the shop, in English, Telugu, Hindi, Tamil or a mix.
@@ -138,14 +181,7 @@ A question with "how many" and a garment is garmentCount.
 
 Question: ${text}`;
   try {
-    const res = await fetch(`${OLLAMA_URL}/api/generate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, format: 'json', options: { temperature: 0, num_predict: 80 } }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) return null;
-    const pick = JSON.parse(String((await res.json()).response ?? ''));
+    const pick = JSON.parse(String(await generate(prompt, { json: true, maxTokens: 80, timeout: 15000 }) ?? ''));
     if (!pick || typeof pick !== 'object' || !Object.hasOwn(KINDS, pick.kind)) return null;
     if (picks.size >= PICKS_KEPT) picks.delete(picks.keys().next().value);
     picks.set(key, pick);

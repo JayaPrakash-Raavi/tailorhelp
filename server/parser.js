@@ -1,7 +1,7 @@
 // One spoken sentence in, one draft out. The draft is never saved here: the counter
 // checks it on screen first. Works the same for English, Hindi, Telugu, Tamil and mixes.
 import {
-  KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, CORRECTIONS, AMEND_FILLERS, ADD_WORDS, REMOVE_BEFORE, REMOVE_AFTER,
+  KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, ORDER_VERBS, CORRECTIONS, AMEND_FILLERS, ADD_WORDS, REMOVE_BEFORE, REMOVE_AFTER,
 } from './lexicon.js';
 import {
   tokenize, groupNumbers, findKw, prepare, findDate, canon, similarity, isNum, mark, normalize, addDays, stripNukta,
@@ -22,6 +22,10 @@ const CURRENCY = /₹|\brs\b|\brupees?\b|\binr\b/i;
 // Small words that may come with a page name: "the orders page", "settings lo", "baaki wale"
 const NAV_GLUE = new Set(['page', 'screen', 'the', 'me', 'my', 'list', 'all', 'to', 'ka', 'ki', 'ke', 'का', 'की', 'के', 'wale', 'vale',
   'वाले', 'lo', 'లో', 'la', 'ல'].map(normalize));
+const ORDER_VERB = new Set(ORDER_VERBS.map(normalize));
+// Words that mark the customer's name: "for Sarita", "named Sarita", "Sarita ke liye", "Sarita kosam", "சரிதாவுக்காக".
+const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు'].map(normalize));
+const NAME_CUE_AFTER = seqs(['ke liye', 'ki liye', 'के लिए', 'kosam', 'kosame', 'కోసం', 'க்காக', 'kaaga', 'ku', 'ki', 'కి', 'కు']);
 const NEW_WORDS = new Set(['new', 'naya', 'nayi', 'नया', 'नई', 'नयी', 'కొత్త', 'kotha', 'kottha', 'புது', 'புதிய', 'pudhu', 'puthu'].map(normalize));
 // Cloth a customer hands in. Not on the price list (a saree's work is fall, pico, ...), so its count is not money.
 const CLOTH = prepare(['saree', 'sarees', 'sari', 'saris', 'cheera', 'cheeralu', 'చీర', 'साड़ी', 'साडी', 'साड़ियां', 'சேலை', 'புடவை',
@@ -381,7 +385,9 @@ export function parse(raw, ctx) {
   // number right before an item ("ఆర్డర్ రమ్య రెండు బ్లౌజులు") is that item's count, never an order number.
   const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
   const orderHit = hits('order')[0];
-  const newOrder = orderHit && NEW_WORDS.has(tokens[orderHit.i - 1]);
+  // "take / book / write an order", "order likho", "ఆర్డర్ రాయండి": asking for an order is a new one too.
+  const newOrder = orderHit && (NEW_WORDS.has(tokens[orderHit.i - 1])
+    || tokens.slice(Math.max(0, orderHit.i - 3), orderHit.i + orderHit.n + 2).some((t) => ORDER_VERB.has(t)));
   if (orderHit && !newOrder) {
     // "order 12 blouse ready" is order 12; "ఆర్డర్ రమ్య రెండు బ్లౌజులు" has a name between, so 2 is a count.
     const id = numberNear(tokens, orderHit, used, 2, 0, (j) => j > orderHit.i + orderHit.n && itemStarts.has(j + 1));
@@ -452,7 +458,11 @@ export function parse(raw, ctx) {
     || (plain && (has('inHand') || (has('historyWord') && named) || (has('tailorWord') && has('workWord'))
       || has('topWord') || (has('trialWord') && !named) || (named && has('order') && !statusHit && !dueDate && draft.orderId === undefined)
       || (has('workWord') && !named) || tailorNamed));
-  const isQuestion = /\?/.test(String(raw)) || has('question') || has('whoWord') || startsQuestion || asksOwed || asksCollection || asksMore;
+  // "Can you take a new order for Sarita?" asks for work to be done, not for an answer.
+  // Only with an order verb and no stage word: "is Meena's new order ready?" stays a question.
+  const asksForOrder = newOrder && tokens.some((t) => ORDER_VERB.has(t)) && !statusHit && !has('question') && !has('whoWord');
+  const isQuestion = !asksForOrder
+    && (/\?/.test(String(raw)) || has('question') || has('whoWord') || startsQuestion || asksOwed || asksCollection || asksMore);
 
   // moving around the app: "open order 5", "show late orders", "Lakshmi ka naap dikhao", "settings".
   // Only with a show/open/go word, a page name said on its own, or a customer's measurements asked for.
@@ -639,8 +649,10 @@ export function parse(raw, ctx) {
       // An unknown name at the start of the sentence becomes a new customer.
       // Fillers and respect words ("umm", "new customer", "Mrs", "అంటే") are skipped, not taken for the name.
       const free = (t, i) => !keywordTokens.has(i) && !isNum(t) && !isPhone(t) && !used.has(i) && !FILLERS.has(t);
-      const first = tokens.findIndex(free);
-      const before = tokens.slice(0, Math.max(first, 0)).filter((t) => !FILLERS.has(t)).length;
+      // A name said with a cue wins over the first free word: "order for Sarita", "Sarita ke liye", "Sarita kosam".
+      const cued = tokens.findIndex((t, i) => free(t, i) && (NAME_CUE_BEFORE.has(tokens[i - 1]) || seqAt(tokens, i + 1, NAME_CUE_AFTER) > 0));
+      const first = cued >= 0 ? cued : tokens.findIndex(free);
+      const before = cued >= 0 ? 0 : tokens.slice(0, Math.max(first, 0)).filter((t) => !FILLERS.has(t)).length;
       const name = first >= 0 ? bareName(tokens[first]) : '';
       if (first >= 0 && before <= 1 && canon(name).length >= 2) {
         const phone = phoneOf(tokens.find(isPhone));
