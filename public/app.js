@@ -1,5 +1,6 @@
 // TailorHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
 import { LANGS, EXAMPLES, VOICE, t as translate } from './i18n.js';
+import { createVoiceBillController } from './voice-bill.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -275,8 +276,13 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
-// Where the mic's words go: the Counter's card, or the Ask thread.
-const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true }));
+// Where the mic's words go: the Counter's card, the Ask thread, or Sriram Changes voice bill.
+let voiceBills = null;
+const heard = (text) => (
+  S.listenFor === 'ask' ? ask(text, { spoken: true })
+  : (S.listenFor === 'vb' || S.listenFor === 'vb-card') ? voiceBills?.submitSpeech(text, { forceUpdate: S.listenFor === 'vb-card' })
+  : understand(text, { spoken: true })
+);
 
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
@@ -560,16 +566,18 @@ function ordersSub() {
 // The title says the tab, except on Home, which greets with the date under it.
 function renderHeader() {
   const counter = S.tab === 'counter';
+  const sriram = S.tab === 'sriram';
   $('#page-title').textContent = S.tab === 'home' ? greeting() : t(S.tab);
   $('#page-sub').textContent = S.tab === 'home' || counter ? longToday()
-    : S.data && S.tab === 'orders' ? ordersSub() : '';
+    : sriram ? t('vbSub')
+      : S.data && S.tab === 'orders' ? ordersSub() : '';
   $('#money-today').hidden = !counter || !S.data;
-  // On the counter the mic's own language button is the one to use
-  $('#lang-wrap').hidden = counter;
+  // On the counter and Sriram Changes tabs the mic's own language button is the one to use
+  $('#lang-wrap').hidden = counter || sriram;
 }
 
 // Each tab has its own address (#orders), so Back and Forward move between tabs and a refresh stays put.
-const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'settings'];
+const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'sriram', 'settings'];
 const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
 
 function showTab(tab, { history: how = 'push' } = {}) {
@@ -580,12 +588,14 @@ function showTab(tab, { history: how = 'push' } = {}) {
   hideToast();
   if (changed) hush();
   $('#lang-menu').hidden = true;
+  if ($('#vb-lang-menu')) $('#vb-lang-menu').hidden = true;
   $$('.tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
   $('.app').dataset.tab = tab;
   renderHeader();
   renderDraftBar();
+  if (tab === 'sriram') voiceBills?.load();
   window.scrollTo({ top: 0 });
 }
 
@@ -1340,32 +1350,47 @@ async function understand(text, { spoken = false, typed = false } = {}) {
 
 // ---------------------------------------------------------------- listening
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const setConsole = (state) => { $('#console').dataset.state = state; };
+const isVbMic = () => S.listenFor === 'vb' || S.listenFor === 'vb-card';
+const setConsole = (state) => {
+  $('#console').dataset.state = isVbMic() ? 'idle' : state;
+  if ($('#vb-console')) $('#vb-console').dataset.state = isVbMic() ? state : 'idle';
+};
 
 function setListening(on) {
+  const vbMic = isVbMic();
   $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
-  $('#mic').setAttribute('aria-pressed', String(on));
-  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on));
-  $('#mic-label').textContent = t(on ? 'micListening' : 'micIdle');
+  $('#mic').setAttribute('aria-pressed', String(on && !vbMic));
+  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on && !vbMic));
+  $('#mic-label').textContent = t(on && !vbMic ? 'micListening' : 'micIdle');
+  if ($('#vb-mic')) {
+    $('#vb-mic').setAttribute('aria-pressed', String(on && vbMic));
+    $('#vb-mic-label').textContent = t(on && vbMic ? 'micListening' : 'micIdle');
+    $$('[data-vb-card-mic]').forEach((b) => b.classList.toggle('listening', on && S.listenFor === 'vb-card'));
+  }
 }
 
 function listenInBrowser() {
-  if (!Recognition) { toast(t('noSpeech'), 7000); $('#type-input').focus(); return; }
+  if (!Recognition) {
+    toast(t('noSpeech'), 7000);
+    (isVbMic() ? $('#vb-input') : $('#type-input'))?.focus();
+    return;
+  }
   const rec = new Recognition();
   rec.lang = LANGS[S.lang].speech;
   rec.interimResults = true;
   rec.maxAlternatives = 1;
   let finalText = '';
+  const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
   rec.onresult = (e) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
       else interim += e.results[i][0].transcript;
     }
-    $('#transcript').textContent = finalText + interim;
+    if (txEl) txEl.textContent = finalText + interim;
     if (S.listenFor === 'ask') askInput().value = finalText + interim;
   };
   rec.onerror = (e) => {
@@ -1374,10 +1399,10 @@ function listenInBrowser() {
   };
   rec.onend = () => {
     setListening(false);
-    const text = finalText.trim() || $('#transcript').textContent.trim();
+    const text = finalText.trim() || txEl?.textContent.trim() || '';
     if (text) heard(text);
   };
-  $('#transcript').textContent = '';
+  if (txEl) txEl.textContent = '';
   S.rec = rec;
   rec.start();
   setListening(true);
@@ -1402,12 +1427,14 @@ async function listenRecorded(engine) {
   const rec = new MediaRecorder(stream);
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const limit = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, MAX_RECORDING_MS);
+  const labelEl = isVbMic() ? $('#vb-mic-label') : $('#mic-label');
+  const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
   rec.onstop = async () => {
     clearTimeout(limit);
     stream.getTracks().forEach((tr) => tr.stop());
     setListening(false);
     setConsole('working');
-    $('#mic-label').textContent = t('micWorking');
+    if (labelEl) labelEl.textContent = t('micWorking');
     const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
     try {
       // The server takes only audio/*; a recorder that names no type still records WebM.
@@ -1422,10 +1449,10 @@ async function listenRecorded(engine) {
       speak(msg);
     } finally {
       setConsole('idle');
-      $('#mic-label').textContent = t('micIdle');
+      if (labelEl) labelEl.textContent = t('micIdle');
     }
   };
-  $('#transcript').textContent = '';
+  if (txEl) txEl.textContent = '';
   S.rec = rec;
   rec.start();
   setListening(true);
@@ -1456,6 +1483,7 @@ function setLang(lang) {
   remember('lang', lang);
   $('#lang-menu').hidden = true;
   $('#lang-pill').setAttribute('aria-expanded', 'false');
+  if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); }
   renderAll();
 }
 
@@ -1465,9 +1493,15 @@ const langButtons = (except) => Object.entries(LANGS).filter(([k]) => k !== exce
 // Beside "Tap and speak": the language being listened for, in its own script. Sarvam hears any of them.
 function renderMicLang() {
   const any = S.mode === 'sarvam';
-  $('#lang-pill-text').textContent = any ? t('anyLanguage') : LANGS[S.lang].label;
-  $('#lang-pill').setAttribute('aria-label', t('speakLang', { lang: any ? t('anyLanguage') : LANGS[S.lang].label }));
+  const label = any ? t('anyLanguage') : LANGS[S.lang].label;
+  $('#lang-pill-text').textContent = label;
+  $('#lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
   $('#lang-menu').innerHTML = langButtons();
+  if ($('#vb-lang-pill-text')) {
+    $('#vb-lang-pill-text').textContent = label;
+    $('#vb-lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
+    $('#vb-lang-menu').innerHTML = langButtons();
+  }
 }
 
 // First run: nothing remembered and nothing in the link, so ask once, in every language.
@@ -1951,11 +1985,20 @@ function renderAll() {
   applyText();
   renderData();
   if (S.draft) renderDraft();
+  voiceBills?.render();
   if (S.sheet && $('#sheet').open) openSheet(S.sheet.kind, S.sheet.id);
 }
 
 function wire() {
   hydrateIcons();
+  voiceBills = createVoiceBillController({
+    $, $$, api, toast, t, esc, num, fmtDate, fmtPhone, waLink, icon, phone10, todayISO, setLang,
+    getState: () => S,
+    startMic: (who) => { S.listenFor = who; toggleMic(); },
+    closeLangMenus: () => { if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); } },
+    onCustomers: (customers) => { if (S.data) { S.data.customers = customers; renderCustomers(); } },
+  });
+  voiceBills.wire();
   wireLangMenu();
   $('#lang-pill').addEventListener('click', () => {
     const menu = $('#lang-menu');
@@ -2129,14 +2172,14 @@ function wire() {
     // A toast shown inside a dialog moves back out when the dialog closes, so it is not lost with it.
     dlg.addEventListener('close', () => {
       const el = $('#toast');
-      if (!dlg.contains(el)) return;
+      if (dlg.open || !dlg.contains(el)) return;
       const showing = !el.hidden;
       try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* no popover support */ }
       document.body.append(el);
       if (showing) try { el.showPopover(); } catch { /* no popover support */ }
     });
   });
-  $('#sheet').addEventListener('close', () => { S.sheet = null; });
+  $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) S.sheet = null; });
 
   // An order or a customer opens from any list on the page; the day's money from the header
   document.addEventListener('click', (e) => {
@@ -2286,6 +2329,7 @@ function wire() {
     S.draft = null;
     renderAll();
     renderDraft();
+    voiceBills?.load();
     toast(t('resetDone'));
   });
 

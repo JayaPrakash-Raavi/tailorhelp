@@ -42,6 +42,20 @@ CREATE TABLE IF NOT EXISTS photos (
   id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
   file TEXT NOT NULL, taken_on TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS voice_bills (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER REFERENCES customers (id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  fields_json TEXT NOT NULL DEFAULT '[]',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  due_date TEXT,
+  advance INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  spoken TEXT NOT NULL DEFAULT '',
+  created_on TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
 // Columns added after the first release: added in place, so an existing shop database keeps its data.
@@ -86,7 +100,7 @@ export function seed() {
   const today = localToday();
   db.exec('BEGIN');
   try {
-    db.exec('DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM tailors; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
+    db.exec('DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM tailors; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
     for (const f of readdirSync(photoDir)) rmSync(path.join(photoDir, f), { force: true });
     const addTailor = db.prepare('INSERT INTO tailors (name) VALUES (?)');
     const tailorIds = ['Ravi', 'Salma'].map((n) => Number(addTailor.run(n).lastInsertRowid));
@@ -180,7 +194,7 @@ export function prunePhotoFiles() {
 }
 
 // Everything a shop has, for a backup file; and putting it back.
-const TABLES = ['services', 'customers', 'tailors', 'orders', 'order_items', 'payments', 'measurements', 'photos', 'history'];
+const TABLES = ['services', 'customers', 'tailors', 'orders', 'order_items', 'payments', 'measurements', 'photos', 'history', 'voice_bills'];
 export const dump = () => Object.fromEntries(TABLES.map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
 const SAFE_FILE = /^[\w-]+\.(jpg|png|webp)$/;
 export function load(data) {
@@ -276,3 +290,80 @@ export function deleteOrder(orderId) {
   db.prepare('DELETE FROM order_items WHERE order_id = ?').run(orderId);
   db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);
 }
+
+const mapVoiceBill = (r) => r && {
+  id: r.id,
+  customerId: r.customer_id,
+  customerName: r.customer_name,
+  phone: r.phone,
+  fields: JSON.parse(r.fields_json || '[]'),
+  items: JSON.parse(r.items_json || '[]'),
+  dueDate: r.due_date,
+  advance: r.advance,
+  total: r.total,
+  spoken: r.spoken,
+  createdOn: r.created_on,
+  updatedAt: r.updated_at,
+};
+
+export const listVoiceBills = () => db.prepare('SELECT * FROM voice_bills ORDER BY id DESC').all().map(mapVoiceBill);
+
+export const getVoiceBill = (id) => mapVoiceBill(db.prepare('SELECT * FROM voice_bills WHERE id = ?').get(id));
+
+export function syncVoiceCustomer(name, phone) {
+  const cleanName = String(name ?? '').trim().slice(0, 80);
+  const cleanPhone = String(phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15);
+  const p10 = cleanPhone.replace(/\D/g, '').slice(-10);
+  const all = listCustomers();
+  const byPhone = p10.length === 10 ? all.find((c) => c.phone.replace(/\D/g, '').slice(-10) === p10) : null;
+  const byName = cleanName ? all.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()) : null;
+  const hit = byPhone || byName;
+  if (hit) {
+    if (cleanPhone && !hit.phone) db.prepare('UPDATE customers SET phone = ? WHERE id = ?').run(cleanPhone, hit.id);
+    return hit.id;
+  }
+  if (!cleanName) return null;
+  return createCustomer(cleanName, cleanPhone);
+}
+
+export function createVoiceBill({ customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, today }) {
+  const id = Number(db.prepare(`
+    INSERT INTO voice_bills (customer_id, customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, created_on)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    customerId ?? null,
+    String(customerName ?? '').trim().slice(0, 80),
+    String(phone ?? '').slice(0, 20),
+    JSON.stringify(fields ?? []),
+    JSON.stringify(items ?? []),
+    dueDate || null,
+    Number(advance) || 0,
+    Number(total) || 0,
+    String(spoken ?? '').slice(0, 1000),
+    today,
+  ).lastInsertRowid);
+  return getVoiceBill(id);
+}
+
+export function updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken }) {
+  db.prepare(`
+    UPDATE voice_bills
+    SET customer_id = ?, customer_name = ?, phone = ?, fields_json = ?, items_json = ?, due_date = ?, advance = ?, total = ?, spoken = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(
+    customerId ?? null,
+    String(customerName ?? '').trim().slice(0, 80),
+    String(phone ?? '').slice(0, 20),
+    JSON.stringify(fields ?? []),
+    JSON.stringify(items ?? []),
+    dueDate || null,
+    Number(advance) || 0,
+    Number(total) || 0,
+    String(spoken ?? '').slice(0, 1000),
+    id,
+  );
+  return getVoiceBill(id);
+}
+
+export const deleteVoiceBill = (id) => db.prepare('DELETE FROM voice_bills WHERE id = ?').run(id);
+

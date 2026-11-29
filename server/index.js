@@ -6,6 +6,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
+import { parseVoiceBill, mergeVoiceBill } from './voice-bill.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, sarvamSet } from './sarvam.js';
@@ -600,6 +601,68 @@ async function serveStatic(req, res) {
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...state().features }),
+  'GET /api/voice-bills': () => ({ bills: db.listVoiceBills() }),
+  'POST /api/voice-bills': async (req) => {
+    const body = await json(req);
+    const text = String(body?.text ?? '').trim().slice(0, 1000);
+    if (!text) throw new Problem(400, 'nothing_to_save');
+    const day = today(body);
+    const ctx = { customers: db.listCustomers(), services: db.listServices(), today: day };
+    const parsed = parseVoiceBill(text, ctx);
+    const mode = body?.mode === 'update' ? 'update' : 'create';
+    const targetId = Number(body?.billId);
+    let existing = Number.isInteger(targetId) && targetId > 0 ? db.getVoiceBill(targetId) : null;
+    if (mode !== 'update' && parsed.explicitUpdate && !existing && parsed.customerName) {
+      const target = parsed.customerName.trim().toLowerCase();
+      existing = db.listVoiceBills().find((b) => b.customerName.trim().toLowerCase() === target);
+    }
+    const doUpdate = (mode === 'update' || parsed.explicitUpdate) && existing;
+    return db.tx(() => {
+      if (doUpdate) {
+        const merged = mergeVoiceBill(existing, parsed);
+        const customerId = db.syncVoiceCustomer(merged.customerName, merged.phone) ?? merged.customerId;
+        const bill = db.updateVoiceBill(existing.id, { ...merged, customerId });
+        return { action: 'updated', changedKeys: merged.changedKeys, bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
+      }
+      const fallbackName = parsed.customerName || 'Walk-in Customer';
+      const customerId = parsed.customerName ? (db.syncVoiceCustomer(fallbackName, parsed.phone) ?? parsed.customerId) : null;
+      const bill = db.createVoiceBill({ ...parsed, customerId, customerName: fallbackName, spoken: parsed.text, today: day });
+      return { action: 'created', changedKeys: (bill.fields ?? []).map((f) => f.key), bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
+    });
+  },
+  'POST /api/voice-bills/update': async (req) => {
+    const body = await json(req);
+    const id = int(body?.id);
+    const existing = Number.isInteger(id) ? db.getVoiceBill(id) : null;
+    if (!existing) throw new Problem(400, 'missing', { fields: ['order'] });
+    const customerName = String(body.customerName ?? existing.customerName).trim().slice(0, 80) || existing.customerName;
+    const phone = String(body.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 20);
+    const fields = Array.isArray(body.fields)
+      ? body.fields.map((f) => ({
+          key: String(f?.key ?? '').trim().slice(0, 60) || String(f?.label ?? 'field').trim().toLowerCase().replace(/\s+/g, '_').slice(0, 60),
+          label: String(f?.label ?? '').trim().slice(0, 60),
+          value: String(f?.value ?? '').trim().slice(0, 80),
+          unit: ['cm', 'in', ''].includes(f?.unit) ? f.unit : '',
+          ...(f?.isNote ? { isNote: true } : {}),
+        })).filter((f) => f.label)
+      : existing.fields;
+    const items = Array.isArray(body.items) ? body.items : existing.items;
+    const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+    const dueDate = body.dueDate && realDate(body.dueDate) ? body.dueDate : (body.dueDate === null ? null : existing.dueDate);
+    const advance = Number.isFinite(Number(body.advance)) ? Math.max(0, Math.round(Number(body.advance))) : existing.advance;
+    return db.tx(() => {
+      const customerId = db.syncVoiceCustomer(customerName, phone) ?? existing.customerId;
+      const bill = db.updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken: existing.spoken });
+      return { bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
+    });
+  },
+  'POST /api/voice-bills/delete': async (req) => {
+    const body = await json(req);
+    const id = int(body?.id);
+    if (!Number.isInteger(id) || !db.getVoiceBill(id)) throw new Problem(400, 'missing', { fields: ['order'] });
+    db.deleteVoiceBill(id);
+    return { bills: db.listVoiceBills() };
+  },
   'POST /api/parse': async (req) => understand(await json(req)),
   'POST /api/commit': async (req) => {
     const body = await json(req);

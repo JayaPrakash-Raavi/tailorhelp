@@ -1,0 +1,775 @@
+// Parses free-form multilingual voice notes into a customer-specific dynamic bill.
+// Keeps whatever customer name, phone, garments, standard measurements, AND custom
+// spoken fields (like "knee length", "front neck deep", "collar") the user says.
+import {
+  KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, CORRECTIONS, NUMBER_WORDS, HALF_ENDINGS,
+} from './lexicon.js';
+import {
+  normalize, isNum, groupNumbers, findKw, prepare, findDate, canon, similarity, stripNukta,
+} from './text.js';
+
+const UNIT_CM = new Set([
+  'cm', 'cms', 'centimeter', 'centimeters', 'centimetre', 'centimetres',
+  'సెంటీమీటర్', 'సెంటీమీటర్లు', 'సెంటీమీటరు', 'సెంమీ', 'సెం.మీ', 'సెం',
+  'सेंटीमीटर', 'सेमी', 'சென்டிமீட்டர்', 'செ.மீ',
+].map(normalize));
+
+const UNIT_IN = new Set([
+  'in', 'inch', 'inches', 'ఇంచు', 'ఇంచులు', 'ఇంచి', 'అంగుళం', 'అంగుళాలు', 'అంగుళాల',
+  'इंच', 'இன்ச்',
+].map(normalize));
+
+const TELUGU_PLURAL = new Set(['లు', 'lu']);
+
+const PHONE_CUES = new Set([
+  'phone', 'mobile', 'cell', 'contact', 'whatsapp', 'ph', 'number', 'no',
+  'ఫోన్', 'నెంబర్', 'నంబర్', 'నెంబరు', 'నంబరు', 'మొబైల్',
+  'फोन', 'फ़ोन', 'मोबाइल', 'नंबर', 'போன்', 'நம்பர்',
+].map(normalize));
+
+const INTRO_PRE = new Set([
+  'customer', 'client', 'grahak', 'person', 'new', 'my', 'our', 'their', 'the',
+  'కస్టమర్', 'గ్రాహక్', 'కొత్త', 'నా', 'माय', 'ग्राहक', 'नया', 'नई', 'கஸ்டமர்', 'புதிய',
+].map(normalize));
+
+const INTRO_KEYS = new Set([
+  'name', 'naam', 'नाम', 'పేరు', 'பெயர்',
+].map(normalize));
+
+const DATE_CUES = new Set([
+  'delivery', 'deliver', 'due', 'ready', 'date', 'on', 'by', 'డెలివరీ', 'డెలివరి', 'రెడీ', 'తయార',
+  'डिलीवरी', 'तैयार', 'டெலிவரி', 'தயார்',
+].map(normalize));
+
+const STYLE_MODIFIERS = new Set([
+  'boat', 'round', 'v', 'u', 'square', 'sweetheart', 'keyhole', 'mandarin', 'chinese', 'peter',
+  'puff', 'mega', 'bell', 'cap', 'sleeveless', 'cold', 'zip', 'backless', 'lining', 'piping',
+  'బోట్', 'రౌండ్', 'పఫ్', 'పైపింగ్', 'లైనింగ్',
+].map(normalize));
+
+const GLUE_WORDS = new Set([
+  'వచ్చేసి', 'వచ్చి', 'వచ్చింది', 'అనేది', 'అని', 'అంటే', 'ఏమో', 'కి', 'కు', 'లో', 'ను', 'ని', 'ది', 'గా',
+  'కొరకు', 'కోసం', 'ఉంది', 'ఉన్నది', 'ఉంటది', 'అయింది', 'ఒక', 'oka',
+  'చెయ్యి', 'చేయండి', 'చెయ్యండి', 'పెట్టు', 'పెట్టండి', 'తీసుకో', 'తీసుకోండి', 'ఇవ్వండి', 'రాయండి', 'రాసుకో',
+  'is', 'was', 'are', 'be', 'comes', 'come', 'came', 'equals', 'around', 'about', 'roughly', 'nearly', 'at', 'of', 'the', 'a', 'an', 'for', 'to', 'by', 'on', 'with',
+  'hai', 'h', 'ka', 'ki', 'ke', 'ko', 'me', 'mein', 'se', 'karo', 'kardo', 'एक', 'एकदम',
+  ...NAME_FILLERS.map(normalize),
+]);
+
+const CLAUSE_BREAKERS = new Set([
+  'వచ్చేసి', 'వచ్చింది', 'అంటే', 'అలాగే', 'మరియు', 'ఇంకా', 'కూడా', 'కాదు', 'కాని',
+  'and', 'plus', 'also', 'then', 'is', 'are', 'was', 'comes', 'equals', 'not',
+  'aur', 'bhi', 'nahi', 'nahin', 'illa', 'illai',
+].map(normalize));
+
+const UPDATE_WORDS = new Set([
+  'update', 'edit', 'modify', 'change', 'add', 'append', 'అప్డేట్', 'మార్చు', 'మార్చండి', 'చేర్చు', 'పెట్టు',
+  'अपडेट', 'बदलो', 'जोड़ो', 'அப்டேட்', 'மாற்று', 'சேர்',
+].map(normalize));
+
+const EXTRA_PART_HINTS = new Set([
+  'collar', 'cuff', 'armhole', 'arm', 'wrist', 'pocket', 'pockets', 'hem', 'flare', 'flair', 'yoke', 'slit', 'dot',
+  'point', 'dart', 'front', 'back', 'upper', 'lower', 'full', 'half', 'round', 'deep', 'high', 'low', 'elbow', 'ankle',
+  'thigh', 'rise', 'inseam', 'outseam', 'crotch', 'bicep', 'belly', 'tummy', 'bust', 'apex', 'blouse', 'kurti', 'shirt',
+  'pant', 'churidar', 'lehenga', 'frock', 'saree', 'gown', 'salwar', 'kameez', 'pajama', 'pyjama', 'trouser', 'skirt',
+  'ఫ్రంట్', 'బ్యాక్', 'కాలర్', 'కఫ్', 'పాకెట్', 'ఆర్మ్', 'మోకాలు', 'నడుం', 'చొక్కా', 'ప్యాంటు',
+]);
+
+const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
+const MEASURE_WORD_PREPARED = MEASURE_FIELDS.map((f) => ({ f, p: K[f] }));
+const ITEM_MEAS_STOP = new Set(MEASURE_FIELDS.flatMap((f) => KEYWORDS[f].map(normalize)));
+const NON_NAME_WORDS = new Set([
+  ...UNIT_CM, ...UNIT_IN, ...PHONE_CUES, ...EXTRA_PART_HINTS, ...UPDATE_WORDS, ...DATE_CUES,
+  ...Object.values(KEYWORDS).flat().map(normalize),
+]);
+
+const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6];
+const CLEAN_PUNC_TRIM = /^[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+|[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+$/g;
+const NAME_HONORIFICS = ['గారికి', 'గారిని', 'గారు', 'గారి', 'జీ', 'ji', 'garu', 'gaaru'];
+const TE_ENDINGS = ['కి', 'కు', 'గారికి', 'గారు', 'వ్వు'];
+
+function cleanDigitsAndScripts(s) {
+  return String(s ?? '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[०-९౦-౯௦-௯]/g, (c) => {
+    const cp = c.codePointAt(0);
+    return String(cp - DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9));
+  });
+}
+
+function splitRawClauses(raw) {
+  let s = cleanDigitsAndScripts(raw);
+  // Protect Telugu/Latin abbreviated cm units like "సెం.మీ." or "c.m." before splitting sentence periods.
+  s = s.replace(/సెం\.\s*మీ\.?/g, 'cm').replace(/\bc\.\s*m\.?/gi, 'cm');
+  // Preserve decimal points inside numbers (34.5) while splitting on sentence periods and dashes.
+  s = s.replace(/(?<!\d)\.(?!\d)/g, '\n');
+  s = s.replace(/(?<![\d])\s*[,;!?—–।॥\r\n]+\s*|\s*[,;!?—–।॥\r\n]+\s*(?![\d])/g, '\n');
+  // Split thousands commas only when not valid Indian/Western grouping; single trailing commas inside text become splits.
+  s = s.replace(/,(?!\d{2,3}\b)/g, '\n');
+  // Separate digit/letter boundaries ("4cm" -> "4 cm", "9000000004కి" -> "9000000004 కి") while keeping decimals intact.
+  s = s.replace(/(\d)([^\d\s.,])/g, '$1 $2').replace(/([^\d\s.,])(\d)/g, '$1 $2');
+  return s.split('\n').map((c) => c.trim()).filter(Boolean);
+}
+
+function stripUnitPlural(normTok) {
+  if (UNIT_CM.has(normTok) || UNIT_IN.has(normTok)) return normTok;
+  if (normTok.length > 3 && normTok.endsWith('లు')) return normTok.slice(0, -2);
+  if (normTok.length > 3 && normTok.endsWith('lu')) return normTok.slice(0, -2);
+  return normTok;
+}
+
+function parseUnitToken(normTok) {
+  const s = stripUnitPlural(normTok);
+  if (UNIT_CM.has(s)) return 'cm';
+  if (UNIT_IN.has(s)) return 'in';
+  return null;
+}
+
+function numberWordValue(t) {
+  const w = NUMBER_WORDS.get(t) ?? NUMBER_WORDS.get(stripNukta(t));
+  if (w) return w;
+  for (const h of HALF_ENDINGS) {
+    if (t.length <= h.end.length + 1 || !t.endsWith(h.end)) continue;
+    const base = NUMBER_WORDS.get(t.slice(0, -h.end.length) + h.add);
+    if (base?.type === 'add' && Number.isInteger(base.v) && base.v < 100) return { type: 'add', v: base.v + 0.5 };
+  }
+  return null;
+}
+
+function tokenizeClauses(raw, correctionsPrepared) {
+  const clauses = splitRawClauses(raw);
+  const out = [];
+  clauses.forEach((clauseText, clauseIdx) => {
+    const rawParts = clauseText.split(/\s+/).map((w) => w.replace(CLEAN_PUNC_TRIM, '')).filter(Boolean);
+    const items = [];
+    for (let i = 0; i < rawParts.length; i++) {
+      const r = rawParts[i];
+      const n = normalize(r);
+      if (!n) continue;
+      // Split normalized words if clean punctuation inside (e.g., slash or currency) produced multiple sub-tokens.
+      const sub = n.split(' ').filter(Boolean);
+      if (sub.length === 1) items.push({ raw: r, norm: sub[0], clause: clauseIdx });
+      else for (const s of sub) items.push({ raw: s, norm: s, clause: clauseIdx });
+    }
+    // Drop Telugu/Hindi filler "ఒక / oka / ek / oru" ONLY when immediately followed by another number < 100 (e.g. "sleeve ఒక 8 cm").
+    const cleaned = [];
+    for (let i = 0; i < items.length; i++) {
+      const cur = items[i];
+      const next = items[i + 1];
+      if (['ఒక', 'oka', 'ek', 'oru'].includes(cur.norm) && next) {
+        const nextIsDigit = isNum(next.norm) && Number(next.norm) < 100;
+        const nextWord = numberWordValue(next.norm);
+        const nextIsSmallWord = nextWord?.type === 'add' && nextWord.v < 100;
+        if (nextIsDigit || nextIsSmallWord) continue;
+      }
+      cleaned.push(cur);
+    }
+    // Group number words per contiguous numeric run inside this clause while keeping original tokens for non-numbers.
+    const grouped = groupClauseNumbers(cleaned);
+    out.push(...applyClauseCorrections(grouped, correctionsPrepared));
+  });
+  return out;
+}
+
+function groupClauseNumbers(items) {
+  const result = [];
+  let i = 0;
+  while (i < items.length) {
+    const cur = items[i];
+    const w = numberWordValue(cur.norm);
+    const startsNum = isNum(cur.norm) || Boolean(w);
+    if (!startsNum) {
+      result.push(cur);
+      i++;
+      continue;
+    }
+    // Collect maximal run of number/connector words inside the clause.
+    let end = i + 1;
+    while (end < items.length) {
+      const tok = items[end].norm;
+      if (isNum(tok) || numberWordValue(tok)) { end++; continue; }
+      if (tok === 'and' && ['a', 'half'].includes(items[end + 1]?.norm)) { end += items[end + 1].norm === 'a' && items[end + 2]?.norm === 'half' ? 3 : 2; continue; }
+      if (tok === 'and' && numberWordValue(items[end + 1]?.norm)) { end++; continue; }
+      if (tok === 'point' && /^\d$/.test(items[end + 1]?.norm ?? '')) { end += 2; continue; }
+      break;
+    }
+    const slice = items.slice(i, end);
+    const nums = groupNumbers(slice.map((x) => x.norm));
+    if (nums.length === 1 && isNum(nums[0])) {
+      result.push({ raw: nums[0], norm: nums[0], clause: cur.clause, fromWords: !isNum(cur.norm) });
+    } else if (nums.length === slice.length) {
+      for (let k = 0; k < nums.length; k++) {
+        result.push({ raw: isNum(nums[k]) ? nums[k] : slice[k].raw, norm: nums[k], clause: cur.clause, fromWords: !isNum(slice[k].norm) });
+      }
+    } else {
+      for (const n of nums) result.push({ raw: n, norm: n, clause: cur.clause, fromWords: true });
+    }
+    i = end;
+  }
+  return result;
+}
+
+function applyClauseCorrections(items, correctionsPrepared) {
+  let out = items;
+  for (let round = 0; round < 5; round++) {
+    const hit = findKw(out.map((x) => x.norm), correctionsPrepared).find((h) => {
+      const nList = out.map((x) => x.norm);
+      const after = nList.slice(h.i + h.n, h.i + h.n + 3).findIndex(isNum);
+      const before = nList.slice(Math.max(0, h.i - 4), h.i).some((t) => isNum(t) && !/^\d{10}$/.test(t));
+      return after >= 0 && before;
+    });
+    if (!hit) break;
+    const nList = out.map((x) => x.norm);
+    const n2 = hit.i + hit.n + nList.slice(hit.i + hit.n, hit.i + hit.n + 3).findIndex(isNum);
+    let n1 = hit.i - 1;
+    while (n1 >= 0 && (!isNum(nList[n1]) || /^\d{10}$/.test(nList[n1]))) n1--;
+    if (n1 < 0) break;
+    out = [...out.slice(0, n1), out[n2], ...out.slice(n1 + 1, hit.i), ...out.slice(n2 + 1)];
+  }
+  return out;
+}
+
+function extractPhone(tokens, used) {
+  // First check joined consecutive digit chunks in the same clause forming a 10-digit mobile number.
+  let phone = '';
+  for (let i = 0; i < tokens.length; i++) {
+    if (used.has(i) || !/^\d+$/.test(tokens[i].norm)) continue;
+    // Direct 10-digit or +91 prefixed 12-digit
+    const t = tokens[i].norm;
+    if (/^[6-9]\d{9}$/.test(t)) {
+      phone = t;
+      used.add(i);
+      markAdjacentPhoneCues(tokens, i, i, used);
+      break;
+    }
+    if (/^91[6-9]\d{9}$/.test(t)) {
+      phone = t.slice(2);
+      used.add(i);
+      markAdjacentPhoneCues(tokens, i, i, used);
+      break;
+    }
+    // Spaced digits like "90009 65325", "900 096 5325", "98 76 54 32 10", or "+91 90009 65325"
+    let start = i;
+    if (t === '91' && i + 1 < tokens.length && /^\d+$/.test(tokens[i + 1].norm) && tokens[i + 1].clause === tokens[i].clause) start = i + 1;
+    let combined = '', j = start;
+    while (j < tokens.length && !used.has(j) && tokens[j].clause === tokens[start].clause && /^\d+$/.test(tokens[j].norm) && combined.length < 10) {
+      combined += tokens[j].norm;
+      j++;
+    }
+    if (/^[6-9]\d{9}$/.test(combined)) {
+      phone = combined;
+      for (let k = i; k < j; k++) used.add(k);
+      markAdjacentPhoneCues(tokens, i, j - 1, used);
+      break;
+    }
+    // If preceded by explicit phone cue in same clause and 8-12 digits, still capture it.
+    if (t.length >= 8 && t.length <= 12 && hasPhoneCueNear(tokens, i)) {
+      phone = t.length === 12 && t.startsWith('91') ? t.slice(2) : t;
+      used.add(i);
+      markAdjacentPhoneCues(tokens, i, i, used);
+      break;
+    }
+  }
+  return phone;
+}
+
+function hasPhoneCueNear(tokens, idx) {
+  const cl = tokens[idx].clause;
+  for (let k = idx - 1; k >= Math.max(0, idx - 5); k--) {
+    if (tokens[k].clause !== cl) break;
+    if (PHONE_CUES.has(tokens[k].norm)) return true;
+  }
+  for (let k = idx + 1; k <= Math.min(tokens.length - 1, idx + 3); k++) {
+    if (tokens[k].clause !== cl) break;
+    if (PHONE_CUES.has(tokens[k].norm)) return true;
+  }
+  return false;
+}
+
+function markAdjacentPhoneCues(tokens, fromIdx, toIdx, used) {
+  const cl = tokens[fromIdx].clause;
+  // Walk backward from phone number across cue words and connector glue ("Phone number వచ్చేసి")
+  let sawCue = false;
+  for (let k = fromIdx - 1; k >= Math.max(0, fromIdx - 6); k--) {
+    if (tokens[k].clause !== cl || used.has(k)) break;
+    const n = tokens[k].norm;
+    if (PHONE_CUES.has(n)) { sawCue = true; used.add(k); continue; }
+    if (GLUE_WORDS.has(n) || n === 'number' || n === 'no') {
+      // Only consume glue immediately before number if it accompanies or leads to a phone cue
+      const hasCueFurtherLeft = tokens.slice(Math.max(0, k - 3), k).some((x) => x.clause === cl && PHONE_CUES.has(x.norm));
+      if (sawCue || hasCueFurtherLeft) used.add(k);
+      else break;
+    } else break;
+  }
+  // Walk forward for trailing "number" ("9000000003 phone number")
+  for (let k = toIdx + 1; k <= Math.min(tokens.length - 1, toIdx + 3); k++) {
+    if (tokens[k].clause !== cl || used.has(k)) break;
+    if (PHONE_CUES.has(tokens[k].norm)) used.add(k);
+    else break;
+  }
+}
+
+function cleanCustomerName(rawWords) {
+  const words = [...rawWords];
+  while (words.length && NAME_HONORIFICS.includes(normalize(words.at(-1)))) words.pop();
+  if (!words.length) return '';
+  if (words.length === 1) {
+    const w = words[0];
+    const te = TE_ENDINGS.find((e) => w.endsWith(e) && canon(w.slice(0, -e.length)).length >= 2);
+    const cleaned = te ? w.slice(0, -te.length) : w;
+    return /^[a-z]/.test(cleaned) ? cleaned[0].toUpperCase() + cleaned.slice(1) : cleaned;
+  }
+  return words.map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
+}
+
+function isFieldOrStopWord(normTok) {
+  if (isNum(normTok)) return true;
+  if (NON_NAME_WORDS.has(normTok)) return true;
+  if (NAME_FILLERS.map(normalize).includes(normTok)) return true;
+  // Also check Telugu/Tamil stems for measurement fields & services
+  if (MEASURE_WORD_PREPARED.some(({ p }) => findKw([normTok], p).length > 0)) return true;
+  return false;
+}
+
+function matchExistingCustomer(nameStr, customers) {
+  if (!nameStr || !customers?.length) return null;
+  const target = canon(nameStr);
+  if (target.length < 2) return null;
+  let best = null, bestScore = 0;
+  for (const c of customers) {
+    const full = canon(c.name);
+    const first = canon(c.name.split(/\s+/)[0]);
+    const score = Math.max(similarity(target, full), similarity(target, first));
+    if (score >= 0.88 && score > bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+
+function extractCustomer(tokens, customers, services, used) {
+  const serviceSet = new Set(services.flatMap((s) => prepare(s.keywords).map((p) => p.toks).flat()));
+  const isBlockedForName = (tok) => isFieldOrStopWord(tok.norm) || serviceSet.has(tok.norm);
+
+  // 1) Explicit intro cue anywhere: "Customer name is శ్రీరామ్", "పేరు కస్టమర్ పేరు వచ్చేసి శ్రీరామ్", "పేరు శ్రీరామ్"
+  for (let i = 0; i < tokens.length; i++) {
+    if (used.has(i)) continue;
+    const cl = tokens[i].clause;
+    const isCueHead = INTRO_PRE.has(tokens[i].norm) || INTRO_KEYS.has(tokens[i].norm);
+    if (!isCueHead) continue;
+    let j = i, sawKey = INTRO_KEYS.has(tokens[i].norm);
+    while (j < tokens.length && !used.has(j) && tokens[j].clause === cl) {
+      const n = tokens[j].norm;
+      if (INTRO_KEYS.has(n)) { sawKey = true; j++; continue; }
+      if (INTRO_PRE.has(n)) { j++; continue; }
+      if (sawKey && GLUE_WORDS.has(n)) { j++; continue; }
+      if (!sawKey && tokens[i].norm === 'కస్టమర్' || tokens[i].norm === 'customer') {
+        if (GLUE_WORDS.has(n)) { sawKey = true; j++; continue; }
+      }
+      break;
+    }
+    if (!sawKey || j >= tokens.length || used.has(j) || tokens[j].clause !== cl) continue;
+    if (isBlockedForName(tokens[j])) {
+      // Even if name missing after cue, don't let "Customer name is" turn into a bill field if next clause starts normally.
+      for (let k = i; k < j; k++) used.add(k);
+      continue;
+    }
+    const nameRaw = [];
+    let k = j;
+    while (k < tokens.length && !used.has(k) && tokens[k].clause === cl && nameRaw.length < 2) {
+      if (isBlockedForName(tokens[k])) {
+        if (NAME_HONORIFICS.includes(tokens[k].norm)) { used.add(k); k++; }
+        break;
+      }
+      nameRaw.push(tokens[k].raw);
+      used.add(k);
+      k++;
+    }
+    if (nameRaw.length) {
+      for (let p = i; p < j; p++) used.add(p);
+      return cleanCustomerName(nameRaw);
+    }
+  }
+
+  // 2) Implicit customer name at the start of the first clause:
+  //    e.g. "Sriram, knee length..." or "Sriram నడుము 4 cm" or "Ravi Kumar chest 38"
+  let idx = 0;
+  const firstClause = tokens[0]?.clause ?? 0;
+  // Skip already-consumed leading tokens (e.g. "update") and leading fillers / honorifics.
+  while (idx < tokens.length && tokens[idx].clause === firstClause) {
+    const n = tokens[idx].norm;
+    if (used.has(idx) || GLUE_WORDS.has(n) || INTRO_PRE.has(n)) { used.add(idx); idx++; continue; }
+    break;
+  }
+  if (idx < tokens.length && !used.has(idx) && tokens[idx].clause === firstClause && !isBlockedForName(tokens[idx])) {
+    const nameRaw = [];
+    let k = idx;
+    while (k < tokens.length && !used.has(k) && tokens[k].clause === firstClause && nameRaw.length < 2) {
+      if (isBlockedForName(tokens[k])) {
+        if (NAME_HONORIFICS.includes(tokens[k].norm)) { used.add(k); k++; }
+        break;
+      }
+      if (nameRaw.length === 1 && !/^[A-Z]/.test(tokens[k].raw)) {
+        // Two lowercase/Telugu words without punctuation: only combine if second matches an existing full customer name!
+        const two = `${nameRaw[0]} ${tokens[k].raw}`;
+        if (!matchExistingCustomer(two, customers)) break;
+      }
+      nameRaw.push(tokens[k].raw);
+      used.add(k);
+      k++;
+    }
+    if (nameRaw.length) return cleanCustomerName(nameRaw);
+  }
+  return '';
+}
+
+function fieldKeyFor(label) {
+  const toks = normalize(label).split(' ').filter(Boolean);
+  if (!toks.length) return 'field';
+  // If label corresponds purely to one of the 10 standard fields ("నడుము" / "waist", "భుజం" / "shoulder"), share its canonical key.
+  for (const { f, p } of MEASURE_WORD_PREPARED) {
+    const hits = findKw(toks, p);
+    if (hits.length === 1 && hits[0].i === 0 && hits[0].n === toks.length) return f;
+  }
+  // Otherwise preserve normalized compound phrase (e.g. "knee_length", "back_neck_deep") or transliterated canonical key.
+  const latin = toks.every((t) => /^[a-z0-9]+$/.test(t));
+  if (latin) return toks.join('_');
+  const c = canon(toks.join(''));
+  return c || toks.join('_');
+}
+
+function formatLabel(rawWords) {
+  const joined = rawWords.join(' ').trim();
+  if (!joined) return 'Field';
+  return /^[a-z]/.test(joined) ? joined[0].toUpperCase() + joined.slice(1) : joined;
+}
+
+function extractAdvance(tokens, used) {
+  const norms = tokens.map((x) => x.norm);
+  let advance = 0;
+  for (const h of findKw(norms, K.advance)) {
+    const cl = tokens[h.i].clause;
+    let found = -1;
+    for (let j = h.i + h.n; j < Math.min(tokens.length, h.i + h.n + 4); j++) {
+      if (tokens[j].clause !== cl || used.has(j)) break;
+      if (isNum(norms[j]) && Number(norms[j]) > 0) { found = j; break; }
+    }
+    if (found < 0) {
+      for (let j = h.i - 1; j >= Math.max(0, h.i - 3); j--) {
+        if (tokens[j].clause !== cl || used.has(j)) break;
+        if (isNum(norms[j]) && Number(norms[j]) > 0) { found = j; break; }
+      }
+    }
+    if (found >= 0) {
+      advance = Math.round(Number(norms[found]));
+      for (let k = h.i; k < h.i + h.n; k++) used.add(k);
+      used.add(found);
+      break;
+    }
+  }
+  return advance;
+}
+
+function extractItems(tokens, services, used) {
+  const norms = tokens.map((x) => x.norm);
+  const hits = [];
+  for (const s of services) {
+    for (const h of findKw(norms, prepare(s.keywords))) hits.push({ s, h });
+  }
+  hits.sort((a, b) => a.h.i - b.h.i || b.h.n - a.h.n);
+  const items = [];
+  const consumed = new Set();
+  for (const { s, h } of hits) {
+    if ([...Array(h.n).keys()].some((k) => used.has(h.i + k) || consumed.has(h.i + k))) continue;
+    const cl = tokens[h.i].clause;
+    const before = h.i > 0 && !used.has(h.i - 1) && tokens[h.i - 1].clause === cl && isNum(norms[h.i - 1]) ? h.i - 1 : -1;
+    const afterNum = h.i + h.n < tokens.length && !used.has(h.i + h.n) && tokens[h.i + h.n].clause === cl && isNum(norms[h.i + h.n]) ? h.i + h.n : -1;
+    const nextIsMeas = h.i + h.n < tokens.length && tokens[h.i + h.n].clause === cl && (ITEM_MEAS_STOP.has(norms[h.i + h.n]) || EXTRA_PART_HINTS.has(norms[h.i + h.n]));
+    // Only treat as billed item if qty spoken, addon kind, or followed by stitching keyword (not compound "blouse length 14").
+    const hasQty = before >= 0 || (afterNum >= 0 && Number(norms[afterNum]) >= 1 && Number(norms[afterNum]) <= 20 && !ITEM_MEAS_STOP.has(norms[afterNum + 1] ?? ''));
+    const nextTok = norms[h.i + h.n] ?? '';
+    const explicitStitch = ['stitching', 'stitch', 'కుట్టు', 'सिलाई'].some((w) => nextTok.includes(w));
+    if (!hasQty && s.kind !== 'addon' && !explicitStitch) continue;
+    if (nextIsMeas && !hasQty) continue;
+
+    let qty = 1;
+    if (before >= 0 && Number.isInteger(Number(norms[before])) && Number(norms[before]) <= 100) {
+      qty = Number(norms[before]);
+      used.add(before);
+    } else if (afterNum >= 0 && Number.isInteger(Number(norms[afterNum])) && Number(norms[afterNum]) <= 20) {
+      qty = Number(norms[afterNum]);
+      used.add(afterNum);
+    }
+    for (let k = h.i; k < h.i + h.n; k++) { used.add(k); consumed.add(k); }
+    if (explicitStitch) used.add(h.i + h.n);
+    const prev = items.find((x) => x.serviceId === s.id);
+    if (prev) prev.qty += qty;
+    else items.push({ serviceId: s.id, key: s.key, name: s.name_en, price: s.price, qty });
+  }
+  return items;
+}
+
+function upsertField(fields, next) {
+  const idx = fields.findIndex((f) => f.key === next.key);
+  if (idx >= 0) {
+    // Only overwrite a populated value if the new one actually has a value (never wipe "4" with a trailing stutter fragment).
+    if (next.value === '' && fields[idx].value !== '') return;
+    fields[idx] = {
+      ...fields[idx],
+      label: next.value !== '' ? next.label : fields[idx].label,
+      value: next.value !== '' ? next.value : fields[idx].value,
+      unit: next.unit || fields[idx].unit,
+      isNote: next.isNote ?? fields[idx].isNote,
+    };
+    return;
+  }
+  fields.push(next);
+}
+
+function extractFields(tokens, used) {
+  const fields = [];
+  const usedUnits = [];
+
+  // Pass 1: numbered measurements / values anywhere in remaining tokens.
+  for (let k = 0; k < tokens.length; k++) {
+    if (used.has(k) || !isNum(tokens[k].norm)) continue;
+    // Skip accidental 1 filler if immediately before a bigger number in the same clause ("1 8").
+    if (Number(tokens[k].norm) === 1 && k + 1 < tokens.length && !used.has(k + 1)
+      && tokens[k + 1].clause === tokens[k].clause && isNum(tokens[k + 1].norm) && Number(tokens[k + 1].norm) > 1) {
+      used.add(k);
+      continue;
+    }
+    const cl = tokens[k].clause;
+    let unit = '';
+    if (k + 1 < tokens.length && !used.has(k + 1) && tokens[k + 1].clause === cl) {
+      const u = parseUnitToken(tokens[k + 1].norm);
+      if (u) {
+        unit = u;
+        usedUnits.push(u);
+        used.add(k + 1);
+        if (k + 2 < tokens.length && !used.has(k + 2) && tokens[k + 2].clause === cl && TELUGU_PLURAL.has(tokens[k + 2].norm)) {
+          used.add(k + 2);
+        }
+      }
+    }
+
+    // Collect label tokens BEFORE k within the same clause.
+    let j = k - 1;
+    while (j >= 0 && !used.has(j) && tokens[j].clause === cl && GLUE_WORDS.has(tokens[j].norm)) {
+      used.add(j);
+      j--;
+    }
+    const revRaw = [];
+    const revIndices = [];
+    while (j >= 0 && !used.has(j) && tokens[j].clause === cl && !isNum(tokens[j].norm)) {
+      if (CLAUSE_BREAKERS.has(tokens[j].norm) || parseUnitToken(tokens[j].norm)) {
+        if (revRaw.length > 0) break; // stops cleanly at connector before this label ("knee length వచ్చేసి [sleeve] 4 cm")
+        used.add(j);
+        j--;
+        continue;
+      }
+      revRaw.push(tokens[j].raw);
+      revIndices.push(j);
+      j--;
+    }
+    // Trim leading non-semantic fillers from the front of the label ("the waist" -> "waist")
+    const labelRaw = revRaw.reverse();
+    const labelIdx = revIndices.reverse();
+    while (labelRaw.length > 1 && GLUE_WORDS.has(normalize(labelRaw[0]))) {
+      used.add(labelIdx.shift());
+      labelRaw.shift();
+    }
+
+    // Fallback: number-before-label ("34 chest") only if no label tokens preceded the number
+    if (!labelRaw.length) {
+      let r = k + 1 + (unit ? 1 : 0);
+      if (r < tokens.length && !used.has(r) && tokens[r].clause === cl && TELUGU_PLURAL.has(tokens[r].norm)) r++;
+      if (r < tokens.length && !used.has(r) && tokens[r].clause === cl && !isNum(tokens[r].norm) && !GLUE_WORDS.has(tokens[r].norm)) {
+        labelRaw.push(tokens[r].raw);
+        used.add(r);
+      }
+    }
+
+    for (const ix of labelIdx) used.add(ix);
+    used.add(k);
+
+    const label = labelRaw.length ? formatLabel(labelRaw) : `Item ${fields.length + 1}`;
+    const key = fieldKeyFor(label);
+    upsertField(fields, { key, label, value: tokens[k].norm, unit, pos: labelIdx[0] ?? k });
+  }
+
+  // Pass 2: unclaimed phrases left in any clause (e.g., "knee length" before "వచ్చేసి sleeve 4 cm", or qualitative notes "boat neck")
+  let i = 0;
+  while (i < tokens.length) {
+    if (used.has(i) || GLUE_WORDS.has(tokens[i].norm) || CLAUSE_BREAKERS.has(tokens[i].norm) || parseUnitToken(tokens[i].norm) || TELUGU_PLURAL.has(tokens[i].norm)) {
+      used.add(i);
+      i++;
+      continue;
+    }
+    const cl = tokens[i].clause;
+    const span = [];
+    const firstPos = i;
+    while (i < tokens.length && !used.has(i) && tokens[i].clause === cl && !CLAUSE_BREAKERS.has(tokens[i].norm)) {
+      if (!parseUnitToken(tokens[i].norm) && !TELUGU_PLURAL.has(tokens[i].norm)) span.push(tokens[i]);
+      used.add(i);
+      i++;
+    }
+    while (span.length && GLUE_WORDS.has(span[0].norm)) span.shift();
+    while (span.length && GLUE_WORDS.has(span.at(-1).norm)) span.pop();
+    if (!span.length) continue;
+
+    const label = formatLabel(span.map((x) => x.raw));
+    const key = fieldKeyFor(label);
+    // Avoid overwriting/duplicating an already captured numeric field if this is just a trailing stutter ("భుజం 7... భుజం—").
+    if (fields.some((f) => f.key === key)) continue;
+    const isStyleNote = span.some((x) => STYLE_MODIFIERS.has(x.norm));
+    const looksLikeMeasureLabel = !isStyleNote
+      && span.some((x) => MEASURE_WORD_PREPARED.some(({ p }) => findKw([x.norm], p).length > 0) || EXTRA_PART_HINTS.has(x.norm));
+    upsertField(fields, {
+      key,
+      label,
+      value: looksLikeMeasureLabel ? '' : 'Yes',
+      unit: '',
+      pos: firstPos,
+      ...(looksLikeMeasureLabel ? {} : { isNote: true }),
+    });
+  }
+
+  // Preserve exact spoken order, then drop temporary sort position.
+  fields.sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
+  for (const f of fields) delete f.pos;
+
+  // If the sentence clearly uses a single unit across fields (e.g. "cm"), inherit it onto bare measurement values.
+  const distinctUnits = [...new Set(usedUnits)];
+  if (distinctUnits.length === 1) {
+    for (const f of fields) {
+      if (!f.unit && !f.isNote) f.unit = distinctUnits[0];
+    }
+  }
+  return fields;
+}
+
+const PREPARED_CORRECTIONS = prepare(CORRECTIONS);
+
+export function parseVoiceBill(raw, ctx = {}) {
+  const { customers = [], services = [], today } = ctx;
+  const text = String(raw ?? '').trim();
+  const tokens = tokenizeClauses(text, PREPARED_CORRECTIONS);
+  const used = new Set();
+
+  // Detect explicit update verb at start or trailing position ("update collar 15 cm" / "శ్రీరామ్ నడుము 6 cm అప్డేట్ చెయ్యి")
+  const firstMeaningful = tokens.findIndex((t) => !GLUE_WORDS.has(t.norm));
+  let explicitUpdate = false;
+  if (firstMeaningful >= 0 && UPDATE_WORDS.has(tokens[firstMeaningful].norm)) {
+    explicitUpdate = true;
+    used.add(firstMeaningful);
+  }
+  for (let idx = tokens.length - 1; idx >= 0; idx--) {
+    if (GLUE_WORDS.has(tokens[idx].norm)) continue;
+    if (UPDATE_WORDS.has(tokens[idx].norm)) {
+      explicitUpdate = true;
+      used.add(idx);
+      continue;
+    }
+    break;
+  }
+
+  const phone = extractPhone(tokens, used);
+
+  // Extract optional due date & advance before fields so numbers/days don't become measurements.
+  const normList = tokens.map((x) => x.norm);
+  const beforeDate = new Set([...used]);
+  const dueDate = today ? findDate(normList, today, beforeDate) : null;
+  if (dueDate) {
+    const newDateIdx = [...beforeDate].filter((idx) => !used.has(idx));
+    for (const idx of beforeDate) used.add(idx);
+    // Consume adjacent date cues like "delivery Friday" or "రెడీ శుక్రవారం"
+    for (const idx of newDateIdx) {
+      for (let k = idx - 1; k >= Math.max(0, idx - 2); k--) {
+        if (tokens[k].clause !== tokens[idx].clause) break;
+        if (DATE_CUES.has(tokens[k].norm)) used.add(k);
+        else break;
+      }
+      for (let k = idx + 1; k <= Math.min(tokens.length - 1, idx + 2); k++) {
+        if (tokens[k].clause !== tokens[idx].clause) break;
+        if (DATE_CUES.has(tokens[k].norm)) used.add(k);
+        else break;
+      }
+    }
+  }
+
+  const advance = extractAdvance(tokens, used);
+  const items = extractItems(tokens, services, used);
+
+  // Extract customer name (preserving original casing/script when possible).
+  let customerName = extractCustomer(tokens, customers, services, used);
+  // Only match existing customer by phone or name.
+  const cleanPhone10 = phone.replace(/\D/g, '').slice(-10);
+  const matchedCustomer = (cleanPhone10.length === 10 && customers.find((c) => c.phone.replace(/\D/g, '').slice(-10) === cleanPhone10))
+    || matchExistingCustomer(customerName, customers);
+  const finalPhone = phone || (matchedCustomer?.phone ?? '');
+
+  // Check if utterance came right back as an update for an existing customer without repeating explicit name
+  const fields = extractFields(tokens, used);
+  const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+
+  return {
+    text,
+    explicitUpdate,
+    customerId: matchedCustomer?.id ?? null,
+    customerName: customerName || matchedCustomer?.name || '',
+    phone: finalPhone,
+    fields,
+    items,
+    dueDate,
+    advance,
+    total,
+  };
+}
+
+// Merge updated parsed data into an existing bill: preserves existing fields unless
+// overwritten by matching key, appends any newly spoken custom fields, and updates
+// phone/items/dueDate/advance if spoken in the update.
+export function mergeVoiceBill(existing, parsed) {
+  const fields = (existing.fields ?? []).map((f) => ({ ...f }));
+  const changedKeys = [];
+  for (const nf of parsed.fields ?? []) {
+    const idx = fields.findIndex((f) => f.key === nf.key);
+    if (idx >= 0) {
+      if (nf.value === '' && fields[idx].value !== '') continue;
+      fields[idx] = {
+        ...fields[idx],
+        label: nf.value !== '' ? nf.label : fields[idx].label,
+        value: nf.value !== '' ? nf.value : fields[idx].value,
+        unit: nf.unit || fields[idx].unit,
+        isNote: nf.isNote ?? fields[idx].isNote,
+      };
+      changedKeys.push(fields[idx].key);
+    } else {
+      fields.push({ ...nf });
+      changedKeys.push(nf.key);
+    }
+  }
+  const items = (existing.items ?? []).map((i) => ({ ...i }));
+  for (const ni of parsed.items ?? []) {
+    const prev = items.find((i) => i.serviceId === ni.serviceId);
+    if (prev) prev.qty += ni.qty;
+    else items.push({ ...ni });
+  }
+  const customerName = parsed.customerName || existing.customerName;
+  const phone = parsed.phone || existing.phone || '';
+  const dueDate = parsed.dueDate || existing.dueDate || null;
+  const advance = parsed.advance > 0 ? parsed.advance : (existing.advance ?? 0);
+  const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+  const spoken = [existing.spoken, parsed.text].filter(Boolean).join(' | ').slice(0, 1000);
+
+  return {
+    ...existing,
+    customerId: parsed.customerId ?? existing.customerId ?? null,
+    customerName,
+    phone,
+    fields,
+    items,
+    dueDate,
+    advance,
+    total,
+    spoken,
+    changedKeys,
+  };
+}
