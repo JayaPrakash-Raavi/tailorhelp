@@ -1407,81 +1407,155 @@ function setListening(on) {
   }
 }
 
+const fmtElapsed = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+function updateMicTimer(elapsedSec) {
+  const suffix = ` (${fmtElapsed(elapsedSec)})`;
+  if (isVbMic() && $('#vb-mic-label')) {
+    $('#vb-mic-label').textContent = t('micListening') + suffix;
+  } else if (!isVbMic() && $('#mic-label')) {
+    $('#mic-label').textContent = t('micListening') + suffix;
+  }
+}
+
 function listenInBrowser() {
   if (!Recognition) {
     toast(t('noSpeech'), 7000);
     (isVbMic() ? $('#vb-input') : $('#type-input'))?.focus();
     return;
   }
-  let finalText = '';
+  let committedText = '';
+  let sessionFinal = '';
+  let sessionInterim = '';
   let manualStop = false;
+  let finalized = false;
   let activeRec = null;
+  let restartTimer = null;
+  let consecutiveErrors = 0;
+  let sessionStartMs = 0;
+  const startedAt = Date.now();
   const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
   if (txEl) txEl.textContent = '';
 
+  const tickTimer = setInterval(() => {
+    if (S.listening && !manualStop) updateMicTimer(Math.floor((Date.now() - startedAt) / 1000));
+  }, 1000);
+
+  const commitSession = () => {
+    const piece = [sessionFinal.trim(), sessionInterim.trim()].filter(Boolean).join(' ').trim();
+    if (piece) committedText = (committedText ? `${committedText} ` : '') + piece;
+    sessionFinal = '';
+    sessionInterim = '';
+  };
+
+  const renderLiveTranscript = () => {
+    const cur = [committedText, sessionFinal.trim(), sessionInterim.trim()].filter(Boolean).join(' ').trim();
+    if (txEl) txEl.textContent = cur;
+    if (S.listenFor === 'ask') askInput().value = cur;
+  };
+
+  const finalize = () => {
+    if (finalized) return;
+    finalized = true;
+    clearTimeout(restartTimer);
+    clearInterval(tickTimer);
+    commitSession();
+    setListening(false);
+    const text = committedText.trim() || txEl?.textContent.trim() || '';
+    if (text) heard(text);
+  };
+
   const startSession = () => {
-    if (!S.listening || manualStop) return;
+    if (!S.listening || manualStop || finalized) return;
     const rec = new Recognition();
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.lang = LANGS[S.lang].speech;
+    sessionStartMs = Date.now();
 
     rec.onresult = (e) => {
+      consecutiveErrors = 0;
+      let fin = '';
       let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const item = e.results[i][0];
-        if (e.results[i].isFinal) {
-          const chunk = item.transcript.trim();
-          if (chunk) {
-            finalText = (finalText ? finalText + ' ' : '') + chunk;
-          }
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i];
+        const part = res[0]?.transcript ?? '';
+        if (res.isFinal) {
+          const clean = part.trim();
+          if (clean) fin = (fin ? `${fin} ` : '') + clean;
         } else {
-          interim += item.transcript;
+          interim += part;
         }
       }
-      const display = (finalText ? finalText + ' ' : '') + interim;
-      if (txEl) txEl.textContent = display.trim();
-      if (S.listenFor === 'ask') askInput().value = display.trim();
+      sessionFinal = fin.trim();
+      sessionInterim = interim.trim();
+      renderLiveTranscript();
     };
 
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         manualStop = true;
-        setListening(false);
         toast(t('micBlocked'), 7000);
-      } else if (!['no-speech', 'aborted', 'network'].includes(e.error)) {
+        finalize();
+        return;
+      }
+      if (!['no-speech', 'aborted', 'network'].includes(e.error)) {
+        consecutiveErrors++;
         console.warn('Speech error:', e.error);
       }
     };
 
     rec.onend = () => {
+      if (activeRec !== rec) return;
+      activeRec = null;
+      commitSession();
+      renderLiveTranscript();
       if (S.listening && !manualStop) {
-        // Paused in speech or browser timeout: seamlessly restart to keep mic on until user stops
-        startSession();
+        const quickDrop = Date.now() - sessionStartMs < 400;
+        const delay = quickDrop ? Math.min(1000, 200 * ++consecutiveErrors) : 120;
+        if (consecutiveErrors > 10) {
+          toast(t('speechFailed'), 7000);
+          manualStop = true;
+          finalize();
+          return;
+        }
+        // Wait briefly before restarting so Chromium releases the previous speech handle cleanly
+        restartTimer = setTimeout(startSession, delay);
         return;
       }
-      setListening(false);
-      const text = finalText.trim() || txEl?.textContent.trim() || '';
-      if (text) heard(text);
+      finalize();
     };
 
     activeRec = rec;
-    S.rec = {
-      stop: () => {
-        manualStop = true;
-        try { activeRec?.stop(); } catch {}
-      }
-    };
-
     try {
       rec.start();
-    } catch (err) {
-      console.warn('Recognition start failed:', err);
+    } catch {
+      activeRec = null;
+      if (S.listening && !manualStop) {
+        consecutiveErrors++;
+        if (consecutiveErrors <= 10) restartTimer = setTimeout(startSession, 250);
+        else { toast(t('speechFailed'), 7000); manualStop = true; finalize(); }
+      }
     }
   };
 
+  S.rec = {
+    stop: () => {
+      manualStop = true;
+      clearTimeout(restartTimer);
+      clearInterval(tickTimer);
+      if (activeRec) {
+        try { activeRec.stop(); } catch { finalize(); }
+        setTimeout(() => { if (!finalized) finalize(); }, 450);
+      } else {
+        finalize();
+      }
+    },
+  };
+
   setListening(true);
+  updateMicTimer(0);
   startSession();
 }
 
@@ -1490,7 +1564,8 @@ const RECORDED = {
   local: { ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
   sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=sarvam' },
 };
-const MAX_RECORDING_MS = 28000; // Sarvam refuses audio longer than 30 s
+// Rotate rolling audio segments every 22s so Sarvam's 30s single-clip limit never cuts off long speeches.
+const SEGMENT_MS = 22000;
 
 async function listenRecorded(engine) {
   if (!engine.ready()) {
@@ -1499,27 +1574,68 @@ async function listenRecorded(engine) {
     return listenInBrowser();
   }
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast(t('micBlocked'), 7000); return; }
-  const chunks = [];
-  const rec = new MediaRecorder(stream);
-  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  const limit = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, MAX_RECORDING_MS);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    toast(t('micBlocked'), 7000);
+    return;
+  }
+
+  let manualStop = false;
+  let finalized = false;
+  let activeSegRec = null;
+  let segTimer = null;
+  let segCounter = 0;
+  const startedAt = Date.now();
+  const transcriptParts = [];
+  const uploadPromises = [];
+  let fatalErr = null;
   const labelEl = isVbMic() ? $('#vb-mic-label') : $('#mic-label');
   const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
-  rec.onstop = async () => {
-    clearTimeout(limit);
+  if (txEl) txEl.textContent = '';
+
+  const tickTimer = setInterval(() => {
+    if (S.listening && !manualStop) updateMicTimer(Math.floor((Date.now() - startedAt) / 1000));
+  }, 1000);
+
+  const uploadSegment = async (idx, blob) => {
+    if (!blob || blob.size < 100) return;
+    try {
+      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, {
+        method: 'POST',
+        headers: { 'content-type': blob.type || 'audio/webm' },
+        body: blob,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
+      const segText = String(body.text ?? '').trim();
+      if (segText) {
+        transcriptParts[idx] = segText;
+        if (txEl) txEl.textContent = transcriptParts.filter(Boolean).join(' ');
+      }
+    } catch (e) {
+      if (!fatalErr) fatalErr = e;
+    }
+  };
+
+  const finishAll = async () => {
+    if (finalized) return;
+    finalized = true;
+    clearTimeout(segTimer);
+    clearInterval(tickTimer);
     stream.getTracks().forEach((tr) => tr.stop());
     setListening(false);
     setConsole('working');
-    if (labelEl) labelEl.textContent = t('micWorking');
-    const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+    if (labelEl) labelEl.textContent = t(S.data?.features?.aiRefiner && isVbMic() ? 'vbAiWorking' : 'micWorking');
     try {
-      // The server takes only audio/*; a recorder that names no type still records WebM.
-      // Sarvam works out the language itself, so it is told nothing and hears any of them.
-      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
-      if (body.text) await heard(body.text);
+      await Promise.allSettled(uploadPromises);
+      const fullText = transcriptParts.filter(Boolean).join(' ').trim();
+      if (txEl && fullText) txEl.textContent = fullText;
+      if (fullText) {
+        await heard(fullText);
+      } else if (fatalErr) {
+        throw fatalErr;
+      }
     } catch (e) {
       const msg = e.status === 502 && !ERR_ALIAS[e.body?.error] ? t('speechFailed') : problemText(e);
       toast(msg, 7000);
@@ -1529,15 +1645,55 @@ async function listenRecorded(engine) {
       if (labelEl) labelEl.textContent = t('micIdle');
     }
   };
-  if (txEl) txEl.textContent = '';
-  S.rec = rec;
-  rec.start();
+
+  const startSegment = () => {
+    if (manualStop || finalized) return;
+    const idx = segCounter++;
+    const segChunks = [];
+    let resolveSeg;
+    uploadPromises.push(new Promise((r) => { resolveSeg = r; }));
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => { if (e.data.size) segChunks.push(e.data); };
+    rec.onstop = () => {
+      const blob = new Blob(segChunks, { type: rec.mimeType || 'audio/webm' });
+      uploadSegment(idx, blob).finally(resolveSeg);
+      if (manualStop && activeSegRec === rec) {
+        finishAll();
+      }
+    };
+    activeSegRec = rec;
+    rec.start();
+    segTimer = setTimeout(() => {
+      if (manualStop || finalized) return;
+      const prevRec = activeSegRec;
+      // Start next segment immediately on open stream before stopping previous, zero-gap handover
+      startSegment();
+      if (prevRec?.state === 'recording') prevRec.stop();
+    }, SEGMENT_MS);
+  };
+
+  S.rec = {
+    stop: () => {
+      manualStop = true;
+      clearTimeout(segTimer);
+      clearInterval(tickTimer);
+      if (activeSegRec && activeSegRec.state === 'recording') {
+        activeSegRec.stop();
+        setTimeout(() => { if (!finalized) finishAll(); }, 1500);
+      } else {
+        finishAll();
+      }
+    },
+  };
+
   setListening(true);
+  updateMicTimer(0);
+  startSegment();
 }
 
 function toggleMic() {
   if (S.listening) { S.rec?.stop(); return; }
-  window.speechSynthesis?.cancel();
+  hush();
   if (RECORDED[S.mode]) listenRecorded(RECORDED[S.mode]);
   else listenInBrowser();
 }
