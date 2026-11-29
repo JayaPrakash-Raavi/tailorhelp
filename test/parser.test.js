@@ -961,3 +961,16 @@ test('a new order said in Telugu and English, with a phone number and cloth hand
   // A long number is never money, even with a payment word
   assert.notEqual(p('Fatima paid 99112203299').amount, 99112203299);
 });
+
+test('asking for an order: the command words are never the name, and "for Sarita" names her', () => {
+  for (const [s, name] of [['Take a new order for Sarita.', 'Sarita'], ['Please take a new order for Sarita', 'Sarita'],
+    ['Write an order for Ramya', 'Ramya'], ['Can you book an order for Sarita Rao, two blouses?', 'Sarita Rao'],
+    ['Sarita ke liye order likho, do blouse', 'Sarita'], ['సరిత కోసం కొత్త ఆర్డర్ రాయండి', 'సరిత']]) {
+    const d = p(s);
+    assert.equal(d.intent, 'new_order', s);
+    assert.equal(d.newCustomer?.name, name, s);
+  }
+  // A known customer still comes from the shop's list, and a question about an order stays a question
+  assert.equal(p('Take Lakshmi\'s order, 2 blouses Friday').customer?.name, 'Lakshmi Devi');
+  assert.equal(p("is Meena's new order ready?").intent, 'question');
+});

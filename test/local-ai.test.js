@@ -130,7 +130,7 @@ test('the counter answers a question the rules could not place, and says how it 
   const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-ai-'));
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: base, WHISPER_URL: '', SARVAM_API_KEY: '' },
+    env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: base, WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
   });
   const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()).draft;
   try {
@@ -160,6 +160,25 @@ test('the counter answers a question the rules could not place, and says how it 
     assert.equal(d.answer.key, 'rNotSure');
     assert.equal(d.via, undefined);
 
+    // A card with a gap (no customer) gets a second try, kept because it fills the gap
+    rephraseReply = 'new order Sarita 2 blouse';
+    d = await ask('2 blouses kuttali');
+    assert.equal(d.intent, 'new_order');
+    assert.equal(d.newCustomer?.name, 'Sarita');
+    assert.equal(d.via, 'local-ai');
+    assert.equal(d.rephrased, 'new order Sarita 2 blouse');
+    // A rewrite that turns it into another kind of card is not used
+    rephraseReply = 'Sarita paid 500';
+    d = await ask('2 blouses kuttali');
+    assert.equal(d.intent, 'new_order');
+    assert.equal(d.via, undefined);
+    // A complete card never reaches the model
+    const r = asked.filter((b) => b.format !== 'json').length;
+    d = await ask('Lakshmi 2 blouses Friday advance 300');
+    assert.equal(d.intent, 'new_order');
+    assert.equal(asked.filter((b) => b.format !== 'json').length, r);
+    rephraseReply = '';
+
     // Questions the rules already understand never reach the model
     const n = asked.filter((b) => b.format === 'json').length;
     d = await ask('what is ready?');
@@ -169,5 +188,56 @@ test('the counter answers a question the rules could not place, and says how it 
     child.kill();
     await new Promise((r) => child.on('exit', r));
     rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+// A stand-in Gemini: answers generateContent like Google does, and records what it was sent.
+test('with GEMINI_API_KEY the counter asks Gemini (key in a header), and falls back quietly on errors', async () => {
+  const seen = [];
+  let reply = 'new order Sarita phone 9911220329 2 blouse';
+  let code = 200;
+  const gemini = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      seen.push({ url: req.url, key: req.headers['x-goog-api-key'], body: JSON.parse(raw) });
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }));
+    });
+  });
+  await new Promise((r) => gemini.listen(0, r));
+  const url = `http://127.0.0.1:${gemini.address().port}`;
+  try {
+    const ai = await load({ OLLAMA_URL: base, GEMINI_API_KEY: 'test-key', GEMINI_URL: url, GEMINI_MODEL: 'gemini-3.1-flash-lite' });
+    for (const k of ['GEMINI_API_KEY', 'GEMINI_URL', 'GEMINI_MODEL']) delete process.env[k];
+    assert.deepEqual(ai.aiProvider(), { kind: 'gemini', model: 'gemini-3.1-flash-lite' }); // Gemini wins over Ollama
+    const ollamaBefore = asked.length;
+    assert.equal(await ai.rephrase('saritha ki rendu blouse', ['blouse']), reply);
+    assert.equal(asked.length, ollamaBefore); // Ollama not asked
+    const call = seen.at(-1);
+    assert.equal(call.url, '/v1beta/models/gemini-3.1-flash-lite:generateContent');
+    assert.equal(call.key, 'test-key');
+    assert.ok(!call.url.includes('test-key')); // never in the URL
+    assert.equal(call.body.generationConfig.thinkingConfig.thinkingBudget, 0);
+    // JSON picks ask for JSON
+    reply = JSON.stringify({ kind: 'ready' });
+    assert.equal((await ai.pickQuestion('kya taiyar hai bhai')).kind, 'ready');
+    assert.equal(seen.at(-1).body.generationConfig.responseMimeType, 'application/json');
+    // Empty slots the model left in are dropped, so "phone 2 kurti" keeps 2 as the count
+    reply = 'new order Kavitha phone 2 kurti ready Sunday advance';
+    assert.equal(await ai.rephrase('Kavitha ki rendu kurti'), 'new order Kavitha 2 kurti ready Sunday');
+    reply = 'Meena order is ready';
+    assert.equal(await ai.rephrase('Meena order ayyindi'), 'Meena order is ready');
+    // An error or NONE changes nothing
+    code = 500;
+    assert.equal(await ai.rephrase('anything'), null);
+    code = 200; reply = 'NONE';
+    assert.equal(await ai.rephrase('tell me a joke'), null);
+    // COUNTER_AI=off turns it off
+    const off = await load({ GEMINI_API_KEY: 'test-key', COUNTER_AI: 'off' });
+    for (const k of ['GEMINI_API_KEY', 'COUNTER_AI']) delete process.env[k];
+    assert.equal(off.localAiSet(), false);
+  } finally {
+    gemini.close();
   }
 });

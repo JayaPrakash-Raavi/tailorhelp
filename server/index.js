@@ -8,7 +8,7 @@ import * as db from './db.js';
 import * as parser from './parser.js';
 import { mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig } from './ai-refiner.js';
-import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
+import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 import { canon } from './text.js';
@@ -64,17 +64,30 @@ async function understand(body) {
   const amended = current ? parser.amend(text, current, ctx) : null;
   if (amended) return { draft: withTailor(withBalance(amended.draft), ctx), changed: amended.changed };
   let draft = parser.parse(text, ctx);
-  if (draft.intent === 'unknown' && localAiSet()) {
+  // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
+  // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
+  // is kept only when it fills more of the card, so the model can never make a good card worse.
+  if (gaps(draft) > 0 && localAiSet()) {
     const plain = await rephrase(text, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
-    if (plain) {
-      const second = parser.parse(plain, ctx);
-      if (second.intent !== 'unknown') draft = { ...second, text, via: 'local-ai', rephrased: plain };
+    const second = plain ? parser.parse(plain, ctx) : null;
+    if (second && gaps(second) < gaps(draft) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
+      // A phone number the rules heard is kept even if the rewrite dropped it
+      if (second.newCustomer && !second.newCustomer.phone && draft.newCustomer?.phone) second.newCustomer.phone = draft.newCustomer.phone;
+      draft = { ...second, text, via: 'local-ai', rephrased: plain };
     }
   }
   if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet()) draft = await askModel(text, draft, ctx);
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
   if (draft.answer && draft.via === 'local-ai') draft.answer.readAs = draft.rephrased; // shown, so a wrong guess is seen
   return { draft: withTailor(withRepeat(withBalance(draft)), ctx) };
+}
+
+// How much of a card the rules could not fill: 0 is a complete card (or one the model cannot help with,
+// such as a question or a stage change), Infinity is a sentence not understood at all.
+function gaps(d) {
+  if (d.intent === 'unknown') return Infinity;
+  if (!['new_order', 'payment', 'measurement'].includes(d.intent)) return 0;
+  return (d.missing?.length ?? 0) + (d.unused?.length ?? 0);
 }
 
 // A question the rules could not place: the local model picks which of the shop's questions it is,
@@ -808,7 +821,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`TailorHelp is running on http://localhost:${PORT}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
-  console.log(`  local AI (Ollama):      ${localAiSet() ? 'on' : 'not set, rules only'}`);
+  const counterAi = aiProvider();
+  console.log(`  counter AI:             ${counterAi ? `on (${counterAi.kind}: ${counterAi.model})` : 'not set, rules only'}`);
   const refiner = getAiRefinerConfig();
   console.log(`  Sarvam speech (cloud):  ${sarvamSet() ? `on (${process.env.SARVAM_MODEL || 'saaras:v4'})` : 'not set'}`);
   console.log(`  AI speech refiner:      ${refiner ? `on (${refiner.kind}: ${refiner.model})` : 'not set, built-in rules'}`);

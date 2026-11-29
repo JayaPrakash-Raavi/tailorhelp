@@ -171,13 +171,21 @@ export const REMOVE_AFTER = ['nahi', 'nahin', 'mat', 'hatao', 'hata do', 'remove
   'नहीं', 'मत', 'हटाओ', 'हटा दो', 'नहीं चाहिए', 'వద్దు', 'తీసేయండి', 'తీసేయి', 'வேண்டாம்', 'வேணாம்', 'எடுத்துடுங்க'];
 
 // Said before a new customer's name and never part of it: "umm", "new customer", "Mrs", "అంటే".
+// Asking for an order to be taken: "take / book / write an order", "order likho", "ఆర్డర్ రాయండి", "ஆர்டர் எழுதுங்க".
+export const ORDER_VERBS = ['take', 'book', 'write', 'create', 'make', 'add', 'start', 'note', 'put', 'register', 'enter',
+  'likho', 'likh', 'banao', 'bana', 'लिखो', 'लिख', 'बनाओ', 'बना',
+  'rayandi', 'rayi', 'rasuko', 'teesuko', 'tisuko', 'teesukondi', 'రాయండి', 'రాయి', 'రాసుకో', 'రాసుకోండి', 'తీసుకో', 'తీసుకోండి',
+  'ezhuthu', 'ezhudhu', 'edu', 'எழுது', 'எழுதுங்க', 'எடு', 'எடுங்க'];
+
 export const NAME_FILLERS = ['umm', 'um', 'uh', 'hmm', 'ok', 'okay', 'so', 'please', 'i', 'new', 'customer', 'naya', 'nayi',
   'mrs', 'mr', 'ms', 'miss', 'madam', 'mam', 'maam', 'sir', 'akka', 'amma', 'didi', 'behen', 'bhabhi', 'aunty', 'anna',
   'garu', 'gaaru', 'ji', 'for', 'kotha', 'kottha', 'pudhu', 'puthu', 'matlab', 'yani', 'ante', 'athavathu', 'the', 'a',
   'मतलब', 'यानी', 'नया', 'नई', 'नयी', 'ग्राहक', 'जी', 'दीदी', 'बहन', 'मैडम',
   'అంటే', 'కొత్త', 'కస్టమర్', 'గారు', 'గారికి', 'గారి', 'అక్క', 'అమ్మ', 'మేడం',
   'పేరు', 'వచ్చేసి', 'వచ్చింది', 'ఉంది', 'అయింది', 'అని', 'లో', 'కి', 'కు',
-  'அதாவது', 'புதிய', 'புது', 'கஸ்டமர்', 'அக்கா', 'அம்மா', 'மேடம்'];
+  'அதாவது', 'புதிய', 'புது', 'கஸ்டமர்', 'அக்கா', 'அம்மா', 'மேடம்',
+  // Words asking for an order to be taken ("take a new order for Sarita") are never the customer's name.
+  ...ORDER_VERBS, 'can', 'could', 'would', 'will', 'you', 'an', 'let', 'lets', 'us', 'me', 'one', 'another', 'name', 'named', 'naam'];
 
 // Months for "Dec 3", "पांच दिसंबर", "డిసెంబర్ ఐదు", "டிசம்பர் 5". Index 0 is January.
 export const MONTHS = [

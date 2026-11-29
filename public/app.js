@@ -1045,7 +1045,7 @@ function renderDraft() {
   el.innerHTML = `
     <div class="draft-head">
       <span class="intent-tile">${icon(INTENT_ICON[d.intent] ?? 'help')}</span>
-      <div class="titles"><h2>${esc(draftTitle(d))}</h2>${d.text ? `<p class="heard">${esc(t('heard'))}: <q>${esc(d.text)}</q></p>` : ''}${stepsHtml(d)}</div>
+      <div class="titles"><h2>${esc(draftTitle(d))}</h2>${d.text ? `<p class="heard">${esc(t('heard'))}: <q>${esc(d.text)}</q></p>` : ''}${d.via === 'local-ai' && d.rephrased ? `<p class="heard read-as">${esc(t('readAs', { q: d.rephrased }))}</p>` : ''}${stepsHtml(d)}</div>
     </div>
     <form id="draft-form">
       <div class="draft-body">
