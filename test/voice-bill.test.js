@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVoiceBill, mergeVoiceBill } from '../server/voice-bill.js';
+import { parseVoiceBill, mergeVoiceBill, parseVoicePricing } from '../server/voice-bill.js';
 import { SERVICES, CUSTOMERS } from '../server/seed-data.js';
 
 const services = SERVICES.map(([key, kind, price, , , , , keywords, , ], i) => ({
@@ -195,6 +195,136 @@ test('Qualitative landmark measurements and requirement verbs across English, Te
     ['தோள்', '4', 'cm'],
   ]);
 });
+
+test('Speech with subcategory declaration and pronouns parses cleanly without dummy fields', () => {
+  const b = parseVoiceBill(
+    'ఒక కొత్త order create చెయ్. పేరు వచ్చేసి శ్రీరామ్, number 900965325. And అతని sleeve length 4 cm, భుజం 5 cm. And pant లో, pant అనేది ఒక sub category. Pant కింద, pant నీ నుంచి అరకాళ్ళ దాకా పొడుగు ఒక 7.',
+    ctx,
+  );
+  assert.equal(b.customerName, 'శ్రీరామ్');
+  assert.equal(b.phone, '900965325');
+  assert.equal(b.fields.some((f) => f.key.startsWith('item_')), false);
+  assert.equal(b.fields.some((f) => f.key === 'pant' && f.value === '1'), false);
+  const sleeve = b.fields.find((f) => f.key === 'sleeve_length');
+  assert.ok(sleeve);
+  assert.equal(sleeve.label, 'Sleeve length');
+  assert.equal(sleeve.value, '4');
+  const ankle = b.fields.find((f) => f.label.includes('అరకాళ్ళ దాకా'));
+  assert.ok(ankle);
+  assert.equal(ankle.subCategory, 'Pant');
+  assert.equal(ankle.value, '7');
+});
+
+test('Multi-dress count and garment category grouping with style notes', () => {
+  const b = parseVoiceBill(
+    'Okay, ఒక కొత్త order తీసుకో. కొత్త order కి names వేయాలి. మొత్తం 2 dresses. First dress యొక్క top length 5 centimeters. నడుము length 15 centimeters. sleeve length 5 centimeters. And neck in depth, neck in depth ఉండాలి. And back side.',
+    ctx,
+  );
+  assert.equal(b.fields.some((f) => f.key.startsWith('item_')), false);
+  assert.equal(b.fields.some((f) => f.key === 'motam'), false);
+  const dressItem = b.items.find((it) => it.key === 'churidar');
+  assert.ok(dressItem);
+  assert.equal(dressItem.qty, 2);
+
+  const topLen = b.fields.find((f) => f.key === 'top_length');
+  assert.ok(topLen);
+  assert.equal(topLen.category, 'Dress 1');
+  assert.equal(topLen.value, '5');
+
+  const neckDepth = b.fields.find((f) => f.key === 'neck_depth');
+  assert.ok(neckDepth);
+  assert.equal(neckDepth.category, 'Dress 1');
+  assert.equal(neckDepth.isNote, true);
+  assert.equal(neckDepth.unit, '');
+
+  const backSide = b.fields.find((f) => f.key === 'back_side');
+  assert.ok(backSide);
+  assert.equal(backSide.category, 'Dress 1');
+  assert.equal(backSide.isNote, true);
+});
+
+test('Saree fall service items recognized in all 4 languages', () => {
+  const te = parseVoiceBill('శ్రీరామ్ చీర ఫాల్స్ కుట్టాలి', ctx);
+  assert.equal(te.items.some((i) => i.key === 'fall'), true);
+
+  const en = parseVoiceBill('Sriram saree fall stitching', ctx);
+  assert.equal(en.items.some((i) => i.key === 'fall'), true);
+
+  const hi = parseVoiceBill('श्रीराम साड़ी फॉल सिलाई', ctx);
+  assert.equal(hi.items.some((i) => i.key === 'fall'), true);
+
+  const ta = parseVoiceBill('ஸ்ரீராம் சேலை ஃபால் தையல்', ctx);
+  assert.equal(ta.items.some((i) => i.key === 'fall'), true);
+});
+
+test('Customer invoice voice pricing parses item costs and advance across 4 languages', () => {
+  const sampleItems = [{ name: 'Dress 1' }, { name: 'Dress 2' }];
+
+  const en = parseVoicePricing('Dress 1 500, Dress 2 450, advance 200', sampleItems);
+  assert.equal(en.items[0].price, 500);
+  assert.equal(en.items[1].price, 450);
+  assert.equal(en.advance, 200);
+  assert.equal(en.subtotal, 950);
+  assert.equal(en.balance, 750);
+
+  const te = parseVoicePricing('డ్రెస్ 1 ఐదు వందలు, డ్రెస్ 2 నాలుగు వందల యాభై, అడ్వాన్స్ రెండు వందలు', sampleItems);
+  assert.equal(te.items[0].price, 500);
+  assert.equal(te.items[1].price, 450);
+  assert.equal(te.advance, 200);
+  assert.equal(te.subtotal, 950);
+  assert.equal(te.balance, 750);
+
+  const hi = parseVoicePricing('ड्रेस 1 पांच सौ, ड्रेस 2 चार सौ पचास, एडवांस दो सौ', sampleItems);
+  assert.equal(hi.items[0].price, 500);
+  assert.equal(hi.items[1].price, 450);
+  assert.equal(hi.advance, 200);
+  assert.equal(hi.subtotal, 950);
+  assert.equal(hi.balance, 750);
+
+  const ta = parseVoicePricing('டிரஸ் 1 500, டிரஸ் 2 450, அட்வான்ஸ் 200', sampleItems);
+  assert.equal(ta.items[0].price, 500);
+  assert.equal(ta.items[1].price, 450);
+  assert.equal(ta.advance, 200);
+  assert.equal(ta.subtotal, 950);
+  assert.equal(ta.balance, 750);
+});
+
+test('All 4 user screenshot scenarios parse without dummy or corrupted fields', () => {
+  // Screenshot 1: Blouse landmark and full hands without duplicate verbs or Yes dropdowns
+  const s1 = parseVoiceBill('Next order. పేరు వచ్చేసి శ్రీరాము. భుజం 4 centimeters. Sleeve ఒక 8 centimeters. కింద అరిచేయి... Blouse యొక్క పొడుగు అరిచేయి దాకా పెట్టు. Full hands, full hands ఉండాలి. Full hands 5 centimeters ఉండాలి.', ctx);
+  assert.equal(s1.customerName, 'శ్రీరామ్');
+  assert.equal(s1.fields.some((f) => f.label === 'కింద అరిచేయి'), false);
+  assert.equal(s1.fields.some((f) => f.label === 'ఉండాలి'), false);
+  const blouseLen = s1.fields.find((f) => f.key === 'plousepotuku');
+  assert.ok(blouseLen);
+  assert.equal(blouseLen.value, 'అరిచేయి దాకా');
+  assert.equal(blouseLen.isNote, true);
+
+  // Screenshot 2: Mobile number update command never becomes a dummy measurement
+  const s2 = parseVoiceBill('శ్రీరామ్ mobile number update చేయి. 9000965325.', ctx);
+  assert.equal(s2.customerName, 'శ్రీరామ్');
+  assert.equal(s2.phone, '9000965325');
+  assert.equal(s2.fields.length, 0);
+
+  // Screenshot 3: Subcategory and pronoun cleaning without Item 1: 1 cm or Pant: 1 cm
+  const s3 = parseVoiceBill('ఒక కొత్త order create చెయ్. పేరు వచ్చేసి శ్రీరామ్, number 900965325. And అతని sleeve length 4 cm, భుజం 5 cm. And pant లో, pant అనేది ఒక sub category. Pant కింద, pant నీ నుంచి అరకాళ్ళ దాకా పొడుగు ఒక 7.', ctx);
+  assert.equal(s3.customerName, 'శ్రీరామ్');
+  assert.equal(s3.phone, '900965325');
+  assert.equal(s3.fields.some((f) => f.label === 'Item 1'), false);
+  assert.equal(s3.fields.some((f) => f.label === 'Pant' && f.value === '1'), false);
+  const pantField = s3.fields.find((f) => f.subCategory === 'Pant');
+  assert.ok(pantField);
+  assert.equal(pantField.value, '7');
+
+  // Screenshot 4: 2 dresses count and qualitative style notes
+  const s4 = parseVoiceBill('Okay, ఒక కొత్త order తీసుకో. కొత్త order కి names వేయాలి. మొత్తం 2 dresses. First dress యొక్క top length 5 centimeters. నడుము length 15 centimeters. sleeve length 5 centimeters. And neck in depth, neck in depth ఉండాలి. And back side.', ctx);
+  assert.equal(s4.items.some((i) => i.name === 'Dress stitching' && i.qty === 2), true);
+  assert.equal(s4.fields.some((f) => f.label === 'Item 1'), false);
+  assert.equal(s4.fields.some((f) => f.label === 'మొత్తం'), false);
+  const dress1Fields = s4.fields.filter((f) => f.category === 'Dress 1');
+  assert.ok(dress1Fields.length >= 3);
+});
+
 
 
 

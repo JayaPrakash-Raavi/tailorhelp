@@ -15,9 +15,89 @@ export function createVoiceBillController(deps) {
     busy: false,
     loaded: false,
     pendingConfirm: null,
+    currentInvoice: null,
   };
 
   const activeBill = () => vb.bills.find((b) => b.id === vb.activeId) ?? null;
+
+  function deriveInvoiceItems(bill) {
+    if (!bill) return [];
+    if (bill.items?.length) {
+      return bill.items.map((it) => ({
+        name: it.name,
+        qty: it.qty || 1,
+        price: it.price || 0,
+      }));
+    }
+    const categories = new Set();
+    for (const f of bill.fields ?? []) {
+      if (f.category) categories.add(f.category);
+    }
+    if (categories.size > 0) {
+      return [...categories].map((cat) => ({
+        name: cat,
+        qty: 1,
+        price: 0,
+      }));
+    }
+    const labels = (bill.fields ?? []).map((f) => (f.label || '').toLowerCase());
+    if (labels.some((l) => l.includes('blouse') || l.includes('బ్లౌజ్') || l.includes('ब्लाउज') || l.includes('பிளவுஸ்'))) {
+      return [{ name: 'Blouse stitching', qty: 1, price: 350 }];
+    }
+    return [{ name: t('vbItemName'), qty: 1, price: 0 }];
+  }
+
+  function renderFieldRows(fields, changedSet) {
+    if (!fields?.length) {
+      return `<p class="muted vb-empty-fields">${esc(t('vbNoFields'))}</p>`;
+    }
+    let currentCategory = undefined;
+    let currentSubCategory = undefined;
+    const out = [];
+
+    fields.forEach((f, idx) => {
+      if (f.category !== currentCategory) {
+        currentCategory = f.category;
+        currentSubCategory = undefined;
+        if (currentCategory) {
+          const iconEmoji = currentCategory.toLowerCase().includes('blouse') ? '👚' : '👗';
+          out.push(`
+            <div class="vb-group-header">
+              <span class="vb-group-title">${iconEmoji} ${esc(currentCategory)}</span>
+            </div>
+          `);
+        }
+      }
+      if (f.subCategory !== currentSubCategory) {
+        currentSubCategory = f.subCategory;
+        if (currentSubCategory) {
+          const iconEmoji = currentSubCategory.toLowerCase().includes('pant') ? '👖' : '✂️';
+          out.push(`
+            <div class="vb-subgroup-header">
+              <span class="vb-subgroup-title">${iconEmoji} ${esc(currentSubCategory)}</span>
+            </div>
+          `);
+        }
+      }
+      out.push(`
+        <div class="vb-row${changedSet.has(f.key) ? ' changed' : ''}${f.isNote ? ' vb-row-note' : ''}" data-vb-row="${idx}">
+          <div class="vb-label-wrap">
+            <input class="vb-row-label" type="text" value="${esc(f.label)}" data-vb-col="label" aria-label="${esc(t('vbFieldLabel'))}">
+            ${f.isNote ? `<span class="vb-note-badge">${esc(t('vbStyleNote'))}</span>` : ''}
+          </div>
+          <input class="vb-row-val${f.value === '' ? ' is-empty' : ''}" type="text" value="${esc(f.value)}" data-vb-col="value" placeholder="—" aria-label="${esc(t('vbFieldValue'))}">
+          <select data-vb-col="unit" aria-label="${esc(t('unit'))}">
+            <option value=""${f.unit === '' ? ' selected' : ''}>${esc(t('vbUnitNone'))}</option>
+            <option value="cm"${f.unit === 'cm' ? ' selected' : ''}>cm</option>
+            <option value="in"${f.unit === 'in' ? ' selected' : ''}>in</option>
+          </select>
+          <button type="button" class="x-btn" data-vb-remove-row="${idx}" aria-label="${esc(t('remove'))}">${icon('x')}</button>
+        </div>
+      `);
+    });
+
+    return out.join('');
+  }
 
   const billTextSummary = (b) => {
     const lines = [b.customerName || t('customer')];
@@ -126,6 +206,9 @@ export function createVoiceBillController(deps) {
             <button type="button" class="btn primary small vb-update-mic${isCardMic ? ' listening' : ''}" data-vb-card-mic>
               ${icon('mic')}<span>${esc(t(isCardMic ? 'micListening' : 'vbUpdateVoice'))}</span>
             </button>
+            <button type="button" class="btn small primary vb-bill-btn" data-vb-open-invoice>
+              🧾 <span>${esc(t('vbGenerateBill'))}</span>
+            </button>
             <button type="button" class="btn small" data-vb-copy>${esc(t('vbCopyBill'))}</button>
             <button type="button" class="link-btn quiet danger" data-vb-delete="${b.id}"><span class="label">${esc(t('remove'))}</span></button>
           </div>
@@ -137,16 +220,7 @@ export function createVoiceBillController(deps) {
           ${b.advance > 0 ? `<span class="vb-item-chip">${esc(t('advanceAmt', { amount: num(b.advance) }))}</span>` : ''}
         </div>` : ''}
         <div class="vb-rows">
-          ${b.fields?.length ? b.fields.map((f, idx) => `<div class="vb-row${changedSet.has(f.key) ? ' changed' : ''}" data-vb-row="${idx}">
-            <input class="vb-row-label" type="text" value="${esc(f.label)}" data-vb-col="label" aria-label="${esc(t('vbFieldLabel'))}">
-            <input class="vb-row-val${f.value === '' ? ' is-empty' : ''}" type="text" value="${esc(f.value)}" data-vb-col="value" placeholder="—" aria-label="${esc(t('vbFieldValue'))}">
-            <select data-vb-col="unit" aria-label="${esc(t('unit'))}">
-              <option value=""${f.unit === '' ? ' selected' : ''}>${esc(t('vbUnitNone'))}</option>
-              <option value="cm"${f.unit === 'cm' ? ' selected' : ''}>cm</option>
-              <option value="in"${f.unit === 'in' ? ' selected' : ''}>in</option>
-            </select>
-            <button type="button" class="x-btn" data-vb-remove-row="${idx}" aria-label="${esc(t('remove'))}">${icon('x')}</button>
-          </div>`).join('') : `<p class="muted vb-empty-fields">${esc(t('vbNoFields'))}</p>`}
+          ${renderFieldRows(b.fields, changedSet)}
         </div>
         <div class="vb-card-tools">
           <button type="button" class="link-btn" data-vb-add-field>${icon('plus')}${esc(t('vbAddField'))}</button>
@@ -206,7 +280,8 @@ export function createVoiceBillController(deps) {
     if (!root) return b;
     const customerName = root.querySelector('[data-vb-prop="customerName"]')?.value.trim() || b.customerName;
     const phone = root.querySelector('[data-vb-prop="phone"]')?.value.trim() ?? b.phone;
-    const fields = $$('[data-vb-row]', root).map((row, idx) => {
+    const fields = $$('[data-vb-row]', root).map((row) => {
+      const idx = Number(row.dataset.vbRow);
       const prev = b.fields?.[idx];
       const label = row.querySelector('[data-vb-col="label"]')?.value.trim() ?? '';
       const value = row.querySelector('[data-vb-col="value"]')?.value.trim() ?? '';
@@ -216,6 +291,8 @@ export function createVoiceBillController(deps) {
         label,
         value,
         unit,
+        category: prev?.category ?? null,
+        subCategory: prev?.subCategory ?? null,
         ...(prev?.isNote ? { isNote: true } : {}),
       };
     }).filter((f) => f.label);
@@ -327,6 +404,172 @@ export function createVoiceBillController(deps) {
     }
   }
 
+  function formatInvoiceText(bill, inv) {
+    const lines = [
+      `🧾 ${t('vbInvoiceTitle')} #${bill.id}`,
+      `${t('customer')}: ${bill.customerName || t('customer')}`,
+    ];
+    if (bill.phone) lines.push(`${t('phone')}: ${fmtPhone(bill.phone)}`);
+    lines.push(`${t('date')}: ${fmtDate(bill.createdOn)}`);
+    lines.push('------------------------');
+    for (const it of inv.items) {
+      lines.push(`${it.qty}x ${it.name} — ₹${num(it.price * it.qty)}`);
+    }
+    lines.push('------------------------');
+    lines.push(`${t('vbSubtotal')}: ₹${num(inv.subtotal)}`);
+    if (inv.advance > 0) lines.push(`${t('vbAdvance')}: ₹${num(inv.advance)}`);
+    lines.push(`${t('vbBalanceDue')}: ₹${num(inv.balance)}`);
+    lines.push('------------------------');
+    lines.push('Thank you!');
+    return lines.join('\n');
+  }
+
+  function renderInvoiceModal() {
+    const inv = vb.currentInvoice;
+    if (!inv) return;
+    const b = vb.bills.find((x) => x.id === inv.billId) || activeBill();
+    if (!b) return;
+
+    inv.subtotal = inv.items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+    inv.balance = Math.max(0, inv.subtotal - (Number(inv.advance) || 0));
+
+    const body = $('#vb-invoice-body');
+    if (!body) return;
+
+    const d10 = phone10(b.phone);
+    const invoiceTxt = formatInvoiceText(b, inv);
+    const isPriceMic = getState().listening && getState().listenFor === 'vb-price';
+
+    body.innerHTML = `
+      <div class="vb-invoice-sheet">
+        <div class="sheet-head">
+          <div>
+            <h2 id="vb-invoice-title">${esc(t('vbInvoiceTitle'))} #${b.id}</h2>
+            <p class="muted sheet-lede">${esc(t('vbInvoiceSub'))}</p>
+          </div>
+          <button type="button" class="x-btn" data-vb-close-invoice>${icon('x')}</button>
+        </div>
+
+        <div class="vb-invoice-customer-summary">
+          <span class="who">👤 <strong>${esc(b.customerName || t('customer'))}</strong></span>
+          ${b.phone ? `<span class="phone">📞 ${esc(fmtPhone(b.phone))}</span>` : ''}
+          <span class="date">📅 ${esc(fmtDate(b.createdOn))}</span>
+        </div>
+
+        <div class="vb-voice-price-row">
+          <button type="button" class="btn primary small vb-voice-price-btn${isPriceMic ? ' listening' : ''}" data-vb-voice-price>
+            ${icon('mic')} <span>${esc(t(isPriceMic ? 'micListening' : 'vbSpeakPrices'))}</span>
+          </button>
+          <span class="sub muted">${esc(t('vbPriceVoicePrompt', { name: b.customerName || t('customer') }))}</span>
+        </div>
+
+        <div class="vb-invoice-table-wrap">
+          <table class="vb-invoice-table">
+            <thead>
+              <tr>
+                <th class="vb-invoice-th">${esc(t('vbItemName'))}</th>
+                <th class="vb-invoice-th" style="width: 70px;">${esc(t('vbQty'))}</th>
+                <th class="vb-invoice-th" style="width: 130px;">${esc(t('vbCost'))}</th>
+                <th style="width: 40px;"></th>
+              </tr>
+            </thead>
+            <tbody id="vb-invoice-items-body">
+              ${inv.items.map((it, idx) => `
+                <tr class="vb-invoice-row" data-vb-inv-row="${idx}">
+                  <td>
+                    <input type="text" class="vb-inv-name" value="${esc(it.name)}" data-vb-inv-col="name" placeholder="${esc(t('vbItemName'))}">
+                  </td>
+                  <td>
+                    <input type="number" class="vb-inv-qty" value="${it.qty || 1}" min="1" data-vb-inv-col="qty">
+                  </td>
+                  <td>
+                    <div class="vb-price-input-wrap">
+                      <span>₹</span>
+                      <input type="number" class="vb-inv-price" value="${it.price || 0}" min="0" data-vb-inv-col="price">
+                    </div>
+                  </td>
+                  <td>
+                    <button type="button" class="x-btn" data-vb-remove-inv-item="${idx}">${icon('x')}</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <button type="button" class="link-btn small" data-vb-add-invoice-item>+ ${esc(t('vbItemName'))}</button>
+        </div>
+
+        <div class="vb-invoice-totals">
+          <div class="vb-tot-row">
+            <span>${esc(t('vbSubtotal'))}</span>
+            <span id="vb-inv-subtotal">₹${num(inv.subtotal)}</span>
+          </div>
+          <div class="vb-tot-row">
+            <span>${esc(t('vbAdvance'))}</span>
+            <div class="vb-price-input-wrap" style="width: 120px;">
+              <span>₹</span>
+              <input type="number" id="vb-inv-advance" value="${inv.advance || 0}" min="0">
+            </div>
+          </div>
+          <div class="vb-tot-row balance">
+            <strong>${esc(t('vbBalanceDue'))}</strong>
+            <strong id="vb-inv-balance">₹${num(inv.balance)}</strong>
+          </div>
+        </div>
+
+        <div class="vb-invoice-actions">
+          <button type="button" class="btn small" data-vb-print-invoice>🖨️ Print</button>
+          <button type="button" class="btn small" data-vb-copy-invoice>📋 Copy</button>
+          ${d10.length === 10 ? `<a class="btn small wa" href="${waLink(b.phone, invoiceTxt)}" target="_blank" rel="noopener">${icon('chat')} WhatsApp</a>` : ''}
+          <button type="button" class="btn primary small" data-vb-save-invoice>${esc(t('save'))}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function openInvoiceModal(bill) {
+    if (!bill) return;
+    vb.currentInvoice = {
+      billId: bill.id,
+      items: deriveInvoiceItems(bill),
+      advance: bill.advance || 0,
+      subtotal: 0,
+      balance: 0,
+    };
+    renderInvoiceModal();
+    const dlg = $('#vb-invoice-modal');
+    if (dlg && !dlg.open) dlg.showModal();
+    const lang = getState().lang || 'te';
+    speak(t('vbPriceVoicePrompt', { name: bill.customerName || t('customer') }), { lang });
+  }
+
+  function closeInvoiceModal() {
+    const dlg = $('#vb-invoice-modal');
+    if (dlg?.open) dlg.close();
+    vb.currentInvoice = null;
+  }
+
+  async function submitVoicePricing(text) {
+    text = String(text ?? '').trim();
+    if (!text || !vb.currentInvoice) return;
+    const lang = getState().lang || 'te';
+    try {
+      const res = await api('/api/voice-bills/pricing', {
+        text,
+        items: vb.currentInvoice.items,
+      });
+      vb.currentInvoice.items = res.items;
+      if (res.advance > 0) vb.currentInvoice.advance = res.advance;
+      renderInvoiceModal();
+      const feedback = lang === 'te'
+        ? `ధరలు అప్‌డేట్ అయ్యాయి. మొత్తం ₹${num(res.total)}`
+        : `Prices updated. Total ₹${num(res.total)}`;
+      speak(feedback, { lang });
+      toast(feedback);
+    } catch (e) {
+      toast(e?.body?.message || e.message);
+    }
+  }
+
   function wire() {
     $('#vb-mic')?.addEventListener('click', () => startMic('vb'));
     $('#vb-type-form')?.addEventListener('submit', (e) => {
@@ -373,6 +616,11 @@ export function createVoiceBillController(deps) {
         return;
       }
       if (e.target.closest('[data-vb-card-mic]')) { startMic('vb-card'); return; }
+      if (e.target.closest('[data-vb-open-invoice]')) {
+        const b = readActiveFromDom();
+        openInvoiceModal(b);
+        return;
+      }
       if (e.target.closest('[data-vb-copy]')) {
         const b = readActiveFromDom();
         if (b && navigator.clipboard?.writeText) {
@@ -427,6 +675,87 @@ export function createVoiceBillController(deps) {
       }
     });
 
+    // Invoice modal event listeners
+    const invDlg = $('#vb-invoice-modal');
+    invDlg?.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-vb-close-invoice]')) {
+        closeInvoiceModal();
+        return;
+      }
+      if (e.target.closest('[data-vb-voice-price]')) {
+        startMic('vb-price');
+        return;
+      }
+      if (e.target.closest('[data-vb-add-invoice-item]')) {
+        if (vb.currentInvoice) {
+          vb.currentInvoice.items.push({ name: t('vbItemName'), qty: 1, price: 0 });
+          renderInvoiceModal();
+        }
+        return;
+      }
+      const remItem = e.target.closest('[data-vb-remove-inv-item]');
+      if (remItem && vb.currentInvoice) {
+        const idx = Number(remItem.dataset.vbRemoveInvItem);
+        vb.currentInvoice.items = vb.currentInvoice.items.filter((_, i) => i !== idx);
+        renderInvoiceModal();
+        return;
+      }
+      if (e.target.closest('[data-vb-copy-invoice]')) {
+        const b = activeBill();
+        if (b && vb.currentInvoice && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(formatInvoiceText(b, vb.currentInvoice)).catch(() => {});
+          toast(t('vbCopied'));
+        }
+        return;
+      }
+      if (e.target.closest('[data-vb-print-invoice]')) {
+        window.print();
+        return;
+      }
+      if (e.target.closest('[data-vb-save-invoice]')) {
+        const b = activeBill();
+        if (b && vb.currentInvoice) {
+          const items = vb.currentInvoice.items.map((it) => ({
+            serviceId: 99,
+            key: it.name.toLowerCase().replace(/\s+/g, '_'),
+            name: it.name,
+            qty: Number(it.qty) || 1,
+            price: Number(it.price) || 0,
+          }));
+          const advance = Number(vb.currentInvoice.advance) || 0;
+          const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+          await persistBill({ ...b, items, advance, total });
+          closeInvoiceModal();
+          toast(t('saved'));
+        }
+        return;
+      }
+    });
+
+    invDlg?.addEventListener('input', (e) => {
+      if (!vb.currentInvoice) return;
+      const row = e.target.closest('[data-vb-inv-row]');
+      if (row) {
+        const idx = Number(row.dataset.vbInvRow);
+        const item = vb.currentInvoice.items[idx];
+        if (item) {
+          const col = e.target.dataset.vbInvCol;
+          if (col === 'name') item.name = e.target.value;
+          if (col === 'qty') item.qty = Number(e.target.value) || 1;
+          if (col === 'price') item.price = Number(e.target.value) || 0;
+        }
+      }
+      if (e.target.id === 'vb-inv-advance') {
+        vb.currentInvoice.advance = Number(e.target.value) || 0;
+      }
+      vb.currentInvoice.subtotal = vb.currentInvoice.items.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+      vb.currentInvoice.balance = Math.max(0, vb.currentInvoice.subtotal - (Number(vb.currentInvoice.advance) || 0));
+      const subEl = $('#vb-inv-subtotal');
+      if (subEl) subEl.textContent = `₹${num(vb.currentInvoice.subtotal)}`;
+      const balEl = $('#vb-inv-balance');
+      if (balEl) balEl.textContent = `₹${num(vb.currentInvoice.balance)}`;
+    });
+
     // Language pill beside Sriram Changes mic shares the same language menu logic
     $('#vb-lang-pill')?.addEventListener('click', () => {
       const menu = $('#vb-lang-menu');
@@ -446,5 +775,5 @@ export function createVoiceBillController(deps) {
     });
   }
 
-  return { wire, load, render, submitSpeech };
+  return { wire, load, render, submitSpeech, submitVoicePricing };
 }

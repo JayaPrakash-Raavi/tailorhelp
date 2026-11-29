@@ -314,6 +314,7 @@ const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailo
 let voiceBills = null;
 const heard = (text) => (
   S.listenFor === 'ask' ? ask(text, { spoken: true })
+  : S.listenFor === 'vb-price' ? voiceBills?.submitVoicePricing(text)
   : (S.listenFor === 'vb' || S.listenFor === 'vb-card') ? voiceBills?.submitSpeech(text, { forceUpdate: S.listenFor === 'vb-card' })
   : understand(text, { spoken: true })
 );

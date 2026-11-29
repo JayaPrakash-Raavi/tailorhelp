@@ -52,13 +52,113 @@ const STYLE_MODIFIERS = new Set([
   // English
   'boat', 'round', 'v', 'u', 'square', 'sweetheart', 'keyhole', 'mandarin', 'chinese', 'peter',
   'puff', 'mega', 'bell', 'cap', 'sleeveless', 'cold', 'zip', 'backless', 'lining', 'piping', 'pocket', 'pockets',
+  'deep', 'depth', 'back', 'front', 'side', 'design', 'umbrella', 'straight', 'slit', 'collar', 'potli', 'tassels', 'latkan', 'plain', 'heavy',
   // Telugu
   'బోట్', 'రౌండ్', 'పఫ్', 'పైపింగ్', 'లైనింగ్', 'జిప్', 'పాకెట్', 'స్లీవ్‌లెస్',
+  'డీప్', 'లోతు', 'బ్యాక్', 'ఫ్రంట్', 'సైడ్', 'డిజైన్', 'అంబ్రెల్లా', 'స్ట్రెయిట్', 'కాలర్', 'కుచ్చులు', 'కుచ్చు', 'టాసల్స్',
   // Hindi
   'बोट', 'राउंड', 'पफ', 'पाइपिंग', 'लाइनिंग', 'ज़िप', 'जिप', 'पॉकेट', 'स्लीवलेस', 'गला',
+  'गहरा', 'डीप', 'पीछे', 'सामने', 'साइड', 'डिजाइन', 'अम्ब्रेला', 'कॉलर', 'टसल्स',
   // Tamil
   'போட்', 'ரவுண்ட்', 'பப்', 'பைப்', 'லைனிங்', 'ஜிப்', 'பாக்கெட்', 'ஸ்லீவ்லெஸ்', 'கழுத்து',
+  'ஆழமான', 'டீப்', 'பின்புறம்', 'முன்புறம்', 'சைடு', 'டிசைன்', 'காலர்',
 ].map(normalize));
+
+const PRONOUN_FILLERS = new Set([
+  // Telugu
+  'అతని', 'అతడి', 'ఆమె', 'ఆవిడ', 'నా', 'మా', 'వారి', 'తన',
+  // Hindi
+  'उसका', 'उसकी', 'उसके', 'इसका', 'इसकी', 'इसके', 'उनका', 'उनकी', 'मेरा', 'हमारा',
+  // Tamil
+  'அவன்', 'அவள்', 'அவரது', 'என்', 'எங்கள்', 'அவனுடைய',
+  // English
+  'his', 'her', 'their', 'my', 'our', 'its',
+].map(normalize));
+
+const GENITIVE_MARKERS = new Set([
+  // Telugu
+  'యొక్క', 'యొక',
+  // Hindi
+  'का', 'की', 'के',
+  // Tamil
+  'இன்', 'உடைய',
+  // English
+  "'s", 'of',
+].map(normalize));
+
+const TOTAL_QTY_WORDS = new Set([
+  'మొత్తం', 'మొత్తము', 'టోటల్', 'total', 'all', 'kul', 'कुल', 'पूरा', 'மொத்தம்', 'முழுவதும்',
+].map(normalize));
+
+const NUMBER_ONE_WORDS = new Set([
+  '1', 'one', 'a', 'an', 'ఒక', 'ఒకటి', 'ఒకరు', 'एक', 'ஒரு', 'ஒன்று',
+].map(normalize));
+
+const ORDER_INTRO_FILLERS = new Set([
+  'okay', 'ok', 'yes', 'సరే', 'హలో', 'నమస్కారం', 'theek', 'hai', 'சரி', 'வணக்கம்',
+].map(normalize));
+
+const ORDER_START_VERBS = new Set([
+  // English
+  'create', 'take', 'start', 'make', 'add', 'begin', 'open',
+  // Telugu
+  'తీసుకో', 'తీసుకోండి', 'చేయి', 'చెయ్', 'క్రియేట్', 'చేయండి', 'చెయ్యి', 'వేయాలి', 'రాయి', 'రాయండి', 'రాసుకో', 'రాసుకోండి',
+  // Hindi
+  'बनाओ', 'बनाएं', 'लो', 'लीजिए', 'डालो', 'करो', 'लिखो', 'शुरू',
+  // Tamil
+  'எடு', 'எடுங்கள்', 'போடு', 'செய்', 'பண்ணு', 'எழுது', 'ஆரம்பி',
+].map(normalize));
+
+const ORDINAL_MAP = {
+  // 1st
+  'first': 1, '1st': 1, 'ఒకటో': 1, 'మొదటి': 1, 'ఫస్ట్': 1, 'पहला': 1, 'முதல்': 1, 'ஒன்றாவது': 1,
+  // 2nd
+  'second': 2, '2nd': 2, 'రెండో': 2, 'రెండవ': 2, 'సెకండ్': 2, 'రెండు': 2, 'दूसरा': 2, 'இரண்டாவது': 2,
+  // 3rd
+  'third': 3, '3rd': 3, 'మూడో': 3, 'మూడవ': 3, 'తీస్రా': 3, 'மூன்றாவது': 3,
+};
+
+const GARMENT_PLURALS_MAP = {
+  'dresses': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'dress': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'డ్రెస్సులు': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'డ్రెస్సెస్': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'డ్రెస్': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'ड्रेस': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'ड्रेसेस': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'டிரஸ்': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'டிரஸ்கள்': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'உடைகள்': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'blouses': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'blouse': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'బ్లౌజులు': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'బ్లౌజ్': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'ब्लाउज': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'பிளவுஸ்கள்': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'பிளவுஸ்': { key: 'blouse', name: 'Blouse stitching', price: 350 },
+  'sarees': { key: 'saree', name: 'Saree work', price: 150 },
+  'saree': { key: 'saree', name: 'Saree work', price: 150 },
+  'చీరలు': { key: 'saree', name: 'Saree work', price: 150 },
+  'చీర': { key: 'saree', name: 'Saree work', price: 150 },
+  'साड़ी': { key: 'saree', name: 'Saree work', price: 150 },
+  'साड़ियां': { key: 'saree', name: 'Saree work', price: 150 },
+  'சேலைகள்': { key: 'saree', name: 'Saree work', price: 150 },
+  'சேலை': { key: 'saree', name: 'Saree work', price: 150 },
+  'pants': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'pant': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'ప్యాంట్లు': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'ప్యాంట్': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'पैंट': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'பேண்ட்கள்': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'பேண்ட்': { key: 'pant', name: 'Pant stitching', price: 550 },
+  'shirts': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'shirt': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'షర్టులు': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'షర్ట్': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'शर्ट': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'சட்டைகள்': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'சட்டை': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+};
 
 const GLUE_WORDS = new Set([
   // Telugu
@@ -525,17 +625,27 @@ function extractCustomer(tokens, customers, services, used) {
 }
 
 function consumeOrderCues(tokens, used) {
-  for (let i = 0; i < Math.min(tokens.length, 6); i++) {
+  for (let i = 0; i < Math.min(tokens.length, 12); i++) {
     if (used.has(i)) continue;
     const t0 = tokens[i].norm;
-    const t1 = tokens[i + 1]?.norm;
-    if (ORDER_PRE_WORDS.has(t0) && ORDER_START_WORDS.has(t1)) {
-      used.add(i);
-      used.add(i + 1);
-      return true;
-    }
-    if (ORDER_START_WORDS.has(t0) && (i === 0 || ORDER_PRE_WORDS.has(tokens[i - 1]?.norm))) {
-      used.add(i);
+    if (ORDER_START_WORDS.has(t0) || (ORDER_PRE_WORDS.has(t0) && ORDER_START_WORDS.has(tokens[i + 1]?.norm))) {
+      const startIdx = ORDER_START_WORDS.has(t0) ? i : i + 1;
+      const cl = tokens[startIdx].clause;
+      used.add(startIdx);
+      // Consume backwards within the same clause (e.g., "Okay, ఒక కొత్త order")
+      for (let b = startIdx - 1; b >= 0 && tokens[b].clause === cl; b--) {
+        const bn = tokens[b].norm;
+        if (ORDER_PRE_WORDS.has(bn) || NUMBER_ONE_WORDS.has(bn) || ORDER_INTRO_FILLERS.has(bn) || GLUE_WORDS.has(bn)) {
+          used.add(b);
+        } else break;
+      }
+      // Consume forwards within the same clause (e.g., "order తీసుకో", "order create చెయ్", "order కి names వేయాలి")
+      for (let f = startIdx + 1; f < tokens.length && tokens[f].clause === cl; f++) {
+        const fn = tokens[f].norm;
+        if (ORDER_START_VERBS.has(fn) || GLUE_WORDS.has(fn) || ['name', 'names', 'పేర్లు', 'పేరు', 'नाम', 'பெயர்'].includes(fn)) {
+          used.add(f);
+        } else break;
+      }
       return true;
     }
   }
@@ -561,8 +671,9 @@ function fieldKeyFor(label) {
 }
 
 function formatLabel(rawWords) {
-  const joined = rawWords.join(' ').trim();
+  let joined = rawWords.join(' ').trim();
   if (!joined) return 'Field';
+  joined = joined.replace(/\bనీ\s+నుంచి\b/g, 'Knee నుంచి');
   return /^[a-z]/.test(joined) ? joined[0].toUpperCase() + joined.slice(1) : joined;
 }
 
@@ -594,12 +705,46 @@ function extractAdvance(tokens, used) {
 
 function extractItems(tokens, services, used) {
   const norms = tokens.map((x) => x.norm);
+  const items = [];
+
+  // Pass 0: explicit garment counts like "మొత్తం 2 dresses", "total 3 blouses", "2 dresses"
+  for (let i = 0; i < tokens.length; i++) {
+    if (used.has(i)) continue;
+    const cl = tokens[i].clause;
+    let qtyIdx = -1;
+    let totalPrefixIdx = -1;
+    if (TOTAL_QTY_WORDS.has(norms[i])) {
+      totalPrefixIdx = i;
+      if (i + 1 < tokens.length && !used.has(i + 1) && tokens[i + 1].clause === cl && isNum(norms[i + 1])) {
+        qtyIdx = i + 1;
+      }
+    } else if (isNum(norms[i]) && Number(norms[i]) >= 1 && Number(norms[i]) <= 50) {
+      qtyIdx = i;
+    }
+    if (qtyIdx >= 0) {
+      const gIdx = qtyIdx + 1;
+      if (gIdx < tokens.length && !used.has(gIdx) && tokens[gIdx].clause === cl) {
+        const gn = norms[gIdx];
+        const gDef = GARMENT_PLURALS_MAP[gn] || GARMENT_PLURALS_MAP[tokens[gIdx].raw.toLowerCase()];
+        if (gDef) {
+          const qty = Number(norms[qtyIdx]);
+          if (totalPrefixIdx >= 0) used.add(totalPrefixIdx);
+          used.add(qtyIdx);
+          used.add(gIdx);
+          const s = services.find((sv) => sv.key === gDef.key) || { id: 99, key: gDef.key, name_en: gDef.name, price: gDef.price };
+          const prev = items.find((x) => x.key === gDef.key);
+          if (prev) prev.qty += qty;
+          else items.push({ serviceId: s.id, key: gDef.key, name: gDef.name, price: s.price || gDef.price, qty });
+        }
+      }
+    }
+  }
+
   const hits = [];
   for (const s of services) {
     for (const h of findKw(norms, prepare(s.keywords))) hits.push({ s, h });
   }
   hits.sort((a, b) => a.h.i - b.h.i || b.h.n - a.h.n);
-  const items = [];
   const consumed = new Set();
   for (const { s, h } of hits) {
     if ([...Array(h.n).keys()].some((k) => used.has(h.i + k) || consumed.has(h.i + k))) continue;
@@ -610,7 +755,7 @@ function extractItems(tokens, services, used) {
     // Only treat as billed item if qty spoken, addon kind, or followed by stitching keyword (not compound "blouse length 14").
     const hasQty = before >= 0 || (afterNum >= 0 && Number(norms[afterNum]) >= 1 && Number(norms[afterNum]) <= 20 && !ITEM_MEAS_STOP.has(norms[afterNum + 1] ?? ''));
     const nextTok = norms[h.i + h.n] ?? '';
-    const explicitStitch = ['stitching', 'stitch', 'కుట్టు', 'सिलाई'].some((w) => nextTok.includes(w));
+    const explicitStitch = ['stitching', 'stitch', 'కుట్టు', 'సందడి', 'సెలాయి', 'कुट्टु', 'सिलाई', 'தையல்'].some((w) => nextTok.includes(w) || (tokens[h.i + h.n]?.raw ?? '').includes(w));
     if (!hasQty && s.kind !== 'addon' && !explicitStitch) continue;
     if (nextIsMeas && !hasQty) continue;
 
@@ -624,6 +769,9 @@ function extractItems(tokens, services, used) {
     }
     for (let k = h.i; k < h.i + h.n; k++) { used.add(k); consumed.add(k); }
     if (explicitStitch) used.add(h.i + h.n);
+    if (h.i > 0 && ['saree', 'చీర', 'साड़ी', 'சேலை'].includes(norms[h.i - 1])) {
+      used.add(h.i - 1);
+    }
     const prev = items.find((x) => x.serviceId === s.id);
     if (prev) prev.qty += qty;
     else items.push({ serviceId: s.id, key: s.key, name: s.name_en, price: s.price, qty });
@@ -641,6 +789,8 @@ function upsertField(fields, next) {
       label: next.value !== '' ? next.label : fields[idx].label,
       value: next.value !== '' ? next.value : fields[idx].value,
       unit: next.unit || fields[idx].unit,
+      category: next.category || fields[idx].category,
+      subCategory: next.subCategory || fields[idx].subCategory,
       isNote: next.isNote ?? fields[idx].isNote,
     };
     return;
@@ -648,9 +798,111 @@ function upsertField(fields, next) {
   fields.push(next);
 }
 
+function matchCategoryAndSubcategory(words, usedIdx = [], used = null) {
+  let category = null;
+  let subCategory = null;
+
+  if (words.length >= 2) {
+    const w0 = normalize(words[0]);
+    const w1 = normalize(words[1]);
+    const ord0 = ORDINAL_MAP[w0];
+    const isGarment1 = ['dress', 'blouse', 'kurti', 'pant', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ప్యాంట్', 'ड्रेस', 'ब्लाउज', 'டிரஸ்'].includes(w1);
+    if (ord0 && isGarment1) {
+      category = `Dress ${ord0}`;
+      if (used && usedIdx.length >= 2) { used.add(usedIdx.shift()); used.add(usedIdx.shift()); }
+      words.splice(0, 2);
+    } else if (['dress', 'blouse', 'kurti', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ'].includes(w0) && isNum(w1)) {
+      category = `Dress ${w1}`;
+      if (used && usedIdx.length >= 2) { used.add(usedIdx.shift()); used.add(usedIdx.shift()); }
+      words.splice(0, 2);
+    }
+  }
+
+  if (words.length >= 1) {
+    const s0 = normalize(words[0]);
+    if (['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்'].includes(s0)) {
+      subCategory = 'Top';
+      if (words.length > 1) {
+        if (used && usedIdx.length >= 1) used.add(usedIdx.shift());
+        words.shift();
+      }
+    } else if (['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్'].includes(s0)) {
+      subCategory = 'Pant';
+      if (words.length > 1) {
+        if (used && usedIdx.length >= 1) used.add(usedIdx.shift());
+        words.shift();
+      }
+    }
+  }
+
+  // Strip possessive markers and pronouns
+  while (words.length > 1 && (
+    GLUE_WORDS.has(normalize(words[0]))
+    || PRONOUN_FILLERS.has(normalize(words[0]))
+    || GENITIVE_MARKERS.has(normalize(words[0]))
+  )) {
+    if (used && usedIdx.length) used.add(usedIdx.shift());
+    words.shift();
+  }
+
+  return { category, subCategory };
+}
+
 function extractFields(tokens, used) {
   const fields = [];
   const usedUnits = [];
+  const clauseCategory = new Map();
+  const clauseSubCategory = new Map();
+
+  // Clause-by-clause container & declaration pre-pass
+  const clauseMap = new Map();
+  for (let i = 0; i < tokens.length; i++) {
+    const cl = tokens[i].clause;
+    if (!clauseMap.has(cl)) clauseMap.set(cl, []);
+    clauseMap.get(cl).push(i);
+  }
+
+  for (const [cl, indices] of clauseMap.entries()) {
+    const unUsedIndices = indices.filter((idx) => !used.has(idx));
+    if (!unUsedIndices.length) continue;
+    const clNorms = unUsedIndices.map((idx) => tokens[idx].norm);
+
+    // 1) Explicit category/subcategory declaration: "pant అనేది ఒక sub category", "top is a sub category"
+    const hasCategoryWord = clNorms.some((n) => ['category', 'subcategory', 'విభాగం', 'వర్గం'].some((w) => n.includes(w)));
+    if (hasCategoryWord) {
+      if (clNorms.some((n) => ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్'].includes(n))) {
+        clauseSubCategory.set(cl, 'Pant');
+      } else if (clNorms.some((n) => ['top', 'టాప్', 'కుర్తా', 'कुर्ता'].includes(n))) {
+        clauseSubCategory.set(cl, 'Top');
+      }
+      for (const idx of unUsedIndices) used.add(idx);
+      continue;
+    }
+
+    // 2) Heading-only container clause like "Pant కింద", "Under pant", "Top కింద"
+    if (clNorms.length <= 3 && clNorms.some((n) => ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்'].includes(n))
+      && clNorms.some((n) => ['కింద', 'లో', 'under', 'in', 'के नीचे'].includes(n))) {
+      clauseSubCategory.set(cl, 'Pant');
+      for (const idx of unUsedIndices) used.add(idx);
+      continue;
+    }
+  }
+
+  const getCategoryForClause = (cl) => {
+    let cat = null;
+    for (let c = 0; c <= cl; c++) {
+      if (clauseCategory.has(c)) cat = clauseCategory.get(c);
+    }
+    return cat;
+  };
+
+  const getSubCategoryForClause = (cl) => {
+    let sub = null;
+    for (let c = 0; c <= cl; c++) {
+      if (clauseSubCategory.has(c)) sub = clauseSubCategory.get(c);
+    }
+    return sub;
+  };
 
   // Pass 1: numbered measurements / values anywhere in remaining tokens.
   for (let k = 0; k < tokens.length; k++) {
@@ -694,10 +946,14 @@ function extractFields(tokens, used) {
       revIndices.push(j);
       j--;
     }
-    // Trim leading non-semantic fillers from the front of the label ("the waist" -> "waist")
+    // Trim leading non-semantic fillers, pronouns, and genitive markers from the front of the label
     const labelRaw = revRaw.reverse();
     const labelIdx = revIndices.reverse();
-    while (labelRaw.length > 1 && GLUE_WORDS.has(normalize(labelRaw[0]))) {
+    while (labelRaw.length > 1 && (
+      GLUE_WORDS.has(normalize(labelRaw[0]))
+      || PRONOUN_FILLERS.has(normalize(labelRaw[0]))
+      || GENITIVE_MARKERS.has(normalize(labelRaw[0]))
+    )) {
       used.add(labelIdx.shift());
       labelRaw.shift();
     }
@@ -715,9 +971,26 @@ function extractFields(tokens, used) {
     for (const ix of labelIdx) used.add(ix);
     used.add(k);
 
+    const catInfo = matchCategoryAndSubcategory(labelRaw, labelIdx, used);
+    if (catInfo.category) clauseCategory.set(cl, catInfo.category);
+    if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
+
+    // Never keep empty or meaningless "Item 1" if tokens[k] was a stray 1 from order cues
+    if (!labelRaw.length && Number(tokens[k].norm) === 1) {
+      continue;
+    }
+
     const label = labelRaw.length ? formatLabel(labelRaw) : `Item ${fields.length + 1}`;
     const key = fieldKeyFor(label);
-    upsertField(fields, { key, label, value: tokens[k].norm, unit, pos: labelIdx[0] ?? k });
+    upsertField(fields, {
+      key,
+      label,
+      value: tokens[k].norm,
+      unit,
+      category: getCategoryForClause(cl),
+      subCategory: getSubCategoryForClause(cl),
+      pos: labelIdx[0] ?? k,
+    });
   }
 
   // Pass 1.5: Qualitative / descriptive landmark measurements across all 4 languages
@@ -776,6 +1049,11 @@ function extractFields(tokens, used) {
       for (const ix of revIndices) used.add(ix);
 
       const labelRaw = revRaw.reverse();
+      const labelIdx = revIndices.reverse();
+      const catInfo = matchCategoryAndSubcategory(labelRaw, labelIdx, used);
+      if (catInfo.category) clauseCategory.set(cl, catInfo.category);
+      if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
+
       const label = labelRaw.length ? formatLabel(labelRaw) : 'Descriptive Note';
       const key = fieldKeyFor(label);
       upsertField(fields, {
@@ -783,6 +1061,8 @@ function extractFields(tokens, used) {
         label,
         value: targetValue,
         unit: '',
+        category: getCategoryForClause(cl),
+        subCategory: getSubCategoryForClause(cl),
         isNote: true,
         pos: revIndices[0] ?? k,
       });
@@ -829,6 +1109,11 @@ function extractFields(tokens, used) {
       for (const ix of revIndices) used.add(ix);
 
       const labelRaw = revRaw.reverse();
+      const labelIdx = revIndices.reverse();
+      const catInfo = matchCategoryAndSubcategory(labelRaw, labelIdx, used);
+      if (catInfo.category) clauseCategory.set(cl, catInfo.category);
+      if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
+
       const label = labelRaw.length ? formatLabel(labelRaw) : 'Descriptive Note';
       const key = fieldKeyFor(label);
       upsertField(fields, {
@@ -836,6 +1121,8 @@ function extractFields(tokens, used) {
         label,
         value: targetValue,
         unit: '',
+        category: getCategoryForClause(cl),
+        subCategory: getSubCategoryForClause(cl),
         isNote: true,
         pos: revIndices[0] ?? lmIdx,
       });
@@ -868,7 +1155,12 @@ function extractFields(tokens, used) {
     );
     if (isMetaCommand) continue;
 
-    const label = formatLabel(span.map((x) => x.raw));
+    const rawWords = span.map((x) => x.raw);
+    const catInfo = matchCategoryAndSubcategory(rawWords, [], null);
+    if (catInfo.category) clauseCategory.set(cl, catInfo.category);
+    if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
+
+    const label = formatLabel(rawWords);
     const key = fieldKeyFor(label);
     // Avoid duplicate or prefix matches (e.g. "Full hands" and "Full hands 5 cm")
     if (fields.some((f) => f.key === key || (f.value !== '' && f.key.startsWith(key)) || (f.value !== '' && key.startsWith(f.key)))) continue;
@@ -881,6 +1173,8 @@ function extractFields(tokens, used) {
       label,
       value: looksLikeMeasureLabel ? '' : 'Yes',
       unit: '',
+      category: getCategoryForClause(cl),
+      subCategory: getSubCategoryForClause(cl),
       pos: firstPos,
       ...(looksLikeMeasureLabel ? {} : { isNote: true }),
     });
@@ -999,6 +1293,8 @@ export function mergeVoiceBill(existing, parsed) {
         label: nf.value !== '' ? nf.label : fields[idx].label,
         value: nf.value !== '' ? nf.value : fields[idx].value,
         unit: nf.unit || fields[idx].unit,
+        category: nf.category ?? fields[idx].category,
+        subCategory: nf.subCategory ?? fields[idx].subCategory,
         isNote: nf.isNote ?? fields[idx].isNote,
       };
       changedKeys.push(fields[idx].key);
@@ -1033,4 +1329,116 @@ export function mergeVoiceBill(existing, parsed) {
     spoken,
     changedKeys,
   };
+}
+
+// Parses spoken pricing statements (e.g. "Dress 1 500, Dress 2 450, advance 200")
+// into structured item costs and advance across English, Telugu, Hindi, and Tamil.
+export function parseVoicePricing(text, targetItems = []) {
+  if (!text || typeof text !== 'string') {
+    const items = (targetItems ?? []).map((it) => ({
+      name: it.name || it.label || 'Item',
+      qty: Number(it.qty) || 1,
+      price: Number(it.price) || 0,
+    }));
+    const subtotal = items.reduce((s, it) => s + it.qty * it.price, 0);
+    return { items, advance: 0, subtotal, total: subtotal, balance: subtotal };
+  }
+
+  const tokens = tokenizeClauses(text, []);
+  const used = new Set();
+  const norms = tokens.map((x) => x.norm);
+
+  // 1. Advance extraction: check advance cues
+  let advance = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (used.has(i)) continue;
+    const isAdvCue = ['advance', 'అడ్వాన్స్', 'एडवांस', 'அட்வான்ஸ்', 'ముందస్తు', 'முன்பணம்', 'अग्रिम'].some((w) => norms[i].includes(w) || (tokens[i].raw ?? '').includes(w));
+    if (isAdvCue) {
+      let numIdx = -1;
+      for (let j = i + 1; j < Math.min(tokens.length, i + 4); j++) {
+        if (!used.has(j) && isNum(norms[j]) && Number(norms[j]) >= 1) {
+          numIdx = j;
+          break;
+        }
+      }
+      if (numIdx < 0) {
+        for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+          if (!used.has(j) && isNum(norms[j]) && Number(norms[j]) >= 1) {
+            numIdx = j;
+            break;
+          }
+        }
+      }
+      if (numIdx >= 0) {
+        advance = Math.round(Number(norms[numIdx]));
+        used.add(i);
+        used.add(numIdx);
+        break;
+      }
+    }
+  }
+
+  // 2. Clone target items
+  const items = (targetItems ?? []).map((it) => ({
+    name: it.name || it.label || 'Item',
+    qty: Number(it.qty) || 1,
+    price: Number(it.price) || 0,
+  }));
+
+  // Named item matching (e.g. "Dress 1 500", "Dress 2 450", "Blouse 350", "Fall 100")
+  for (let idx = 0; idx < items.length; idx++) {
+    const it = items[idx];
+    const n = normalize(it.name);
+    for (let i = 0; i < tokens.length; i++) {
+      if (used.has(i)) continue;
+      const tok = norms[i];
+      const matched = n.includes(tok) || tok.includes(n)
+        || (tok === 'dress' && n.includes('dress'))
+        || (tok === 'blouse' && n.includes('blouse'))
+        || (tok === 'fall' && n.includes('fall'))
+        || (tok === 'falls' && n.includes('fall'));
+      if (matched) {
+        let numIdx = -1;
+        for (let j = i + 1; j < Math.min(tokens.length, i + 4); j++) {
+          if (!used.has(j) && isNum(norms[j]) && Number(norms[j]) >= 10) {
+            numIdx = j;
+            break;
+          }
+        }
+        if (numIdx >= 0) {
+          it.price = Math.round(Number(norms[numIdx]));
+          used.add(i);
+          used.add(numIdx);
+          break;
+        }
+      }
+    }
+  }
+
+  // Fallback: assign remaining numbers sequentially to items that still have price === 0
+  const remainingNumbers = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (!used.has(i) && isNum(norms[i]) && Number(norms[i]) >= 10) {
+      remainingNumbers.push({ idx: i, val: Math.round(Number(norms[i])) });
+    }
+  }
+
+  let remIdx = 0;
+  for (const it of items) {
+    if (it.price === 0 && remIdx < remainingNumbers.length) {
+      it.price = remainingNumbers[remIdx].val;
+      used.add(remainingNumbers[remIdx].idx);
+      remIdx++;
+    }
+  }
+
+  if (advance === 0 && remIdx < remainingNumbers.length) {
+    advance = remainingNumbers[remIdx].val;
+  }
+
+  const subtotal = items.reduce((s, it) => s + it.qty * it.price, 0);
+  const total = subtotal;
+  const balance = Math.max(0, total - advance);
+
+  return { items, advance, subtotal, total, balance };
 }
