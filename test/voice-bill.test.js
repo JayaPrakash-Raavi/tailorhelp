@@ -325,6 +325,32 @@ test('All 4 user screenshot scenarios parse without dummy or corrupted fields', 
   assert.ok(dress1Fields.length >= 3);
 });
 
+test('Spoken measurements without amounts and unparsed tailoring notes are captured in notes section', () => {
+  const b = parseVoiceBill('శ్రీరామ్, sleeve 5 cm, knee length, కస్టమర్ లైనింగ్ ఇచ్చారు, జిప్ క్వాలిటీ బాగుండాలి', ctx);
+  assert.equal(b.customerName, 'శ్రీరామ్');
+
+  // Sleeve has amount 5 cm
+  const sleeve = b.fields.find((f) => f.key.startsWith('sleeve'));
+  assert.ok(sleeve);
+  assert.equal(sleeve.value, '5');
+  assert.equal(sleeve.unit, 'cm');
+
+  // Knee length was spoken without an amount: added with empty value and cm unit for user to fill
+  const knee = b.fields.find((f) => f.key.startsWith('knee_length'));
+  assert.ok(knee);
+  assert.equal(knee.value, '');
+  assert.equal(knee.unit, 'cm');
+
+  // Unrecognized tailoring instructions added as notes
+  const lining = b.fields.find((f) => f.label.includes('లైనింగ్'));
+  assert.ok(lining);
+  assert.equal(lining.isNote, true);
+
+  const zip = b.fields.find((f) => f.label.includes('జిప్'));
+  assert.ok(zip);
+  assert.equal(zip.isNote, true);
+});
+
 
 
 

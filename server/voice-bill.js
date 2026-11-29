@@ -29,7 +29,7 @@ const PHONE_CUES = new Set([
   // Hindi
   'फोन', 'फ़ोन', 'मोबाइल', 'नंबर', 'सम्पर्क', 'संपर्क', 'वाट्सएप', 'सेल',
   // Tamil
-  'போன்', 'நம்பர்', 'எண்', 'தொலைபேசி', 'செல்பேசி', 'கைபேசி', 'வாட்ஸ்அப்',
+  'போன்', 'நம்பர்', 'எண்', 'தொலைபேசி', 'செல்பேசி', 'கைபேசி', 'வாட்ஸ்அப்', 'மொபைல்',
 ].map(normalize));
 
 const INTRO_PRE = new Set([
@@ -92,11 +92,11 @@ const REQUIREMENT_VERBS = new Set([
   // Telugu
   'పెట్టొచ్చు', 'పెట్టచ్చు', 'పెట్టాలి', 'పెట్టు', 'ఉండాలి', 'ఉండొచ్చు', 'చేయాలి', 'చేయొచ్చు', 'వేయాలి', 'ఉంచాలి', 'రాయాలి', 'చూడాలి',
   // Hindi
-  'होना चाहिए', 'रखना', 'लगाना', 'देना', 'सकते हैं', 'सकता है',
+  'होना चाहिए', 'होना', 'होनी', 'होने', 'चाहिए', 'रखना', 'लगाना', 'देना', 'सकते हैं', 'सकता है',
   // Tamil
-  'வேண்டும்', 'வைக்கலாம்', 'போடலாம்', 'இருக்க வேண்டும்',
+  'வேண்டும்', 'வேணும்', 'வைக்கலாம்', 'போடலாம்', 'இருக்க வேண்டும்', 'இருக்க', 'இருக்கணும்',
   // English
-  'put', 'need', 'should', 'can put', 'have to',
+  'put', 'need', 'should', 'can put', 'have to', 'be',
 ].map(normalize));
 
 const EXPLANATION_CUES = new Set([
@@ -599,9 +599,6 @@ function extractCustomer(tokens, customers, services, used) {
       if (INTRO_KEYS.has(n)) { sawKey = true; j++; continue; }
       if (INTRO_PRE.has(n)) { j++; continue; }
       if (sawKey && GLUE_WORDS.has(n)) { j++; continue; }
-      if (!sawKey && tokens[i].norm === 'కస్టమర్' || tokens[i].norm === 'customer') {
-        if (GLUE_WORDS.has(n)) { sawKey = true; j++; continue; }
-      }
       break;
     }
     if (!sawKey || j >= tokens.length || used.has(j) || tokens[j].clause !== cl) continue;
@@ -819,6 +816,11 @@ function upsertField(fields, next) {
   const subKey = next.subCategory ? `_${fieldKeyFor(next.subCategory)}` : '';
   const key = `${next.key}${catKey}${subKey}`;
   const item = { ...next, key };
+
+  // Don't add stutters or duplicates of already captured landmark / note values (e.g. "అరిచేయి" when "అరిచేయి దాకా" exists)
+  if (item.isNote && fields.some((f) => f.value && typeof f.value === 'string' && (f.value === item.label || f.value.includes(item.label)))) {
+    return;
+  }
 
   const idx = fields.findIndex((f) => f.key === item.key);
   if (idx >= 0) {
@@ -1247,16 +1249,26 @@ function extractFields(tokens, used) {
     const isStyleNote = cleanedSpan.some((x) => STYLE_MODIFIERS.has(x.norm));
     const looksLikeMeasureLabel = !isStyleNote
       && cleanedSpan.some((x) => MEASURE_WORD_PREPARED.some(({ p }) => findKw([x.norm], p).length > 0) || EXTRA_PART_HINTS.has(x.norm));
-    if (!isStyleNote && !looksLikeMeasureLabel) continue;
+    const isUnrecognizedNote = !isStyleNote && !looksLikeMeasureLabel;
+
+    // Skip if it's purely a single intro filler, glue word, or order cue
+    if (isUnrecognizedNote && cleanedSpan.length === 1 && (
+      ORDER_INTRO_FILLERS.has(cleanedSpan[0].norm)
+      || GLUE_WORDS.has(cleanedSpan[0].norm)
+      || ORDER_START_WORDS.has(cleanedSpan[0].norm)
+      || ORDER_PRE_WORDS.has(cleanedSpan[0].norm)
+      || PRONOUN_FILLERS.has(cleanedSpan[0].norm)
+    )) continue;
+
     upsertField(fields, {
       key,
       label,
-      value: explanationVal || (looksLikeMeasureLabel ? '' : 'Yes'),
-      unit: '',
+      value: explanationVal || (looksLikeMeasureLabel || isUnrecognizedNote ? '' : 'Yes'),
+      unit: looksLikeMeasureLabel ? 'cm' : '',
       category: getCategoryForClause(cl),
       subCategory: getSubCategoryForClause(cl),
       pos: firstPos,
-      ...(looksLikeMeasureLabel ? {} : { isNote: true }),
+      isNote: isStyleNote || isUnrecognizedNote,
     });
   }
 

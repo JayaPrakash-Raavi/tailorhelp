@@ -330,6 +330,8 @@ const en = {
   vbBalanceDue: "Balance Due",
   vbPriceVoicePrompt: "Please state the prices for {name}'s bill.",
   vbStyleNote: "Style Note",
+  vbNotesSection: "Notes & Special Requests",
+  vbUnmeasuredField: "Fill measurement",
 };
 
 const te = {
@@ -643,6 +645,8 @@ const te = {
   vbBalanceDue: "బాకీ",
   vbPriceVoicePrompt: "{name} గారి బిల్లు కోసం ధరలు చెప్పండి.",
   vbStyleNote: "స్టైల్ సూచన",
+  vbNotesSection: "గమనికలు & ప్రత్యేక సూచనలు",
+  vbUnmeasuredField: "కొలత నమోదు చేయండి",
 };
 
 const hi = {
@@ -953,6 +957,8 @@ const hi = {
   vbBalanceDue: "बकाया",
   vbPriceVoicePrompt: "{name} के बिल के लिए कीमतें बताएं।",
   vbStyleNote: "स्टाइल नोट",
+  vbNotesSection: "नोट्स और विशेष निर्देश",
+  vbUnmeasuredField: "माप दर्ज करें",
 };
 
 const ta = {
@@ -1263,6 +1269,8 @@ const ta = {
   vbBalanceDue: "மீதி",
   vbPriceVoicePrompt: "{name} பில்லுக்கான கட்டணத்தைச் சொல்லுங்கள்.",
   vbStyleNote: "வடிவமைப்பு குறிப்பு",
+  vbNotesSection: "குறிப்புகள் மற்றும் சிறப்பு வழிமுறைகள்",
+  vbUnmeasuredField: "அளவை உள்ளிடவும்",
 };
 
 const STRINGS = { en, te, hi, ta };
