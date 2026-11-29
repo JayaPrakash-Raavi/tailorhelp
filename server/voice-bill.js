@@ -67,12 +67,47 @@ const STYLE_MODIFIERS = new Set([
 const PRONOUN_FILLERS = new Set([
   // Telugu
   'అతని', 'అతడి', 'ఆమె', 'ఆవిడ', 'నా', 'మా', 'వారి', 'తన',
+  'దానికి', 'దీనికి', 'దాని', 'దీని', 'వాటికి', 'వీటికి', 'అతనికి', 'ఆమెకు', 'తనకు',
   // Hindi
   'उसका', 'उसकी', 'उसके', 'इसका', 'इसकी', 'इसके', 'उनका', 'उनकी', 'मेरा', 'हमारा',
+  'उसको', 'इसको', 'उसमें', 'इसमें',
   // Tamil
-  'அவன்', 'அவள்', 'அவரது', 'என்', 'எங்கள்', 'அவனுடைய',
+  'அவன்', 'அவள்', 'அவரது', 'என்', 'எங்கள்', 'அவனுடைய', 'அதற்கு', 'இதற்கு', 'அதன்', 'இதன்',
   // English
-  'his', 'her', 'their', 'my', 'our', 'its',
+  'his', 'her', 'their', 'my', 'our', 'its', 'that', 'this',
+].map(normalize));
+
+const FILLER_QUALIFIERS = new Set([
+  // Telugu
+  'కొంచెం', 'కొంచం', 'ఏదైనా', 'కొద్దిగా', 'ఒకవేళ', 'వీలైతే', 'ప్లస్', 'కూడా', 'plus',
+  // Hindi
+  'थोड़ा', 'कुछ', 'भी', 'प्लस',
+  // Tamil
+  'கொஞ்சம்', 'ஏதாவது', 'கூட',
+  // English
+  'some', 'any', 'a little', 'slightly', 'plus', 'also',
+].map(normalize));
+
+const REQUIREMENT_VERBS = new Set([
+  // Telugu
+  'పెట్టొచ్చు', 'పెట్టచ్చు', 'పెట్టాలి', 'పెట్టు', 'ఉండాలి', 'ఉండొచ్చు', 'చేయాలి', 'చేయొచ్చు', 'వేయాలి', 'ఉంచాలి', 'రాయాలి', 'చూడాలి',
+  // Hindi
+  'होना चाहिए', 'रखना', 'लगाना', 'देना', 'सकते हैं', 'सकता है',
+  // Tamil
+  'வேண்டும்', 'வைக்கலாம்', 'போடலாம்', 'இருக்க வேண்டும்',
+  // English
+  'put', 'need', 'should', 'can put', 'have to',
+].map(normalize));
+
+const EXPLANATION_CUES = new Set([
+  // Telugu
+  'అంటే', 'అంటేనే', 'ante', 'antene',
+  // Hindi
+  'मतलब', 'matlab', 'यानी',
+  // Tamil
+  'அதாவது', 'athavathu',
+  // English
+  'meaning', 'that is', 'ie',
 ].map(normalize));
 
 const GENITIVE_MARKERS = new Set([
@@ -780,22 +815,27 @@ function extractItems(tokens, services, used) {
 }
 
 function upsertField(fields, next) {
-  const idx = fields.findIndex((f) => f.key === next.key);
+  const catKey = next.category ? `_${fieldKeyFor(next.category)}` : '';
+  const subKey = next.subCategory ? `_${fieldKeyFor(next.subCategory)}` : '';
+  const key = `${next.key}${catKey}${subKey}`;
+  const item = { ...next, key };
+
+  const idx = fields.findIndex((f) => f.key === item.key);
   if (idx >= 0) {
     // Only overwrite a populated value if the new one actually has a value (never wipe "4" with a trailing stutter fragment).
-    if (next.value === '' && fields[idx].value !== '') return;
+    if (item.value === '' && fields[idx].value !== '') return;
     fields[idx] = {
       ...fields[idx],
-      label: next.value !== '' ? next.label : fields[idx].label,
-      value: next.value !== '' ? next.value : fields[idx].value,
-      unit: next.unit || fields[idx].unit,
-      category: next.category || fields[idx].category,
-      subCategory: next.subCategory || fields[idx].subCategory,
-      isNote: next.isNote ?? fields[idx].isNote,
+      label: item.value !== '' ? item.label : fields[idx].label,
+      value: item.value !== '' ? item.value : fields[idx].value,
+      unit: item.unit || fields[idx].unit,
+      category: item.category || fields[idx].category,
+      subCategory: item.subCategory || fields[idx].subCategory,
+      isNote: item.isNote ?? fields[idx].isNote,
     };
     return;
   }
-  fields.push(next);
+  fields.push(item);
 }
 
 function matchCategoryAndSubcategory(words, usedIdx = [], used = null) {
@@ -1145,8 +1185,17 @@ function extractFields(tokens, used) {
       used.add(i);
       i++;
     }
-    while (span.length && GLUE_WORDS.has(span[0].norm)) span.shift();
-    while (span.length && GLUE_WORDS.has(span.at(-1).norm)) span.pop();
+    while (span.length && (
+      GLUE_WORDS.has(span[0].norm)
+      || PRONOUN_FILLERS.has(span[0].norm)
+      || GENITIVE_MARKERS.has(span[0].norm)
+      || FILLER_QUALIFIERS.has(span[0].norm)
+    )) span.shift();
+    while (span.length && (
+      GLUE_WORDS.has(span.at(-1).norm)
+      || REQUIREMENT_VERBS.has(span.at(-1).norm)
+      || FILLER_QUALIFIERS.has(span.at(-1).norm)
+    )) span.pop();
     if (!span.length) continue;
 
     // Never convert pure metadata commands (e.g. "mobile number update చేయి", "phone number update kardo") into dummy fields
@@ -1155,7 +1204,38 @@ function extractFields(tokens, used) {
     );
     if (isMetaCommand) continue;
 
-    const rawWords = span.map((x) => x.raw);
+    // Strip internal conversational filler words (e.g. "కొంచెం ఏదైనా") and verbs from style labels
+    const cleanedSpan = span.filter((x, sIdx) => {
+      if (sIdx === 0) return true;
+      if (FILLER_QUALIFIERS.has(x.norm) || REQUIREMENT_VERBS.has(x.norm)) return false;
+      return true;
+    });
+    if (!cleanedSpan.length) continue;
+
+    // Check if the immediately following clause explains this style note (e.g. ", అంటే threads like structure పెట్టాలి")
+    let explanationVal = null;
+    let nextIdx = i;
+    while (nextIdx < tokens.length && tokens[nextIdx].clause === cl + 1) {
+      if (EXPLANATION_CUES.has(tokens[nextIdx].norm)) {
+        const explTokens = [];
+        let e = nextIdx + 1;
+        while (e < tokens.length && tokens[e].clause === cl + 1) {
+          if (!REQUIREMENT_VERBS.has(tokens[e].norm)) {
+            explTokens.push(tokens[e]);
+          }
+          used.add(e);
+          e++;
+        }
+        used.add(nextIdx);
+        while (explTokens.length && GLUE_WORDS.has(explTokens[0].norm)) explTokens.shift();
+        while (explTokens.length && GLUE_WORDS.has(explTokens.at(-1).norm)) explTokens.pop();
+        if (explTokens.length) explanationVal = explTokens.map((x) => x.raw).join(' ');
+        break;
+      }
+      nextIdx++;
+    }
+
+    const rawWords = cleanedSpan.map((x) => x.raw);
     const catInfo = matchCategoryAndSubcategory(rawWords, [], null);
     if (catInfo.category) clauseCategory.set(cl, catInfo.category);
     if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
@@ -1164,14 +1244,14 @@ function extractFields(tokens, used) {
     const key = fieldKeyFor(label);
     // Avoid duplicate or prefix matches (e.g. "Full hands" and "Full hands 5 cm")
     if (fields.some((f) => f.key === key || (f.value !== '' && f.key.startsWith(key)) || (f.value !== '' && key.startsWith(f.key)))) continue;
-    const isStyleNote = span.some((x) => STYLE_MODIFIERS.has(x.norm));
+    const isStyleNote = cleanedSpan.some((x) => STYLE_MODIFIERS.has(x.norm));
     const looksLikeMeasureLabel = !isStyleNote
-      && span.some((x) => MEASURE_WORD_PREPARED.some(({ p }) => findKw([x.norm], p).length > 0) || EXTRA_PART_HINTS.has(x.norm));
+      && cleanedSpan.some((x) => MEASURE_WORD_PREPARED.some(({ p }) => findKw([x.norm], p).length > 0) || EXTRA_PART_HINTS.has(x.norm));
     if (!isStyleNote && !looksLikeMeasureLabel) continue;
     upsertField(fields, {
       key,
       label,
-      value: looksLikeMeasureLabel ? '' : 'Yes',
+      value: explanationVal || (looksLikeMeasureLabel ? '' : 'Yes'),
       unit: '',
       category: getCategoryForClause(cl),
       subCategory: getSubCategoryForClause(cl),
