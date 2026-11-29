@@ -1065,16 +1065,30 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 }
 
 .vb-row-note {
-  grid-template-columns: auto minmax(0, 1.4fr) minmax(88px, .7fr) 36px !important;
-  background: #fbf7ee;
+  grid-template-columns: minmax(0, 1.4fr) minmax(88px, .7fr) 76px 36px !important;
+  background: var(--hover);
+  border: 1px solid var(--line);
   border-radius: var(--r-ctl);
-  padding: 8px 12px !important;
+  padding: 8px 10px !important;
   margin: 4px 0;
 }
+.vb-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vb-label-wrap input {
+  flex: 1;
+  min-width: 0;
+}
 .vb-note-badge {
-  font-size: 13px;
-  font-weight: 600;
-  color: #8b5cf6;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c3aed;
+  background: #ede9fe;
+  padding: 2px 7px;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
