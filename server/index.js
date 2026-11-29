@@ -6,7 +6,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
-import { parseVoiceBill, mergeVoiceBill } from './voice-bill.js';
+import { parseVoiceBill, mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
@@ -688,6 +688,8 @@ const routes = {
           label: String(f?.label ?? '').trim().slice(0, 60),
           value: String(f?.value ?? '').trim().slice(0, 80),
           unit: ['cm', 'in', ''].includes(f?.unit) ? f.unit : '',
+          ...(f?.category ? { category: String(f.category).slice(0, 40) } : {}),
+          ...(f?.subCategory ? { subCategory: String(f.subCategory).slice(0, 40) } : {}),
           ...(f?.isNote ? { isNote: true } : {}),
         })).filter((f) => f.label)
       : existing.fields;
@@ -707,6 +709,12 @@ const routes = {
     if (!Number.isInteger(id) || !db.getVoiceBill(id)) throw new Problem(400, 'missing', { fields: ['order'] });
     db.deleteVoiceBill(id);
     return { bills: db.listVoiceBills() };
+  },
+  'POST /api/voice-bills/pricing': async (req) => {
+    const body = await json(req);
+    const text = String(body?.text ?? '').trim().slice(0, 1000);
+    const items = Array.isArray(body?.items) ? body.items : [];
+    return parseVoicePricing(text, items);
   },
   'POST /api/parse': async (req) => understand(await json(req)),
   'POST /api/commit': async (req) => {

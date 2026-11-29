@@ -318,6 +318,18 @@ const en = {
   vbUpdatedVoice: "Updated {name}'s order details.",
   vbCreatedVoice: "Created a new order for {name}.",
   vbInitialVoicePrompt: "Do you want to create a new order or update an existing order?",
+  vbGenerateBill: "Bill / Invoice",
+  vbInvoiceTitle: "Customer Invoice",
+  vbInvoiceSub: "Stitching items & charges only (measurements hidden for customer)",
+  vbItemName: "Item / Garment",
+  vbQty: "Qty",
+  vbCost: "Cost (₹)",
+  vbSpeakPrices: "Speak Prices",
+  vbSubtotal: "Subtotal",
+  vbAdvance: "Advance Paid",
+  vbBalanceDue: "Balance Due",
+  vbPriceVoicePrompt: "Please state the prices for {name}'s bill.",
+  vbStyleNote: "Style Note",
 };
 
 const te = {
@@ -619,6 +631,18 @@ const te = {
   vbUpdatedVoice: "{name} గారి ఆర్డర్ వివరాలు అప్డేట్ చేశాను.",
   vbCreatedVoice: "{name} గారికి కొత్త ఆర్డర్ క్రియేట్ చేశాను.",
   vbInitialVoicePrompt: "కొత్త ఆర్డర్ తీసుకోవాలా లేదా ఉన్న ఆర్డర్ మార్చాలా?",
+  vbGenerateBill: "బిల్లు రసీదు",
+  vbInvoiceTitle: "కస్టమర్ బిల్లు",
+  vbInvoiceSub: "కుట్టు వివరాలు & ఛార్జీలు మాత్రమే (కొలతలు దాచబడ్డాయి)",
+  vbItemName: "దుస్తులు / ఐటమ్",
+  vbQty: "సంఖ్య",
+  vbCost: "ధర (₹)",
+  vbSpeakPrices: "ధరలు చెప్పండి",
+  vbSubtotal: "మొత్తం",
+  vbAdvance: "అడ్వాన్స్",
+  vbBalanceDue: "బాకీ",
+  vbPriceVoicePrompt: "{name} గారి బిల్లు కోసం ధరలు చెప్పండి.",
+  vbStyleNote: "స్టైల్ సూచన",
 };
 
 const hi = {
@@ -917,6 +941,18 @@ const hi = {
   vbUpdatedVoice: "{name} के ऑर्डर विवरण अपडेट कर दिए गए हैं।",
   vbCreatedVoice: "{name} के लिए नया ऑर्डर बना दिया गया है।",
   vbInitialVoicePrompt: "क्या आप नया ऑर्डर बनाना चाहते हैं या मौजूदा ऑर्डर बदलना चाहते हैं?",
+  vbGenerateBill: "बिल रसीद",
+  vbInvoiceTitle: "ग्राहक बिल",
+  vbInvoiceSub: "केवल सिलाई विवरण और शुल्क (नाप छिपाए गए हैं)",
+  vbItemName: "कपड़ा / आइटम",
+  vbQty: "मात्रा",
+  vbCost: "मूल्य (₹)",
+  vbSpeakPrices: "कीमतें बोलें",
+  vbSubtotal: "कुल",
+  vbAdvance: "अग्रिम",
+  vbBalanceDue: "बकाया",
+  vbPriceVoicePrompt: "{name} के बिल के लिए कीमतें बताएं।",
+  vbStyleNote: "स्टाइल नोट",
 };
 
 const ta = {
@@ -1215,6 +1251,18 @@ const ta = {
   vbUpdatedVoice: "{name} இன் ஆர்டர் விவரங்கள் மாற்றப்பட்டன.",
   vbCreatedVoice: "{name} க்கு புதிய ஆர்டர் உருவாக்கப்பட்டது.",
   vbInitialVoicePrompt: "புதிய ஆர்டர் எடுக்க வேண்டுமா அல்லது இருக்கும் ஆர்டரை மாற்ற வேண்டுமா?",
+  vbGenerateBill: "பில் ரசீது",
+  vbInvoiceTitle: "வாடிக்கையாளர் பில்",
+  vbInvoiceSub: "தையல் விவரங்கள் மற்றும் கட்டணங்கள் மட்டுமே (அளவுகள் மறைக்கப்பட்டுள்ளன)",
+  vbItemName: "ஆடை / பொருள்",
+  vbQty: "எண்ணிக்கை",
+  vbCost: "விலை (₹)",
+  vbSpeakPrices: "கட்டணம் சொல்லுங்கள்",
+  vbSubtotal: "மொத்தம்",
+  vbAdvance: "முன்பணம்",
+  vbBalanceDue: "மீதி",
+  vbPriceVoicePrompt: "{name} பில்லுக்கான கட்டணத்தைச் சொல்லுங்கள்.",
+  vbStyleNote: "வடிவமைப்பு குறிப்பு",
 };
 
 const STRINGS = { en, te, hi, ta };

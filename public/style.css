@@ -1036,4 +1036,168 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 }
 .vb-confirm-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 
+/* Sriram Changes: Categories, Subcategories, Notes & Invoice Modal */
+.vb-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-top: 12px;
+  border-radius: var(--r-ctl);
+  background: var(--wine-soft);
+  color: var(--wine-ink);
+  font-weight: 700;
+  font-size: 15px;
+}
+.vb-group-header .vb-group-icon { font-size: 16px; }
+
+.vb-subgroup-header {
+  display: inline-block;
+  padding: 2px 10px;
+  margin: 8px 0 4px 8px;
+  border-radius: var(--r-chip);
+  background: var(--hover);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+
+.vb-row-note {
+  grid-template-columns: auto minmax(0, 1.4fr) minmax(88px, .7fr) 36px !important;
+  background: #fbf7ee;
+  border-radius: var(--r-ctl);
+  padding: 8px 12px !important;
+  margin: 4px 0;
+}
+.vb-note-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: #8b5cf6;
+  white-space: nowrap;
+}
+
+/* Invoice Dialog */
+.vb-invoice-dialog {
+  max-width: 600px;
+  width: calc(100vw - 32px);
+  padding: 0;
+  border-radius: var(--r-surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .2);
+}
+.vb-invoice-sheet {
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+.vb-invoice-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.vb-invoice-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.vb-invoice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  font-size: 14px;
+  padding: 10px 14px;
+  background: var(--hover);
+  border-radius: var(--r-ctl);
+}
+.vb-voice-price-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--wine-soft);
+  border-radius: var(--r-ctl);
+}
+.vb-invoice-items-table {
+  display: grid;
+  gap: 8px;
+}
+.vb-invoice-th {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 64px 100px 36px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.vb-invoice-rows-list {
+  display: grid;
+  gap: 6px;
+}
+.vb-invoice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 64px 100px 36px;
+  gap: 8px;
+  align-items: center;
+}
+.vb-invoice-row input {
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  font-size: 14px;
+}
+.vb-price-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.vb-price-input-wrap .currency {
+  position: absolute;
+  left: 8px;
+  font-weight: 600;
+  color: var(--muted);
+  pointer-events: none;
+}
+.vb-price-input-wrap input {
+  padding-left: 20px;
+  font-weight: 700;
+}
+.vb-invoice-totals {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--hover);
+  border-radius: var(--r-ctl);
+  font-size: 15px;
+}
+.vb-tot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vb-tot-row.balance {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  color: var(--wine-ink);
+  font-size: 17px;
+}
+.vb-invoice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+
 
