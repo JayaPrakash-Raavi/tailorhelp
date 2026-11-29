@@ -1,4 +1,4 @@
-// Sriram Changes tab: mic-first dynamic customer bill & custom fields UI.
+// Voice Bill tab: mic-first dynamic customer bill & custom fields UI.
 
 export function createVoiceBillController(deps) {
   const {
@@ -214,7 +214,7 @@ export function createVoiceBillController(deps) {
           </div>
         </div>
         ${b.spoken ? `<p class="vb-heard">${esc(t('heard'))}: <q>${esc(b.spoken)}</q></p>` : ''}
-        ${b.refinedText ? `<div class="vb-refined"><span class="vb-refined-tag">✨ ${esc(t('vbRefinedLabel'))}</span><pre class="vb-refined-body">${esc(b.refinedText)}</pre></div>` : ''}
+        ${b.refinedText ? `<div class="vb-refined"><span class="vb-refined-tag">${b.refinedBy ? `✨ ${esc(t('vbRefinedLabel'))}` : esc(t('vbSummaryLabel'))}</span><pre class="vb-refined-body">${esc(b.refinedText)}</pre></div>` : ''}
         ${b.items?.length || b.dueDate || b.advance > 0 ? `<div class="vb-items-strip">
           ${(b.items ?? []).map((it) => `<span class="vb-item-chip">${esc(it.qty)}× ${esc(it.name)} — ₹${num(it.price * it.qty)}</span>`).join('')}
           ${b.dueDate ? `<span class="vb-item-chip">${esc(t('readyOnDate', { date: fmtDate(b.dueDate) }))}</span>` : ''}
@@ -468,10 +468,10 @@ export function createVoiceBillController(deps) {
           <table class="vb-invoice-table">
             <thead>
               <tr>
-                <th class="vb-invoice-th">${esc(t('vbItemName'))}</th>
-                <th class="vb-invoice-th" style="width: 70px;">${esc(t('vbQty'))}</th>
-                <th class="vb-invoice-th" style="width: 130px;">${esc(t('vbCost'))}</th>
-                <th style="width: 40px;"></th>
+                <th>${esc(t('vbItemName'))}</th>
+                <th class="vb-col-qty">${esc(t('vbQty'))}</th>
+                <th class="vb-col-price">${esc(t('vbCost'))}</th>
+                <th class="vb-col-x"><span class="sr-only">${esc(t('remove'))}</span></th>
               </tr>
             </thead>
             <tbody id="vb-invoice-items-body">
@@ -485,7 +485,7 @@ export function createVoiceBillController(deps) {
                   </td>
                   <td>
                     <div class="vb-price-input-wrap">
-                      <span>₹</span>
+                      <span class="currency">₹</span>
                       <input type="number" class="vb-inv-price" value="${it.price || 0}" min="0" data-vb-inv-col="price">
                     </div>
                   </td>
@@ -507,7 +507,7 @@ export function createVoiceBillController(deps) {
           <div class="vb-tot-row">
             <span>${esc(t('vbAdvance'))}</span>
             <div class="vb-price-input-wrap" style="width: 120px;">
-              <span>₹</span>
+              <span class="currency">₹</span>
               <input type="number" id="vb-inv-advance" value="${inv.advance || 0}" min="0">
             </div>
           </div>
@@ -757,7 +757,7 @@ export function createVoiceBillController(deps) {
       if (balEl) balEl.textContent = `₹${num(vb.currentInvoice.balance)}`;
     });
 
-    // Language pill beside Sriram Changes mic shares the same language menu logic
+    // Language pill beside the Voice Bill mic shares the same language menu logic
     $('#vb-lang-pill')?.addEventListener('click', () => {
       const menu = $('#vb-lang-menu');
       menu.hidden = !menu.hidden;

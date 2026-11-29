@@ -71,6 +71,8 @@ addColumn('history', 'order_id', 'INTEGER');
 addColumn('services', 'wear', "TEXT NOT NULL DEFAULT 'all'");
 addColumn('services', 'fields', "TEXT NOT NULL DEFAULT '[]'");
 addColumn('voice_bills', 'refined_text', "TEXT NOT NULL DEFAULT ''");
+// Which model wrote the summary ('gemini', 'sarvam', 'ollama'), or '' when the built-in rules did.
+addColumn('voice_bills', 'refined_by', "TEXT NOT NULL DEFAULT ''");
 
 export const photoDir = path.join(dataDir, 'photos');
 mkdirSync(photoDir, { recursive: true });
@@ -305,6 +307,7 @@ const mapVoiceBill = (r) => r && {
   total: r.total,
   spoken: r.spoken,
   refinedText: r.refined_text || '',
+  refinedBy: r.refined_by || '',
   createdOn: r.created_on,
   updatedAt: r.updated_at,
 };
@@ -333,10 +336,10 @@ export function syncVoiceCustomer(name, phone) {
   return createCustomer(cleanName, cleanPhone);
 }
 
-export function createVoiceBill({ customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText, today }) {
+export function createVoiceBill({ customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText, refinedBy, today }) {
   const id = Number(db.prepare(`
-    INSERT INTO voice_bills (customer_id, customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, refined_text, created_on)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO voice_bills (customer_id, customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, refined_text, refined_by, created_on)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     customerId ?? null,
     String(customerName ?? '').trim().slice(0, 80),
@@ -348,15 +351,16 @@ export function createVoiceBill({ customerId, customerName, phone, fields, items
     Number(total) || 0,
     String(spoken ?? '').slice(0, 2500),
     String(refinedText ?? '').slice(0, 2500),
+    String(refinedBy ?? '').slice(0, 20),
     today,
   ).lastInsertRowid);
   return getVoiceBill(id);
 }
 
-export function updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText }) {
+export function updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText, refinedBy }) {
   db.prepare(`
     UPDATE voice_bills
-    SET customer_id = ?, customer_name = ?, phone = ?, fields_json = ?, items_json = ?, due_date = ?, advance = ?, total = ?, spoken = ?, refined_text = COALESCE(?, refined_text), updated_at = datetime('now')
+    SET customer_id = ?, customer_name = ?, phone = ?, fields_json = ?, items_json = ?, due_date = ?, advance = ?, total = ?, spoken = ?, refined_text = COALESCE(?, refined_text), refined_by = COALESCE(?, refined_by), updated_at = datetime('now')
     WHERE id = ?
   `).run(
     customerId ?? null,
@@ -369,6 +373,7 @@ export function updateVoiceBill(id, { customerId, customerName, phone, fields, i
     Number(total) || 0,
     String(spoken ?? '').slice(0, 2500),
     refinedText !== undefined ? String(refinedText ?? '').slice(0, 2500) : null,
+    refinedBy !== undefined ? String(refinedBy ?? '').slice(0, 20) : null,
     id,
   );
   return getVoiceBill(id);

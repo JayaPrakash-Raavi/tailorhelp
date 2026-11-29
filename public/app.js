@@ -310,7 +310,7 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
-// Where the mic's words go: the Counter's card, the Ask thread, or Sriram Changes voice bill.
+// Where the mic's words go: the Counter's card, the Ask thread, or the Voice Bill tab.
 let voiceBills = null;
 const heard = (text) => (
   S.listenFor === 'ask' ? ask(text, { spoken: true })
@@ -607,7 +607,7 @@ function renderHeader() {
     : sriram ? t('vbSub')
       : S.data && S.tab === 'orders' ? ordersSub() : '';
   $('#money-today').hidden = !counter || !S.data;
-  // On the counter and Sriram Changes tabs the mic's own language button is the one to use
+  // On the Counter and Voice Bill tabs the mic's own language button is the one to use
   $('#lang-wrap').hidden = counter || sriram;
 }
 
