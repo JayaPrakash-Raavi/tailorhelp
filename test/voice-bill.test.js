@@ -372,6 +372,24 @@ test('Spoken measurements without amounts and unparsed tailoring notes are captu
   assert.equal(zip.isNote, true);
 });
 
+test('Sarita multi-item Telugu speech does not double-count dresses or create bare garment/measurement dummy rows', () => {
+  const b = parseVoiceBill(
+    'Okay, ఒక కొత్త order తీసుకో. పేరు వచ్చేసి Sarita. మొత్తం 2 dress-లు, ఒక చీర. చీర plus blouse కూడా. 2 dress-లు measurements. First dress-కి top వచ్చేసి నడుము 4 cm. భుజాలు కొంచెం ఆదితో పోలిస్తే, వాళ్ళు ఇచ్చిన ఆదితో పోలిస్తే కొంచెం tight-గా ఉండాలి. And neck deep ఉండాలి. Dress యొక్క back side design thread thread.',
+    ctx,
+  );
+  assert.equal(b.customerName, 'Sarita');
+  assert.equal(b.isNewOrder, true);
+  // 2 dress-లు + "2 dress-లు measurements" must stay qty 2, never 4!
+  const dressItem = b.items.find((i) => i.key === 'churidar');
+  assert.ok(dressItem);
+  assert.equal(dressItem.qty, 2);
+  // Bare garment/meta headers must never become empty field rows
+  assert.equal(b.fields.some((f) => ['చీర', 'Blouse', 'Measurements', 'Top'].includes(f.label)), false);
+  // Stutter "thread thread" collapses and leading "Dress యొక్క" is stripped
+  assert.equal(b.fields.some((f) => f.label === 'Back side design thread'), true);
+  assert.ok(b.refinedText.includes('Sarita'));
+});
+
 
 
 

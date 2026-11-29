@@ -6,10 +6,11 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
-import { parseVoiceBill, mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
+import { mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
+import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig } from './ai-refiner.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
-import { transcribeSarvam, synthesizeSarvam, sarvamSet, verifyWithSarvam } from './sarvam.js';
+import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 import { canon } from './text.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -42,7 +43,7 @@ const state = () => ({
   tailors: db.listTailors(),
   owner: { pinSet: Boolean(db.getSetting('owner_pin')) },
   collectedToday: db.paymentsOn(db.localToday()),
-  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet() },
+  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable() },
 });
 
 // The phone's own date is "today", so a phone a few hours ahead of the shop computer still agrees
@@ -617,38 +618,12 @@ const routes = {
   },
   'POST /api/voice-bills': async (req) => {
     const body = await json(req);
-    const text = String(body?.text ?? '').trim().slice(0, 1000);
+    const text = String(body?.text ?? '').trim().slice(0, 2500);
     if (!text) throw new Problem(400, 'nothing_to_save');
     const day = today(body);
     const ctx = { customers: db.listCustomers(), services: db.listServices(), today: day };
-    let parsed = parseVoiceBill(text, ctx);
-
-    // AI agent verification pipeline: if Sarvam AI is configured, verify and refine complex conversational structures
-    if (sarvamSet()) {
-      try {
-        const aiVerified = await verifyWithSarvam(text, parsed, ctx);
-        if (aiVerified && typeof aiVerified === 'object') {
-          if (aiVerified.customerName && typeof aiVerified.customerName === 'string') {
-            parsed.customerName = aiVerified.customerName.trim();
-          }
-          if (aiVerified.phone && /^\d{10}$/.test(String(aiVerified.phone).replace(/\D/g, ''))) {
-            parsed.phone = String(aiVerified.phone).replace(/\D/g, '').slice(-10);
-          }
-          if (Array.isArray(aiVerified.fields) && aiVerified.fields.length) {
-            for (const af of aiVerified.fields) {
-              const match = parsed.fields.find((rf) => rf.label.toLowerCase() === String(af.label).toLowerCase());
-              if (match) {
-                if (af.value && !match.value) match.value = String(af.value);
-                if (af.isNote) match.isNote = true;
-                if (af.category && !match.category) match.category = String(af.category);
-              }
-            }
-          }
-        }
-      } catch {
-        // Fallback safely to rule engine
-      }
-    }
+    // Stage 1 + Stage 2: AI refines noisy multilingual speech into clean lines, then converts to structured bill form (falls back smoothly to built-in rules)
+    const parsed = await refineVoiceBill(text, ctx);
 
     const mode = body?.mode === 'update' ? 'update' : 'create';
     const targetId = Number(body?.billId);
@@ -834,5 +809,7 @@ server.listen(PORT, () => {
   console.log(`TailorHelp is running on http://localhost:${PORT}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   console.log(`  local AI (Ollama):      ${localAiSet() ? 'on' : 'not set, rules only'}`);
+  const refiner = getAiRefinerConfig();
   console.log(`  Sarvam speech (cloud):  ${sarvamSet() ? `on (${process.env.SARVAM_MODEL || 'saaras:v4'})` : 'not set'}`);
+  console.log(`  AI speech refiner:      ${refiner ? `on (${refiner.kind}: ${refiner.model})` : 'not set, built-in rules'}`);
 });
