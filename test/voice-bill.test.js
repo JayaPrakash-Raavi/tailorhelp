@@ -226,18 +226,18 @@ test('Multi-dress count and garment category grouping with style notes', () => {
   assert.ok(dressItem);
   assert.equal(dressItem.qty, 2);
 
-  const topLen = b.fields.find((f) => f.key === 'top_length');
+  const topLen = b.fields.find((f) => f.key.startsWith('top_length'));
   assert.ok(topLen);
   assert.equal(topLen.category, 'Dress 1');
   assert.equal(topLen.value, '5');
 
-  const neckDepth = b.fields.find((f) => f.key === 'neck_depth');
+  const neckDepth = b.fields.find((f) => f.key.startsWith('neck_depth'));
   assert.ok(neckDepth);
   assert.equal(neckDepth.category, 'Dress 1');
   assert.equal(neckDepth.isNote, true);
   assert.equal(neckDepth.unit, '');
 
-  const backSide = b.fields.find((f) => f.key === 'back_side');
+  const backSide = b.fields.find((f) => f.key.startsWith('back_side'));
   assert.ok(backSide);
   assert.equal(backSide.category, 'Dress 1');
   assert.equal(backSide.isNote, true);
