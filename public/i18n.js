@@ -312,6 +312,12 @@ const en = {
   vbExample2: "Sriram, knee length వచ్చేసి sleeve four centimeters, నడుము ఐదు centimeters లు, భుజం ఏడు centimeters",
   vbExample3: "update collar 15 cm, నడుము 6 cm, back neck 8 cm",
   vbDeleteConfirm: "Tap again to delete",
+  vbAskDuplicate: "{name} already has an existing order (#{id}). Would you like to update the existing order, or create a new order?",
+  vbBtnUpdateOrder: "Update Order #{id}",
+  vbBtnNewOrder: "Create New Order",
+  vbUpdatedVoice: "Updated {name}'s order details.",
+  vbCreatedVoice: "Created a new order for {name}.",
+  vbInitialVoicePrompt: "Do you want to create a new order or update an existing order?",
 };
 
 const te = {
@@ -607,6 +613,12 @@ const te = {
   vbExample2: "Sriram, knee length వచ్చేసి sleeve four centimeters, నడుము ఐదు centimeters లు, భుజం ఏడు centimeters",
   vbExample3: "update collar 15 cm, నడుము 6 cm, back neck 8 cm",
   vbDeleteConfirm: "తొలగించడానికి మళ్ళీ నొక్కండి",
+  vbAskDuplicate: "{name} గారి ఆర్డర్ (#{id}) ఇప్పటికే ఉంది. ఉన్న ఆర్డర్ మార్చమంటారా, లేదా కొత్త ఆర్డర్ తీసుకోవాలా?",
+  vbBtnUpdateOrder: "ఉన్న ఆర్డర్ (#{id}) మార్చు",
+  vbBtnNewOrder: "కొత్త ఆర్డర్ తీసుకో",
+  vbUpdatedVoice: "{name} గారి ఆర్డర్ వివరాలు అప్డేట్ చేశాను.",
+  vbCreatedVoice: "{name} గారికి కొత్త ఆర్డర్ క్రియేట్ చేశాను.",
+  vbInitialVoicePrompt: "కొత్త ఆర్డర్ తీసుకోవాలా లేదా ఉన్న ఆర్డర్ మార్చాలా?",
 };
 
 const hi = {
@@ -899,6 +911,12 @@ const hi = {
   vbEmpty: "ऊपर माइक दबाकर बोलिए — ग्राहक का बिल यहीं दिखाई देगा।",
   vbNoFields: "अभी कोई नाप नहीं। जोड़ने के लिए \"बोलकर अपडेट करें\" या \"नया फ़ील्ड जोड़ें\" दबाएं।",
   vbDeleteConfirm: "हटाने के लिए फिर दबाएं",
+  vbAskDuplicate: "{name} का ऑर्डर (#{id}) पहले से मौजूद है। क्या आप मौजूदा ऑर्डर बदलना चाहते हैं या नया ऑर्डर बनाना चाहते हैं?",
+  vbBtnUpdateOrder: "मौजूदा ऑर्डर (#{id}) बदलें",
+  vbBtnNewOrder: "नया ऑर्डर बनाएं",
+  vbUpdatedVoice: "{name} के ऑर्डर विवरण अपडेट कर दिए गए हैं।",
+  vbCreatedVoice: "{name} के लिए नया ऑर्डर बना दिया गया है।",
+  vbInitialVoicePrompt: "क्या आप नया ऑर्डर बनाना चाहते हैं या मौजूदा ऑर्डर बदलना चाहते हैं?",
 };
 
 const ta = {
@@ -1191,6 +1209,12 @@ const ta = {
   vbEmpty: "மேலே உள்ள மைக்கை தட்டி பேசுங்கள் — பில் இங்கே வரும்.",
   vbNoFields: "அளவுகள் இல்லை. சேர்க்க \"குரலால் மாற்று\" அல்லது \"புதிய புலம் சேர்\" தட்டவும்.",
   vbDeleteConfirm: "நீக்க மீண்டும் தட்டவும்",
+  vbAskDuplicate: "{name} இன் ஆர்டர் (#{id}) ஏற்கனவே உள்ளது. இருக்கும் ஆர்டரை மாற்ற வேண்டுமா அல்லது புதிய ஆர்டர் எடுக்க வேண்டுமா?",
+  vbBtnUpdateOrder: "இருக்கும் ஆர்டர் (#{id}) மாற்று",
+  vbBtnNewOrder: "புதிய ஆர்டர் எடு",
+  vbUpdatedVoice: "{name} இன் ஆர்டர் விவரங்கள் மாற்றப்பட்டன.",
+  vbCreatedVoice: "{name} க்கு புதிய ஆர்டர் உருவாக்கப்பட்டது.",
+  vbInitialVoicePrompt: "புதிய ஆர்டர் எடுக்க வேண்டுமா அல்லது இருக்கும் ஆர்டரை மாற்ற வேண்டுமா?",
 };
 
 const STRINGS = { en, te, hi, ta };

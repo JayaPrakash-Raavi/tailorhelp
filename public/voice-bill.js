@@ -3,7 +3,7 @@
 export function createVoiceBillController(deps) {
   const {
     $, $$, api, toast, t, esc, num, fmtDate, fmtPhone, waLink, icon, phone10, todayISO,
-    getState, startMic, closeLangMenus, onCustomers,
+    getState, startMic, closeLangMenus, onCustomers, speak, hush,
   } = deps;
 
   const vb = {
@@ -14,6 +14,7 @@ export function createVoiceBillController(deps) {
     changedKeys: [],
     busy: false,
     loaded: false,
+    pendingConfirm: null,
   };
 
   const activeBill = () => vb.bills.find((b) => b.id === vb.activeId) ?? null;
@@ -71,6 +72,29 @@ export function createVoiceBillController(deps) {
   function renderActive() {
     const el = $('#vb-active');
     if (!el) return;
+    if (vb.pendingConfirm) {
+      el.innerHTML = `
+        <div class="vb-confirm-card" id="vb-confirm-card">
+          <div class="vb-confirm-head">
+            ${icon('help')}
+            <span class="vb-confirm-title">${esc(vb.pendingConfirm.customerName || t('customer'))}</span>
+          </div>
+          <p class="vb-confirm-prompt">${esc(vb.pendingConfirm.promptText)}</p>
+          <div class="vb-confirm-actions">
+            <button type="button" class="btn primary" data-vb-confirm-choice="update">
+              ${icon('pencil')} <span>${esc(t('vbBtnUpdateOrder', { id: vb.pendingConfirm.existingBillId }))}</span>
+            </button>
+            <button type="button" class="btn secondary" data-vb-confirm-choice="create">
+              ${icon('plus')} <span>${esc(t('vbBtnNewOrder'))}</span>
+            </button>
+            <button type="button" class="btn quiet" data-vb-confirm-choice="cancel">
+              ${esc(t('cancel'))}
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
     const b = activeBill();
     if (!b) {
       el.innerHTML = `<div class="vb-empty">${esc(t('vbEmpty'))}</div>`;
@@ -211,9 +235,55 @@ export function createVoiceBillController(deps) {
     }
   }
 
+  async function executeConfirmChoice(choice) {
+    if (!vb.pendingConfirm) return;
+    const pending = vb.pendingConfirm;
+    vb.pendingConfirm = null;
+    render();
+    const lang = getState().lang || 'te';
+    try {
+      const res = await api('/api/voice-bills', {
+        text: pending.text,
+        confirmChoice: choice,
+        billId: pending.existingBillId,
+        today: todayISO(),
+      });
+      vb.bills = res.bills;
+      vb.activeId = res.bill.id;
+      vb.changedKeys = res.changedKeys ?? [];
+      if (res.customers) onCustomers(res.customers);
+      $('#vb-input').value = '';
+      const voiceFeedback = choice === 'update'
+        ? t('vbUpdatedVoice', { name: res.bill.customerName })
+        : t('vbCreatedVoice', { name: res.bill.customerName });
+      speak(voiceFeedback, { lang });
+      toast(t(res.action === 'updated' ? 'vbUpdated' : 'vbCreated', { id: res.bill.id, name: res.bill.customerName }));
+      render();
+      setTimeout(() => { vb.changedKeys = []; }, 2500);
+    } catch (e) {
+      toast(e?.body?.message || t('tryAgainLater'));
+    }
+  }
+
   async function submitSpeech(text, { forceUpdate = false } = {}) {
     text = String(text ?? '').trim();
     if (!text || vb.busy) return;
+
+    if (vb.pendingConfirm) {
+      const norm = text.toLowerCase();
+      const isUpdate = ['update', 'మార్చు', 'మార్చండి', 'బదలో', 'माற்று', 'ఉన్నది', 'yes', 'అవును', 'हाँ', 'சரி'].some((w) => norm.includes(w));
+      const isNew = ['new', 'కొత్త', 'నయా', 'புது', 'కొత్తది', 'create'].some((w) => norm.includes(w));
+      const isCancel = ['cancel', 'వద్దు', 'రద్దు', 'नहीं', 'வேண்டாம்'].some((w) => norm.includes(w));
+      if (isUpdate) return executeConfirmChoice('update');
+      if (isNew) return executeConfirmChoice('create');
+      if (isCancel) {
+        vb.pendingConfirm = null;
+        render();
+        return;
+      }
+      vb.pendingConfirm = null;
+    }
+
     vb.busy = true;
     $('#vb-console').dataset.state = 'working';
     $('#vb-mic-label').textContent = t('micWorking');
@@ -221,11 +291,30 @@ export function createVoiceBillController(deps) {
     try {
       const mode = forceUpdate ? 'update' : vb.mode;
       const res = await api('/api/voice-bills', { text, mode, billId: vb.activeId, today: todayISO() });
+      if (res.needsConfirmation) {
+        const lang = getState().lang || 'te';
+        const promptText = res.prompt?.[lang] || res.prompt?.en || t('vbAskDuplicate', { name: res.customerName, id: res.existingBillId });
+        vb.pendingConfirm = {
+          text,
+          existingBillId: res.existingBillId,
+          customerName: res.customerName,
+          promptText,
+        };
+        render();
+        // The AI speaks naturally in human voice (Telugu, Hindi, Tamil, English)
+        speak(promptText, { lang });
+        return;
+      }
       vb.bills = res.bills;
       vb.activeId = res.bill.id;
       vb.changedKeys = res.changedKeys ?? [];
       if (res.customers) onCustomers(res.customers);
       $('#vb-input').value = '';
+      const lang = getState().lang || 'te';
+      const voiceFeedback = res.action === 'updated'
+        ? t('vbUpdatedVoice', { name: res.bill.customerName })
+        : t('vbCreatedVoice', { name: res.bill.customerName });
+      speak(voiceFeedback, { lang });
       toast(t(res.action === 'updated' ? 'vbUpdated' : 'vbCreated', { id: res.bill.id, name: res.bill.customerName }));
       render();
       setTimeout(() => { vb.changedKeys = []; }, 2500);
@@ -272,6 +361,17 @@ export function createVoiceBillController(deps) {
       if (e.target.matches('[data-vb-prop], [data-vb-col]')) persistBill(readActiveFromDom());
     });
     activeEl?.addEventListener('click', async (e) => {
+      const confBtn = e.target.closest('[data-vb-confirm-choice]');
+      if (confBtn) {
+        const choice = confBtn.dataset.vbConfirmChoice;
+        if (choice === 'cancel') {
+          vb.pendingConfirm = null;
+          render();
+          return;
+        }
+        executeConfirmChoice(choice);
+        return;
+      }
       if (e.target.closest('[data-vb-card-mic]')) { startMic('vb-card'); return; }
       if (e.target.closest('[data-vb-copy]')) {
         const b = readActiveFromDom();

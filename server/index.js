@@ -9,7 +9,7 @@ import * as parser from './parser.js';
 import { parseVoiceBill, mergeVoiceBill } from './voice-bill.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
-import { transcribeSarvam, sarvamSet } from './sarvam.js';
+import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -41,7 +41,7 @@ const state = () => ({
   tailors: db.listTailors(),
   owner: { pinSet: Boolean(db.getSetting('owner_pin')) },
   collectedToday: db.paymentsOn(db.localToday()),
-  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() },
+  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet() },
 });
 
 // The phone's own date is "today", so a phone a few hours ahead of the shop computer still agrees
@@ -602,6 +602,18 @@ const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...state().features }),
   'GET /api/voice-bills': () => ({ bills: db.listVoiceBills() }),
+  'POST /api/tts': async (req) => {
+    const body = await json(req);
+    const text = String(body?.text ?? '').trim().slice(0, 500);
+    const lang = String(body?.lang ?? 'te').toLowerCase();
+    if (!text) return { audio: null };
+    try {
+      const audio = await synthesizeSarvam(text, lang);
+      return { audio };
+    } catch (e) {
+      return { audio: null, error: e.message };
+    }
+  },
   'POST /api/voice-bills': async (req) => {
     const body = await json(req);
     const text = String(body?.text ?? '').trim().slice(0, 1000);
@@ -616,12 +628,45 @@ const routes = {
       const target = parsed.customerName.trim().toLowerCase();
       existing = db.listVoiceBills().find((b) => b.customerName.trim().toLowerCase() === target);
     }
-    const doUpdate = (mode === 'update' || parsed.explicitUpdate) && existing;
+
+    // Check for existing bills with the same customer name or phone
+    const cleanName = parsed.customerName ? parsed.customerName.trim().toLowerCase() : '';
+    const p10 = parsed.phone ? parsed.phone.replace(/\D/g, '').slice(-10) : '';
+    const allBills = db.listVoiceBills();
+    const matchingBills = allBills.filter((b) => {
+      const bP10 = b.phone ? b.phone.replace(/\D/g, '').slice(-10) : '';
+      if (p10 && p10.length === 10 && bP10 === p10) return true;
+      if (cleanName && b.customerName.trim().toLowerCase() === cleanName) return true;
+      return false;
+    });
+
+    const confirmChoice = body?.confirmChoice; // 'update' | 'create'
+    const targetBill = existing || matchingBills[0];
+
+    // If matching bill exists and this is not an explicit update or explicit new order, ask user before duplicating!
+    if (!confirmChoice && mode !== 'update' && !parsed.explicitUpdate && !parsed.isNewOrder && targetBill) {
+      const custName = targetBill.customerName || parsed.customerName || 'Customer';
+      return {
+        needsConfirmation: true,
+        action: 'ask_duplicate',
+        customerName: custName,
+        existingBillId: targetBill.id,
+        parsed,
+        prompt: {
+          en: `${custName} already has an existing order (#${targetBill.id}). Would you like to update the existing order, or create a new order?`,
+          te: `${custName} గారి ఆర్డర్ (#${targetBill.id}) ఇప్పటికే ఉంది. ఉన్న ఆర్డర్ మార్చమంటారా, లేదా కొత్త ఆర్డర్ తీసుకోవాలా?`,
+          hi: `${custName} का ऑर्डर (#${targetBill.id}) पहले से मौजूद है। क्या आप मौजूदा ऑर्डर बदलना चाहते हैं या नया ऑर्डर बनाना चाहते हैं?`,
+          ta: `${custName} இன் ஆர்டர் (#${targetBill.id}) ஏற்கனவே உள்ளது. இருக்கும் ஆர்டரை மாற்ற வேண்டுமா அல்லது புதிய ஆர்டர் எடுக்க வேண்டுமா?`,
+        },
+      };
+    }
+
+    const doUpdate = (mode === 'update' || parsed.explicitUpdate || confirmChoice === 'update') && targetBill;
     return db.tx(() => {
-      if (doUpdate) {
-        const merged = mergeVoiceBill(existing, parsed);
+      if (doUpdate && targetBill) {
+        const merged = mergeVoiceBill(targetBill, parsed);
         const customerId = db.syncVoiceCustomer(merged.customerName, merged.phone) ?? merged.customerId;
-        const bill = db.updateVoiceBill(existing.id, { ...merged, customerId });
+        const bill = db.updateVoiceBill(targetBill.id, { ...merged, customerId });
         return { action: 'updated', changedKeys: merged.changedKeys, bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
       }
       const fallbackName = parsed.customerName || 'Walk-in Customer';
