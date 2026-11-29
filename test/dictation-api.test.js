@@ -9,16 +9,22 @@ import { DatabaseSync } from 'node:sqlite';
 const appDir = path.join(import.meta.dirname, '..');
 
 // A server of our own on a fresh database, with no model and no cloud keys: the rules alone.
+// Test files run at the same time, so the port is outside the others' (local-ai uses 3490-3539),
+// and we wait for our own server's "running" line rather than for whatever answers on the port.
 async function start(port, dataDir) {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: appDir,
     env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
   });
-  for (let i = 0; i < 50; i++) {
-    try { if ((await fetch(`http://localhost:${port}/api/health`)).ok) break; } catch {}
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const stop = () => new Promise((r) => { child.on('exit', r); child.kill(); });
+  let out = '';
+  child.stdout.on('data', (b) => { out += b; });
+  child.stderr.on('data', (b) => { out += b; });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`server did not start:\n${out}`)), 10_000);
+    child.stdout.on('data', () => { if (out.includes(`localhost:${port}`)) { clearTimeout(timer); resolve(); } });
+    child.on('exit', () => { clearTimeout(timer); reject(new Error(`server exited:\n${out}`)); });
+  });
+  const stop = () => new Promise((r) => { if (child.exitCode !== null || child.signalCode) r(); else { child.on('exit', r); child.kill(); } });
   const post = async (p, body) => {
     const r = await fetch(`http://localhost:${port}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return { status: r.status, json: await r.json() };
@@ -29,7 +35,7 @@ async function start(port, dataDir) {
 
 test('A long dictation on the Counter becomes one order with its measurements and notes, grouped by dress', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-dict-'));
-  const app = await start(3491, dataDir);
+  const app = await start(3571, dataDir);
   try {
     const text = 'పేరు స్వాతి. మొత్తం రెండు dresses. First dress యొక్క top length పదిహేను inches, నడుము ముప్పై, sleeve పది. '
       + 'Back neck deep ఉండాలి. Second dress కి top length నలభై, భుజం పద్నాలుగు. advance 500';
@@ -77,7 +83,7 @@ test('A long dictation on the Counter becomes one order with its measurements an
 
 test('Bills from the old Voice Bill tab become orders at start-up', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-mig-'));
-  let app = await start(3492, dataDir);
+  let app = await start(3572, dataDir);
   await app.stop();
   // A bill as the old tab saved it, for a customer who is not on the list yet
   const raw = new DatabaseSync(path.join(dataDir, 'tailorhelp.db'));
@@ -88,7 +94,7 @@ test('Bills from the old Voice Bill tab become orders at start-up', async () => 
     JSON.stringify([{ serviceId: dress, key: 'churidar', name: 'Dress stitching', qty: 2, price: 450 }, { serviceId: 999, name: 'Unknown', qty: 1, price: 50 }]),
     '2026-12-05', 300, 950, 'Sarita two dresses', '2026-11-28');
   raw.close();
-  app = await start(3492, dataDir);
+  app = await start(3572, dataDir);
   try {
     const s = await app.state();
     const order = s.orders.find((o) => o.customer === 'Sarita');
