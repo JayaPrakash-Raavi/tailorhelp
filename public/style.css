@@ -806,8 +806,8 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   }
   .side .brand { display: none; }
   .tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
-  /* Five in the bar (Home, Orders, Counter, Customers, Price list); Settings is under More in the header */
-  .tabs .tab-settings { display: none; }
+  /* Five in the bar (Home, Orders, Counter, Customers, Price list); Sriram Changes & Settings live under More in the header */
+  .tabs .tab-settings, .tabs .tab-sriram { display: none; }
   .phone-only { display: grid; }
   .tabs button { flex-direction: column; justify-content: flex-start; gap: 2px; padding: 6px 2px; font-size: 12px; text-align: center; position: relative; min-height: 52px; }
   /* A long Tamil or Telugu label takes a second line rather than losing its end */
@@ -931,4 +931,89 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .setting { padding: 16px; gap: 12px; }
   .setting .btn, .setting .select-wrap { width: 100%; }
   .rate-list { padding: 4px 16px 12px; }
+  .vb-head, .vb-rows, .vb-foot, .vb-card-tools { padding-left: 16px; padding-right: 16px; }
+  .vb-row { grid-template-columns: minmax(0, 1fr) 76px 68px 36px; gap: 6px; }
 }
+
+/* ---------------------------------------------------------------- Sriram Changes (dynamic voice bill) */
+.vb-panel { display: grid; gap: 20px; }
+.vb-console { padding-top: 16px; gap: 16px; }
+.vb-mode-group { display: inline-flex; justify-self: center; }
+.vb-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 680px; }
+.vb-examples .chip { width: auto; max-width: 100%; text-align: left; }
+
+.vb-bill { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-surface); overflow: hidden; }
+.vb-head {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 20px 24px 16px; border-bottom: 1px solid var(--line); background: var(--hover);
+}
+.vb-cust { flex: 1 1 260px; min-width: 0; display: grid; gap: 8px; }
+.vb-badge-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vb-id { display: inline-block; padding: 2px 8px; border-radius: var(--r-chip); background: var(--wine-soft); color: var(--wine-ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vb-date { font-size: 13px; color: var(--muted); }
+.vb-name-input {
+  width: 100%; min-width: 0; border: 1px solid transparent; border-radius: var(--r-ctl); padding: 4px 8px; margin-left: -8px;
+  background: transparent; color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1.3;
+}
+.vb-name-input:hover, .vb-name-input:focus { border-color: var(--line); background: var(--surface); outline: none; }
+.vb-name-input:focus { border-color: var(--wine-ink); }
+.vb-phone-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vb-phone-row .ico { color: var(--muted); width: 16px; height: 16px; }
+.vb-phone-input {
+  width: 168px; max-width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.vb-phone-input:focus { outline: none; border-color: var(--wine-ink); }
+.vb-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vb-update-mic.listening { background: var(--ready); border-color: var(--ready); color: var(--on-wine); }
+
+.vb-heard { padding: 10px 24px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.vb-heard q { color: var(--ink); }
+.vb-items-strip { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 14px; }
+.vb-item-chip { padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; }
+
+.vb-rows { padding: 8px 24px; display: grid; }
+.vb-row {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(88px, .7fr) 76px 36px; gap: 10px; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--line); border-radius: var(--r-ctl);
+}
+.vb-row:first-child { border-top: 0; }
+.vb-row.changed { background: var(--wine-soft); padding-left: 8px; padding-right: 8px; margin: 0 -8px; animation: changed 2.4s ease-out; }
+.vb-row input, .vb-row select {
+  width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--ink); font-size: 15px;
+}
+.vb-row input:focus, .vb-row select:focus { outline: none; border-color: var(--wine-ink); }
+.vb-row-label { font-weight: 600; }
+.vb-row-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.vb-row-val.is-empty { border-color: var(--late); background: var(--late-soft); }
+
+.vb-card-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 24px 16px; }
+.vb-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px 24px; border-top: 1px solid var(--line); background: var(--hover);
+}
+.vb-preview {
+  padding: 12px 16px; border: 1px dashed var(--line); border-radius: var(--r-ctl); background: var(--bg);
+  font-size: 14px; line-height: 1.55; white-space: pre-line; margin: 0 24px 16px;
+}
+.vb-empty { padding: 32px 24px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r-surface); background: var(--surface); }
+
+.vb-history-box .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.vb-history-box .toolbar h2 { margin-right: auto; }
+.vb-list { list-style: none; margin: 0; padding: 0; }
+.vb-card-item {
+  width: 100%; display: grid; gap: 6px; padding: 14px 20px; border: 0; border-top: 1px solid var(--line);
+  background: none; text-align: left;
+}
+.vb-card-item:first-child { border-top: 0; }
+.vb-card-item:hover { background: var(--hover); }
+.vb-card-item[aria-current="true"] { background: var(--wine-soft); }
+.vb-card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vb-card-top .who { font-weight: 700; font-size: 16px; }
+.vb-card-top .sub { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.vb-card-lines { display: flex; flex-wrap: wrap; gap: 6px; }
+.vb-chip-val { padding: 2px 8px; border-radius: var(--r-chip); background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
+.vb-empty-fields { padding: 12px 0; }
+.vb-card-date { margin-left: auto; }
+
