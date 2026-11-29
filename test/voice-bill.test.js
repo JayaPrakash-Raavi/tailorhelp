@@ -126,3 +126,22 @@ test('Telugu abbreviated సెం.మీ. unit parses as cm without breaking se
   );
 });
 
+test('Telugu qualitative landmark, stutters, and auxiliary verbs are cleaned', () => {
+  const b = parseVoiceBill(
+    'Next order. పేరు వచ్చేసి శ్రీరాము. భుజం 4 centimeters. Sleeve ఒక 8 centimeters. కింద అరిచేయి... Blouse యొక్క పొడుగు అరిచేయి దాకా పెట్టు. Full hands, full hands ఉండాలి. Full hands 5 centimeters ఉండాలి.',
+    ctx,
+  );
+  assert.equal(b.isNewOrder, true);
+  assert.equal(b.customerName, 'శ్రీరామ్');
+  assert.deepEqual(
+    b.fields.map((f) => [f.label, f.value, f.unit, Boolean(f.isNote)]),
+    [
+      ['భుజం', '4', 'cm', false],
+      ['Sleeve', '8', 'cm', false],
+      ['Blouse పొడుగు', 'అరిచేయి దాకా', '', true],
+      ['Full hands', '5', 'cm', false],
+    ],
+  );
+});
+
+

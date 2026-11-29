@@ -44,17 +44,24 @@ const DATE_CUES = new Set([
 const STYLE_MODIFIERS = new Set([
   'boat', 'round', 'v', 'u', 'square', 'sweetheart', 'keyhole', 'mandarin', 'chinese', 'peter',
   'puff', 'mega', 'bell', 'cap', 'sleeveless', 'cold', 'zip', 'backless', 'lining', 'piping',
-  'బోట్', 'రౌండ్', 'పఫ్', 'పైపింగ్', 'లైనింగ్',
+  'బోట్', 'రౌండ్', 'పఫ్', 'పైపింగ్', 'లైనింగ్', 'జిప్', 'పాకెట్', 'స్లీవ్‌లెస్',
 ].map(normalize));
 
 const GLUE_WORDS = new Set([
   'వచ్చేసి', 'వచ్చి', 'వచ్చింది', 'అనేది', 'అని', 'అంటే', 'ఏమో', 'కి', 'కు', 'లో', 'ను', 'ని', 'ది', 'గా',
   'కొరకు', 'కోసం', 'ఉంది', 'ఉన్నది', 'ఉంటది', 'అయింది', 'ఒక', 'oka',
-  'చెయ్యి', 'చేయండి', 'చెయ్యండి', 'పెట్టు', 'పెట్టండి', 'తీసుకో', 'తీసుకోండి', 'ఇవ్వండి', 'రాయండి', 'రాసుకో',
-  'is', 'was', 'are', 'be', 'comes', 'come', 'came', 'equals', 'around', 'about', 'roughly', 'nearly', 'at', 'of', 'the', 'a', 'an', 'for', 'to', 'by', 'on', 'with',
+  'ఉండాలి', 'ఉండాలండి', 'ఉండాలిగా', 'ఉండాలిలే', 'ఉండాలట', 'ఉండొచ్చు', 'ఉండాలిని', 'ఉండాలని', 'ఉండాలంట', 'ఉండాలిట',
+  'చెయ్యి', 'చేయండి', 'చెయ్యండి', 'చేయాలి', 'చేసుకో', 'చేసుకోండి',
+  'పెట్టు', 'పెట్టండి', 'పెట్టాలి', 'పెట్టండిగా', 'పెట్టుకో', 'పెట్టుకోండి',
+  'కావాలి', 'కావాలండి', 'తీసుకో', 'తీసుకోండి', 'ఇవ్వండి', 'రాయండి', 'రాసుకో',
+  'యొక్క', 'లాగా', 'లాగ', 'లాంటి', 'విధంగా', 'కింద',
+  'is', 'was', 'are', 'be', 'should', 'must', 'keep', 'put', 'comes', 'come', 'came', 'equals', 'around', 'about', 'roughly', 'nearly', 'at', 'of', 'the', 'a', 'an', 'for', 'to', 'by', 'on', 'with',
   'hai', 'h', 'ka', 'ki', 'ke', 'ko', 'me', 'mein', 'se', 'karo', 'kardo', 'एक', 'एकदम',
   ...NAME_FILLERS.map(normalize),
 ]);
+
+const ORDER_START_WORDS = new Set(['order', 'ఆర్డర్'].map(normalize));
+const ORDER_PRE_WORDS = new Set(['next', 'new', 'fresh', 'create', 'another', 'నెక్స్ట్', 'కొత్త', 'మరో', 'ఇంకో', 'తదుపరి'].map(normalize));
 
 const CLAUSE_BREAKERS = new Set([
   'వచ్చేసి', 'వచ్చింది', 'అంటే', 'అలాగే', 'మరియు', 'ఇంకా', 'కూడా', 'కాదు', 'కాని',
@@ -72,7 +79,8 @@ const EXTRA_PART_HINTS = new Set([
   'point', 'dart', 'front', 'back', 'upper', 'lower', 'full', 'half', 'round', 'deep', 'high', 'low', 'elbow', 'ankle',
   'thigh', 'rise', 'inseam', 'outseam', 'crotch', 'bicep', 'belly', 'tummy', 'bust', 'apex', 'blouse', 'kurti', 'shirt',
   'pant', 'churidar', 'lehenga', 'frock', 'saree', 'gown', 'salwar', 'kameez', 'pajama', 'pyjama', 'trouser', 'skirt',
-  'ఫ్రంట్', 'బ్యాక్', 'కాలర్', 'కఫ్', 'పాకెట్', 'ఆర్మ్', 'మోకాలు', 'నడుం', 'చొక్కా', 'ప్యాంటు',
+  'knee', 'hand', 'hands',
+  'ఫ్రంట్', 'బ్యాక్', 'కాలర్', 'కఫ్', 'పాకెట్', 'ఆర్మ్', 'మోకాలు', 'నడుం', 'చొక్కా', 'ప్యాంటు', 'హాండ్స్', 'హ్యాండ్స్',
 ]);
 
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
@@ -311,13 +319,17 @@ function cleanCustomerName(rawWords) {
   const words = [...rawWords];
   while (words.length && NAME_HONORIFICS.includes(normalize(words.at(-1)))) words.pop();
   if (!words.length) return '';
-  if (words.length === 1) {
-    const w = words[0];
-    const te = TE_ENDINGS.find((e) => w.endsWith(e) && canon(w.slice(0, -e.length)).length >= 2);
-    const cleaned = te ? w.slice(0, -te.length) : w;
-    return /^[a-z]/.test(cleaned) ? cleaned[0].toUpperCase() + cleaned.slice(1) : cleaned;
-  }
-  return words.map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
+  const normalizeSingle = (w) => {
+    let s = w;
+    const te = TE_ENDINGS.find((e) => s.endsWith(e) && canon(s.slice(0, -e.length)).length >= 2);
+    if (te) s = s.slice(0, -te.length);
+    if (s.endsWith('ము') && canon(s.slice(0, -1)).length >= 2) {
+      s = s.replace(/ము$/, 'మ్');
+    }
+    return /^[a-z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s;
+  };
+  if (words.length === 1) return normalizeSingle(words[0]);
+  return words.map(normalizeSingle).join(' ');
 }
 
 function isFieldOrStopWord(normTok) {
@@ -419,6 +431,24 @@ function extractCustomer(tokens, customers, services, used) {
   return '';
 }
 
+function consumeOrderCues(tokens, used) {
+  for (let i = 0; i < Math.min(tokens.length, 6); i++) {
+    if (used.has(i)) continue;
+    const t0 = tokens[i].norm;
+    const t1 = tokens[i + 1]?.norm;
+    if (ORDER_PRE_WORDS.has(t0) && ORDER_START_WORDS.has(t1)) {
+      used.add(i);
+      used.add(i + 1);
+      return true;
+    }
+    if (ORDER_START_WORDS.has(t0) && (i === 0 || ORDER_PRE_WORDS.has(tokens[i - 1]?.norm))) {
+      used.add(i);
+      return true;
+    }
+  }
+  return false;
+}
+
 function fieldKeyFor(label) {
   const toks = normalize(label).split(' ').filter(Boolean);
   if (!toks.length) return 'field';
@@ -426,6 +456,9 @@ function fieldKeyFor(label) {
   for (const { f, p } of MEASURE_WORD_PREPARED) {
     const hits = findKw(toks, p);
     if (hits.length === 1 && hits[0].i === 0 && hits[0].n === toks.length) return f;
+    if (hits.length === 1 && toks.length === 2 && ['blouse', 'kurti', 'shirt', 'pant', 'బ్లౌజ్', 'కుర్తీ'].includes(toks[0])) {
+      return `${toks[0]}_${f}`;
+    }
   }
   // Otherwise preserve normalized compound phrase (e.g. "knee_length", "back_neck_deep") or transliterated canonical key.
   const latin = toks.every((t) => /^[a-z0-9]+$/.test(t));
@@ -594,6 +627,62 @@ function extractFields(tokens, used) {
     upsertField(fields, { key, label, value: tokens[k].norm, unit, pos: labelIdx[0] ?? k });
   }
 
+  // Pass 1.5: Qualitative / descriptive landmark measurements ("Blouse యొక్క పొడుగు అరిచేయి దాకా పెట్టు")
+  const DESCRIPTIVE_CUES = new Set(['దాకా', 'వరకు', 'up to', 'till', 'to'].map(normalize));
+  for (let k = 0; k < tokens.length; k++) {
+    if (used.has(k) || !DESCRIPTIVE_CUES.has(tokens[k].norm)) continue;
+    const cl = tokens[k].clause;
+    let lmIdx = k - 1;
+    while (lmIdx >= 0 && !used.has(lmIdx) && tokens[lmIdx].clause === cl && GLUE_WORDS.has(tokens[lmIdx].norm)) {
+      used.add(lmIdx);
+      lmIdx--;
+    }
+    if (lmIdx < 0 || used.has(lmIdx) || tokens[lmIdx].clause !== cl || isNum(tokens[lmIdx].norm)) continue;
+
+    const landmarkRaw = tokens[lmIdx].raw;
+    const targetValue = `${landmarkRaw} ${tokens[k].raw}`;
+    used.add(lmIdx);
+    used.add(k);
+
+    let after = k + 1;
+    while (after < tokens.length && !used.has(after) && tokens[after].clause === cl && GLUE_WORDS.has(tokens[after].norm)) {
+      used.add(after);
+      after++;
+    }
+
+    let j = lmIdx - 1;
+    const revRaw = [];
+    const revIndices = [];
+    while (j >= 0 && !used.has(j) && tokens[j].clause === cl) {
+      if (CLAUSE_BREAKERS.has(tokens[j].norm) || parseUnitToken(tokens[j].norm)) {
+        if (revRaw.length > 0) break;
+        used.add(j);
+        j--;
+        continue;
+      }
+      if (!GLUE_WORDS.has(tokens[j].norm)) {
+        revRaw.push(tokens[j].raw);
+        revIndices.push(j);
+      } else {
+        used.add(j);
+      }
+      j--;
+    }
+    for (const ix of revIndices) used.add(ix);
+
+    const labelRaw = revRaw.reverse();
+    const label = labelRaw.length ? formatLabel(labelRaw) : 'Descriptive Note';
+    const key = fieldKeyFor(label);
+    upsertField(fields, {
+      key,
+      label,
+      value: targetValue,
+      unit: '',
+      isNote: true,
+      pos: revIndices[0] ?? lmIdx,
+    });
+  }
+
   // Pass 2: unclaimed phrases left in any clause (e.g., "knee length" before "వచ్చేసి sleeve 4 cm", or qualitative notes "boat neck")
   let i = 0;
   while (i < tokens.length) {
@@ -616,11 +705,12 @@ function extractFields(tokens, used) {
 
     const label = formatLabel(span.map((x) => x.raw));
     const key = fieldKeyFor(label);
-    // Avoid overwriting/duplicating an already captured numeric field if this is just a trailing stutter ("భుజం 7... భుజం—").
-    if (fields.some((f) => f.key === key)) continue;
+    // Avoid duplicate or prefix matches (e.g. "Full hands" and "Full hands 5 cm")
+    if (fields.some((f) => f.key === key || (f.value !== '' && f.key.startsWith(key)) || (f.value !== '' && key.startsWith(f.key)))) continue;
     const isStyleNote = span.some((x) => STYLE_MODIFIERS.has(x.norm));
     const looksLikeMeasureLabel = !isStyleNote
       && span.some((x) => MEASURE_WORD_PREPARED.some(({ p }) => findKw([x.norm], p).length > 0) || EXTRA_PART_HINTS.has(x.norm));
+    if (!isStyleNote && !looksLikeMeasureLabel) continue;
     upsertField(fields, {
       key,
       label,
@@ -652,6 +742,7 @@ export function parseVoiceBill(raw, ctx = {}) {
   const text = String(raw ?? '').trim();
   const tokens = tokenizeClauses(text, PREPARED_CORRECTIONS);
   const used = new Set();
+  const isNewOrder = consumeOrderCues(tokens, used);
 
   // Detect explicit update verb at start or trailing position ("update collar 15 cm" / "శ్రీరామ్ నడుము 6 cm అప్డేట్ చెయ్యి")
   const firstMeaningful = tokens.findIndex((t) => !GLUE_WORDS.has(t.norm));
@@ -712,6 +803,7 @@ export function parseVoiceBill(raw, ctx = {}) {
   return {
     text,
     explicitUpdate,
+    isNewOrder,
     customerId: matchedCustomer?.id ?? null,
     customerName: customerName || matchedCustomer?.name || '',
     phone: finalPhone,
