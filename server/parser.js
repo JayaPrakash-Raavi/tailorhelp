@@ -23,6 +23,9 @@ const CURRENCY = /₹|\brs\b|\brupees?\b|\binr\b/i;
 const NAV_GLUE = new Set(['page', 'screen', 'the', 'me', 'my', 'list', 'all', 'to', 'ka', 'ki', 'ke', 'का', 'की', 'के', 'wale', 'vale',
   'वाले', 'lo', 'లో', 'la', 'ல'].map(normalize));
 const NEW_WORDS = new Set(['new', 'naya', 'nayi', 'नया', 'नई', 'नयी', 'కొత్త', 'kotha', 'kottha', 'புது', 'புதிய', 'pudhu', 'puthu'].map(normalize));
+// Cloth a customer hands in. Not on the price list (a saree's work is fall, pico, ...), so its count is not money.
+const CLOTH = prepare(['saree', 'sarees', 'sari', 'saris', 'cheera', 'cheeralu', 'చీర', 'साड़ी', 'साडी', 'साड़ियां', 'சேலை', 'புடவை',
+  'cloth', 'kapda', 'kapde', 'कपड़ा', 'कपड़े', 'బట్ట', 'துணி']);
 // Words that may sit between a measurement field and its number: "chest is 34", "लंबाई की 15", "waist inch 30"
 const MEASURE_GLUE = new Set(['inch', 'inches', 'in', 'cm', 'is', 'ka', 'ki', 'ke', 'ku', 'का', 'की', 'के', 'కి', 'size']);
 
@@ -65,10 +68,11 @@ function matchCustomer(tokens, customers, skip) {
     let best = 0, at = -1;
     tokens.forEach((t, i) => {
       if (skip.has(i)) return;
-      if (isNum(t)) {
-        if (t.length === 10 && c.phone.replace(/\D/g, '').endsWith(t)) { best = 1.2; at = i; }
+      if (isPhone(t)) {
+        if (phoneOf(t).length === 10 && c.phone.replace(/\D/g, '').endsWith(phoneOf(t))) { best = 1.2; at = i; }
         return;
       }
+      if (isNum(t)) return;
       if (canon(t).length < 2) return;
       let s = Math.max(...nameForms(t).map((f) => similarity(canon(f), first)));
       if (parts.length > 1) {
@@ -237,11 +241,28 @@ function takeTailor(tokens, tailors, customers, services) {
   return { tokens, tailorName: null };
 }
 
+// A phone number becomes one "tel…" token, so it is never read as money, a count or an order number.
+// 8 to 13 digits is never an amount at a tailoring counter. "+91 98765 43210" and "098765 43210" lose
+// the prefix; any other length is kept as heard, for the card to show and the counter to check.
+const PHONE = /^tel(\d+)$/;
+export const isPhone = (t) => PHONE.test(t ?? '');
+const phoneOf = (t) => PHONE.exec(t ?? '')?.[1] ?? '';
+const asPhone = (tokens) => tokens.flatMap((t, i) => {
+  if (t === '91' && /^\d{10}$/.test(tokens[i + 1] ?? '')) return []; // "+91 98765 43210"
+  if (!/^\d{8,13}$/.test(t)) return [t];
+  const d = t.length === 12 && t.startsWith('91') ? t.slice(2) : t.length === 11 && t.startsWith('0') ? t.slice(1) : t;
+  return [`tel${d}`];
+});
+
+// "order-u", "blouse-lu", "advance-ki": a Telugu ending written onto an English word (as Sarvam's codemix
+// writes it) is dropped, so the ending is not read as a word of its own, such as a customer's name.
+const unhyphen = (raw) => String(raw ?? '').replace(/([a-z])-(u|lu|ni|nu|ki|ku|lo|tho)(?![a-z])/gi, '$1');
+
 // Spoken text to tokens, with numbers read, phone numbers joined, a tailor taken out and "no wait"
 // corrections applied.
 function read(raw, { customers = [], services = [], tailors = [] } = {}) {
-  const taken = takeTailor(unglue(joinPhone(tokenize(raw))), tailors ?? [], customers, services);
-  return { tokens: applyCorrections(groupNumbers(taken.tokens)), tailorName: taken.tailorName };
+  const taken = takeTailor(unglue(joinPhone(tokenize(unhyphen(raw)))), tailors ?? [], customers, services);
+  return { tokens: applyCorrections(asPhone(groupNumbers(taken.tokens))), tailorName: taken.tailorName };
 }
 
 // "give 50 less", "50 discount", "50 kam karo", "50 తగ్గించండి", "650 final", "make it 650", "650 mein kar do".
@@ -556,8 +577,11 @@ export function parse(raw, ctx) {
   // A number right before an item is its count, not the advance: "five hundred advance two blouses".
   const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
   const items = findItems(tokens, services, used);
+  // "2 చీరలు ఇచ్చారు" (gave 2 sarees): a number right before a cloth word counts cloth handed in, never money.
+  // It stays unused, so the card still points it out.
+  const clothCount = new Set(findKw(tokens, CLOTH).map((h) => h.i - 1).filter((j) => isNum(tokens[j]) && !used.has(j)));
   // The first number still free is the money said, if any.
-  const amountAt = tokens.findIndex((t, i) => isNum(t) && !used.has(i) && Number(t) > 0 && !/^\d{10}$/.test(t));
+  const amountAt = tokens.findIndex((t, i) => isNum(t) && !used.has(i) && !clothCount.has(i) && Number(t) > 0);
   const amount = amountAt >= 0 ? Number(tokens[amountAt]) : null;
   const moneySaid = amount !== null && (paidWord || method || currency || amount >= MIN_AMOUNT);
 
@@ -589,10 +613,12 @@ export function parse(raw, ctx) {
     return draft;
   }
 
-  // a new order lists items, or repeats the last one
-  if ((items.length && !payForItem) || repeat) {
+  // a new order lists items, or repeats the last one. "new order" said outright is one even when no item
+  // on the price list was heard: the card opens with the items to fill in, never as a payment.
+  if ((items.length && !payForItem) || repeat || (newOrder && !payForItem)) {
     draft.intent = 'new_order';
     draft.items = items.map(({ at, said, ...rest }) => rest);
+    if (!items.length && !repeat) draft.missing.push('items');
     draft.dueDate = dueDate;
     if (repeat) draft.repeat = true;
     if (itemStarts.size || repeat) {
@@ -607,12 +633,12 @@ export function parse(raw, ctx) {
     if (!draft.customer && !draft.candidates.length) {
       // An unknown name at the start of the sentence becomes a new customer.
       // Fillers and respect words ("umm", "new customer", "Mrs", "అంటే") are skipped, not taken for the name.
-      const free = (t, i) => !keywordTokens.has(i) && !isNum(t) && !used.has(i) && !FILLERS.has(t);
+      const free = (t, i) => !keywordTokens.has(i) && !isNum(t) && !isPhone(t) && !used.has(i) && !FILLERS.has(t);
       const first = tokens.findIndex(free);
       const before = tokens.slice(0, Math.max(first, 0)).filter((t) => !FILLERS.has(t)).length;
       const name = first >= 0 ? bareName(tokens[first]) : '';
       if (first >= 0 && before <= 1 && canon(name).length >= 2) {
-        const phone = tokens.find((t) => /^[6-9]\d{9}$/.test(t)) ?? '';
+        const phone = phoneOf(tokens.find(isPhone));
         // A capitalised second word right after it is the surname: "Ravi Kumar 9000011111 two shirts"
         const capitalised = new Set((String(raw).match(/\b[A-Z][a-z]+/g) ?? []).map((w) => w.toLowerCase()));
         const next = tokens[first + 1];
@@ -769,13 +795,13 @@ function amendCard(text, draft, ctx) {
   const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
   const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
   const items = findItems(tokens, services, used);
-  const phoneAt = tokens.findIndex((t, i) => !used.has(i) && /^[6-9]\d{9}$/.test(t));
+  const phoneAt = tokens.findIndex((t, i) => !used.has(i) && isPhone(t));
   if (phoneAt >= 0) used.add(phoneAt);
   const numberAt = tokens.findIndex((t, i) => isNum(t) && !used.has(i) && Number(t) > 0);
   const number = numberAt >= 0 ? Number(tokens[numberAt]) : null;
   if (numberAt >= 0) used.add(numberAt);
   // Words the sentence has that are none of the above
-  const leftover = tokens.filter((t, i) => !keywordTokens.has(i) && !used.has(i) && !isNum(t) && !FILLERS.has(t));
+  const leftover = tokens.filter((t, i) => !keywordTokens.has(i) && !used.has(i) && !isNum(t) && !isPhone(t) && !FILLERS.has(t));
 
   const someoneSaid = Boolean(who.customer || who.candidates.length);
   const sameCustomer = who.customer && who.customer.id === draft.customer?.id;
@@ -832,7 +858,7 @@ function amendCard(text, draft, ctx) {
     set('items', kept);
     if (phoneAt >= 0) {
       if (!d.newCustomer) return null; // an existing customer's phone is not changed from here
-      if (d.newCustomer.phone !== tokens[phoneAt]) { d.newCustomer = { ...d.newCustomer, phone: tokens[phoneAt] }; changed.push('phone'); }
+      if (d.newCustomer.phone !== phoneOf(tokens[phoneAt])) { d.newCustomer = { ...d.newCustomer, phone: phoneOf(tokens[phoneAt]) }; changed.push('phone'); }
     }
     // "no, Sunita": a single unknown word replaces a new customer's name
     if (!otherContent && !someoneSaid && leftover.length === 1 && (d.newCustomer || !d.customer)) {
