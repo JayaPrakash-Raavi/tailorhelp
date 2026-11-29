@@ -22,9 +22,14 @@ const UNIT_IN = new Set([
 const TELUGU_PLURAL = new Set(['లు', 'lu']);
 
 const PHONE_CUES = new Set([
+  // English
   'phone', 'mobile', 'cell', 'contact', 'whatsapp', 'ph', 'number', 'no',
-  'ఫోన్', 'నెంబర్', 'నంబర్', 'నెంబరు', 'నంబరు', 'మొబైల్',
-  'फोन', 'फ़ोन', 'मोबाइल', 'नंबर', 'போன்', 'நம்பர்',
+  // Telugu
+  'ఫోన్', 'ఫోను', 'నెంబర్', 'నంబర్', 'నెంబరు', 'నంబరు', 'మొబైల్', 'సెల్', 'కాంటాక్ట్',
+  // Hindi
+  'फोन', 'फ़ोन', 'मोबाइल', 'नंबर', 'सम्पर्क', 'संपर्क', 'वाट्सएप', 'सेल',
+  // Tamil
+  'போன்', 'நம்பர்', 'எண்', 'தொலைபேசி', 'செல்பேசி', 'கைபேசி', 'வாட்ஸ்அப்',
 ].map(normalize));
 
 const INTRO_PRE = new Set([
@@ -37,50 +42,110 @@ const INTRO_KEYS = new Set([
 ].map(normalize));
 
 const DATE_CUES = new Set([
-  'delivery', 'deliver', 'due', 'ready', 'date', 'on', 'by', 'డెలివరీ', 'డెలివరి', 'రెడీ', 'తయార',
-  'डिलीवरी', 'तैयार', 'டெலிவரி', 'தயார்',
+  'delivery', 'deliver', 'due', 'ready', 'date', 'on', 'by',
+  'డెలివరీ', 'డెలివరి', 'రెడీ', 'తయార',
+  'डिलीवरी', 'तैयार', 'तारीख',
+  'டெலிவரி', 'தயார்', 'தேதி',
 ].map(normalize));
 
 const STYLE_MODIFIERS = new Set([
+  // English
   'boat', 'round', 'v', 'u', 'square', 'sweetheart', 'keyhole', 'mandarin', 'chinese', 'peter',
-  'puff', 'mega', 'bell', 'cap', 'sleeveless', 'cold', 'zip', 'backless', 'lining', 'piping',
+  'puff', 'mega', 'bell', 'cap', 'sleeveless', 'cold', 'zip', 'backless', 'lining', 'piping', 'pocket', 'pockets',
+  // Telugu
   'బోట్', 'రౌండ్', 'పఫ్', 'పైపింగ్', 'లైనింగ్', 'జిప్', 'పాకెట్', 'స్లీవ్‌లెస్',
+  // Hindi
+  'बोट', 'राउंड', 'पफ', 'पाइपिंग', 'लाइनिंग', 'ज़िप', 'जिप', 'पॉकेट', 'स्लीवलेस', 'गला',
+  // Tamil
+  'போட்', 'ரவுண்ட்', 'பப்', 'பைப்', 'லைனிங்', 'ஜிப்', 'பாக்கெட்', 'ஸ்லீவ்லெஸ்', 'கழுத்து',
 ].map(normalize));
 
 const GLUE_WORDS = new Set([
+  // Telugu
   'వచ్చేసి', 'వచ్చి', 'వచ్చింది', 'అనేది', 'అని', 'అంటే', 'ఏమో', 'కి', 'కు', 'లో', 'ను', 'ని', 'ది', 'గా',
   'కొరకు', 'కోసం', 'ఉంది', 'ఉన్నది', 'ఉంటది', 'అయింది', 'ఒక', 'oka',
   'ఉండాలి', 'ఉండాలండి', 'ఉండాలిగా', 'ఉండాలిలే', 'ఉండాలట', 'ఉండొచ్చు', 'ఉండాలిని', 'ఉండాలని', 'ఉండాలంట', 'ఉండాలిట',
-  'చెయ్యి', 'చేయండి', 'చెయ్యండి', 'చేయాలి', 'చేసుకో', 'చేసుకోండి',
+  'చెయ్యి', 'చేయండి', 'చెయ్యండి', 'చేయి', 'చేయాలి', 'చేసుకో', 'చేసుకోండి',
   'పెట్టు', 'పెట్టండి', 'పెట్టాలి', 'పెట్టండిగా', 'పెట్టుకో', 'పెట్టుకోండి',
-  'కావాలి', 'కావాలండి', 'తీసుకో', 'తీసుకోండి', 'ఇవ్వండి', 'రాయండి', 'రాసుకో',
+  'కావాలి', 'కావాలండి', 'కావాలట', 'తీసుకో', 'తీసుకోండి', 'ఇవ్వండి', 'ఇవ్వు', 'రాయండి', 'రాసుకో',
   'యొక్క', 'లాగా', 'లాగ', 'లాంటి', 'విధంగా', 'కింద',
-  'is', 'was', 'are', 'be', 'should', 'must', 'keep', 'put', 'comes', 'come', 'came', 'equals', 'around', 'about', 'roughly', 'nearly', 'at', 'of', 'the', 'a', 'an', 'for', 'to', 'by', 'on', 'with',
-  'hai', 'h', 'ka', 'ki', 'ke', 'ko', 'me', 'mein', 'se', 'karo', 'kardo', 'एक', 'एकदम',
+
+  // Hindi
+  'hai', 'h', 'hain', 'tha', 'thi', 'the', 'ka', 'ki', 'ke', 'ko', 'me', 'mein', 'se', 'par',
+  'waala', 'waali', 'waale', 'wala', 'wali', 'wale', 'ek', 'ekdam',
+  'होना चाहिए', 'चाहिए', 'चाहिये', 'हो', 'रहेगा', 'रहो', 'रहना',
+  'करो', 'करें', 'करना', 'करदो', 'रखो', 'रखिए', 'रखना', 'दो', 'दीजिए', 'देना', 'लगाओ', 'लगाइए', 'लिखो', 'लिखिए', 'ले लो', 'डालो',
+  'जैसा', 'जैसे', 'जैसी', 'तरह', 'लिए', 'वास्ते', 'का', 'की', 'के', 'को', 'में', 'से', 'पर', 'है', 'हैं', 'था', 'थी', 'थे',
+
+  // Tamil
+  'ஆக', 'ஆன', 'என்று', 'என', 'உடைய', 'இன்', 'இல்', 'க்கு', 'க்காக', 'போல்', 'மாதிரி', 'ஒரு', 'oru',
+  'வந்து', 'இருந்து', 'இருக்கு', 'இருக்குது', 'இருந்தது',
+  'இருக்க வேண்டும்', 'இருக்கவேண்டும்', 'இருக்கணும்', 'வேண்டும்', 'வேணும்',
+  'செய்', 'செய்யுங்கள்', 'பண்ணு', 'பண்ணுங்கள்', 'வை', 'வைங்க', 'வையுங்கள்', 'போடு', 'போடுங்கள்', 'எழுது', 'எழுதுங்கள்', 'கொடு', 'கொடுங்கள்', 'எடு', 'எடுங்கள்',
+
+  // English
+  'is', 'was', 'are', 'be', 'should', 'must', 'have', 'has', 'keep', 'put', 'make', 'do', 'set', 'want', 'need',
+  'comes', 'come', 'came', 'equals', 'around', 'about', 'roughly', 'nearly', 'at', 'of', 'the', 'a', 'an', 'for', 'to', 'by', 'on', 'with', 'like', 'as',
   ...NAME_FILLERS.map(normalize),
 ]);
 
-const ORDER_START_WORDS = new Set(['order', 'ఆర్డర్'].map(normalize));
-const ORDER_PRE_WORDS = new Set(['next', 'new', 'fresh', 'create', 'another', 'నెక్స్ట్', 'కొత్త', 'మరో', 'ఇంకో', 'తదుపరి'].map(normalize));
+const ORDER_START_WORDS = new Set([
+  // English
+  'order', 'bill',
+  // Telugu
+  'ఆర్డర్', 'ఆర్డరు', 'బిల్లు',
+  // Hindi
+  'ऑर्डर', 'आर्डर', 'बिल',
+  // Tamil
+  'ஆர்டர்', 'பில்',
+].map(normalize));
+
+const ORDER_PRE_WORDS = new Set([
+  // English
+  'next', 'new', 'fresh', 'create', 'another', 'start',
+  // Telugu
+  'నెక్స్ట్', 'కొత్త', 'మరో', 'ఇంకో', 'తదుపరి',
+  // Hindi
+  'अगला', 'अगली', 'नया', 'नई', 'दूसरा', 'दूसरी', 'और',
+  // Tamil
+  'அடுத்த', 'புதிய', 'புது', 'இன்னொரு',
+].map(normalize));
 
 const CLAUSE_BREAKERS = new Set([
+  // Telugu
   'వచ్చేసి', 'వచ్చింది', 'అంటే', 'అలాగే', 'మరియు', 'ఇంకా', 'కూడా', 'కాదు', 'కాని',
+  // Hindi
+  'aur', 'bhi', 'nahi', 'nahin', 'और', 'भी', 'नहीं', 'मगर', 'लेकिन',
+  // Tamil
+  'illa', 'illai', 'மற்றும்', 'கூட', 'இல்லை', 'ஆனால்',
+  // English
   'and', 'plus', 'also', 'then', 'is', 'are', 'was', 'comes', 'equals', 'not',
-  'aur', 'bhi', 'nahi', 'nahin', 'illa', 'illai',
 ].map(normalize));
 
 const UPDATE_WORDS = new Set([
-  'update', 'edit', 'modify', 'change', 'add', 'append', 'అప్డేట్', 'మార్చు', 'మార్చండి', 'చేర్చు', 'పెట్టు',
-  'अपडेट', 'बदलो', 'जोड़ो', 'அப்டேட்', 'மாற்று', 'சேர்',
+  // English
+  'update', 'edit', 'modify', 'change', 'add', 'append', 'replace', 'set', 'correct', 'fix',
+  // Telugu
+  'అప్డేట్', 'మార్చు', 'మార్చండి', 'మార్చాలి', 'చేర్చు', 'చేర్చండి', 'పెట్టు', 'పెట్టండి', 'చేయి', 'చేయండి', 'చెయ్యి', 'చెయ్యండి', 'సవరించు',
+  // Hindi
+  'अपडेट', 'बदलो', 'बदलें', 'बदलना', 'जोड़ो', 'जोड़ें', 'करो', 'करें', 'करना', 'लगाओ', 'लगाइए', 'डालो', 'रखो',
+  // Tamil
+  'அப்டேட்', 'மாற்று', 'மாற்றுங்கள்', 'சேர்', 'சேருங்கள்', 'செய்', 'செய்யுங்கள்', 'பண்ணு', 'பண்ணுங்கள்', 'போடு', 'போடுங்கள்', 'வை',
 ].map(normalize));
 
 const EXTRA_PART_HINTS = new Set([
+  // English
   'collar', 'cuff', 'armhole', 'arm', 'wrist', 'pocket', 'pockets', 'hem', 'flare', 'flair', 'yoke', 'slit', 'dot',
   'point', 'dart', 'front', 'back', 'upper', 'lower', 'full', 'half', 'round', 'deep', 'high', 'low', 'elbow', 'ankle',
   'thigh', 'rise', 'inseam', 'outseam', 'crotch', 'bicep', 'belly', 'tummy', 'bust', 'apex', 'blouse', 'kurti', 'shirt',
   'pant', 'churidar', 'lehenga', 'frock', 'saree', 'gown', 'salwar', 'kameez', 'pajama', 'pyjama', 'trouser', 'skirt',
   'knee', 'hand', 'hands',
-  'ఫ్రంట్', 'బ్యాక్', 'కాలర్', 'కఫ్', 'పాకెట్', 'ఆర్మ్', 'మోకాలు', 'నడుం', 'చొక్కా', 'ప్యాంటు', 'హాండ్స్', 'హ్యాండ్స్',
+  // Telugu
+  'ఫ్రంట్', 'బ్యాక్', 'కాలర్', 'కఫ్', 'పాకెట్', 'ఆర్మ్', 'మోకాలు', 'మోచేయి', 'నడుం', 'చొక్కా', 'ప్యాంటు', 'హాండ్స్', 'హ్యాండ్స్', 'చేతులు',
+  // Hindi
+  'कॉलर', 'कफ', 'पॉकेट', 'जेब', 'गला', 'सामने', 'पीछे', 'आस्तीन', 'बाजू', 'हाथ', 'कलाई', 'कोहनी', 'घुटना', 'घुटने', 'कमर', 'छाती', 'कुर्ता', 'कुर्ती', 'ब्लाउज', 'सलवार', 'कमीज', 'पैंट',
+  // Tamil
+  'காலர்', 'கப்', 'பாக்கெட்', 'கை', 'முழங்கை', 'முழங்கால்', 'மணிக்கட்டு', 'இடுப்பு', 'மார்பு', 'நீளம்', 'பிளவுஸ்', 'குர்த்தி', 'சட்டை', 'பேண்ட்',
 ]);
 
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
@@ -93,8 +158,24 @@ const NON_NAME_WORDS = new Set([
 
 const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6];
 const CLEAN_PUNC_TRIM = /^[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+|[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+$/g;
-const NAME_HONORIFICS = ['గారికి', 'గారిని', 'గారు', 'గారి', 'జీ', 'ji', 'garu', 'gaaru'];
-const TE_ENDINGS = ['కి', 'కు', 'గారికి', 'గారు', 'వ్వు'];
+const NAME_HONORIFICS = [
+  // Telugu
+  'గారికి', 'గారిని', 'గారు', 'గారి',
+  // Hindi
+  'जी', 'साहब', 'साहिब', 'ji',
+  // Tamil
+  'அவர்கள்', 'அவர்களே', 'சார்',
+  // English
+  'sir', 'madam', 'mr', 'mrs', 'ms', 'garu', 'gaaru',
+];
+const TE_ENDINGS = [
+  // Telugu
+  'కి', 'కు', 'గారికి', 'గారు', 'వ్వు',
+  // Hindi
+  'को', 'का', 'की', 'के',
+  // Tamil
+  'க்கு', 'ற்கு', 'இடம்', 'உடைய',
+];
 
 function cleanDigitsAndScripts(s) {
   return String(s ?? '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[०-९౦-౯௦-௯]/g, (c) => {
@@ -280,38 +361,50 @@ function extractPhone(tokens, used) {
 }
 
 function hasPhoneCueNear(tokens, idx) {
-  const cl = tokens[idx].clause;
-  for (let k = idx - 1; k >= Math.max(0, idx - 5); k--) {
-    if (tokens[k].clause !== cl) break;
+  for (let k = idx - 1; k >= Math.max(0, idx - 6); k--) {
     if (PHONE_CUES.has(tokens[k].norm)) return true;
   }
-  for (let k = idx + 1; k <= Math.min(tokens.length - 1, idx + 3); k++) {
-    if (tokens[k].clause !== cl) break;
+  for (let k = idx + 1; k <= Math.min(tokens.length - 1, idx + 4); k++) {
     if (PHONE_CUES.has(tokens[k].norm)) return true;
   }
   return false;
 }
 
 function markAdjacentPhoneCues(tokens, fromIdx, toIdx, used) {
-  const cl = tokens[fromIdx].clause;
-  // Walk backward from phone number across cue words and connector glue ("Phone number వచ్చేసి")
   let sawCue = false;
-  for (let k = fromIdx - 1; k >= Math.max(0, fromIdx - 6); k--) {
-    if (tokens[k].clause !== cl || used.has(k)) break;
+  // Walk backward from phone number across cue words, update words and connector glue
+  // even across sentence breaks ("mobile number update చేయి. 9000000003")
+  for (let k = fromIdx - 1; k >= Math.max(0, fromIdx - 10); k--) {
+    if (used.has(k)) continue;
     const n = tokens[k].norm;
-    if (PHONE_CUES.has(n)) { sawCue = true; used.add(k); continue; }
+    if (PHONE_CUES.has(n)) {
+      sawCue = true;
+      used.add(k);
+      continue;
+    }
+    if (UPDATE_WORDS.has(n)) {
+      sawCue = true;
+      used.add(k);
+      continue;
+    }
     if (GLUE_WORDS.has(n) || n === 'number' || n === 'no') {
-      // Only consume glue immediately before number if it accompanies or leads to a phone cue
-      const hasCueFurtherLeft = tokens.slice(Math.max(0, k - 3), k).some((x) => x.clause === cl && PHONE_CUES.has(x.norm));
-      if (sawCue || hasCueFurtherLeft) used.add(k);
-      else break;
-    } else break;
+      const hasCueFurtherLeft = tokens.slice(Math.max(0, k - 4), k).some((x) => PHONE_CUES.has(x.norm) || UPDATE_WORDS.has(x.norm));
+      if (sawCue || hasCueFurtherLeft) {
+        used.add(k);
+        continue;
+      }
+    }
+    break;
   }
-  // Walk forward for trailing "number" ("9000000003 phone number")
-  for (let k = toIdx + 1; k <= Math.min(tokens.length - 1, toIdx + 3); k++) {
-    if (tokens[k].clause !== cl || used.has(k)) break;
-    if (PHONE_CUES.has(tokens[k].norm)) used.add(k);
-    else break;
+  // Walk forward for trailing "number" or update words ("9000000003 phone number update kardo")
+  for (let k = toIdx + 1; k <= Math.min(tokens.length - 1, toIdx + 6); k++) {
+    if (used.has(k)) continue;
+    const n = tokens[k].norm;
+    if (PHONE_CUES.has(n) || UPDATE_WORDS.has(n) || GLUE_WORDS.has(n)) {
+      used.add(k);
+    } else {
+      break;
+    }
   }
 }
 
@@ -627,60 +720,126 @@ function extractFields(tokens, used) {
     upsertField(fields, { key, label, value: tokens[k].norm, unit, pos: labelIdx[0] ?? k });
   }
 
-  // Pass 1.5: Qualitative / descriptive landmark measurements ("Blouse యొక్క పొడుగు అరిచేయి దాకా పెట్టు")
-  const DESCRIPTIVE_CUES = new Set(['దాకా', 'వరకు', 'up to', 'till', 'to'].map(normalize));
+  // Pass 1.5: Qualitative / descriptive landmark measurements across all 4 languages
+  // 1) English prepositions: "up to", "upto", "till", "until", "down to" (landmark comes AFTER preposition)
+  // 2) Indian postpositions: "దాకా", "వరకు", "तक", "तलक", "வரை", "வரையிலும்" (landmark comes BEFORE postposition)
+  const POST_DESCRIPTIVE_CUES = new Set(['దాకా', 'వరకు', 'तक', 'तलक', 'வரை', 'வரையிலும்', 'மட்டும்'].map(normalize));
+  const PRE_DESCRIPTIVE_CUES = new Set(['till', 'until', 'upto'].map(normalize));
+
   for (let k = 0; k < tokens.length; k++) {
-    if (used.has(k) || !DESCRIPTIVE_CUES.has(tokens[k].norm)) continue;
+    if (used.has(k)) continue;
     const cl = tokens[k].clause;
-    let lmIdx = k - 1;
-    while (lmIdx >= 0 && !used.has(lmIdx) && tokens[lmIdx].clause === cl && GLUE_WORDS.has(tokens[lmIdx].norm)) {
+
+    const isTwoWordPre = (tokens[k].norm === 'up' || tokens[k].norm === 'down') && tokens[k + 1]?.norm === 'to' && tokens[k + 1]?.clause === cl;
+    const isOneWordPre = PRE_DESCRIPTIVE_CUES.has(tokens[k].norm);
+    const isPost = POST_DESCRIPTIVE_CUES.has(tokens[k].norm);
+
+    if (isTwoWordPre || isOneWordPre) {
+      const cueLen = isTwoWordPre ? 2 : 1;
+      const cueText = isTwoWordPre ? `${tokens[k].raw} ${tokens[k + 1].raw}` : tokens[k].raw;
+      let lmIdx = k + cueLen;
+      while (lmIdx < tokens.length && !used.has(lmIdx) && tokens[lmIdx].clause === cl && GLUE_WORDS.has(tokens[lmIdx].norm)) {
+        used.add(lmIdx);
+        lmIdx++;
+      }
+      if (lmIdx >= tokens.length || used.has(lmIdx) || tokens[lmIdx].clause !== cl || isNum(tokens[lmIdx].norm)) continue;
+
+      const landmarkRaw = tokens[lmIdx].raw;
+      const targetValue = `${cueText} ${landmarkRaw}`;
+      for (let c = 0; c < cueLen; c++) used.add(k + c);
       used.add(lmIdx);
-      lmIdx--;
-    }
-    if (lmIdx < 0 || used.has(lmIdx) || tokens[lmIdx].clause !== cl || isNum(tokens[lmIdx].norm)) continue;
 
-    const landmarkRaw = tokens[lmIdx].raw;
-    const targetValue = `${landmarkRaw} ${tokens[k].raw}`;
-    used.add(lmIdx);
-    used.add(k);
+      let after = lmIdx + 1;
+      while (after < tokens.length && !used.has(after) && tokens[after].clause === cl && GLUE_WORDS.has(tokens[after].norm)) {
+        used.add(after);
+        after++;
+      }
 
-    let after = k + 1;
-    while (after < tokens.length && !used.has(after) && tokens[after].clause === cl && GLUE_WORDS.has(tokens[after].norm)) {
-      used.add(after);
-      after++;
-    }
-
-    let j = lmIdx - 1;
-    const revRaw = [];
-    const revIndices = [];
-    while (j >= 0 && !used.has(j) && tokens[j].clause === cl) {
-      if (CLAUSE_BREAKERS.has(tokens[j].norm) || parseUnitToken(tokens[j].norm)) {
-        if (revRaw.length > 0) break;
-        used.add(j);
+      let j = k - 1;
+      const revRaw = [];
+      const revIndices = [];
+      while (j >= 0 && !used.has(j) && tokens[j].clause === cl) {
+        if (CLAUSE_BREAKERS.has(tokens[j].norm) || parseUnitToken(tokens[j].norm)) {
+          if (revRaw.length > 0) break;
+          used.add(j);
+          j--;
+          continue;
+        }
+        if (!GLUE_WORDS.has(tokens[j].norm)) {
+          revRaw.push(tokens[j].raw);
+          revIndices.push(j);
+        } else {
+          used.add(j);
+        }
         j--;
-        continue;
       }
-      if (!GLUE_WORDS.has(tokens[j].norm)) {
-        revRaw.push(tokens[j].raw);
-        revIndices.push(j);
-      } else {
-        used.add(j);
-      }
-      j--;
-    }
-    for (const ix of revIndices) used.add(ix);
+      for (const ix of revIndices) used.add(ix);
 
-    const labelRaw = revRaw.reverse();
-    const label = labelRaw.length ? formatLabel(labelRaw) : 'Descriptive Note';
-    const key = fieldKeyFor(label);
-    upsertField(fields, {
-      key,
-      label,
-      value: targetValue,
-      unit: '',
-      isNote: true,
-      pos: revIndices[0] ?? lmIdx,
-    });
+      const labelRaw = revRaw.reverse();
+      const label = labelRaw.length ? formatLabel(labelRaw) : 'Descriptive Note';
+      const key = fieldKeyFor(label);
+      upsertField(fields, {
+        key,
+        label,
+        value: targetValue,
+        unit: '',
+        isNote: true,
+        pos: revIndices[0] ?? k,
+      });
+      continue;
+    }
+
+    if (isPost) {
+      let lmIdx = k - 1;
+      while (lmIdx >= 0 && !used.has(lmIdx) && tokens[lmIdx].clause === cl && GLUE_WORDS.has(tokens[lmIdx].norm)) {
+        used.add(lmIdx);
+        lmIdx--;
+      }
+      if (lmIdx < 0 || used.has(lmIdx) || tokens[lmIdx].clause !== cl || isNum(tokens[lmIdx].norm)) continue;
+
+      const landmarkRaw = tokens[lmIdx].raw;
+      const targetValue = `${landmarkRaw} ${tokens[k].raw}`;
+      used.add(lmIdx);
+      used.add(k);
+
+      let after = k + 1;
+      while (after < tokens.length && !used.has(after) && tokens[after].clause === cl && GLUE_WORDS.has(tokens[after].norm)) {
+        used.add(after);
+        after++;
+      }
+
+      let j = lmIdx - 1;
+      const revRaw = [];
+      const revIndices = [];
+      while (j >= 0 && !used.has(j) && tokens[j].clause === cl) {
+        if (CLAUSE_BREAKERS.has(tokens[j].norm) || parseUnitToken(tokens[j].norm)) {
+          if (revRaw.length > 0) break;
+          used.add(j);
+          j--;
+          continue;
+        }
+        if (!GLUE_WORDS.has(tokens[j].norm)) {
+          revRaw.push(tokens[j].raw);
+          revIndices.push(j);
+        } else {
+          used.add(j);
+        }
+        j--;
+      }
+      for (const ix of revIndices) used.add(ix);
+
+      const labelRaw = revRaw.reverse();
+      const label = labelRaw.length ? formatLabel(labelRaw) : 'Descriptive Note';
+      const key = fieldKeyFor(label);
+      upsertField(fields, {
+        key,
+        label,
+        value: targetValue,
+        unit: '',
+        isNote: true,
+        pos: revIndices[0] ?? lmIdx,
+      });
+    }
   }
 
   // Pass 2: unclaimed phrases left in any clause (e.g., "knee length" before "వచ్చేసి sleeve 4 cm", or qualitative notes "boat neck")
@@ -702,6 +861,12 @@ function extractFields(tokens, used) {
     while (span.length && GLUE_WORDS.has(span[0].norm)) span.shift();
     while (span.length && GLUE_WORDS.has(span.at(-1).norm)) span.pop();
     if (!span.length) continue;
+
+    // Never convert pure metadata commands (e.g. "mobile number update చేయి", "phone number update kardo") into dummy fields
+    const isMetaCommand = span.every((x) =>
+      PHONE_CUES.has(x.norm) || UPDATE_WORDS.has(x.norm) || GLUE_WORDS.has(x.norm) || ORDER_START_WORDS.has(x.norm) || ORDER_PRE_WORDS.has(x.norm)
+    );
+    if (isMetaCommand) continue;
 
     const label = formatLabel(span.map((x) => x.raw));
     const key = fieldKeyFor(label);
@@ -744,17 +909,21 @@ export function parseVoiceBill(raw, ctx = {}) {
   const used = new Set();
   const isNewOrder = consumeOrderCues(tokens, used);
 
-  // Detect explicit update verb at start or trailing position ("update collar 15 cm" / "శ్రీరామ్ నడుము 6 cm అప్డేట్ చెయ్యి")
-  const firstMeaningful = tokens.findIndex((t) => !GLUE_WORDS.has(t.norm));
+  // Detect explicit update verb anywhere in the utterance ("update collar 15 cm", "శ్రీరామ్ mobile number update చేయి. 9000000003")
   let explicitUpdate = false;
+  for (let idx = 0; idx < tokens.length; idx++) {
+    if (UPDATE_WORDS.has(tokens[idx].norm)) {
+      explicitUpdate = true;
+      break;
+    }
+  }
+  const firstMeaningful = tokens.findIndex((t) => !GLUE_WORDS.has(t.norm));
   if (firstMeaningful >= 0 && UPDATE_WORDS.has(tokens[firstMeaningful].norm)) {
-    explicitUpdate = true;
     used.add(firstMeaningful);
   }
   for (let idx = tokens.length - 1; idx >= 0; idx--) {
     if (GLUE_WORDS.has(tokens[idx].norm)) continue;
     if (UPDATE_WORDS.has(tokens[idx].norm)) {
-      explicitUpdate = true;
       used.add(idx);
       continue;
     }

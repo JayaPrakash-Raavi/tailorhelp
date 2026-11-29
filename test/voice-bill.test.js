@@ -144,4 +144,57 @@ test('Telugu qualitative landmark, stutters, and auxiliary verbs are cleaned', (
   );
 });
 
+test('Phone number update commands in 4 languages never create dummy measurement fields', () => {
+  const te = parseVoiceBill('శ్రీరామ్ mobile number update చేయి. 9000000003.', ctx);
+  assert.equal(te.customerName, 'శ్రీరామ్');
+  assert.equal(te.phone, '9000000003');
+  assert.equal(te.explicitUpdate, true);
+  assert.equal(te.fields.length, 0);
+
+  const en = parseVoiceBill('Sriram update phone number. 9000000003.', ctx);
+  assert.equal(en.customerName, 'Sriram');
+  assert.equal(en.phone, '9000000003');
+  assert.equal(en.explicitUpdate, true);
+  assert.equal(en.fields.length, 0);
+
+  const hi = parseVoiceBill('श्रीराम मोबाइल नंबर अपडेट करो. 9000000003.', ctx);
+  assert.equal(hi.customerName, 'श्रीराम');
+  assert.equal(hi.phone, '9000000003');
+  assert.equal(hi.explicitUpdate, true);
+  assert.equal(hi.fields.length, 0);
+
+  const ta = parseVoiceBill('ஸ்ரீராம் மொபைல் நம்பர் மாற்று. 9000000003.', ctx);
+  assert.equal(ta.customerName, 'ஸ்ரீராம்');
+  assert.equal(ta.phone, '9000000003');
+  assert.equal(ta.explicitUpdate, true);
+  assert.equal(ta.fields.length, 0);
+});
+
+test('Qualitative landmark measurements and requirement verbs across English, Telugu, Hindi, and Tamil', () => {
+  const en = parseVoiceBill('Sriram blouse length up to wrist, shoulder 4 cm should be', ctx);
+  assert.deepEqual(en.fields.map((f) => [f.label, f.value, f.unit]), [
+    ['Blouse length', 'up to wrist', ''],
+    ['Shoulder', '4', 'cm'],
+  ]);
+
+  const te = parseVoiceBill('శ్రీరామ్ బ్లౌజ్ పొడుగు అరిచేయి దాకా, భుజం 4 cm ఉండాలి', ctx);
+  assert.deepEqual(te.fields.map((f) => [f.label, f.value, f.unit]), [
+    ['బ్లౌజ్ పొడుగు', 'అరిచేయి దాకా', ''],
+    ['భుజం', '4', 'cm'],
+  ]);
+
+  const hi = parseVoiceBill('श्रीराम ब्लाउज लंबाई कलाई तक, कंधा 4 cm होना चाहिए', ctx);
+  assert.deepEqual(hi.fields.map((f) => [f.label, f.value, f.unit]), [
+    ['ब्लाउज लंबाई', 'कलाई तक', ''],
+    ['कंधा', '4', 'cm'],
+  ]);
+
+  const ta = parseVoiceBill('ஸ்ரீராம் பிளவுஸ் நீளம் மணிக்கட்டு வரை, தோள் 4 cm இருக்க வேண்டும்', ctx);
+  assert.deepEqual(ta.fields.map((f) => [f.label, f.value, f.unit]), [
+    ['பிளவுஸ் நீளம்', 'மணிக்கட்டு வரை', ''],
+    ['தோள்', '4', 'cm'],
+  ]);
+});
+
+
 
