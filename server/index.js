@@ -9,7 +9,8 @@ import * as parser from './parser.js';
 import { parseVoiceBill, mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
-import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
+import { transcribeSarvam, synthesizeSarvam, sarvamSet, verifyWithSarvam } from './sarvam.js';
+import { canon } from './text.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -620,23 +621,56 @@ const routes = {
     if (!text) throw new Problem(400, 'nothing_to_save');
     const day = today(body);
     const ctx = { customers: db.listCustomers(), services: db.listServices(), today: day };
-    const parsed = parseVoiceBill(text, ctx);
+    let parsed = parseVoiceBill(text, ctx);
+
+    // AI agent verification pipeline: if Sarvam AI is configured, verify and refine complex conversational structures
+    if (sarvamSet()) {
+      try {
+        const aiVerified = await verifyWithSarvam(text, parsed, ctx);
+        if (aiVerified && typeof aiVerified === 'object') {
+          if (aiVerified.customerName && typeof aiVerified.customerName === 'string') {
+            parsed.customerName = aiVerified.customerName.trim();
+          }
+          if (aiVerified.phone && /^\d{10}$/.test(String(aiVerified.phone).replace(/\D/g, ''))) {
+            parsed.phone = String(aiVerified.phone).replace(/\D/g, '').slice(-10);
+          }
+          if (Array.isArray(aiVerified.fields) && aiVerified.fields.length) {
+            for (const af of aiVerified.fields) {
+              const match = parsed.fields.find((rf) => rf.label.toLowerCase() === String(af.label).toLowerCase());
+              if (match) {
+                if (af.value && !match.value) match.value = String(af.value);
+                if (af.isNote) match.isNote = true;
+                if (af.category && !match.category) match.category = String(af.category);
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback safely to rule engine
+      }
+    }
+
     const mode = body?.mode === 'update' ? 'update' : 'create';
     const targetId = Number(body?.billId);
     let existing = Number.isInteger(targetId) && targetId > 0 ? db.getVoiceBill(targetId) : null;
     if (mode !== 'update' && parsed.explicitUpdate && !existing && parsed.customerName) {
       const target = parsed.customerName.trim().toLowerCase();
-      existing = db.listVoiceBills().find((b) => b.customerName.trim().toLowerCase() === target);
+      const targetCanon = canon(parsed.customerName).replace(/u$/, '');
+      existing = db.listVoiceBills().find((b) => {
+        const bName = b.customerName.trim().toLowerCase();
+        return bName === target || canon(b.customerName).replace(/u$/, '') === targetCanon;
+      });
     }
 
     // Check for existing bills with the same customer name or phone
     const cleanName = parsed.customerName ? parsed.customerName.trim().toLowerCase() : '';
+    const cleanCanon = parsed.customerName ? canon(parsed.customerName).replace(/u$/, '') : '';
     const p10 = parsed.phone ? parsed.phone.replace(/\D/g, '').slice(-10) : '';
     const allBills = db.listVoiceBills();
     const matchingBills = allBills.filter((b) => {
       const bP10 = b.phone ? b.phone.replace(/\D/g, '').slice(-10) : '';
       if (p10 && p10.length === 10 && bP10 === p10) return true;
-      if (cleanName && b.customerName.trim().toLowerCase() === cleanName) return true;
+      if (cleanName && (b.customerName.trim().toLowerCase() === cleanName || canon(b.customerName).replace(/u$/, '') === cleanCanon)) return true;
       return false;
     });
 

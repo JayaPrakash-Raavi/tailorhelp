@@ -323,6 +323,27 @@ test('All 4 user screenshot scenarios parse without dummy or corrupted fields', 
   assert.equal(s4.fields.some((f) => f.label === 'మొత్తం'), false);
   const dress1Fields = s4.fields.filter((f) => f.category === 'Dress 1');
   assert.ok(dress1Fields.length >= 3);
+
+  // Screenshot 5: Incomplete trailing category declaration never creates a dummy 'Field', strips pronouns, and captures style explanation
+  const s5 = parseVoiceBill('ఒక కొత్త order తీసుకో. తన పేరు వచ్చేసి శ్రీరామ్. మొత్తం 2 dresses. First dress యొక్క top length 5 centimeters, నడుము length 15 centimeters, sleeve length 5 centimeters. And దానికి neck in-depth ఉండాలి. Plus back side కొంచెం ఏదైనా design పెట్టొచ్చు, అంటే threads like structure పెట్టాలి. And second dress కి...', ctx);
+  assert.equal(s5.customerName, 'శ్రీరామ్');
+  assert.equal(s5.items.some((i) => i.name === 'Dress stitching' && i.qty === 2), true);
+  assert.equal(s5.fields.some((f) => f.label === 'Field'), false);
+  assert.equal(s5.fields.some((f) => f.label.includes('దానికి')), false);
+  assert.equal(s5.fields.some((f) => f.label.includes('కొంచెం')), false);
+  const backDesign = s5.fields.find((f) => f.key.startsWith('back_side_design'));
+  assert.ok(backDesign);
+  assert.equal(backDesign.value, 'threads like structure');
+  assert.equal(backDesign.category, 'Dress 1');
+
+  // Completed multi-dress sentence: Dress 1 and Dress 2 separate measurements correctly
+  const s5Complete = parseVoiceBill('ఒక కొత్త order తీసుకో. తన పేరు వచ్చేసి శ్రీరామ్. మొత్తం 2 dresses. First dress యొక్క top length 5 centimeters, నడుము length 15 centimeters, sleeve length 5 centimeters. And దానికి neck in-depth ఉండాలి. Plus back side కొంచెం ఏదైనా design పెట్టొచ్చు, అంటే threads like structure పెట్టాలి. And second dress కి top length 6 centimeters, నడుము length 16 centimeters.', ctx);
+  const d1 = s5Complete.fields.filter((f) => f.category === 'Dress 1');
+  const d2 = s5Complete.fields.filter((f) => f.category === 'Dress 2');
+  assert.equal(d1.length, 5);
+  assert.equal(d2.length, 2);
+  assert.equal(d2.find((f) => f.key === 'top_length_dress_2')?.value, '6');
+  assert.equal(d2.find((f) => f.key === 'natumulenkt_dress_2')?.value, '16');
 });
 
 test('Spoken measurements without amounts and unparsed tailoring notes are captured in notes section', () => {

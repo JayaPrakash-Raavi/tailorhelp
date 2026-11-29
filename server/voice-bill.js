@@ -121,6 +121,17 @@ const GENITIVE_MARKERS = new Set([
   "'s", 'of',
 ].map(normalize));
 
+const CASE_MARKERS = new Set([
+  // Telugu
+  'కి', 'కు', 'లో', 'తో', 'యొక్క', 'దాకా', 'కోసం', 'నుంచి', 'వద్ద', 'అనేది',
+  // Hindi
+  'के', 'की', 'को', 'का', 'में', 'से', 'लिए', 'तक', 'पर',
+  // Tamil
+  'க்கு', 'இல்', 'உக்கு', 'இன்', 'வரை', 'இருந்து',
+  // English
+  'for', 'to', 'in', 'of', 'till', 'from', 'with', 'at', 'is', 'a',
+].map(normalize));
+
 const TOTAL_QTY_WORDS = new Set([
   'మొత్తం', 'మొత్తము', 'టోటల్', 'total', 'all', 'kul', 'कुल', 'पूरा', 'மொத்தம்', 'முழுவதும்',
 ].map(normalize));
@@ -573,12 +584,16 @@ function matchExistingCustomer(nameStr, customers) {
   if (!nameStr || !customers?.length) return null;
   const target = canon(nameStr);
   if (target.length < 2) return null;
+  const targetTrim = target.replace(/u$/, '');
   let best = null, bestScore = 0;
   for (const c of customers) {
     const full = canon(c.name);
     const first = canon(c.name.split(/\s+/)[0]);
+    const fullTrim = full.replace(/u$/, '');
+    const firstTrim = first.replace(/u$/, '');
+    if (targetTrim === fullTrim || targetTrim === firstTrim) return c;
     const score = Math.max(similarity(target, full), similarity(target, first));
-    if (score >= 0.88 && score > bestScore) { bestScore = score; best = c; }
+    if (score >= 0.85 && score > bestScore) { bestScore = score; best = c; }
   }
   return best;
 }
@@ -1241,6 +1256,23 @@ function extractFields(tokens, used) {
     const catInfo = matchCategoryAndSubcategory(rawWords, [], null);
     if (catInfo.category) clauseCategory.set(cl, catInfo.category);
     if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
+
+    // Strip case endings, genitives, pronouns, and glue words remaining after category extraction
+    while (rawWords.length && (
+      GLUE_WORDS.has(normalize(rawWords[0]))
+      || PRONOUN_FILLERS.has(normalize(rawWords[0]))
+      || GENITIVE_MARKERS.has(normalize(rawWords[0]))
+      || CASE_MARKERS.has(normalize(rawWords[0]))
+      || FILLER_QUALIFIERS.has(normalize(rawWords[0]))
+    )) rawWords.shift();
+    while (rawWords.length && (
+      GLUE_WORDS.has(normalize(rawWords.at(-1)))
+      || REQUIREMENT_VERBS.has(normalize(rawWords.at(-1)))
+      || GENITIVE_MARKERS.has(normalize(rawWords.at(-1)))
+      || CASE_MARKERS.has(normalize(rawWords.at(-1)))
+      || FILLER_QUALIFIERS.has(normalize(rawWords.at(-1)))
+    )) rawWords.pop();
+    if (!rawWords.length) continue;
 
     const label = formatLabel(rawWords);
     const key = fieldKeyFor(label);
