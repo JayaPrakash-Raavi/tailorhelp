@@ -943,3 +943,21 @@ test('amend works on an edit card too, and keeps its order number', () => {
   assert.equal(r.draft.intent, 'edit_order'); assert.equal(r.draft.orderId, 7); assert.equal(r.draft.finalPrice, 650);
   assert.equal(amend('trial Wednesday', edit, tctx).draft.trialDate, '2026-12-02');
 });
+
+test('a new order said in Telugu and English, with a phone number and cloth handed in', () => {
+  // As Sarvam writes it: "order-u" with the Telugu ending, an 11-digit number, and "gave 2 sarees"
+  const d = p('కొత్త order-u, Saritha, mobile number 90000000022. 2 చీరలు ఇచ్చారు.');
+  assert.equal(d.intent, 'new_order'); // "new order" said outright is never a payment
+  assert.deepEqual(d.newCustomer, { name: 'Saritha', phone: '90000000022' }); // not "u", and the number is the phone
+  assert.equal(d.advance, null); // the 2 sarees are not ₹2
+  assert.deepEqual(d.items, []);
+  assert.ok(d.missing.includes('items'));
+  assert.deepEqual(d.unused, ['2']); // still pointed out on the card
+  // "+91" and a number said in parts give the 10-digit phone, and nothing left over
+  const e = p('new order Saritha mobile +91 90000 00002 2 blouses advance 300');
+  assert.equal(e.newCustomer.phone, '9000000002');
+  assert.equal(e.advance, 300);
+  assert.equal(e.unused, undefined);
+  // A long number is never money, even with a payment word
+  assert.notEqual(p('Fatima paid 90000000022').amount, 90000000022);
+});
