@@ -1017,3 +1017,23 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .vb-empty-fields { padding: 12px 0; }
 .vb-card-date { margin-left: auto; }
 
+.vb-confirm-card {
+  background: var(--surface);
+  border: 2px solid var(--wine-ink);
+  border-radius: var(--r-surface);
+  padding: 22px 24px;
+  display: grid;
+  gap: 16px;
+  box-shadow: 0 4px 16px rgba(76, 29, 44, 0.12);
+  animation: fadeIn 0.2s ease-out;
+}
+.vb-confirm-head { display: flex; align-items: center; gap: 10px; }
+.vb-confirm-head .ico { color: var(--wine-ink); width: 22px; height: 22px; }
+.vb-confirm-title { font-size: 19px; font-weight: 700; color: var(--ink); }
+.vb-confirm-prompt {
+  font-size: 16px; line-height: 1.5; color: var(--ink); margin: 0;
+  padding: 12px 16px; background: var(--wine-soft); border-radius: var(--r-ctl); font-weight: 600;
+}
+.vb-confirm-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+

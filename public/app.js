@@ -258,14 +258,44 @@ function problemText(e) {
   return t('tryAgainLater');
 }
 
+let currentTtsAudio = null;
 // Stops anything being said: the screen moved on, so the words would be about something else.
-const hush = () => { try { window.speechSynthesis?.cancel(); } catch { /* no speech here */ } };
+const hush = () => {
+  try {
+    if (currentTtsAudio) {
+      currentTtsAudio.pause();
+      currentTtsAudio.currentTime = 0;
+      currentTtsAudio = null;
+    }
+    window.speechSynthesis?.cancel();
+  } catch { /* no speech here */ }
+};
 
-function speak(text) {
+async function speak(text, opts = {}) {
   hush();
-  if (!('speechSynthesis' in window) || !text) return;
+  if (!text) return;
+  const lang = opts.lang || S.lang || 'en';
+  // Use natural human AI voice (Sarvam bulbul:v3) when available
+  if (S.data?.features?.sarvam) {
+    try {
+      const res = await reach('/api/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+      });
+      if (res?.audio) {
+        const audio = new Audio(`data:audio/wav;base64,${res.audio}`);
+        currentTtsAudio = audio;
+        await audio.play();
+        return;
+      }
+    } catch {
+      /* fallback to browser voice if network fails */
+    }
+  }
+  if (!('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = LANGS[S.lang].speech;
+  u.lang = LANGS[S.lang]?.speech || 'en-IN';
   const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(S.lang));
   if (voice) u.voice = voice;
   speechSynthesis.speak(u);
@@ -1993,6 +2023,7 @@ function wire() {
   hydrateIcons();
   voiceBills = createVoiceBillController({
     $, $$, api, toast, t, esc, num, fmtDate, fmtPhone, waLink, icon, phone10, todayISO, setLang,
+    speak, hush,
     getState: () => S,
     startMic: (who) => { S.listenFor = who; toggleMic(); },
     closeLangMenus: () => { if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); } },

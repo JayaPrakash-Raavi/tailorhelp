@@ -68,6 +68,25 @@ test('Voice bills HTTP workflow: create, update, add custom fields, manual edit,
     assert.equal(r3.json.bill.customerName, 'Sriram Raavi');
     assert.equal(r3.json.bill.fields.length, 6);
 
+    // 3.5 Duplicate customer detection & interactive confirmation asks user
+    const rDup = await post('/api/voice-bills', {
+      text: 'Sriram Raavi knee length 24 cm',
+    });
+    assert.equal(rDup.status, 200);
+    assert.equal(rDup.json.needsConfirmation, true);
+    assert.equal(rDup.json.existingBillId, r1.json.bill.id);
+    assert.ok(rDup.json.prompt.te.includes('Sriram Raavi'));
+
+    // Confirming choice 'update' merges into existing bill without creating duplicate bill
+    const rConfirm = await post('/api/voice-bills', {
+      text: 'Sriram Raavi knee length 24 cm',
+      confirmChoice: 'update',
+      billId: r1.json.bill.id,
+    });
+    assert.equal(rConfirm.status, 200);
+    assert.equal(rConfirm.json.action, 'updated');
+    assert.equal(rConfirm.json.bills.length, 1);
+
     const listRes = await (await fetch(`${base}/api/voice-bills`)).json();
     assert.equal(listRes.bills.length, 1);
     assert.equal(listRes.bills[0].fields.at(-1).label, 'Cuff');
