@@ -278,25 +278,29 @@ async function speak(text, opts = {}) {
   // Use natural human AI voice (Sarvam bulbul:v3) when available
   if (S.data?.features?.sarvam) {
     try {
-      const res = await reach('/api/tts', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text, lang }),
-      });
+      const res = await api('/api/tts', { text, lang });
       if (res?.audio) {
         const audio = new Audio(`data:audio/wav;base64,${res.audio}`);
         currentTtsAudio = audio;
         await audio.play();
         return;
       }
-    } catch {
-      /* fallback to browser voice if network fails */
+    } catch (err) {
+      console.warn('Sarvam TTS failed, checking fallback:', err);
     }
   }
   if (!('speechSynthesis' in window)) return;
+  // Guard against American voice butchering non-English Indian languages:
+  // Only speak via browser speechSynthesis if an actual voice matching the language exists,
+  // or if the language is English.
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
+  if (!voice && lang !== 'en') {
+    console.warn(`No native browser voice found for ${lang}; suppressing American accent fallback.`);
+    return;
+  }
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = LANGS[S.lang]?.speech || 'en-IN';
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(S.lang));
+  u.lang = LANGS[lang]?.speech || 'en-IN';
   if (voice) u.voice = voice;
   speechSynthesis.speak(u);
 }
