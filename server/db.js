@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { SERVICES, CUSTOMERS } from './seed-data.js';
+import { canon } from './text.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 mkdirSync(dataDir, { recursive: true });
@@ -69,6 +70,7 @@ addColumn('orders', 'notified_on', 'TEXT');
 addColumn('history', 'order_id', 'INTEGER');
 addColumn('services', 'wear', "TEXT NOT NULL DEFAULT 'all'");
 addColumn('services', 'fields', "TEXT NOT NULL DEFAULT '[]'");
+addColumn('voice_bills', 'refined_text', "TEXT NOT NULL DEFAULT ''");
 
 export const photoDir = path.join(dataDir, 'photos');
 mkdirSync(photoDir, { recursive: true });
@@ -302,6 +304,7 @@ const mapVoiceBill = (r) => r && {
   advance: r.advance,
   total: r.total,
   spoken: r.spoken,
+  refinedText: r.refined_text || '',
   createdOn: r.created_on,
   updatedAt: r.updated_at,
 };
@@ -316,7 +319,11 @@ export function syncVoiceCustomer(name, phone) {
   const p10 = cleanPhone.replace(/\D/g, '').slice(-10);
   const all = listCustomers();
   const byPhone = p10.length === 10 ? all.find((c) => c.phone.replace(/\D/g, '').slice(-10) === p10) : null;
-  const byName = cleanName ? all.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()) : null;
+  const cleanCanon = cleanName ? canon(cleanName).replace(/u$/, '') : '';
+  const byName = cleanName
+    ? all.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+      || (cleanCanon.length >= 2 && canon(c.name).replace(/u$/, '') === cleanCanon))
+    : null;
   const hit = byPhone || byName;
   if (hit) {
     if (cleanPhone && !hit.phone) db.prepare('UPDATE customers SET phone = ? WHERE id = ?').run(cleanPhone, hit.id);
@@ -326,10 +333,10 @@ export function syncVoiceCustomer(name, phone) {
   return createCustomer(cleanName, cleanPhone);
 }
 
-export function createVoiceBill({ customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, today }) {
+export function createVoiceBill({ customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText, today }) {
   const id = Number(db.prepare(`
-    INSERT INTO voice_bills (customer_id, customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, created_on)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO voice_bills (customer_id, customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, refined_text, created_on)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     customerId ?? null,
     String(customerName ?? '').trim().slice(0, 80),
@@ -339,16 +346,17 @@ export function createVoiceBill({ customerId, customerName, phone, fields, items
     dueDate || null,
     Number(advance) || 0,
     Number(total) || 0,
-    String(spoken ?? '').slice(0, 1000),
+    String(spoken ?? '').slice(0, 2500),
+    String(refinedText ?? '').slice(0, 2500),
     today,
   ).lastInsertRowid);
   return getVoiceBill(id);
 }
 
-export function updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken }) {
+export function updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText }) {
   db.prepare(`
     UPDATE voice_bills
-    SET customer_id = ?, customer_name = ?, phone = ?, fields_json = ?, items_json = ?, due_date = ?, advance = ?, total = ?, spoken = ?, updated_at = datetime('now')
+    SET customer_id = ?, customer_name = ?, phone = ?, fields_json = ?, items_json = ?, due_date = ?, advance = ?, total = ?, spoken = ?, refined_text = COALESCE(?, refined_text), updated_at = datetime('now')
     WHERE id = ?
   `).run(
     customerId ?? null,
@@ -359,7 +367,8 @@ export function updateVoiceBill(id, { customerId, customerName, phone, fields, i
     dueDate || null,
     Number(advance) || 0,
     Number(total) || 0,
-    String(spoken ?? '').slice(0, 1000),
+    String(spoken ?? '').slice(0, 2500),
+    refinedText !== undefined ? String(refinedText ?? '').slice(0, 2500) : null,
     id,
   );
   return getVoiceBill(id);

@@ -1212,6 +1212,28 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+.vb-refined {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--r-ctl);
+  border: 1px solid color-mix(in srgb, var(--wine) 22%, var(--line));
+  background: color-mix(in srgb, var(--wine) 5%, var(--paper));
+}
+.vb-refined-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--wine-ink);
+}
+.vb-refined-body {
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
 
 
 

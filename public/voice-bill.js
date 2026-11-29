@@ -214,6 +214,7 @@ export function createVoiceBillController(deps) {
           </div>
         </div>
         ${b.spoken ? `<p class="vb-heard">${esc(t('heard'))}: <q>${esc(b.spoken)}</q></p>` : ''}
+        ${b.refinedText ? `<div class="vb-refined"><span class="vb-refined-tag">✨ ${esc(t('vbRefinedLabel'))}</span><pre class="vb-refined-body">${esc(b.refinedText)}</pre></div>` : ''}
         ${b.items?.length || b.dueDate || b.advance > 0 ? `<div class="vb-items-strip">
           ${(b.items ?? []).map((it) => `<span class="vb-item-chip">${esc(it.qty)}× ${esc(it.name)} — ₹${num(it.price * it.qty)}</span>`).join('')}
           ${b.dueDate ? `<span class="vb-item-chip">${esc(t('readyOnDate', { date: fmtDate(b.dueDate) }))}</span>` : ''}
@@ -363,7 +364,7 @@ export function createVoiceBillController(deps) {
 
     vb.busy = true;
     $('#vb-console').dataset.state = 'working';
-    $('#vb-mic-label').textContent = t('micWorking');
+    $('#vb-mic-label').textContent = t(getState().data?.features?.aiRefiner ? 'vbAiWorking' : 'micWorking');
     $('#vb-transcript').textContent = text;
     try {
       const mode = forceUpdate ? 'update' : vb.mode;

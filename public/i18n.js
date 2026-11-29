@@ -332,6 +332,8 @@ const en = {
   vbStyleNote: "Style Note",
   vbNotesSection: "Notes & Special Requests",
   vbUnmeasuredField: "Fill measurement",
+  vbRefinedLabel: "AI Refined",
+  vbAiWorking: "Refining speech & filling form…",
 };
 
 const te = {
@@ -647,6 +649,8 @@ const te = {
   vbStyleNote: "స్టైల్ సూచన",
   vbNotesSection: "గమనికలు & ప్రత్యేక సూచనలు",
   vbUnmeasuredField: "కొలత నమోదు చేయండి",
+  vbRefinedLabel: "AI స్పష్టమైన సారాంశం",
+  vbAiWorking: "మాటలను సరిచేసి ఫారం నింపుతున్నాను…",
 };
 
 const hi = {
@@ -959,6 +963,8 @@ const hi = {
   vbStyleNote: "स्टाइल नोट",
   vbNotesSection: "नोट्स और विशेष निर्देश",
   vbUnmeasuredField: "माप दर्ज करें",
+  vbRefinedLabel: "AI स्पष्ट सारांश",
+  vbAiWorking: "आवाज़ समझकर फॉर्म भर रहा हूँ…",
 };
 
 const ta = {
@@ -1271,6 +1277,8 @@ const ta = {
   vbStyleNote: "வடிவமைப்பு குறிப்பு",
   vbNotesSection: "குறிப்புகள் மற்றும் சிறப்பு வழிமுறைகள்",
   vbUnmeasuredField: "அளவை உள்ளிடவும்",
+  vbRefinedLabel: "AI தெளிவான சுருக்கம்",
+  vbAiWorking: "பேச்சைச் சீராக்கி படிவம் நிரப்புகிறேன்…",
 };
 
 const STRINGS = { en, te, hi, ta };

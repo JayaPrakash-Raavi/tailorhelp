@@ -132,6 +132,13 @@ const CASE_MARKERS = new Set([
   'for', 'to', 'in', 'of', 'till', 'from', 'with', 'at', 'is', 'a',
 ].map(normalize));
 
+const META_SECTION_WORDS = new Set([
+  'measurement', 'measurements', 'details', 'size', 'sizes',
+  'కొలత', 'కొలతలు', 'వివరాలు', 'సైజు',
+  'नाप', 'विवरण', 'माप', 'साइज',
+  'அளவு', 'அளவுகள்', 'விவரம்',
+].map(normalize));
+
 const TOTAL_QTY_WORDS = new Set([
   'మొత్తం', 'మొత్తము', 'టోటల్', 'total', 'all', 'kul', 'कुल', 'पूरा', 'மொத்தம்', 'முழுவதும்',
 ].map(normalize));
@@ -554,7 +561,7 @@ function markAdjacentPhoneCues(tokens, fromIdx, toIdx, used) {
   }
 }
 
-function cleanCustomerName(rawWords) {
+export function cleanCustomerName(rawWords) {
   const words = [...rawWords];
   while (words.length && NAME_HONORIFICS.includes(normalize(words.at(-1)))) words.pop();
   if (!words.length) return '';
@@ -580,7 +587,7 @@ function isFieldOrStopWord(normTok) {
   return false;
 }
 
-function matchExistingCustomer(nameStr, customers) {
+export function matchExistingCustomer(nameStr, customers) {
   if (!nameStr || !customers?.length) return null;
   const target = canon(nameStr);
   if (target.length < 2) return null;
@@ -699,7 +706,7 @@ function consumeOrderCues(tokens, used) {
   return false;
 }
 
-function fieldKeyFor(label) {
+export function fieldKeyFor(label) {
   const toks = normalize(label).split(' ').filter(Boolean);
   if (!toks.length) return 'field';
   // If label corresponds purely to one of the 10 standard fields ("నడుము" / "waist", "భుజం" / "shoulder"), share its canonical key.
@@ -717,11 +724,55 @@ function fieldKeyFor(label) {
   return c || toks.join('_');
 }
 
-function formatLabel(rawWords) {
-  let joined = rawWords.join(' ').trim();
+export function formatLabel(rawWords) {
+  // Collapse adjacent repeated STT stutter words (e.g. "thread thread" -> "thread")
+  const deduped = rawWords.filter((w, idx) => idx === 0 || normalize(w) !== normalize(rawWords[idx - 1]));
+  let joined = deduped.join(' ').trim();
   if (!joined) return 'Field';
   joined = joined.replace(/\bనీ\s+నుంచి\b/g, 'Knee నుంచి');
   return /^[a-z]/.test(joined) ? joined[0].toUpperCase() + joined.slice(1) : joined;
+}
+
+export function resolveServiceItem({ key = '', name = '', qty = 1 }, services = []) {
+  const cleanQty = Math.max(1, Math.min(100, Math.round(Number(qty) || 1)));
+  const kNorm = normalize(key || '');
+  const nNorm = normalize(name || '');
+  const tokens = nNorm.split(' ').filter(Boolean);
+
+  // 1) Explicit key match against shop catalog
+  const byKey = kNorm && services.find((sv) => sv.key === kNorm);
+  if (byKey) {
+    // Preserve clear user/AI display name when specific ("Dress stitching" vs "Churidar stitching")
+    const outName = (name && /dress|డ్రెస్|ड्रेस|டிரஸ்/i.test(name)) ? 'Dress stitching' : (byKey.name_en || name || byKey.key);
+    return { serviceId: byKey.id, key: byKey.key, name: outName, price: byKey.price, qty: cleanQty };
+  }
+
+  // 2) Garment plural/common word lookup ("Dress", "Saree", "Blouse")
+  for (const tok of [kNorm, ...tokens]) {
+    const gDef = GARMENT_PLURALS_MAP[tok];
+    if (gDef) {
+      const sv = services.find((s) => s.key === gDef.key);
+      return { serviceId: sv?.id ?? 99, key: gDef.key, name: gDef.name, price: sv?.price ?? gDef.price, qty: cleanQty };
+    }
+  }
+
+  // 3) Keyword match against shop catalog (add-ons like Saree fall, pico, embroidery, menswear)
+  for (const sv of services) {
+    if (nNorm && sv.name_en && normalize(sv.name_en) === nNorm) {
+      return { serviceId: sv.id, key: sv.key, name: sv.name_en, price: sv.price, qty: cleanQty };
+    }
+    if (tokens.length && sv.keywords?.length && findKw(tokens, prepare(sv.keywords)).length > 0) {
+      return { serviceId: sv.id, key: sv.key, name: sv.name_en, price: sv.price, qty: cleanQty };
+    }
+  }
+
+  return {
+    serviceId: 99,
+    key: kNorm || fieldKeyFor(name || 'item'),
+    name: String(name || 'Custom item').trim().slice(0, 60),
+    price: 0,
+    qty: cleanQty,
+  };
 }
 
 function extractAdvance(tokens, used) {
@@ -753,8 +804,9 @@ function extractAdvance(tokens, used) {
 function extractItems(tokens, services, used) {
   const norms = tokens.map((x) => x.norm);
   const items = [];
+  const totalDeclaredKeys = new Set();
 
-  // Pass 0: explicit garment counts like "మొత్తం 2 dresses", "total 3 blouses", "2 dresses"
+  // Pass 0: explicit garment counts like "మొత్తం 2 dresses", "total 3 blouses", "2 dress-లు"
   for (let i = 0; i < tokens.length; i++) {
     if (used.has(i)) continue;
     const cl = tokens[i].clause;
@@ -775,13 +827,49 @@ function extractItems(tokens, services, used) {
         const gDef = GARMENT_PLURALS_MAP[gn] || GARMENT_PLURALS_MAP[tokens[gIdx].raw.toLowerCase()];
         if (gDef) {
           const qty = Number(norms[qtyIdx]);
-          if (totalPrefixIdx >= 0) used.add(totalPrefixIdx);
+          if (totalPrefixIdx >= 0) {
+            used.add(totalPrefixIdx);
+            totalDeclaredKeys.add(gDef.key);
+          }
           used.add(qtyIdx);
           used.add(gIdx);
+          let afterIdx = gIdx + 1;
+          while (afterIdx < tokens.length && tokens[afterIdx].clause === cl && (TELUGU_PLURAL.has(norms[afterIdx]) || CASE_MARKERS.has(norms[afterIdx]))) {
+            used.add(afterIdx);
+            afterIdx++;
+          }
+          const isMeasIntro = afterIdx < tokens.length && tokens[afterIdx].clause === cl && META_SECTION_WORDS.has(norms[afterIdx]);
+          if (isMeasIntro) used.add(afterIdx);
+
           const s = services.find((sv) => sv.key === gDef.key) || { id: 99, key: gDef.key, name_en: gDef.name, price: gDef.price };
           const prev = items.find((x) => x.key === gDef.key);
-          if (prev) prev.qty += qty;
-          else items.push({ serviceId: s.id, key: gDef.key, name: gDef.name, price: s.price || gDef.price, qty });
+          if (prev) {
+            if (!isMeasIntro && !totalDeclaredKeys.has(gDef.key)) prev.qty += qty;
+          } else {
+            items.push({ serviceId: s.id, key: gDef.key, name: gDef.name, price: s.price || gDef.price, qty });
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 0.5: paired standalone garments joined with connector in non-measurement clauses ("చీర plus blouse కూడా")
+  for (let i = 0; i < tokens.length; i++) {
+    if (used.has(i)) continue;
+    const cl = tokens[i].clause;
+    const clIdx = [];
+    for (let j = i; j < tokens.length && tokens[j].clause === cl; j++) clIdx.push(j);
+    const hasNumInClause = clIdx.some((j) => isNum(norms[j]) || ITEM_MEAS_STOP.has(norms[j]));
+    if (!hasNumInClause && GARMENT_PLURALS_MAP[norms[i]]) {
+      const nextMeaningful = clIdx.filter((j) => !GLUE_WORDS.has(norms[j]) && !FILLER_QUALIFIERS.has(norms[j]) && !CLAUSE_BREAKERS.has(norms[j]) && !CASE_MARKERS.has(norms[j]));
+      if (nextMeaningful.every((j) => Boolean(GARMENT_PLURALS_MAP[norms[j]]))) {
+        for (const j of nextMeaningful) {
+          const gDef = GARMENT_PLURALS_MAP[norms[j]];
+          used.add(j);
+          if (!items.some((x) => x.key === gDef.key)) {
+            const s = services.find((sv) => sv.key === gDef.key) || { id: 99, key: gDef.key, name_en: gDef.name, price: gDef.price };
+            items.push({ serviceId: s.id, key: gDef.key, name: gDef.name, price: s.price || gDef.price, qty: 1 });
+          }
         }
       }
     }
@@ -826,7 +914,7 @@ function extractItems(tokens, services, used) {
   return items;
 }
 
-function upsertField(fields, next) {
+export function upsertField(fields, next) {
   const catKey = next.category ? `_${fieldKeyFor(next.category)}` : '';
   const subKey = next.subCategory ? `_${fieldKeyFor(next.subCategory)}` : '';
   const key = `${next.key}${catKey}${subKey}`;
@@ -855,7 +943,7 @@ function upsertField(fields, next) {
   fields.push(item);
 }
 
-function matchCategoryAndSubcategory(words, usedIdx = [], used = null) {
+function matchCategoryAndSubcategory(words, usedIdx = [], used = null, { allowEmptyAfterSub = false } = {}) {
   let category = null;
   let subCategory = null;
 
@@ -877,15 +965,16 @@ function matchCategoryAndSubcategory(words, usedIdx = [], used = null) {
 
   if (words.length >= 1) {
     const s0 = normalize(words[0]);
-    if (['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்'].includes(s0)) {
+    const isCompoundMeasure = words.length > 1 && ITEM_MEAS_STOP.has(normalize(words[1]));
+    if (!isCompoundMeasure && ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்'].includes(s0)) {
       subCategory = 'Top';
-      if (words.length > 1) {
+      if (words.length > 1 || allowEmptyAfterSub) {
         if (used && usedIdx.length >= 1) used.add(usedIdx.shift());
         words.shift();
       }
-    } else if (['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్'].includes(s0)) {
+    } else if (!isCompoundMeasure && ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్'].includes(s0)) {
       subCategory = 'Pant';
-      if (words.length > 1) {
+      if (words.length > 1 || allowEmptyAfterSub) {
         if (used && usedIdx.length >= 1) used.add(usedIdx.shift());
         words.shift();
       }
@@ -942,6 +1031,23 @@ function extractFields(tokens, used) {
       clauseSubCategory.set(cl, 'Pant');
       for (const idx of unUsedIndices) used.add(idx);
       continue;
+    }
+
+    // 3) Leading garment/category intro before measurements in same clause ("First dress-కి top వచ్చేసి నడుము 4 cm")
+    const ord = ORDINAL_MAP[clNorms[0]];
+    const isG = clNorms[1] && ['dress', 'blouse', 'kurti', 'pant', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ప్యాంట్', 'ड्रेस', 'ब्लाउज', 'டிரஸ்'].includes(clNorms[1]);
+    if (ord && isG) {
+      clauseCategory.set(cl, `Dress ${ord}`);
+      let k = 2;
+      while (k < unUsedIndices.length && (GLUE_WORDS.has(clNorms[k]) || CASE_MARKERS.has(clNorms[k]) || GENITIVE_MARKERS.has(clNorms[k]))) k++;
+      if (k < unUsedIndices.length && ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்', 'pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்'].includes(clNorms[k])
+        && (k + 1 >= unUsedIndices.length || CLAUSE_BREAKERS.has(clNorms[k + 1]))) {
+        clauseSubCategory.set(cl, ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்'].includes(clNorms[k]) ? 'Top' : 'Pant');
+        for (let m = 0; m <= k; m++) used.add(unUsedIndices[m]);
+      } else {
+        used.add(unUsedIndices[0]);
+        used.add(unUsedIndices[1]);
+      }
     }
   }
 
@@ -1253,9 +1359,14 @@ function extractFields(tokens, used) {
     }
 
     const rawWords = cleanedSpan.map((x) => x.raw);
-    const catInfo = matchCategoryAndSubcategory(rawWords, [], null);
+    const catInfo = matchCategoryAndSubcategory(rawWords, [], null, { allowEmptyAfterSub: true });
     if (catInfo.category) clauseCategory.set(cl, catInfo.category);
     if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
+
+    // Strip leading "Dress యొక్క / Shirt का / Blouse இன்" before stripping genitives
+    if (rawWords.length >= 2 && GARMENT_PLURALS_MAP[normalize(rawWords[0])] && GENITIVE_MARKERS.has(normalize(rawWords[1]))) {
+      rawWords.splice(0, 2);
+    }
 
     // Strip case endings, genitives, pronouns, and glue words remaining after category extraction
     while (rawWords.length && (
@@ -1273,6 +1384,11 @@ function extractFields(tokens, used) {
       || FILLER_QUALIFIERS.has(normalize(rawWords.at(-1)))
     )) rawWords.pop();
     if (!rawWords.length) continue;
+
+    // Skip meta headers ("Measurements", "కొలతలు") and standalone unmeasured garment names ("చీర", "Blouse")
+    const remainingNorms = rawWords.map(normalize);
+    if (remainingNorms.every((n) => META_SECTION_WORDS.has(n))) continue;
+    if (!explanationVal && remainingNorms.every((n) => Boolean(GARMENT_PLURALS_MAP[n]) || CASE_MARKERS.has(n))) continue;
 
     const label = formatLabel(rawWords);
     const key = fieldKeyFor(label);
@@ -1316,6 +1432,26 @@ function extractFields(tokens, used) {
     }
   }
   return fields;
+}
+
+export function buildFallbackRefinedText({ customerName, phone, items = [], fields = [], dueDate, advance = 0 }) {
+  const lines = [];
+  const head = [customerName, phone].filter(Boolean).join(' · ');
+  if (head) lines.push(head);
+  if (items.length) lines.push(items.map((it) => `${it.qty || 1}x ${it.name}`).join(', '));
+  let curGroup = '';
+  for (const f of fields) {
+    const grp = [f.category, f.subCategory].filter(Boolean).join(' - ');
+    if (grp && grp !== curGroup) {
+      curGroup = grp;
+      lines.push(`[${grp}]`);
+    }
+    const val = f.value ? `${f.value}${f.unit ? ` ${f.unit}` : ''}` : '—';
+    lines.push(`${f.label} = ${val}`);
+  }
+  if (dueDate) lines.push(`Due = ${dueDate}`);
+  if (advance > 0) lines.push(`Advance = ₹${advance}`);
+  return lines.join('\n');
 }
 
 const PREPARED_CORRECTIONS = prepare(CORRECTIONS);
@@ -1386,13 +1522,18 @@ export function parseVoiceBill(raw, ctx = {}) {
   // Check if utterance came right back as an update for an existing customer without repeating explicit name
   const fields = extractFields(tokens, used);
   const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+  const resolvedName = customerName || matchedCustomer?.name || '';
+  const refinedText = buildFallbackRefinedText({
+    customerName: resolvedName, phone: finalPhone, items, fields, dueDate, advance,
+  });
 
   return {
     text,
+    refinedText,
     explicitUpdate,
     isNewOrder,
     customerId: matchedCustomer?.id ?? null,
-    customerName: customerName || matchedCustomer?.name || '',
+    customerName: resolvedName,
     phone: finalPhone,
     fields,
     items,
@@ -1438,7 +1579,8 @@ export function mergeVoiceBill(existing, parsed) {
   const dueDate = parsed.dueDate || existing.dueDate || null;
   const advance = parsed.advance > 0 ? parsed.advance : (existing.advance ?? 0);
   const total = items.reduce((s, it) => s + it.qty * it.price, 0);
-  const spoken = [existing.spoken, parsed.text].filter(Boolean).join(' | ').slice(0, 1000);
+  const spoken = [existing.spoken, parsed.text].filter(Boolean).join(' | ').slice(0, 2500);
+  const refinedText = buildFallbackRefinedText({ customerName, phone, items, fields, dueDate, advance });
 
   return {
     ...existing,
@@ -1451,6 +1593,7 @@ export function mergeVoiceBill(existing, parsed) {
     advance,
     total,
     spoken,
+    refinedText,
     changedKeys,
   };
 }
