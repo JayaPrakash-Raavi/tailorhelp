@@ -1413,34 +1413,76 @@ function listenInBrowser() {
     (isVbMic() ? $('#vb-input') : $('#type-input'))?.focus();
     return;
   }
-  const rec = new Recognition();
-  rec.lang = LANGS[S.lang].speech;
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
   let finalText = '';
+  let manualStop = false;
+  let activeRec = null;
   const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
-  rec.onresult = (e) => {
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-      else interim += e.results[i][0].transcript;
-    }
-    if (txEl) txEl.textContent = finalText + interim;
-    if (S.listenFor === 'ask') askInput().value = finalText + interim;
-  };
-  rec.onerror = (e) => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast(t('micBlocked'), 7000);
-    else if (!['no-speech', 'aborted'].includes(e.error)) toast(t('speechFailed'), 7000);
-  };
-  rec.onend = () => {
-    setListening(false);
-    const text = finalText.trim() || txEl?.textContent.trim() || '';
-    if (text) heard(text);
-  };
   if (txEl) txEl.textContent = '';
-  S.rec = rec;
-  rec.start();
+
+  const startSession = () => {
+    if (!S.listening || manualStop) return;
+    const rec = new Recognition();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.lang = LANGS[S.lang].speech;
+
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const item = e.results[i][0];
+        if (e.results[i].isFinal) {
+          const chunk = item.transcript.trim();
+          if (chunk) {
+            finalText = (finalText ? finalText + ' ' : '') + chunk;
+          }
+        } else {
+          interim += item.transcript;
+        }
+      }
+      const display = (finalText ? finalText + ' ' : '') + interim;
+      if (txEl) txEl.textContent = display.trim();
+      if (S.listenFor === 'ask') askInput().value = display.trim();
+    };
+
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        manualStop = true;
+        setListening(false);
+        toast(t('micBlocked'), 7000);
+      } else if (!['no-speech', 'aborted', 'network'].includes(e.error)) {
+        console.warn('Speech error:', e.error);
+      }
+    };
+
+    rec.onend = () => {
+      if (S.listening && !manualStop) {
+        // Paused in speech or browser timeout: seamlessly restart to keep mic on until user stops
+        startSession();
+        return;
+      }
+      setListening(false);
+      const text = finalText.trim() || txEl?.textContent.trim() || '';
+      if (text) heard(text);
+    };
+
+    activeRec = rec;
+    S.rec = {
+      stop: () => {
+        manualStop = true;
+        try { activeRec?.stop(); } catch {}
+      }
+    };
+
+    try {
+      rec.start();
+    } catch (err) {
+      console.warn('Recognition start failed:', err);
+    }
+  };
+
   setListening(true);
+  startSession();
 }
 
 // Engines that record here and send the audio to the server: local Whisper, or Sarvam (cloud).

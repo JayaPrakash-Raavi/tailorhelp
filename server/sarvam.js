@@ -97,3 +97,77 @@ export async function synthesizeSarvam(text, lang = 'te') {
   return body.audios?.[0] || null;
 }
 
+export async function verifyWithSarvam(text, parsed, ctx = {}) {
+  if (!KEY) return null;
+  const prompt = `You are an Indian tailoring assistant verifying a customer order transcript.
+Languages supported: Telugu, Hindi, Tamil, English, and code-mixed.
+Spoken transcript:
+"${text}"
+
+Parsed initial structure:
+${JSON.stringify({
+  customerName: parsed.customerName,
+  phone: parsed.phone,
+  isNewOrder: parsed.isNewOrder,
+  items: parsed.items,
+  fields: parsed.fields.map((f) => ({
+    label: f.label,
+    value: f.value,
+    unit: f.unit,
+    category: f.category,
+    subCategory: f.subCategory,
+    isNote: Boolean(f.isNote),
+  })),
+}, null, 2)}
+
+Review the transcript and verify:
+1. Customer name without honorifics or case suffixes (e.g. Sriram).
+2. Phone digits (10 digits if present).
+3. Garment items & counts (e.g. 2 dresses -> qty 2).
+4. Categories (e.g. Dress 1, Dress 2, Blouse, Pant, Top).
+5. Fields & Style notes:
+   - For measurements without a number (e.g. "knee length"), set value to "" and unit to "cm".
+   - For qualitative style requests (e.g. "threads like structure"), preserve exact details in value and set isNote: true.
+   - Clean demonstrative pronouns and fillers.
+
+Return a JSON object matching this schema:
+{
+  "customerName": "...",
+  "phone": "...",
+  "items": [{ "name": "...", "qty": 1, "price": 0 }],
+  "fields": [
+    { "label": "...", "value": "...", "unit": "cm|in|", "category": "...", "subCategory": "...", "isNote": false }
+  ]
+}
+Reply with JSON ONLY.`;
+
+  try {
+    const res = await fetch(`${URL_BASE}/v2/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'api-subscription-key': KEY,
+        'Authorization': `Bearer ${KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          { role: 'system', content: 'You are an accurate tailoring parser assistant. Output pure JSON.' },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.1,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    const rawContent = data.choices?.[0]?.message?.content?.trim() || '';
+    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return null;
+    return JSON.parse(jsonMatch[0]);
+  } catch {
+    return null; // Smooth fallback to rule engine
+  }
+}
+
+
