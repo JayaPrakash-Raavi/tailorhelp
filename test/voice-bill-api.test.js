@@ -13,7 +13,7 @@ test('Voice bills HTTP workflow: create, update, add custom fields, manual edit,
   const base = `http://localhost:${port}`;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: appDir,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '' },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
   });
   const post = async (p, body) => {
     const r = await fetch(`${base}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -34,6 +34,9 @@ test('Voice bills HTTP workflow: create, update, add custom fields, manual edit,
     assert.equal(r1.json.action, 'created');
     assert.equal(r1.json.bill.customerName, 'శ్రీరామ్');
     assert.equal(r1.json.bill.phone, '9000965325');
+    // No model is set, so the summary is the rules' own and must not be labelled as AI
+    assert.ok(r1.json.bill.refinedText);
+    assert.equal(r1.json.bill.refinedBy, '');
     assert.deepEqual(r1.json.bill.fields.map((f) => [f.label, f.value, f.unit]), [
       ['నడుము', '4', 'cm'],
       ['భుజం', '5', 'cm'],

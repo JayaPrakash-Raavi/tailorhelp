@@ -287,7 +287,7 @@ const en = {
   itsLate: "It's late.",
   tailorSub: "{name}: {n} orders",
   tailorSub1: "{name}: 1 order",
-  sriram: "Sriram Changes",
+  sriram: "Voice Bill",
   vbSub: "Speak freely to create or update customer bills.",
   vbMicHint: "Say name, phone number, and any measurements or details — auto-built into a stacked bill below.",
   vbModeNew: "New bill",
@@ -333,6 +333,7 @@ const en = {
   vbNotesSection: "Notes & Special Requests",
   vbUnmeasuredField: "Fill measurement",
   vbRefinedLabel: "AI Refined",
+  vbSummaryLabel: "Summary",
   vbAiWorking: "Refining speech & filling form…",
 };
 
@@ -604,7 +605,7 @@ const te = {
   itsLate: "ఆలస్యమైంది.",
   tailorSub: "{name}: {n} ఆర్డర్లు",
   tailorSub1: "{name}: 1 ఆర్డర్",
-  sriram: "శ్రీరామ్ మార్పులు",
+  sriram: "వాయిస్ బిల్లు",
   vbSub: "మాట్లాడి కస్టమర్ బిల్లులు వెంటనే తయారు చేయండి లేదా మార్చండి.",
   vbMicHint: "పేరు, ఫోన్ నంబర్, ఏ కొలతలైనా చెప్పండి — కింద కస్టమర్ బిల్లుగా వరుసగా వస్తాయి.",
   vbModeNew: "కొత్త బిల్లు",
@@ -650,6 +651,7 @@ const te = {
   vbNotesSection: "గమనికలు & ప్రత్యేక సూచనలు",
   vbUnmeasuredField: "కొలత నమోదు చేయండి",
   vbRefinedLabel: "AI స్పష్టమైన సారాంశం",
+  vbSummaryLabel: "సారాంశం",
   vbAiWorking: "మాటలను సరిచేసి ఫారం నింపుతున్నాను…",
 };
 
@@ -921,7 +923,7 @@ const hi = {
   itsLate: "देर हो गई है।",
   tailorSub: "{name}: {n} ऑर्डर",
   tailorSub1: "{name}: 1 ऑर्डर",
-  sriram: "श्रीराम बदलाव",
+  sriram: "वॉइस बिल",
   vbSub: "बोलकर तुरंत नया बिल बनाएं या किसी भी ग्राहक के नाप बदलें।",
   vbMicHint: "ग्राहक का नाम, फ़ोन नंबर और कोई भी नाप बोलिए — नीचे लाइन-बाय-लाइन बिल बन जाएगा।",
   vbModeNew: "नया बिल",
@@ -964,6 +966,7 @@ const hi = {
   vbNotesSection: "नोट्स और विशेष निर्देश",
   vbUnmeasuredField: "माप दर्ज करें",
   vbRefinedLabel: "AI स्पष्ट सारांश",
+  vbSummaryLabel: "सारांश",
   vbAiWorking: "आवाज़ समझकर फॉर्म भर रहा हूँ…",
 };
 
@@ -1235,7 +1238,7 @@ const ta = {
   itsLate: "தாமதமாகிவிட்டது.",
   tailorSub: "{name}: {n} ஆர்டர்கள்",
   tailorSub1: "{name}: 1 ஆர்டர்",
-  sriram: "ஸ்ரீராம் மாற்றங்கள்",
+  sriram: "வாய்ஸ் பில்",
   vbSub: "பேசி புதிய பில் உருவாக்கவும் அல்லது வாடிக்கையாளர் அளவுகளை மாற்றவும்.",
   vbMicHint: "பெயர், போன் நம்பர் மற்றும் எந்த அளவையும் சொல்லுங்கள் — கீழே வரிசையாக பில் வரும்.",
   vbModeNew: "புதிய பில்",
@@ -1278,6 +1281,7 @@ const ta = {
   vbNotesSection: "குறிப்புகள் மற்றும் சிறப்பு வழிமுறைகள்",
   vbUnmeasuredField: "அளவை உள்ளிடவும்",
   vbRefinedLabel: "AI தெளிவான சுருக்கம்",
+  vbSummaryLabel: "சுருக்கம்",
   vbAiWorking: "பேச்சைச் சீராக்கி படிவம் நிரப்புகிறேன்…",
 };
 

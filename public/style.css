@@ -1136,32 +1136,44 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   padding: 10px 14px;
   background: var(--wine-soft);
   border-radius: var(--r-ctl);
+  flex-wrap: wrap;
 }
+/* The button keeps its size; on a phone the prompt wraps under it. */
+.vb-voice-price-btn { flex: none; white-space: nowrap; }
 .vb-invoice-items-table {
   display: grid;
   gap: 8px;
 }
-.vb-invoice-th {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) 64px 100px 36px;
-  gap: 8px;
+/* A real table: item, quantity, price, remove. Fixed columns so long names wrap instead of pushing prices out. */
+.vb-invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.vb-invoice-table th {
+  text-align: left;
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
-  padding-bottom: 4px;
+  padding: 0 4px 6px;
   border-bottom: 1px solid var(--line);
 }
+.vb-invoice-table td {
+  padding: 6px 4px;
+  vertical-align: middle;
+}
+.vb-invoice-table .vb-col-qty { width: 64px; }
+.vb-invoice-table .vb-col-price { width: 118px; }
+.vb-invoice-table .vb-col-x { width: 40px; }
 .vb-invoice-rows-list {
   display: grid;
   gap: 6px;
 }
-.vb-invoice-row {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) 64px 100px 36px;
-  gap: 8px;
-  align-items: center;
-}
-.vb-invoice-row input {
+.vb-invoice-row input,
+.vb-invoice-totals input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   height: 38px;
   padding: 0 8px;
   border: 1px solid var(--line);

@@ -688,12 +688,13 @@ const routes = {
       if (doUpdate && targetBill) {
         const merged = mergeVoiceBill(targetBill, parsed);
         const customerId = db.syncVoiceCustomer(merged.customerName, merged.phone) ?? merged.customerId;
-        const bill = db.updateVoiceBill(targetBill.id, { ...merged, customerId });
+        // The merged summary is rebuilt by the rules, so it is no longer the model's wording.
+        const bill = db.updateVoiceBill(targetBill.id, { ...merged, customerId, refinedBy: '' });
         return { action: 'updated', changedKeys: merged.changedKeys, bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
       }
       const fallbackName = parsed.customerName || 'Walk-in Customer';
       const customerId = parsed.customerName ? (db.syncVoiceCustomer(fallbackName, parsed.phone) ?? parsed.customerId) : null;
-      const bill = db.createVoiceBill({ ...parsed, customerId, customerName: fallbackName, spoken: parsed.text, today: day });
+      const bill = db.createVoiceBill({ ...parsed, customerId, customerName: fallbackName, spoken: parsed.text, refinedBy: parsed.aiProvider ?? '', today: day });
       return { action: 'created', changedKeys: (bill.fields ?? []).map((f) => f.key), bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
     });
   },
