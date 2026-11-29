@@ -1,5 +1,6 @@
 // TailorHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
 import { LANGS, EXAMPLES, VOICE, t as translate } from './i18n.js';
+import { createVoiceBillController } from './voice-bill.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -257,15 +258,49 @@ function problemText(e) {
   return t('tryAgainLater');
 }
 
+let currentTtsAudio = null;
 // Stops anything being said: the screen moved on, so the words would be about something else.
-const hush = () => { try { window.speechSynthesis?.cancel(); } catch { /* no speech here */ } };
+const hush = () => {
+  try {
+    if (currentTtsAudio) {
+      currentTtsAudio.pause();
+      currentTtsAudio.currentTime = 0;
+      currentTtsAudio = null;
+    }
+    window.speechSynthesis?.cancel();
+  } catch { /* no speech here */ }
+};
 
-function speak(text) {
+async function speak(text, opts = {}) {
   hush();
-  if (!('speechSynthesis' in window) || !text) return;
+  if (!text) return;
+  const lang = opts.lang || S.lang || 'en';
+  // Use natural human AI voice (Sarvam bulbul:v3) when available
+  if (S.data?.features?.sarvam) {
+    try {
+      const res = await api('/api/tts', { text, lang });
+      if (res?.audio) {
+        const audio = new Audio(`data:audio/wav;base64,${res.audio}`);
+        currentTtsAudio = audio;
+        await audio.play();
+        return;
+      }
+    } catch (err) {
+      console.warn('Sarvam TTS failed, checking fallback:', err);
+    }
+  }
+  if (!('speechSynthesis' in window)) return;
+  // Guard against American voice butchering non-English Indian languages:
+  // Only speak via browser speechSynthesis if an actual voice matching the language exists,
+  // or if the language is English.
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
+  if (!voice && lang !== 'en') {
+    console.warn(`No native browser voice found for ${lang}; suppressing American accent fallback.`);
+    return;
+  }
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = LANGS[S.lang].speech;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(S.lang));
+  u.lang = LANGS[lang]?.speech || 'en-IN';
   if (voice) u.voice = voice;
   speechSynthesis.speak(u);
 }
@@ -275,8 +310,14 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
-// Where the mic's words go: the Counter's card, or the Ask thread.
-const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true }));
+// Where the mic's words go: the Counter's card, the Ask thread, or Sriram Changes voice bill.
+let voiceBills = null;
+const heard = (text) => (
+  S.listenFor === 'ask' ? ask(text, { spoken: true })
+  : S.listenFor === 'vb-price' ? voiceBills?.submitVoicePricing(text)
+  : (S.listenFor === 'vb' || S.listenFor === 'vb-card') ? voiceBills?.submitSpeech(text, { forceUpdate: S.listenFor === 'vb-card' })
+  : understand(text, { spoken: true })
+);
 
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
@@ -560,16 +601,18 @@ function ordersSub() {
 // The title says the tab, except on Home, which greets with the date under it.
 function renderHeader() {
   const counter = S.tab === 'counter';
+  const sriram = S.tab === 'sriram';
   $('#page-title').textContent = S.tab === 'home' ? greeting() : t(S.tab);
   $('#page-sub').textContent = S.tab === 'home' || counter ? longToday()
-    : S.data && S.tab === 'orders' ? ordersSub() : '';
+    : sriram ? t('vbSub')
+      : S.data && S.tab === 'orders' ? ordersSub() : '';
   $('#money-today').hidden = !counter || !S.data;
-  // On the counter the mic's own language button is the one to use
-  $('#lang-wrap').hidden = counter;
+  // On the counter and Sriram Changes tabs the mic's own language button is the one to use
+  $('#lang-wrap').hidden = counter || sriram;
 }
 
 // Each tab has its own address (#orders), so Back and Forward move between tabs and a refresh stays put.
-const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'settings'];
+const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'sriram', 'settings'];
 const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
 
 function showTab(tab, { history: how = 'push' } = {}) {
@@ -580,12 +623,14 @@ function showTab(tab, { history: how = 'push' } = {}) {
   hideToast();
   if (changed) hush();
   $('#lang-menu').hidden = true;
+  if ($('#vb-lang-menu')) $('#vb-lang-menu').hidden = true;
   $$('.tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
   $('.app').dataset.tab = tab;
   renderHeader();
   renderDraftBar();
+  if (tab === 'sriram') voiceBills?.load();
   window.scrollTo({ top: 0 });
 }
 
@@ -1340,47 +1385,178 @@ async function understand(text, { spoken = false, typed = false } = {}) {
 
 // ---------------------------------------------------------------- listening
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const setConsole = (state) => { $('#console').dataset.state = state; };
+const isVbMic = () => S.listenFor === 'vb' || S.listenFor === 'vb-card';
+const setConsole = (state) => {
+  $('#console').dataset.state = isVbMic() ? 'idle' : state;
+  if ($('#vb-console')) $('#vb-console').dataset.state = isVbMic() ? state : 'idle';
+};
 
 function setListening(on) {
+  const vbMic = isVbMic();
   $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
-  $('#mic').setAttribute('aria-pressed', String(on));
-  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on));
-  $('#mic-label').textContent = t(on ? 'micListening' : 'micIdle');
+  $('#mic').setAttribute('aria-pressed', String(on && !vbMic));
+  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on && !vbMic));
+  $('#mic-label').textContent = t(on && !vbMic ? 'micListening' : 'micIdle');
+  if ($('#vb-mic')) {
+    $('#vb-mic').setAttribute('aria-pressed', String(on && vbMic));
+    $('#vb-mic-label').textContent = t(on && vbMic ? 'micListening' : 'micIdle');
+    $$('[data-vb-card-mic]').forEach((b) => b.classList.toggle('listening', on && S.listenFor === 'vb-card'));
+  }
+}
+
+const fmtElapsed = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+function updateMicTimer(elapsedSec) {
+  const suffix = ` (${fmtElapsed(elapsedSec)})`;
+  if (isVbMic() && $('#vb-mic-label')) {
+    $('#vb-mic-label').textContent = t('micListening') + suffix;
+  } else if (!isVbMic() && $('#mic-label')) {
+    $('#mic-label').textContent = t('micListening') + suffix;
+  }
 }
 
 function listenInBrowser() {
-  if (!Recognition) { toast(t('noSpeech'), 7000); $('#type-input').focus(); return; }
-  const rec = new Recognition();
-  rec.lang = LANGS[S.lang].speech;
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
-  let finalText = '';
-  rec.onresult = (e) => {
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-      else interim += e.results[i][0].transcript;
-    }
-    $('#transcript').textContent = finalText + interim;
-    if (S.listenFor === 'ask') askInput().value = finalText + interim;
+  if (!Recognition) {
+    toast(t('noSpeech'), 7000);
+    (isVbMic() ? $('#vb-input') : $('#type-input'))?.focus();
+    return;
+  }
+  let committedText = '';
+  let sessionFinal = '';
+  let sessionInterim = '';
+  let manualStop = false;
+  let finalized = false;
+  let activeRec = null;
+  let restartTimer = null;
+  let consecutiveErrors = 0;
+  let sessionStartMs = 0;
+  const startedAt = Date.now();
+  const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
+  if (txEl) txEl.textContent = '';
+
+  const tickTimer = setInterval(() => {
+    if (S.listening && !manualStop) updateMicTimer(Math.floor((Date.now() - startedAt) / 1000));
+  }, 1000);
+
+  const commitSession = () => {
+    const piece = [sessionFinal.trim(), sessionInterim.trim()].filter(Boolean).join(' ').trim();
+    if (piece) committedText = (committedText ? `${committedText} ` : '') + piece;
+    sessionFinal = '';
+    sessionInterim = '';
   };
-  rec.onerror = (e) => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast(t('micBlocked'), 7000);
-    else if (!['no-speech', 'aborted'].includes(e.error)) toast(t('speechFailed'), 7000);
+
+  const renderLiveTranscript = () => {
+    const cur = [committedText, sessionFinal.trim(), sessionInterim.trim()].filter(Boolean).join(' ').trim();
+    if (txEl) txEl.textContent = cur;
+    if (S.listenFor === 'ask') askInput().value = cur;
   };
-  rec.onend = () => {
+
+  const finalize = () => {
+    if (finalized) return;
+    finalized = true;
+    clearTimeout(restartTimer);
+    clearInterval(tickTimer);
+    commitSession();
     setListening(false);
-    const text = finalText.trim() || $('#transcript').textContent.trim();
+    const text = committedText.trim() || txEl?.textContent.trim() || '';
     if (text) heard(text);
   };
-  $('#transcript').textContent = '';
-  S.rec = rec;
-  rec.start();
+
+  const startSession = () => {
+    if (!S.listening || manualStop || finalized) return;
+    const rec = new Recognition();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.lang = LANGS[S.lang].speech;
+    sessionStartMs = Date.now();
+
+    rec.onresult = (e) => {
+      consecutiveErrors = 0;
+      let fin = '';
+      let interim = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i];
+        const part = res[0]?.transcript ?? '';
+        if (res.isFinal) {
+          const clean = part.trim();
+          if (clean) fin = (fin ? `${fin} ` : '') + clean;
+        } else {
+          interim += part;
+        }
+      }
+      sessionFinal = fin.trim();
+      sessionInterim = interim.trim();
+      renderLiveTranscript();
+    };
+
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        manualStop = true;
+        toast(t('micBlocked'), 7000);
+        finalize();
+        return;
+      }
+      if (!['no-speech', 'aborted', 'network'].includes(e.error)) {
+        consecutiveErrors++;
+        console.warn('Speech error:', e.error);
+      }
+    };
+
+    rec.onend = () => {
+      if (activeRec !== rec) return;
+      activeRec = null;
+      commitSession();
+      renderLiveTranscript();
+      if (S.listening && !manualStop) {
+        const quickDrop = Date.now() - sessionStartMs < 400;
+        const delay = quickDrop ? Math.min(1000, 200 * ++consecutiveErrors) : 120;
+        if (consecutiveErrors > 10) {
+          toast(t('speechFailed'), 7000);
+          manualStop = true;
+          finalize();
+          return;
+        }
+        // Wait briefly before restarting so Chromium releases the previous speech handle cleanly
+        restartTimer = setTimeout(startSession, delay);
+        return;
+      }
+      finalize();
+    };
+
+    activeRec = rec;
+    try {
+      rec.start();
+    } catch {
+      activeRec = null;
+      if (S.listening && !manualStop) {
+        consecutiveErrors++;
+        if (consecutiveErrors <= 10) restartTimer = setTimeout(startSession, 250);
+        else { toast(t('speechFailed'), 7000); manualStop = true; finalize(); }
+      }
+    }
+  };
+
+  S.rec = {
+    stop: () => {
+      manualStop = true;
+      clearTimeout(restartTimer);
+      clearInterval(tickTimer);
+      if (activeRec) {
+        try { activeRec.stop(); } catch { finalize(); }
+        setTimeout(() => { if (!finalized) finalize(); }, 450);
+      } else {
+        finalize();
+      }
+    },
+  };
+
   setListening(true);
+  updateMicTimer(0);
+  startSession();
 }
 
 // Engines that record here and send the audio to the server: local Whisper, or Sarvam (cloud).
@@ -1388,7 +1564,8 @@ const RECORDED = {
   local: { ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
   sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=sarvam' },
 };
-const MAX_RECORDING_MS = 28000; // Sarvam refuses audio longer than 30 s
+// Rotate rolling audio segments every 22s so Sarvam's 30s single-clip limit never cuts off long speeches.
+const SEGMENT_MS = 22000;
 
 async function listenRecorded(engine) {
   if (!engine.ready()) {
@@ -1397,43 +1574,126 @@ async function listenRecorded(engine) {
     return listenInBrowser();
   }
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast(t('micBlocked'), 7000); return; }
-  const chunks = [];
-  const rec = new MediaRecorder(stream);
-  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  const limit = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, MAX_RECORDING_MS);
-  rec.onstop = async () => {
-    clearTimeout(limit);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    toast(t('micBlocked'), 7000);
+    return;
+  }
+
+  let manualStop = false;
+  let finalized = false;
+  let activeSegRec = null;
+  let segTimer = null;
+  let segCounter = 0;
+  const startedAt = Date.now();
+  const transcriptParts = [];
+  const uploadPromises = [];
+  let fatalErr = null;
+  const labelEl = isVbMic() ? $('#vb-mic-label') : $('#mic-label');
+  const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
+  if (txEl) txEl.textContent = '';
+
+  const tickTimer = setInterval(() => {
+    if (S.listening && !manualStop) updateMicTimer(Math.floor((Date.now() - startedAt) / 1000));
+  }, 1000);
+
+  const uploadSegment = async (idx, blob) => {
+    if (!blob || blob.size < 100) return;
+    try {
+      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, {
+        method: 'POST',
+        headers: { 'content-type': blob.type || 'audio/webm' },
+        body: blob,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
+      const segText = String(body.text ?? '').trim();
+      if (segText) {
+        transcriptParts[idx] = segText;
+        if (txEl) txEl.textContent = transcriptParts.filter(Boolean).join(' ');
+      }
+    } catch (e) {
+      if (!fatalErr) fatalErr = e;
+    }
+  };
+
+  const finishAll = async () => {
+    if (finalized) return;
+    finalized = true;
+    clearTimeout(segTimer);
+    clearInterval(tickTimer);
     stream.getTracks().forEach((tr) => tr.stop());
     setListening(false);
     setConsole('working');
-    $('#mic-label').textContent = t('micWorking');
-    const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+    if (labelEl) labelEl.textContent = t(S.data?.features?.aiRefiner && isVbMic() ? 'vbAiWorking' : 'micWorking');
     try {
-      // The server takes only audio/*; a recorder that names no type still records WebM.
-      // Sarvam works out the language itself, so it is told nothing and hears any of them.
-      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
-      if (body.text) await heard(body.text);
+      await Promise.allSettled(uploadPromises);
+      const fullText = transcriptParts.filter(Boolean).join(' ').trim();
+      if (txEl && fullText) txEl.textContent = fullText;
+      if (fullText) {
+        await heard(fullText);
+      } else if (fatalErr) {
+        throw fatalErr;
+      }
     } catch (e) {
       const msg = e.status === 502 && !ERR_ALIAS[e.body?.error] ? t('speechFailed') : problemText(e);
       toast(msg, 7000);
       speak(msg);
     } finally {
       setConsole('idle');
-      $('#mic-label').textContent = t('micIdle');
+      if (labelEl) labelEl.textContent = t('micIdle');
     }
   };
-  $('#transcript').textContent = '';
-  S.rec = rec;
-  rec.start();
+
+  const startSegment = () => {
+    if (manualStop || finalized) return;
+    const idx = segCounter++;
+    const segChunks = [];
+    let resolveSeg;
+    uploadPromises.push(new Promise((r) => { resolveSeg = r; }));
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => { if (e.data.size) segChunks.push(e.data); };
+    rec.onstop = () => {
+      const blob = new Blob(segChunks, { type: rec.mimeType || 'audio/webm' });
+      uploadSegment(idx, blob).finally(resolveSeg);
+      if (manualStop && activeSegRec === rec) {
+        finishAll();
+      }
+    };
+    activeSegRec = rec;
+    rec.start();
+    segTimer = setTimeout(() => {
+      if (manualStop || finalized) return;
+      const prevRec = activeSegRec;
+      // Start next segment immediately on open stream before stopping previous, zero-gap handover
+      startSegment();
+      if (prevRec?.state === 'recording') prevRec.stop();
+    }, SEGMENT_MS);
+  };
+
+  S.rec = {
+    stop: () => {
+      manualStop = true;
+      clearTimeout(segTimer);
+      clearInterval(tickTimer);
+      if (activeSegRec && activeSegRec.state === 'recording') {
+        activeSegRec.stop();
+        setTimeout(() => { if (!finalized) finishAll(); }, 1500);
+      } else {
+        finishAll();
+      }
+    },
+  };
+
   setListening(true);
+  updateMicTimer(0);
+  startSegment();
 }
 
 function toggleMic() {
   if (S.listening) { S.rec?.stop(); return; }
-  window.speechSynthesis?.cancel();
+  hush();
   if (RECORDED[S.mode]) listenRecorded(RECORDED[S.mode]);
   else listenInBrowser();
 }
@@ -1456,6 +1716,7 @@ function setLang(lang) {
   remember('lang', lang);
   $('#lang-menu').hidden = true;
   $('#lang-pill').setAttribute('aria-expanded', 'false');
+  if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); }
   renderAll();
 }
 
@@ -1465,9 +1726,15 @@ const langButtons = (except) => Object.entries(LANGS).filter(([k]) => k !== exce
 // Beside "Tap and speak": the language being listened for, in its own script. Sarvam hears any of them.
 function renderMicLang() {
   const any = S.mode === 'sarvam';
-  $('#lang-pill-text').textContent = any ? t('anyLanguage') : LANGS[S.lang].label;
-  $('#lang-pill').setAttribute('aria-label', t('speakLang', { lang: any ? t('anyLanguage') : LANGS[S.lang].label }));
+  const label = any ? t('anyLanguage') : LANGS[S.lang].label;
+  $('#lang-pill-text').textContent = label;
+  $('#lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
   $('#lang-menu').innerHTML = langButtons();
+  if ($('#vb-lang-pill-text')) {
+    $('#vb-lang-pill-text').textContent = label;
+    $('#vb-lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
+    $('#vb-lang-menu').innerHTML = langButtons();
+  }
 }
 
 // First run: nothing remembered and nothing in the link, so ask once, in every language.
@@ -1951,11 +2218,21 @@ function renderAll() {
   applyText();
   renderData();
   if (S.draft) renderDraft();
+  voiceBills?.render();
   if (S.sheet && $('#sheet').open) openSheet(S.sheet.kind, S.sheet.id);
 }
 
 function wire() {
   hydrateIcons();
+  voiceBills = createVoiceBillController({
+    $, $$, api, toast, t, esc, num, fmtDate, fmtPhone, waLink, icon, phone10, todayISO, setLang,
+    speak, hush,
+    getState: () => S,
+    startMic: (who) => { S.listenFor = who; toggleMic(); },
+    closeLangMenus: () => { if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); } },
+    onCustomers: (customers) => { if (S.data) { S.data.customers = customers; renderCustomers(); } },
+  });
+  voiceBills.wire();
   wireLangMenu();
   $('#lang-pill').addEventListener('click', () => {
     const menu = $('#lang-menu');
@@ -2129,14 +2406,14 @@ function wire() {
     // A toast shown inside a dialog moves back out when the dialog closes, so it is not lost with it.
     dlg.addEventListener('close', () => {
       const el = $('#toast');
-      if (!dlg.contains(el)) return;
+      if (dlg.open || !dlg.contains(el)) return;
       const showing = !el.hidden;
       try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* no popover support */ }
       document.body.append(el);
       if (showing) try { el.showPopover(); } catch { /* no popover support */ }
     });
   });
-  $('#sheet').addEventListener('close', () => { S.sheet = null; });
+  $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) S.sheet = null; });
 
   // An order or a customer opens from any list on the page; the day's money from the header
   document.addEventListener('click', (e) => {
@@ -2286,6 +2563,7 @@ function wire() {
     S.draft = null;
     renderAll();
     renderDraft();
+    voiceBills?.load();
     toast(t('resetDone'));
   });
 

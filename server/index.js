@@ -6,9 +6,12 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
+import { mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
+import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig } from './ai-refiner.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
-import { transcribeSarvam, sarvamSet } from './sarvam.js';
+import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
+import { canon } from './text.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -40,7 +43,7 @@ const state = () => ({
   tailors: db.listTailors(),
   owner: { pinSet: Boolean(db.getSetting('owner_pin')) },
   collectedToday: db.paymentsOn(db.localToday()),
-  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() },
+  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable() },
 });
 
 // The phone's own date is "today", so a phone a few hours ahead of the shop computer still agrees
@@ -600,6 +603,128 @@ async function serveStatic(req, res) {
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...state().features }),
+  'GET /api/voice-bills': () => ({ bills: db.listVoiceBills() }),
+  'POST /api/tts': async (req) => {
+    const body = await json(req);
+    const text = String(body?.text ?? '').trim().slice(0, 500);
+    const lang = String(body?.lang ?? 'te').toLowerCase();
+    if (!text) return { audio: null };
+    try {
+      const audio = await synthesizeSarvam(text, lang);
+      return { audio };
+    } catch (e) {
+      return { audio: null, error: e.message };
+    }
+  },
+  'POST /api/voice-bills': async (req) => {
+    const body = await json(req);
+    const text = String(body?.text ?? '').trim().slice(0, 2500);
+    if (!text) throw new Problem(400, 'nothing_to_save');
+    const day = today(body);
+    const ctx = { customers: db.listCustomers(), services: db.listServices(), today: day };
+    // Stage 1 + Stage 2: AI refines noisy multilingual speech into clean lines, then converts to structured bill form (falls back smoothly to built-in rules)
+    const parsed = await refineVoiceBill(text, ctx);
+
+    const mode = body?.mode === 'update' ? 'update' : 'create';
+    const targetId = Number(body?.billId);
+    let existing = Number.isInteger(targetId) && targetId > 0 ? db.getVoiceBill(targetId) : null;
+    if (mode !== 'update' && parsed.explicitUpdate && !existing && parsed.customerName) {
+      const target = parsed.customerName.trim().toLowerCase();
+      const targetCanon = canon(parsed.customerName).replace(/u$/, '');
+      existing = db.listVoiceBills().find((b) => {
+        const bName = b.customerName.trim().toLowerCase();
+        return bName === target || canon(b.customerName).replace(/u$/, '') === targetCanon;
+      });
+    }
+
+    // Check for existing bills with the same customer name or phone
+    const cleanName = parsed.customerName ? parsed.customerName.trim().toLowerCase() : '';
+    const cleanCanon = parsed.customerName ? canon(parsed.customerName).replace(/u$/, '') : '';
+    const p10 = parsed.phone ? parsed.phone.replace(/\D/g, '').slice(-10) : '';
+    const allBills = db.listVoiceBills();
+    const matchingBills = allBills.filter((b) => {
+      const bP10 = b.phone ? b.phone.replace(/\D/g, '').slice(-10) : '';
+      if (p10 && p10.length === 10 && bP10 === p10) return true;
+      if (cleanName && (b.customerName.trim().toLowerCase() === cleanName || canon(b.customerName).replace(/u$/, '') === cleanCanon)) return true;
+      return false;
+    });
+
+    const confirmChoice = body?.confirmChoice; // 'update' | 'create'
+    const targetBill = existing || matchingBills[0];
+
+    // If matching bill exists and this is not an explicit update or explicit new order, ask user before duplicating!
+    if (!confirmChoice && mode !== 'update' && !parsed.explicitUpdate && !parsed.isNewOrder && targetBill) {
+      const custName = targetBill.customerName || parsed.customerName || 'Customer';
+      return {
+        needsConfirmation: true,
+        action: 'ask_duplicate',
+        customerName: custName,
+        existingBillId: targetBill.id,
+        parsed,
+        prompt: {
+          en: `${custName} already has an existing order (#${targetBill.id}). Would you like to update the existing order, or create a new order?`,
+          te: `${custName} గారి ఆర్డర్ (#${targetBill.id}) ఇప్పటికే ఉంది. ఉన్న ఆర్డర్ మార్చమంటారా, లేదా కొత్త ఆర్డర్ తీసుకోవాలా?`,
+          hi: `${custName} का ऑर्डर (#${targetBill.id}) पहले से मौजूद है। क्या आप मौजूदा ऑर्डर बदलना चाहते हैं या नया ऑर्डर बनाना चाहते हैं?`,
+          ta: `${custName} இன் ஆர்டர் (#${targetBill.id}) ஏற்கனவே உள்ளது. இருக்கும் ஆர்டரை மாற்ற வேண்டுமா அல்லது புதிய ஆர்டர் எடுக்க வேண்டுமா?`,
+        },
+      };
+    }
+
+    const doUpdate = (mode === 'update' || parsed.explicitUpdate || confirmChoice === 'update') && targetBill;
+    return db.tx(() => {
+      if (doUpdate && targetBill) {
+        const merged = mergeVoiceBill(targetBill, parsed);
+        const customerId = db.syncVoiceCustomer(merged.customerName, merged.phone) ?? merged.customerId;
+        const bill = db.updateVoiceBill(targetBill.id, { ...merged, customerId });
+        return { action: 'updated', changedKeys: merged.changedKeys, bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
+      }
+      const fallbackName = parsed.customerName || 'Walk-in Customer';
+      const customerId = parsed.customerName ? (db.syncVoiceCustomer(fallbackName, parsed.phone) ?? parsed.customerId) : null;
+      const bill = db.createVoiceBill({ ...parsed, customerId, customerName: fallbackName, spoken: parsed.text, today: day });
+      return { action: 'created', changedKeys: (bill.fields ?? []).map((f) => f.key), bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
+    });
+  },
+  'POST /api/voice-bills/update': async (req) => {
+    const body = await json(req);
+    const id = int(body?.id);
+    const existing = Number.isInteger(id) ? db.getVoiceBill(id) : null;
+    if (!existing) throw new Problem(400, 'missing', { fields: ['order'] });
+    const customerName = String(body.customerName ?? existing.customerName).trim().slice(0, 80) || existing.customerName;
+    const phone = String(body.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 20);
+    const fields = Array.isArray(body.fields)
+      ? body.fields.map((f) => ({
+          key: String(f?.key ?? '').trim().slice(0, 60) || String(f?.label ?? 'field').trim().toLowerCase().replace(/\s+/g, '_').slice(0, 60),
+          label: String(f?.label ?? '').trim().slice(0, 60),
+          value: String(f?.value ?? '').trim().slice(0, 80),
+          unit: ['cm', 'in', ''].includes(f?.unit) ? f.unit : '',
+          ...(f?.category ? { category: String(f.category).slice(0, 40) } : {}),
+          ...(f?.subCategory ? { subCategory: String(f.subCategory).slice(0, 40) } : {}),
+          ...(f?.isNote ? { isNote: true } : {}),
+        })).filter((f) => f.label)
+      : existing.fields;
+    const items = Array.isArray(body.items) ? body.items : existing.items;
+    const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+    const dueDate = body.dueDate && realDate(body.dueDate) ? body.dueDate : (body.dueDate === null ? null : existing.dueDate);
+    const advance = Number.isFinite(Number(body.advance)) ? Math.max(0, Math.round(Number(body.advance))) : existing.advance;
+    return db.tx(() => {
+      const customerId = db.syncVoiceCustomer(customerName, phone) ?? existing.customerId;
+      const bill = db.updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken: existing.spoken });
+      return { bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
+    });
+  },
+  'POST /api/voice-bills/delete': async (req) => {
+    const body = await json(req);
+    const id = int(body?.id);
+    if (!Number.isInteger(id) || !db.getVoiceBill(id)) throw new Problem(400, 'missing', { fields: ['order'] });
+    db.deleteVoiceBill(id);
+    return { bills: db.listVoiceBills() };
+  },
+  'POST /api/voice-bills/pricing': async (req) => {
+    const body = await json(req);
+    const text = String(body?.text ?? '').trim().slice(0, 1000);
+    const items = Array.isArray(body?.items) ? body.items : [];
+    return parseVoicePricing(text, items);
+  },
   'POST /api/parse': async (req) => understand(await json(req)),
   'POST /api/commit': async (req) => {
     const body = await json(req);
@@ -684,5 +809,7 @@ server.listen(PORT, () => {
   console.log(`TailorHelp is running on http://localhost:${PORT}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   console.log(`  local AI (Ollama):      ${localAiSet() ? 'on' : 'not set, rules only'}`);
+  const refiner = getAiRefinerConfig();
   console.log(`  Sarvam speech (cloud):  ${sarvamSet() ? `on (${process.env.SARVAM_MODEL || 'saaras:v4'})` : 'not set'}`);
+  console.log(`  AI speech refiner:      ${refiner ? `on (${refiner.kind}: ${refiner.model})` : 'not set, built-in rules'}`);
 });
