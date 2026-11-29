@@ -320,6 +320,11 @@ function readMeasures(tokens, taken, values) {
     let j = h.i + h.n;
     while (MEASURE_GLUE.has(tokens[j])) j++;
     let at = isNum(tokens[j]) && !taken.has(j) ? j : -1;
+    // "sleeve ఒక 8": groupNumbers turns ఒక → 1; if we got 1 and the very next token is a
+    // larger number, that 1 is a Telugu/Hindi filler ("one [about] 8") — skip it.
+    if (at >= 0 && Number(tokens[at]) === 1 && isNum(tokens[at + 1]) && !taken.has(at + 1) && Number(tokens[at + 1]) > 1) {
+      at = at + 1;
+    }
     if (at < 0 && isNum(tokens[h.i - 1]) && !taken.has(h.i - 1)) at = h.i - 1; // "34 chest"
     if (at < 0) continue;
     taken.add(at);
