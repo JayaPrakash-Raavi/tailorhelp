@@ -48,11 +48,10 @@ A link can open the counter with a sentence already said, which is useful for de
 On the first visit TailorHelp asks which language you speak and shows a short welcome once. Each page has its own address (`#orders`, `#customers`, ...), so Back works and a refresh stays put.
 
 - **Home**: today's money, split into cash, UPI and card; counts of late, due-today, ready and tomorrow's orders; who still owes; ready orders the customer has not been told about, each with a WhatsApp Send; the latest orders and payments. **Take an order** goes to the Counter and starts listening.
-- **Counter**: the microphone (with the listening language beside it), the card to check, and today's work alongside. Tap **₹X today** to see the day's payments and undo one taken by mistake.
-- **Orders**: search, and filter by stage or tailor. Tap an order to change its stage with one tap (with Undo), take a payment, edit it, assign a tailor, add photos of the cloth or design (made smaller on the phone before upload), see its history and what was said when it was taken, read it out loud, or call or WhatsApp the customer. Handing over an order that still owes money asks first.
+- **Counter**: the microphone (with the listening language beside it), the card to check, and today's work alongside. Tap **₹X today** to see the day's payments and undo one taken by mistake. The mic keeps listening through pauses until it is tapped again, so a tailor can dictate a whole order in one go: *"Swathi, two dresses. First dress top length 15, waist 30, sleeve 10, back neck deep. Second dress top length 40, shoulder 14."* The card then also shows the measurements and style notes grouped by dress (Dress 1, Dress 2, Top, Pant), each one correctable or removable before Save.
+- **Orders**: search, and filter by stage or tailor. Tap an order to change its stage with one tap (with Undo), take a payment, edit it, assign a tailor, add photos of the cloth or design (made smaller on the phone before upload), see its history and what was said when it was taken, read it out loud, or call or WhatsApp the customer. Handing over an order that still owes money asks first. An order taken by dictation shows its measurements and notes, and **Bill / Invoice** makes the customer's bill (items and money only, no measurements) to print, copy or send on WhatsApp.
 - **Customers**: search, filter to those who owe, and open a customer to see their orders and latest measurements for each garment.
 - **Price list**: women's garments, menswear (shirt, pant, kurta, pyjama, Nehru jacket, blazer, sherwani) and extra work such as fall, pico and embroidery. Tap a price to change it; orders already taken keep their price.
-- **Voice Bill**: mic-first dynamic customer billing & custom measurement workspace supporting continuous long recordings across pauses (browser SpeechRecognition auto-restart and 22-second rolling segments for Sarvam/Whisper), two-stage AI speech refinement (Sarvam AI / Gemini / Ollama with zero-key rule-based fallback), garment category/subcategory grouping (`Dress 1`, `Dress 2`, `Top`, `Pant`, `Blouse`), descriptive style notes & unmeasured slots, duplicate-customer voice disambiguation with natural regional TTS (`bulbul:v3`), and one-tap **Bill / Invoice** generation with multilingual voice pricing and WhatsApp summaries.
 - **Settings**: listening engine, theme (light by default, or dark; also switchable from the header), text size, tailors, an owner PIN, backup and restore, Install app, and **Sample data → Reset sample data**, which puts the made-up customers and orders back.
 
 The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before price changes, order edits, photo removal, backup, restore and reset. Backup downloads one JSON file with all orders, customers, payments and measurements; photo files are not in it.
@@ -137,9 +136,9 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ## Tests
 
 ```bash
-npm test               # 124 tests: parser, dynamic voice bills, AI refiner, Sarvam, and Ollama against stand-in servers
-npm run test:e2e       # starts the server on a fresh database and checks every API route (192 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (230 checks)
+npm test               # 128 tests: parser, dictation reader, AI refiner, Sarvam, and Ollama against stand-in servers
+npm run test:e2e       # starts the server on a fresh database and checks every API route (200 checks)
+npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (233 checks)
 npm run test:all       # all three
 ```
 
@@ -151,21 +150,21 @@ On GitHub, every push runs the tests on Node 22.13 and 24, builds the Docker ima
 server/
   index.js       HTTP server, API, owner PIN, photos, backup, saving a checked draft
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
-  voice-bill.js  multilingual voice bill parser, invoice voice pricing, and category/style-note extraction
-  ai-refiner.js  two-stage AI speech refiner & structured bill converter (Sarvam / Gemini / Ollama with rule fallback)
+  voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in four languages
+  ai-refiner.js  optional clean-up of a long dictation by a model (Gemini / Sarvam / Ollama); the rules are the fallback
   text.js        normalising, number words, transliteration, keyword and date matching
   lexicon.js     the words it listens for, in four languages
   local-ai.js    optional local Whisper and Ollama
   sarvam.js      optional Sarvam speech-to-text & natural Indian voice TTS
-  db.js          SQLite tables, queries, demo orders, and voice bills
+  db.js          SQLite tables, queries and demo orders; bills from the old Voice Bill tab become orders at start-up
   seed-data.js   the demo price list and made-up customers
 public/
-  index.html, app.js, voice-bill.js, i18n.js, style.css   pages, dynamic voice billing UI, and screen text in four languages
+  index.html, app.js, i18n.js, style.css                  pages, the customer bill, and screen text in four languages
   sw.js, manifest.webmanifest, icon-*                     install and offline start
 test/
   parser.test.js          unit tests for the parser
-  voice-bill.test.js      unit tests for multilingual voice bills & pricing
-  voice-bill-api.test.js  HTTP workflow tests for voice bills & duplicate detection
+  voice-bill.test.js      unit tests for the dictation reader in four languages
+  dictation-api.test.js   a dictation on the Counter, saved as an order; old bills becoming orders
   ai-refiner.test.js      two-stage AI refiner tests against stand-in Sarvam, Gemini & Ollama servers
   sarvam.test.js          Sarvam speech, against a stand-in server
   local-ai.test.js        the optional local model, against a stand-in Ollama

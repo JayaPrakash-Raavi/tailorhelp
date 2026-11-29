@@ -6,12 +6,11 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
-import { mergeVoiceBill, parseVoicePricing } from './voice-bill.js';
+import { parseVoiceBill } from './voice-bill.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig } from './ai-refiner.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
-import { canon } from './text.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -64,6 +63,10 @@ async function understand(body) {
   const amended = current ? parser.amend(text, current, ctx) : null;
   if (amended) return { draft: withTailor(withBalance(amended.draft), ctx), changed: amended.changed };
   let draft = parser.parse(text, ctx);
+  // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
+  // order that also carries its measurements and style notes, grouped by dress.
+  const dictated = await dictation(text, draft, ctx);
+  if (dictated) return { draft: withTailor(withRepeat(withBalance(dictated)), ctx) };
   // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
   // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
   // is kept only when it fills more of the card, so the model can never make a good card worse.
@@ -80,6 +83,46 @@ async function understand(body) {
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
   if (draft.answer && draft.via === 'local-ai') draft.answer.readAs = draft.rephrased; // shown, so a wrong guess is seen
   return { draft: withTailor(withRepeat(withBalance(draft)), ctx) };
+}
+
+// The dictation reader (voice-bill.js) catches what the counter's own rules leave out: measurements
+// grouped by dress, any measurement name, and style notes. It is used for a sentence that is
+// an order with such details, or measurements the rules could not place on one garment and person.
+// A short "Meena blouse chest 34 waist 30" stays a plain measurement card.
+async function dictation(text, rules, ctx) {
+  if (!['new_order', 'measurement', 'unknown'].includes(rules.intent)) return null;
+  let bill = parseVoiceBill(text, ctx);
+  const sizes = bill.fields.filter((f) => !f.isNote && f.value);
+  const grouped = bill.fields.some((f) => f.category);
+  const notes = bill.fields.some((f) => f.isNote);
+  const use = rules.intent === 'new_order' ? sizes.length > 0 || grouped
+    : rules.intent === 'measurement' ? (rules.missing?.length > 0 || rules.unused?.length > 0 || grouped || notes) && sizes.length > 0
+      : sizes.length > 1;
+  if (!use) return null;
+  // With a model set up, it cleans up the dictation first; the rules' reading is kept if it fails.
+  if (aiRefinerAvailable()) bill = await refineVoiceBill(text, ctx);
+  // The customer: the counter's own matching (names across scripts, "two people match, which one?")
+  // on the whole sentence, or else on the name the dictation reader found.
+  let who = rules.customer || rules.candidates?.length || rules.newCustomer?.name ? rules : null;
+  if (!who && bill.customerName) {
+    const byName = parser.parse(`${bill.customerName} blouse`, ctx);
+    if (byName.customer || byName.candidates?.length || byName.newCustomer?.name) who = byName;
+  }
+  const phone = bill.phone || rules.newCustomer?.phone || '';
+  const items = rules.items?.length ? rules.items : bill.items.map((it) => {
+    const s = ctx.services.find((x) => x.id === Number(it.serviceId));
+    return s ? { serviceId: s.id, key: s.key, kind: s.kind, price: Number(it.price) || s.price, qty: Number(it.qty) || 1 } : null;
+  }).filter(Boolean);
+  const draft = {
+    intent: 'new_order', text,
+    customer: who?.customer ?? null, candidates: who?.candidates ?? [],
+    ...(!who?.customer && who?.newCustomer ? { newCustomer: { ...who.newCustomer, phone: who.newCustomer.phone || phone } } : {}),
+    items, dueDate: rules.dueDate ?? bill.dueDate ?? null, advance: rules.advance ?? (bill.advance || null),
+    sheet: db.cleanSheet(bill.fields),
+    ...(bill.aiProvider ? { sheetBy: bill.aiProvider } : {}),
+  };
+  draft.missing = [...(!draft.customer && !draft.candidates.length && !draft.newCustomer?.name ? ['customer'] : []), ...(items.length ? [] : ['items'])];
+  return draft;
 }
 
 // How much of a card the rules could not fill: 0 is a complete card (or one the model cannot help with,
@@ -366,7 +409,7 @@ function commit(body) {
     return db.tx(() => {
       const customerId = customerIdFor(d, customer);
       const name = customer ? customer.name : String(d.newCustomer.name).trim();
-      const id = db.createOrder({ customerId, items, dueDate: d.dueDate || null, spoken, today: day });
+      const id = db.createOrder({ customerId, items, dueDate: d.dueDate || null, spoken, today: day, sheet: d.sheet });
       db.setOrderExtras(id, extras);
       if (extras.tailorId) db.setTailor(id, extras.tailorId);
       if (advance > 0) db.addPayment(id, advance, 'cash', day);
@@ -616,7 +659,6 @@ async function serveStatic(req, res) {
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...state().features }),
-  'GET /api/voice-bills': () => ({ bills: db.listVoiceBills() }),
   'POST /api/tts': async (req) => {
     const body = await json(req);
     const text = String(body?.text ?? '').trim().slice(0, 500);
@@ -628,116 +670,6 @@ const routes = {
     } catch (e) {
       return { audio: null, error: e.message };
     }
-  },
-  'POST /api/voice-bills': async (req) => {
-    const body = await json(req);
-    const text = String(body?.text ?? '').trim().slice(0, 2500);
-    if (!text) throw new Problem(400, 'nothing_to_save');
-    const day = today(body);
-    const ctx = { customers: db.listCustomers(), services: db.listServices(), today: day };
-    // Stage 1 + Stage 2: AI refines noisy multilingual speech into clean lines, then converts to structured bill form (falls back smoothly to built-in rules)
-    const parsed = await refineVoiceBill(text, ctx);
-
-    const mode = body?.mode === 'update' ? 'update' : 'create';
-    const targetId = Number(body?.billId);
-    let existing = Number.isInteger(targetId) && targetId > 0 ? db.getVoiceBill(targetId) : null;
-    if (mode !== 'update' && parsed.explicitUpdate && !existing && parsed.customerName) {
-      const target = parsed.customerName.trim().toLowerCase();
-      const targetCanon = canon(parsed.customerName).replace(/u$/, '');
-      existing = db.listVoiceBills().find((b) => {
-        const bName = b.customerName.trim().toLowerCase();
-        return bName === target || canon(b.customerName).replace(/u$/, '') === targetCanon;
-      });
-    }
-
-    // Check for existing bills with the same customer name or phone
-    const cleanName = parsed.customerName ? parsed.customerName.trim().toLowerCase() : '';
-    const cleanCanon = parsed.customerName ? canon(parsed.customerName).replace(/u$/, '') : '';
-    const p10 = parsed.phone ? parsed.phone.replace(/\D/g, '').slice(-10) : '';
-    const allBills = db.listVoiceBills();
-    const matchingBills = allBills.filter((b) => {
-      const bP10 = b.phone ? b.phone.replace(/\D/g, '').slice(-10) : '';
-      if (p10 && p10.length === 10 && bP10 === p10) return true;
-      if (cleanName && (b.customerName.trim().toLowerCase() === cleanName || canon(b.customerName).replace(/u$/, '') === cleanCanon)) return true;
-      return false;
-    });
-
-    const confirmChoice = body?.confirmChoice; // 'update' | 'create'
-    const targetBill = existing || matchingBills[0];
-
-    // If matching bill exists and this is not an explicit update or explicit new order, ask user before duplicating!
-    if (!confirmChoice && mode !== 'update' && !parsed.explicitUpdate && !parsed.isNewOrder && targetBill) {
-      const custName = targetBill.customerName || parsed.customerName || 'Customer';
-      return {
-        needsConfirmation: true,
-        action: 'ask_duplicate',
-        customerName: custName,
-        existingBillId: targetBill.id,
-        parsed,
-        prompt: {
-          en: `${custName} already has an existing order (#${targetBill.id}). Would you like to update the existing order, or create a new order?`,
-          te: `${custName} గారి ఆర్డర్ (#${targetBill.id}) ఇప్పటికే ఉంది. ఉన్న ఆర్డర్ మార్చమంటారా, లేదా కొత్త ఆర్డర్ తీసుకోవాలా?`,
-          hi: `${custName} का ऑर्डर (#${targetBill.id}) पहले से मौजूद है। क्या आप मौजूदा ऑर्डर बदलना चाहते हैं या नया ऑर्डर बनाना चाहते हैं?`,
-          ta: `${custName} இன் ஆர்டர் (#${targetBill.id}) ஏற்கனவே உள்ளது. இருக்கும் ஆர்டரை மாற்ற வேண்டுமா அல்லது புதிய ஆர்டர் எடுக்க வேண்டுமா?`,
-        },
-      };
-    }
-
-    const doUpdate = (mode === 'update' || parsed.explicitUpdate || confirmChoice === 'update') && targetBill;
-    return db.tx(() => {
-      if (doUpdate && targetBill) {
-        const merged = mergeVoiceBill(targetBill, parsed);
-        const customerId = db.syncVoiceCustomer(merged.customerName, merged.phone) ?? merged.customerId;
-        // The merged summary is rebuilt by the rules, so it is no longer the model's wording.
-        const bill = db.updateVoiceBill(targetBill.id, { ...merged, customerId, refinedBy: '' });
-        return { action: 'updated', changedKeys: merged.changedKeys, bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
-      }
-      const fallbackName = parsed.customerName || 'Walk-in Customer';
-      const customerId = parsed.customerName ? (db.syncVoiceCustomer(fallbackName, parsed.phone) ?? parsed.customerId) : null;
-      const bill = db.createVoiceBill({ ...parsed, customerId, customerName: fallbackName, spoken: parsed.text, refinedBy: parsed.aiProvider ?? '', today: day });
-      return { action: 'created', changedKeys: (bill.fields ?? []).map((f) => f.key), bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
-    });
-  },
-  'POST /api/voice-bills/update': async (req) => {
-    const body = await json(req);
-    const id = int(body?.id);
-    const existing = Number.isInteger(id) ? db.getVoiceBill(id) : null;
-    if (!existing) throw new Problem(400, 'missing', { fields: ['order'] });
-    const customerName = String(body.customerName ?? existing.customerName).trim().slice(0, 80) || existing.customerName;
-    const phone = String(body.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 20);
-    const fields = Array.isArray(body.fields)
-      ? body.fields.map((f) => ({
-          key: String(f?.key ?? '').trim().slice(0, 60) || String(f?.label ?? 'field').trim().toLowerCase().replace(/\s+/g, '_').slice(0, 60),
-          label: String(f?.label ?? '').trim().slice(0, 60),
-          value: String(f?.value ?? '').trim().slice(0, 80),
-          unit: ['cm', 'in', ''].includes(f?.unit) ? f.unit : '',
-          ...(f?.category ? { category: String(f.category).slice(0, 40) } : {}),
-          ...(f?.subCategory ? { subCategory: String(f.subCategory).slice(0, 40) } : {}),
-          ...(f?.isNote ? { isNote: true } : {}),
-        })).filter((f) => f.label)
-      : existing.fields;
-    const items = Array.isArray(body.items) ? body.items : existing.items;
-    const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
-    const dueDate = body.dueDate && realDate(body.dueDate) ? body.dueDate : (body.dueDate === null ? null : existing.dueDate);
-    const advance = Number.isFinite(Number(body.advance)) ? Math.max(0, Math.round(Number(body.advance))) : existing.advance;
-    return db.tx(() => {
-      const customerId = db.syncVoiceCustomer(customerName, phone) ?? existing.customerId;
-      const bill = db.updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken: existing.spoken });
-      return { bill, bills: db.listVoiceBills(), customers: db.listCustomers() };
-    });
-  },
-  'POST /api/voice-bills/delete': async (req) => {
-    const body = await json(req);
-    const id = int(body?.id);
-    if (!Number.isInteger(id) || !db.getVoiceBill(id)) throw new Problem(400, 'missing', { fields: ['order'] });
-    db.deleteVoiceBill(id);
-    return { bills: db.listVoiceBills() };
-  },
-  'POST /api/voice-bills/pricing': async (req) => {
-    const body = await json(req);
-    const text = String(body?.text ?? '').trim().slice(0, 1000);
-    const items = Array.isArray(body?.items) ? body.items : [];
-    return parseVoicePricing(text, items);
   },
   'POST /api/parse': async (req) => understand(await json(req)),
   'POST /api/commit': async (req) => {

@@ -1,6 +1,5 @@
 // TailorHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
 import { LANGS, EXAMPLES, VOICE, t as translate } from './i18n.js';
-import { createVoiceBillController } from './voice-bill.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -310,14 +309,8 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
-// Where the mic's words go: the Counter's card, the Ask thread, or the Voice Bill tab.
-let voiceBills = null;
-const heard = (text) => (
-  S.listenFor === 'ask' ? ask(text, { spoken: true })
-  : S.listenFor === 'vb-price' ? voiceBills?.submitVoicePricing(text)
-  : (S.listenFor === 'vb' || S.listenFor === 'vb-card') ? voiceBills?.submitSpeech(text, { forceUpdate: S.listenFor === 'vb-card' })
-  : understand(text, { spoken: true })
-);
+// Where the mic's words go: the Ask thread, or the Counter's card.
+const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true }));
 
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
@@ -601,18 +594,15 @@ function ordersSub() {
 // The title says the tab, except on Home, which greets with the date under it.
 function renderHeader() {
   const counter = S.tab === 'counter';
-  const sriram = S.tab === 'sriram';
   $('#page-title').textContent = S.tab === 'home' ? greeting() : t(S.tab);
-  $('#page-sub').textContent = S.tab === 'home' || counter ? longToday()
-    : sriram ? t('vbSub')
-      : S.data && S.tab === 'orders' ? ordersSub() : '';
+  $('#page-sub').textContent = S.tab === 'home' || counter ? longToday() : S.data && S.tab === 'orders' ? ordersSub() : '';
   $('#money-today').hidden = !counter || !S.data;
-  // On the Counter and Voice Bill tabs the mic's own language button is the one to use
-  $('#lang-wrap').hidden = counter || sriram;
+  // On the Counter the mic's own language button is the one to use
+  $('#lang-wrap').hidden = counter;
 }
 
 // Each tab has its own address (#orders), so Back and Forward move between tabs and a refresh stays put.
-const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'sriram', 'settings'];
+const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'settings'];
 const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
 
 function showTab(tab, { history: how = 'push' } = {}) {
@@ -623,20 +613,19 @@ function showTab(tab, { history: how = 'push' } = {}) {
   hideToast();
   if (changed) hush();
   $('#lang-menu').hidden = true;
-  if ($('#vb-lang-menu')) $('#vb-lang-menu').hidden = true;
   $$('.tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
   $('.app').dataset.tab = tab;
   renderHeader();
   renderDraftBar();
-  if (tab === 'sriram') voiceBills?.load();
   window.scrollTo({ top: 0 });
 }
 
 // ---------------------------------------------------------------- what can I say
-// EXAMPLES come in the same order in every language: order, measurements, payment, stage, two questions, order.
-const EXAMPLE_KINDS = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order'];
+// EXAMPLES come in the same order in every language: order, measurements, payment, stage, two questions, order,
+// and a long dictation of two dresses (an order with its measurements and notes).
+const EXAMPLE_KINDS = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order', 'new_order'];
 function renderExamples() {
   const groups = [];
   EXAMPLES[S.lang].forEach((ex, i) => {
@@ -697,6 +686,7 @@ function orderSheet(o, owedAsk) {
         <select data-assign="${o.id}">${[['', t('notAssigned')], ...tailors().map((x) => [String(x.id), x.name])]
           .map(([v, l]) => `<option value="${esc(v)}"${String(o.tailorId ?? '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
     </div>
+    ${o.sheet?.length ? `<div class="sheet-section"><h3>${esc(t('sheetTitle'))}</h3>${sheetView(o.sheet)}</div>` : ''}
     <div class="sheet-section">
       <h3>${esc(t('photos'))}</h3>
       <div class="thumbs">
@@ -719,6 +709,7 @@ function orderSheet(o, owedAsk) {
     </div>
     <div class="sheet-section sheet-foot">
       <button type="button" class="btn small" data-action="read-order">${icon('speaker')}${esc(t('readToMe'))}</button>
+      <button type="button" class="btn small" data-action="invoice">🧾 ${esc(t('vbGenerateBill'))}</button>
       ${o.status !== 'cancelled' ? `<button type="button" class="btn small" data-action="edit-order">${icon('pencil')}${esc(t('edit'))}</button>` : ''}
       ${isOpen(o) ? `<button type="button" class="link-btn quiet danger" data-set-stage="cancelled">${icon('x')}<span class="label">${esc(t('cancelOrder'))}</span></button>` : ''}
     </div>`;
@@ -917,13 +908,48 @@ function orderExtras(d) {
 // A repeat order says which order it copies; the items stay editable as usual.
 const repeatNote = (d) => (d.repeatOf ? `<p class="note">${icon('refresh')}<span>${esc(t('sameAs', { id: d.repeatOf }))}</span></p>` : '');
 
+// A long dictation's measurements and style notes, grouped by dress ("Dress 1", "Dress 2", "Top").
+function sheetGroups(sheet) {
+  const groups = new Map();
+  sheet.forEach((f, i) => {
+    const k = f.category || '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push([f, i]);
+  });
+  return [...groups];
+}
+// A note's value is often just "Yes" ("back neck deep"); then the label says it all.
+const noteText = (f) => (f.value && !/^yes$/i.test(f.value) ? `${f.label}: ${f.value}` : f.label);
+
+// On the card: each measurement can be corrected or removed before Save.
+function sheetField(d) {
+  if (!d.sheet?.length) return '';
+  return `<div class="sheet-fields">
+    <h3>${esc(t('sheetTitle'))}${d.sheetBy ? ` <span class="vb-refined-tag">✨ ${esc(t('vbRefinedLabel'))}</span>` : ''}</h3>
+    ${sheetGroups(d.sheet).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
+      ${rows.map(([f, i]) => `<div class="sheet-row${f.isNote ? ' note' : ''}">
+        ${f.isNote ? `<span class="sheet-note">${esc(noteText(f))}</span>`
+          : `<span class="sheet-label">${esc(f.label)}</span><input data-k="sheet_${i}" value="${esc(f.value)}" aria-label="${esc(f.label)}"><span class="unit">${esc(f.unit)}</span>`}
+        <button type="button" class="x-btn" data-action="remove-sheet" data-i="${i}" aria-label="${esc(t('remove'))}">${icon('x')}</button>
+      </div>`).join('')}</div>`).join('')}
+  </div>`;
+}
+
+// On the order: the same, to read.
+function sheetView(sheet) {
+  return sheetGroups(sheet).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
+    <dl class="kv">${rows.filter(([f]) => !f.isNote).map(([f]) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}${f.unit ? ` ${esc(f.unit)}` : ''}</dd></div>`).join('')}</dl>
+    ${rows.some(([f]) => f.isNote) ? `<ul class="sheet-notes">${rows.filter(([f]) => f.isNote).map(([f]) => `<li>${esc(noteText(f))}</li>`).join('')}</ul>` : ''}
+  </div>`).join('');
+}
+
 function bodyFor(d) {
   if (d.intent === 'new_order') {
     return `${repeatNote(d)}${customerField()}${itemsField()}
       <div class="grid-2">
         ${dueField(d)}
         ${fieldWrap(t('advance'), `<input data-k="advance" type="number" min="0" inputmode="numeric" value="${esc(d.advance)}">`)}
-      </div>${orderExtras(d)}`;
+      </div>${orderExtras(d)}${sheetField(d)}`;
   }
   if (d.intent === 'edit_order') return `${customerField()}${itemsField()}<div class="grid-2">${dueField(d)}</div>${orderExtras(d)}`;
   if (d.intent === 'measurement') {
@@ -978,6 +1004,8 @@ function draftSummary(d) {
     if (Number(d.discount) > 0) parts.push(t('discountAmt', { amount: num(d.discount) }));
     if (d.advance) parts.push(t('advanceAmt', { amount: num(d.advance) }));
     if (d.dueDate) parts.push(fmtDate(d.dueDate));
+    const sizes = (d.sheet ?? []).filter((f) => !f.isNote).length;
+    if (sizes) parts.push(t('measCount', { n: sizes }));
   }
   if (d.intent === 'measurement') {
     parts.push(serviceName(serviceByKey(d.garment)), t('measCount', { n: Object.keys(d.values ?? {}).length }));
@@ -1096,6 +1124,7 @@ function readDraft() {
     }
   }
   if (d.intent === 'new_order') d.advance = val('advance') ? Number(val('advance')) : null;
+  if (d.intent === 'new_order' && d.sheet?.length) d.sheet = d.sheet.map((f, i) => (f.isNote ? f : { ...f, value: val(`sheet_${i}`) ?? f.value }));
   if (d.intent === 'measurement') {
     d.garment = val('garment');
     d.unit = val('unit');
@@ -1178,6 +1207,50 @@ function slipLink(o) {
     t('slipMoney', { total: num(o.total), paid: num(o.paid), due: num(o.balance) }),
   ];
   return waLink(o.phone, lines.filter(Boolean).join('\n'));
+}
+
+// The customer's bill for an order: items and money only, never the measurements.
+function invoiceText(o) {
+  const line = '------------------------';
+  return [
+    `🧾 ${t('vbInvoiceTitle')} #${o.id}`, `${t('customer')}: ${o.customer}`, o.phone ? `${t('phone')}: ${fmtPhone(o.phone)}` : '',
+    o.dueDate ? t('readyOnDate', { date: fmtDate(o.dueDate) }) : '', line,
+    ...o.items.map((i) => `${i.qty}× ${serviceName(serviceById(i.serviceId))} — ₹${num(i.qty * i.price)}`),
+    o.discount > 0 ? `${t('discount')}: −₹${num(o.discount)}` : '', line,
+    `${t('vbSubtotal')}: ₹${num(o.total)}`, o.paid > 0 ? `${t('vbAdvance')}: ₹${num(o.paid)}` : '', `${t('vbBalanceDue')}: ₹${num(o.balance)}`,
+  ].filter(Boolean).join('\n');
+}
+
+function openInvoice(o) {
+  if (!o) return;
+  const dlg = $('#invoice');
+  dlg.dataset.order = o.id;
+  $('#invoice-body').innerHTML = `<div class="vb-invoice-sheet">
+    <div class="sheet-head">
+      <div><h2 id="invoice-title">${esc(t('vbInvoiceTitle'))} #${o.id}</h2><p class="muted sheet-lede">${esc(t('vbInvoiceSub'))}</p></div>
+      <button type="button" class="x-btn" data-invoice="close" aria-label="${esc(t('close'))}">${icon('x')}</button>
+    </div>
+    <div class="vb-invoice-customer-summary">
+      <span>👤 <strong>${esc(o.customer)}</strong></span>${o.phone ? `<span>📞 ${esc(fmtPhone(o.phone))}</span>` : ''}
+      <span>📅 ${esc(fmtDate(o.createdOn))}</span>${o.dueDate ? `<span>${esc(t('readyOnDate', { date: fmtDate(o.dueDate) }))}</span>` : ''}
+    </div>
+    <table class="vb-invoice-table">
+      <thead><tr><th>${esc(t('vbItemName'))}</th><th class="vb-col-qty">${esc(t('vbQty'))}</th><th class="vb-col-price">${esc(t('vbCost'))}</th></tr></thead>
+      <tbody>${o.items.map((i) => `<tr><td>${esc(serviceName(serviceById(i.serviceId)))}</td><td>${i.qty}</td><td class="num">${money(i.qty * i.price)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="vb-invoice-totals">
+      ${o.discount > 0 ? `<div class="vb-tot-row"><span>${esc(t('discount'))}</span><span>−${money(o.discount)}</span></div>` : ''}
+      <div class="vb-tot-row"><span>${esc(t('vbSubtotal'))}</span><span>${money(o.total)}</span></div>
+      <div class="vb-tot-row"><span>${esc(t('vbAdvance'))}</span><span>${money(o.paid)}</span></div>
+      <div class="vb-tot-row balance"><strong>${esc(t('vbBalanceDue'))}</strong><strong>${money(o.balance)}</strong></div>
+    </div>
+    <div class="vb-invoice-actions">
+      <button type="button" class="btn small" data-invoice="print">🖨️ ${esc(t('print'))}</button>
+      <button type="button" class="btn small" data-invoice="copy">📋 ${esc(t('copy'))}</button>
+      ${phone10(o.phone) ? `<a class="btn small wa" href="${waLink(o.phone, invoiceText(o))}" target="_blank" rel="noopener">${icon('chat')}WhatsApp</a>` : ''}
+    </div>
+  </div>`;
+  if (!dlg.open) dlg.showModal();
 }
 
 function renderAfterSave(reply, text) {
@@ -1385,43 +1458,29 @@ async function understand(text, { spoken = false, typed = false } = {}) {
 
 // ---------------------------------------------------------------- listening
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const isVbMic = () => S.listenFor === 'vb' || S.listenFor === 'vb-card';
-const setConsole = (state) => {
-  $('#console').dataset.state = isVbMic() ? 'idle' : state;
-  if ($('#vb-console')) $('#vb-console').dataset.state = isVbMic() ? state : 'idle';
-};
+const setConsole = (state) => { $('#console').dataset.state = state; };
 
 function setListening(on) {
-  const vbMic = isVbMic();
   $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
-  $('#mic').setAttribute('aria-pressed', String(on && !vbMic));
-  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on && !vbMic));
-  $('#mic-label').textContent = t(on && !vbMic ? 'micListening' : 'micIdle');
-  if ($('#vb-mic')) {
-    $('#vb-mic').setAttribute('aria-pressed', String(on && vbMic));
-    $('#vb-mic-label').textContent = t(on && vbMic ? 'micListening' : 'micIdle');
-    $$('[data-vb-card-mic]').forEach((b) => b.classList.toggle('listening', on && S.listenFor === 'vb-card'));
-  }
+  $('#mic').setAttribute('aria-pressed', String(on));
+  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on));
+  $('#mic-label').textContent = t(on ? 'micListening' : 'micIdle');
 }
 
 const fmtElapsed = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
 function updateMicTimer(elapsedSec) {
   const suffix = ` (${fmtElapsed(elapsedSec)})`;
-  if (isVbMic() && $('#vb-mic-label')) {
-    $('#vb-mic-label').textContent = t('micListening') + suffix;
-  } else if (!isVbMic() && $('#mic-label')) {
-    $('#mic-label').textContent = t('micListening') + suffix;
-  }
+  if ($('#mic-label')) $('#mic-label').textContent = t('micListening') + suffix;
 }
 
 function listenInBrowser() {
   if (!Recognition) {
     toast(t('noSpeech'), 7000);
-    (isVbMic() ? $('#vb-input') : $('#type-input'))?.focus();
+    $('#type-input')?.focus();
     return;
   }
   let committedText = '';
@@ -1434,7 +1493,7 @@ function listenInBrowser() {
   let consecutiveErrors = 0;
   let sessionStartMs = 0;
   const startedAt = Date.now();
-  const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
+  const txEl = $('#transcript');
   if (txEl) txEl.textContent = '';
 
   const tickTimer = setInterval(() => {
@@ -1590,8 +1649,8 @@ async function listenRecorded(engine) {
   const transcriptParts = [];
   const uploadPromises = [];
   let fatalErr = null;
-  const labelEl = isVbMic() ? $('#vb-mic-label') : $('#mic-label');
-  const txEl = isVbMic() ? $('#vb-transcript') : $('#transcript');
+  const labelEl = $('#mic-label');
+  const txEl = $('#transcript');
   if (txEl) txEl.textContent = '';
 
   const tickTimer = setInterval(() => {
@@ -1626,7 +1685,7 @@ async function listenRecorded(engine) {
     stream.getTracks().forEach((tr) => tr.stop());
     setListening(false);
     setConsole('working');
-    if (labelEl) labelEl.textContent = t(S.data?.features?.aiRefiner && isVbMic() ? 'vbAiWorking' : 'micWorking');
+    if (labelEl) labelEl.textContent = t('micWorking');
     try {
       await Promise.allSettled(uploadPromises);
       const fullText = transcriptParts.filter(Boolean).join(' ').trim();
@@ -1716,7 +1775,6 @@ function setLang(lang) {
   remember('lang', lang);
   $('#lang-menu').hidden = true;
   $('#lang-pill').setAttribute('aria-expanded', 'false');
-  if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); }
   renderAll();
 }
 
@@ -1730,11 +1788,6 @@ function renderMicLang() {
   $('#lang-pill-text').textContent = label;
   $('#lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
   $('#lang-menu').innerHTML = langButtons();
-  if ($('#vb-lang-pill-text')) {
-    $('#vb-lang-pill-text').textContent = label;
-    $('#vb-lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
-    $('#vb-lang-menu').innerHTML = langButtons();
-  }
 }
 
 // First run: nothing remembered and nothing in the link, so ask once, in every language.
@@ -2218,21 +2271,21 @@ function renderAll() {
   applyText();
   renderData();
   if (S.draft) renderDraft();
-  voiceBills?.render();
   if (S.sheet && $('#sheet').open) openSheet(S.sheet.kind, S.sheet.id);
 }
 
 function wire() {
   hydrateIcons();
-  voiceBills = createVoiceBillController({
-    $, $$, api, toast, t, esc, num, fmtDate, fmtPhone, waLink, icon, phone10, todayISO, setLang,
-    speak, hush,
-    getState: () => S,
-    startMic: (who) => { S.listenFor = who; toggleMic(); },
-    closeLangMenus: () => { if ($('#vb-lang-menu')) { $('#vb-lang-menu').hidden = true; $('#vb-lang-pill')?.setAttribute('aria-expanded', 'false'); } },
-    onCustomers: (customers) => { if (S.data) { S.data.customers = customers; renderCustomers(); } },
+  $('#invoice').addEventListener('click', async (e) => {
+    const dlg = $('#invoice');
+    const what = e.target.closest('[data-invoice]')?.dataset.invoice;
+    if (what === 'close' || e.target === dlg) { dlg.close(); return; }
+    if (what === 'print') { window.print(); return; }
+    if (what === 'copy') {
+      const o = orderById(Number(dlg.dataset.order));
+      if (o) await navigator.clipboard?.writeText(invoiceText(o)).then(() => toast(t('vbCopied')), () => {});
+    }
   });
-  voiceBills.wire();
   wireLangMenu();
   $('#lang-pill').addEventListener('click', () => {
     const menu = $('#lang-menu');
@@ -2461,6 +2514,7 @@ function wire() {
     const summary = e.target.closest('.timeline summary');
     if (summary && !summary.parentElement.dataset.loaded) { summary.parentElement.dataset.loaded = '1'; loadHistory(summary.parentElement); return; }
     if (e.target.closest('[data-action="read-order"]')) { speak(orderSpeech(orderById(S.sheet.id))); return; }
+    if (e.target.closest('[data-action="invoice"]')) { openInvoice(orderById(S.sheet.id)); return; }
     const orderId = S.sheet.id;
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'take-payment') { openSheet('order', orderId); focusPayment(); return; }
@@ -2550,6 +2604,7 @@ function wire() {
     if (action === 'add-discount') S.draft.showDiscount = true;
     if (action === 'add-trial') S.draft.showTrial = true;
     if (action === 'remove-item') S.draft.items.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
+    if (action === 'remove-sheet') S.draft.sheet.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
     renderDraft();
     if (action === 'add-discount') $('#draft [data-k="discount"]')?.focus();
     if (action === 'add-trial') $('#draft [data-k="trialDate"]')?.focus();
@@ -2563,7 +2618,6 @@ function wire() {
     S.draft = null;
     renderAll();
     renderDraft();
-    voiceBills?.load();
     toast(t('resetDone'));
   });
 

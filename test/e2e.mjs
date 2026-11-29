@@ -58,7 +58,7 @@ try {
 
   // Every on-screen example in every language gives the expected kind of draft
   const { EXAMPLES } = await import(new URL(`file:///${path.resolve(appDir, 'public/i18n.js').replace(/\\/g, '/')}`));
-  const expected = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order'];
+  const expected = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order', 'new_order'];
   for (const [lang, list] of Object.entries(EXAMPLES)) {
     for (const [i, text] of list.entries()) {
       const r = await post('/api/parse', { text, lang });
@@ -69,6 +69,8 @@ try {
         const blouse = d.items?.find((x) => x.key === 'blouse');
         ok(blouse?.qty === 2 && d.items.some((x) => x.key === 'zigzag') && d.advance === 300 && d.dueDate, `example ${lang}#0 fields`, JSON.stringify(d));
       }
+      // A long dictation: one order, its measurements and notes grouped by dress
+      if (i === 7) ok(d.items?.[0]?.qty === 2 && d.sheet?.filter((f) => f.category === 'Dress 1').length === 4 && d.sheet?.filter((f) => f.category === 'Dress 2').length === 2 && d.sheet.some((f) => f.isNote), `example ${lang}#7 sheet`, JSON.stringify(d.sheet));
       if (i === 1) ok(d.customer?.name === 'Priya Reddy' && d.values.chest === 34 && d.values.waist === 30 && d.garment === 'blouse', `example ${lang}#1 fields`, JSON.stringify(d));
       if (i === 2) ok(d.customer?.name === 'Fatima Begum' && d.amount === 500 && d.method === 'upi', `example ${lang}#2 fields`, JSON.stringify(d));
       if (i === 3) ok(d.orderId === 2 && d.status === 'delivered', `example ${lang}#3 fields`, JSON.stringify(d));

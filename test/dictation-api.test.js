@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const appDir = path.join(import.meta.dirname, '..');
+
+// A server of our own on a fresh database, with no model and no cloud keys: the rules alone.
+async function start(port, dataDir) {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+    cwd: appDir,
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
+  });
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`http://localhost:${port}/api/health`)).ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const stop = () => new Promise((r) => { child.on('exit', r); child.kill(); });
+  const post = async (p, body) => {
+    const r = await fetch(`http://localhost:${port}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, json: await r.json() };
+  };
+  const state = async () => (await fetch(`http://localhost:${port}/api/state`)).json();
+  return { stop, post, state };
+}
+
+test('A long dictation on the Counter becomes one order with its measurements and notes, grouped by dress', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-dict-'));
+  const app = await start(3491, dataDir);
+  try {
+    const text = 'పేరు స్వాతి. మొత్తం రెండు dresses. First dress యొక్క top length పదిహేను inches, నడుము ముప్పై, sleeve పది. '
+      + 'Back neck deep ఉండాలి. Second dress కి top length నలభై, భుజం పద్నాలుగు. advance 500';
+    const { json: { draft } } = await app.post('/api/parse', { text });
+    assert.equal(draft.intent, 'new_order');
+    assert.equal(draft.newCustomer?.name, 'స్వాతి');
+    assert.deepEqual(draft.items.map((i) => [i.key, i.qty]), [['churidar', 2]]);
+    assert.equal(draft.advance, 500);
+    assert.deepEqual(draft.missing, []);
+    assert.deepEqual(draft.sheet.map((f) => [f.category, f.label, f.value]), [
+      ['Dress 1', 'Top length', '15'], ['Dress 1', 'నడుము', '30'], ['Dress 1', 'Sleeve', '10'], ['Dress 1', 'Back neck deep', 'Yes'],
+      ['Dress 2', 'Top length', '40'], ['Dress 2', 'భుజం', '14'],
+    ]);
+    assert.ok(draft.sheet.find((f) => f.label === 'Back neck deep').isNote);
+    assert.equal(draft.sheetBy, undefined, 'no model is set, so nothing is labelled as AI');
+
+    // Nothing is saved until Save; then it is an ordinary order, with a corrected value kept
+    assert.equal((await app.state()).orders.length, 6);
+    draft.sheet[1].value = '31';
+    const saved = await app.post('/api/commit', { draft });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.json.reply.key, 'rOrder');
+    const order = saved.json.orders.find((o) => o.id === saved.json.reply.params.id);
+    assert.equal(order.customer, 'స్వాతి');
+    assert.equal(order.total, 900);
+    assert.equal(order.paid, 500);
+    assert.equal(order.balance, 400);
+    assert.equal(order.sheet.length, 6);
+    assert.equal(order.sheet[1].value, '31');
+    assert.equal(order.spoken, text);
+
+    // A sheet from outside is cleaned: unknown units dropped, rows without a label dropped
+    const odd = await app.post('/api/commit', { draft: { ...draft, sheet: [{ label: 'Chest', value: '34', unit: 'feet' }, { value: '9' }] } });
+    assert.deepEqual(odd.json.orders.find((o) => o.id === odd.json.reply.params.id).sheet, [{ category: '', label: 'Chest', value: '34', unit: '' }]);
+
+    // Short sentences keep their own cards
+    assert.equal((await app.post('/api/parse', { text: 'Meena blouse chest 34 waist 30 length 15' })).json.draft.intent, 'measurement');
+    assert.deepEqual((await app.post('/api/parse', { text: 'Lakshmi two blouses ready Friday advance 500' })).json.draft.sheet, undefined);
+    assert.equal((await app.post('/api/parse', { text: 'Kavya paid 200 on UPI' })).json.draft.intent, 'payment');
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Bills from the old Voice Bill tab become orders at start-up', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-mig-'));
+  let app = await start(3492, dataDir);
+  await app.stop();
+  // A bill as the old tab saved it, for a customer who is not on the list yet
+  const raw = new DatabaseSync(path.join(dataDir, 'tailorhelp.db'));
+  const dress = raw.prepare("SELECT id FROM services WHERE key = 'churidar'").get().id;
+  raw.prepare(`INSERT INTO voice_bills (customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, created_on)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run('Sarita', '9000965325',
+    JSON.stringify([{ key: 'waist', label: 'Waist', value: '30', unit: 'in', category: 'Dress 1' }, { key: 'note', label: 'Lining given', value: 'Yes', isNote: true }]),
+    JSON.stringify([{ serviceId: dress, key: 'churidar', name: 'Dress stitching', qty: 2, price: 450 }, { serviceId: 999, name: 'Unknown', qty: 1, price: 50 }]),
+    '2026-12-05', 300, 950, 'Sarita two dresses', '2026-11-28');
+  raw.close();
+  app = await start(3492, dataDir);
+  try {
+    const s = await app.state();
+    const order = s.orders.find((o) => o.customer === 'Sarita');
+    assert.ok(order, 'the bill is now an order');
+    assert.equal(order.phone, '9000965325');
+    assert.deepEqual(order.items.map((i) => [i.key, i.qty, i.price]), [['churidar', 2, 450]], 'an item not on the price list is left out');
+    assert.equal(order.dueDate, '2026-12-05');
+    assert.equal(order.paid, 300);
+    assert.equal(order.balance, 600);
+    assert.equal(order.createdOn, '2026-11-28');
+    assert.deepEqual(order.sheet.map((f) => f.label), ['Waist', 'Lining given']);
+    const left = new DatabaseSync(path.join(dataDir, 'tailorhelp.db'));
+    assert.equal(left.prepare('SELECT COUNT(*) AS n FROM voice_bills').get().n, 0);
+    left.close();
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
