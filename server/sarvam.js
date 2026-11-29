@@ -47,3 +47,54 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
   }
   return String(body.transcript ?? '').trim();
 }
+
+const TTS_LANG_MAP = {
+  te: 'te-IN',
+  hi: 'hi-IN',
+  ta: 'ta-IN',
+  en: 'en-IN',
+};
+
+const TTS_SPEAKER_MAP = {
+  te: 'kavitha',
+  hi: 'simran',
+  ta: 'vijay',
+  en: 'aditya',
+};
+
+export async function synthesizeSarvam(text, lang = 'te') {
+  if (!KEY) throw fail(503, 'sarvam_not_set', 'Sarvam is not set up. Add SARVAM_API_KEY to .env.');
+  const target_language_code = TTS_LANG_MAP[lang] || 'te-IN';
+  const speaker = TTS_SPEAKER_MAP[lang] || 'kavitha';
+  const cleanText = String(text ?? '').trim().slice(0, 500);
+  if (!cleanText) return null;
+
+  let res;
+  try {
+    res = await fetch(`${URL_BASE}/text-to-speech`, {
+      method: 'POST',
+      headers: {
+        'api-subscription-key': KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        inputs: [cleanText],
+        target_language_code,
+        speaker,
+        model: 'bulbul:v3',
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (err) {
+    throw fail(502, 'sarvam_unreachable', `Could not reach Sarvam TTS: ${err.message}`);
+  }
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw fail(502, 'sarvam_error', body.error?.message || `Status ${res.status}`);
+  }
+
+  return body.audios?.[0] || null;
+}
+
+
