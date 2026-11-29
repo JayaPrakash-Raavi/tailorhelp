@@ -30,7 +30,6 @@
         <button role="tab" data-tab="orders" aria-selected="false"><span class="ico" data-icon="orders"></span><span class="tab-label" data-t="orders"></span><span class="count" id="count-orders"></span></button>
         <button role="tab" data-tab="customers" aria-selected="false"><span class="ico" data-icon="users"></span><span class="tab-label" data-t="customers"></span></button>
         <button role="tab" data-tab="prices" aria-selected="false"><span class="ico" data-icon="tag"></span><span class="tab-label" data-t="prices"></span></button>
-        <button role="tab" data-tab="sriram" aria-selected="false" class="tab-sriram"><span class="ico" data-icon="ruler"></span><span class="tab-label" data-t="sriram"></span></button>
         <button role="tab" data-tab="settings" aria-selected="false" class="tab-settings"><span class="ico" data-icon="settings"></span><span class="tab-label" data-t="settings"></span></button>
       </nav>
     </aside>
@@ -193,47 +192,6 @@
 
         <section id="tab-prices" class="tab-panel" hidden>
           <div id="prices-table" class="surface rate-list"></div>
-        </section>
-
-        <!-- Voice Bill: mic-first dynamic customer bill & custom fields -->
-        <section id="tab-sriram" class="tab-panel vb-panel" hidden>
-          <div class="console vb-console" id="vb-console" data-state="idle">
-            <div class="segmented vb-mode-group" id="vb-mode" role="group">
-              <button type="button" data-vb-mode="create" aria-pressed="true" data-t="vbModeNew"></button>
-              <button type="button" data-vb-mode="update" aria-pressed="false" data-t="vbModeUpdate"></button>
-            </div>
-            <div class="mic-area">
-              <button id="vb-mic" class="mic" type="button">
-                <span class="ring r1"></span><span class="ring r2"></span>
-                <span class="ico ico-xl" data-icon="mic"></span>
-              </button>
-              <div class="mic-text">
-                <div class="mic-label-row">
-                  <p id="vb-mic-label" class="mic-label" data-t="micIdle"></p>
-                  <button type="button" class="lang-pill" id="vb-lang-pill" aria-expanded="false" aria-controls="vb-lang-menu"><span class="ico" data-icon="globe"></span><span id="vb-lang-pill-text"></span></button>
-                </div>
-                <div class="lang-menu" id="vb-lang-menu" role="group" hidden></div>
-                <p class="mic-hint" data-t="vbMicHint"></p>
-                <p id="vb-transcript" class="transcript"></p>
-              </div>
-            </div>
-            <form id="vb-type-form" class="type-form">
-              <span class="ico" data-icon="keyboard"></span>
-              <input id="vb-input" type="text" autocomplete="off" enterkeyhint="send" data-t-placeholder="typeHere">
-              <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
-            </form>
-            <div class="vb-examples chips" id="vb-examples"></div>
-          </div>
-
-          <div id="vb-active" class="vb-active"></div>
-
-          <section class="surface vb-history-box" aria-labelledby="vb-history-title">
-            <div class="toolbar">
-              <h2 id="vb-history-title" data-t="vbSavedBills"></h2>
-              <label class="search"><span class="ico" data-icon="search"></span><input id="vb-search" type="search" data-t-placeholder="vbSearchPlaceholder"></label>
-            </div>
-            <div id="vb-list" class="vb-list"></div>
-          </section>
         </section>
 
         <section id="tab-settings" class="tab-panel settings" hidden>
@@ -407,7 +365,6 @@
         <button type="button" data-theme-pick="light"><span class="ico" data-icon="sun"></span><span data-t="themeLight"></span></button>
         <button type="button" data-theme-pick="dark"><span class="ico" data-icon="moon"></span><span data-t="themeDark"></span></button>
       </div>
-      <button type="button" class="more-link" data-more-tab="sriram"><span class="ico" data-icon="ruler"></span><span data-t="sriram"></span><span class="ico" data-icon="arrow"></span></button>
       <button type="button" class="more-link" data-more-tab="settings"><span class="ico" data-icon="settings"></span><span data-t="settings"></span><span class="ico" data-icon="arrow"></span></button>
     </div>
   </dialog>
@@ -450,9 +407,9 @@
     <div id="sheet-body" tabindex="-1" autofocus></div>
   </dialog>
 
-  <!-- Voice Bill: Customer Bill & Invoice dialog (clean customer invoice without measurements) -->
-  <dialog id="vb-invoice-modal" class="sheet center vb-invoice-dialog" aria-labelledby="vb-invoice-title">
-    <div id="vb-invoice-body"></div>
+  <!-- An order's bill for the customer: items and money only, no measurements -->
+  <dialog id="invoice" class="sheet center vb-invoice-dialog" aria-labelledby="invoice-title">
+    <div id="invoice-body"></div>
   </dialog>
 
   <!-- The toast sits in the top layer, so it shows above an open panel; #announce reads the news to a screen reader -->

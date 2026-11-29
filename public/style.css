@@ -544,6 +544,19 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .kv.summary dd { font-size: 19px; }
 .spoken { margin: 0; padding: 8px 12px; border-left: 2px solid var(--wine-ink); font-size: 15px; }
 .pay-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+/* A long dictation on an order: measurements and style notes, grouped by dress */
+.sheet-fields { display: grid; gap: 10px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--paper); }
+.sheet-fields h3 { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sheet-group { display: grid; gap: 4px; }
+.sheet-group + .sheet-group { padding-top: 8px; border-top: 1px dashed var(--line); }
+.sheet-group h4 { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--wine-ink); }
+.sheet-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 28px 36px; gap: 8px; align-items: center; }
+.sheet-row.note { grid-template-columns: minmax(0, 1fr) 36px; }
+.sheet-row input { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); font: inherit; font-weight: 600; }
+.sheet-row .unit { font-size: 13px; color: var(--muted); }
+.sheet-label { min-width: 0; overflow-wrap: anywhere; }
+.sheet-note { min-width: 0; font-style: italic; color: var(--ink); overflow-wrap: anywhere; }
+.sheet-notes { margin: 4px 0 0; padding-left: 18px; font-style: italic; }
 .measure-card { display: grid; gap: 6px; }
 .measure-card + .measure-card { padding-top: 12px; border-top: 1px solid var(--line); }
 .measure-card .meta { font-size: 13px; color: var(--muted); }
@@ -931,166 +944,11 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .setting { padding: 16px; gap: 12px; }
   .setting .btn, .setting .select-wrap { width: 100%; }
   .rate-list { padding: 4px 16px 12px; }
-  .vb-head, .vb-rows, .vb-foot, .vb-card-tools { padding-left: 16px; padding-right: 16px; }
-  .vb-row { grid-template-columns: minmax(0, 1fr) 76px 68px 36px; gap: 6px; }
 }
 
 /* ---------------------------------------------------------------- Sriram Changes (dynamic voice bill) */
-.vb-panel { display: grid; gap: 20px; }
-.vb-console { padding-top: 16px; gap: 16px; }
-.vb-mode-group { display: inline-flex; justify-self: center; }
-.vb-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 680px; }
-.vb-examples .chip { width: auto; max-width: 100%; text-align: left; }
-
-.vb-bill { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-surface); overflow: hidden; }
-.vb-head {
-  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px;
-  padding: 20px 24px 16px; border-bottom: 1px solid var(--line); background: var(--hover);
-}
-.vb-cust { flex: 1 1 260px; min-width: 0; display: grid; gap: 8px; }
-.vb-badge-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.vb-id { display: inline-block; padding: 2px 8px; border-radius: var(--r-chip); background: var(--wine-soft); color: var(--wine-ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.vb-date { font-size: 13px; color: var(--muted); }
-.vb-name-input {
-  width: 100%; min-width: 0; border: 1px solid transparent; border-radius: var(--r-ctl); padding: 4px 8px; margin-left: -8px;
-  background: transparent; color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1.3;
-}
-.vb-name-input:hover, .vb-name-input:focus { border-color: var(--line); background: var(--surface); outline: none; }
-.vb-name-input:focus { border-color: var(--wine-ink); }
-.vb-phone-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.vb-phone-row .ico { color: var(--muted); width: 16px; height: 16px; }
-.vb-phone-input {
-  width: 168px; max-width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-ctl);
-  background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
-}
-.vb-phone-input:focus { outline: none; border-color: var(--wine-ink); }
-.vb-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.vb-update-mic.listening { background: var(--ready); border-color: var(--ready); color: var(--on-wine); }
-
-.vb-heard { padding: 10px 24px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-.vb-heard q { color: var(--ink); }
-.vb-items-strip { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 14px; }
-.vb-item-chip { padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; }
-
-.vb-rows { padding: 8px 24px; display: grid; }
-.vb-row {
-  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(88px, .7fr) 76px 36px; gap: 10px; align-items: center;
-  padding: 10px 0; border-top: 1px solid var(--line); border-radius: var(--r-ctl);
-}
-.vb-row:first-child { border-top: 0; }
-.vb-row.changed { background: var(--wine-soft); padding-left: 8px; padding-right: 8px; margin: 0 -8px; animation: changed 2.4s ease-out; }
-.vb-row input, .vb-row select {
-  width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-ctl);
-  background: var(--surface); color: var(--ink); font-size: 15px;
-}
-.vb-row input:focus, .vb-row select:focus { outline: none; border-color: var(--wine-ink); }
-.vb-row-label { font-weight: 600; }
-.vb-row-val { font-weight: 700; font-variant-numeric: tabular-nums; }
-.vb-row-val.is-empty { border-color: var(--late); background: var(--late-soft); }
-
-.vb-card-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 24px 16px; }
-.vb-foot {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 14px 24px; border-top: 1px solid var(--line); background: var(--hover);
-}
-.vb-preview {
-  padding: 12px 16px; border: 1px dashed var(--line); border-radius: var(--r-ctl); background: var(--bg);
-  font-size: 14px; line-height: 1.55; white-space: pre-line; margin: 0 24px 16px;
-}
-.vb-empty { padding: 32px 24px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r-surface); background: var(--surface); }
-
-.vb-history-box .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.vb-history-box .toolbar h2 { margin-right: auto; }
-.vb-list { list-style: none; margin: 0; padding: 0; }
-.vb-card-item {
-  width: 100%; display: grid; gap: 6px; padding: 14px 20px; border: 0; border-top: 1px solid var(--line);
-  background: none; text-align: left;
-}
-.vb-card-item:first-child { border-top: 0; }
-.vb-card-item:hover { background: var(--hover); }
-.vb-card-item[aria-current="true"] { background: var(--wine-soft); }
-.vb-card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.vb-card-top .who { font-weight: 700; font-size: 16px; }
-.vb-card-top .sub { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
-.vb-card-lines { display: flex; flex-wrap: wrap; gap: 6px; }
-.vb-chip-val { padding: 2px 8px; border-radius: var(--r-chip); background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
-.vb-empty-fields { padding: 12px 0; }
-.vb-card-date { margin-left: auto; }
-
-.vb-confirm-card {
-  background: var(--surface);
-  border: 2px solid var(--wine-ink);
-  border-radius: var(--r-surface);
-  padding: 22px 24px;
-  display: grid;
-  gap: 16px;
-  box-shadow: 0 4px 16px rgba(76, 29, 44, 0.12);
-  animation: fadeIn 0.2s ease-out;
-}
-.vb-confirm-head { display: flex; align-items: center; gap: 10px; }
-.vb-confirm-head .ico { color: var(--wine-ink); width: 22px; height: 22px; }
-.vb-confirm-title { font-size: 19px; font-weight: 700; color: var(--ink); }
-.vb-confirm-prompt {
-  font-size: 16px; line-height: 1.5; color: var(--ink); margin: 0;
-  padding: 12px 16px; background: var(--wine-soft); border-radius: var(--r-ctl); font-weight: 600;
-}
-.vb-confirm-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 
 /* Sriram Changes: Categories, Subcategories, Notes & Invoice Modal */
-.vb-group-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  margin-top: 12px;
-  border-radius: var(--r-ctl);
-  background: var(--wine-soft);
-  color: var(--wine-ink);
-  font-weight: 700;
-  font-size: 15px;
-}
-.vb-group-header .vb-group-icon { font-size: 16px; }
-
-.vb-subgroup-header {
-  display: inline-block;
-  padding: 2px 10px;
-  margin: 8px 0 4px 8px;
-  border-radius: var(--r-chip);
-  background: var(--hover);
-  color: var(--muted);
-  font-weight: 600;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: .5px;
-}
-
-.vb-row-note {
-  grid-template-columns: minmax(0, 1.4fr) minmax(88px, .7fr) 76px 36px !important;
-  background: var(--hover);
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  padding: 8px 10px !important;
-  margin: 4px 0;
-}
-.vb-label-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.vb-label-wrap input {
-  flex: 1;
-  min-width: 0;
-}
-.vb-note-badge {
-  font-size: 11px;
-  font-weight: 700;
-  color: #7c3aed;
-  background: #ede9fe;
-  padding: 2px 7px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
 
 /* Invoice Dialog */
 .vb-invoice-dialog {
@@ -1106,44 +964,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   display: grid;
   gap: 16px;
 }
-.vb-invoice-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.vb-invoice-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.vb-invoice-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  font-size: 14px;
-  padding: 10px 14px;
-  background: var(--hover);
-  border-radius: var(--r-ctl);
-}
-.vb-voice-price-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--wine-soft);
-  border-radius: var(--r-ctl);
-  flex-wrap: wrap;
-}
 /* The button keeps its size; on a phone the prompt wraps under it. */
-.vb-voice-price-btn { flex: none; white-space: nowrap; }
-.vb-invoice-items-table {
-  display: grid;
-  gap: 8px;
-}
 /* A real table: item, quantity, price, remove. Fixed columns so long names wrap instead of pushing prices out. */
 .vb-invoice-table {
   width: 100%;
@@ -1164,12 +985,6 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 }
 .vb-invoice-table .vb-col-qty { width: 64px; }
 .vb-invoice-table .vb-col-price { width: 118px; }
-.vb-invoice-table .vb-col-x { width: 40px; }
-.vb-invoice-rows-list {
-  display: grid;
-  gap: 6px;
-}
-.vb-invoice-row input,
 .vb-invoice-totals input {
   box-sizing: border-box;
   width: 100%;
@@ -1180,22 +995,6 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   border-radius: var(--r-ctl);
   background: var(--surface);
   font-size: 14px;
-}
-.vb-price-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.vb-price-input-wrap .currency {
-  position: absolute;
-  left: 8px;
-  font-weight: 600;
-  color: var(--muted);
-  pointer-events: none;
-}
-.vb-price-input-wrap input {
-  padding-left: 20px;
-  font-weight: 700;
 }
 .vb-invoice-totals {
   display: grid;
@@ -1238,14 +1037,4 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   font-weight: 700;
   color: var(--wine-ink);
 }
-.vb-refined-body {
-  margin: 0;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  color: var(--ink);
-}
-
-
 

@@ -70,9 +70,11 @@ addColumn('orders', 'notified_on', 'TEXT');
 addColumn('history', 'order_id', 'INTEGER');
 addColumn('services', 'wear', "TEXT NOT NULL DEFAULT 'all'");
 addColumn('services', 'fields', "TEXT NOT NULL DEFAULT '[]'");
+// A long dictation's measurements and style notes, grouped by dress: [{ category, label, value, unit, isNote }]
+addColumn('orders', 'sheet_json', "TEXT NOT NULL DEFAULT '[]'");
+// voice_bills is from the old Voice Bill tab. Its rows become orders at start-up (migrateVoiceBills),
+// and the table stays so an older backup can still be restored.
 addColumn('voice_bills', 'refined_text', "TEXT NOT NULL DEFAULT ''");
-// Which model wrote the summary ('gemini', 'sarvam', 'ollama'), or '' when the built-in rules did.
-addColumn('voice_bills', 'refined_by', "TEXT NOT NULL DEFAULT ''");
 
 export const photoDir = path.join(dataDir, 'photos');
 mkdirSync(photoDir, { recursive: true });
@@ -156,7 +158,7 @@ export function listOrders() {
   const orders = db.prepare(`
     SELECT o.id, o.status, o.due_date AS dueDate, o.created_on AS createdOn, o.spoken,
            o.discount, o.trial_date AS trialDate, o.tailor_id AS tailorId, t.name AS tailor, o.notified_on AS notifiedOn,
-           c.id AS customerId, c.name AS customer, c.phone,
+           o.sheet_json AS sheetJson, c.id AS customerId, c.name AS customer, c.phone,
            COALESCE((SELECT SUM(qty * price) FROM order_items WHERE order_id = o.id), 0) - o.discount AS total,
            COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.id), 0) AS paid
     FROM orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN tailors t ON t.id = o.tailor_id
@@ -164,8 +166,8 @@ export function listOrders() {
   const items = db.prepare(`SELECT i.order_id AS orderId, i.qty, i.price, s.key, s.id AS serviceId
     FROM order_items i JOIN services s ON s.id = i.service_id ORDER BY i.id`).all();
   const photos = db.prepare('SELECT id, order_id AS orderId, file FROM photos ORDER BY id').all();
-  return orders.map((o) => ({
-    ...o, balance: o.total - o.paid, items: items.filter((i) => i.orderId === o.id),
+  return orders.map(({ sheetJson, ...o }) => ({
+    ...o, sheet: JSON.parse(sheetJson || '[]'), balance: o.total - o.paid, items: items.filter((i) => i.orderId === o.id),
     photos: photos.filter((p) => p.orderId === o.id).map((p) => ({ id: p.id, url: `/photos/${p.file}` })),
   }));
 }
@@ -213,6 +215,7 @@ export function load(data) {
       db.prepare(`INSERT INTO ${t} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map((k) => row[k]));
     }
   }
+  migrateVoiceBills(); // a backup from before the merge may still hold bills
 }
 
 export function latestMeasurements() {
@@ -243,9 +246,9 @@ export function createCustomer(name, phone) {
   return Number(db.prepare('INSERT INTO customers (name, phone) VALUES (?, ?)').run(name, phone || '').lastInsertRowid);
 }
 
-export function createOrder({ customerId, items, dueDate, spoken, today }) {
-  const id = Number(db.prepare('INSERT INTO orders (customer_id, due_date, created_on, spoken) VALUES (?, ?, ?, ?)')
-    .run(customerId, dueDate || null, today, spoken || null).lastInsertRowid);
+export function createOrder({ customerId, items, dueDate, spoken, today, sheet = [] }) {
+  const id = Number(db.prepare('INSERT INTO orders (customer_id, due_date, created_on, spoken, sheet_json) VALUES (?, ?, ?, ?, ?)')
+    .run(customerId, dueDate || null, today, spoken || null, JSON.stringify(cleanSheet(sheet))).lastInsertRowid);
   const add = db.prepare('INSERT INTO order_items (order_id, service_id, qty, price) VALUES (?, ?, ?, ?)');
   for (const it of items) add.run(id, it.serviceId, it.qty, it.price);
   return id;
@@ -295,27 +298,16 @@ export function deleteOrder(orderId) {
   db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);
 }
 
-const mapVoiceBill = (r) => r && {
-  id: r.id,
-  customerId: r.customer_id,
-  customerName: r.customer_name,
-  phone: r.phone,
-  fields: JSON.parse(r.fields_json || '[]'),
-  items: JSON.parse(r.items_json || '[]'),
-  dueDate: r.due_date,
-  advance: r.advance,
-  total: r.total,
-  spoken: r.spoken,
-  refinedText: r.refined_text || '',
-  refinedBy: r.refined_by || '',
-  createdOn: r.created_on,
-  updatedAt: r.updated_at,
-};
+// What a dictation sheet may hold: short strings only, and not too many rows.
+export function cleanSheet(list) {
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  return (Array.isArray(list) ? list : []).slice(0, 80).map((f) => ({
+    category: str(f?.category, 40), label: str(f?.label, 60), value: str(f?.value, 80),
+    unit: ['in', 'cm'].includes(f?.unit) ? f.unit : '', ...(f?.isNote ? { isNote: true } : {}),
+  })).filter((f) => f.label);
+}
 
-export const listVoiceBills = () => db.prepare('SELECT * FROM voice_bills ORDER BY id DESC').all().map(mapVoiceBill);
-
-export const getVoiceBill = (id) => mapVoiceBill(db.prepare('SELECT * FROM voice_bills WHERE id = ?').get(id));
-
+// A customer for a name and phone said in a dictation: matched by phone, then by name in any script, or created.
 export function syncVoiceCustomer(name, phone) {
   const cleanName = String(name ?? '').trim().slice(0, 80);
   const cleanPhone = String(phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15);
@@ -336,48 +328,28 @@ export function syncVoiceCustomer(name, phone) {
   return createCustomer(cleanName, cleanPhone);
 }
 
-export function createVoiceBill({ customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText, refinedBy, today }) {
-  const id = Number(db.prepare(`
-    INSERT INTO voice_bills (customer_id, customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, refined_text, refined_by, created_on)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    customerId ?? null,
-    String(customerName ?? '').trim().slice(0, 80),
-    String(phone ?? '').slice(0, 20),
-    JSON.stringify(fields ?? []),
-    JSON.stringify(items ?? []),
-    dueDate || null,
-    Number(advance) || 0,
-    Number(total) || 0,
-    String(spoken ?? '').slice(0, 2500),
-    String(refinedText ?? '').slice(0, 2500),
-    String(refinedBy ?? '').slice(0, 20),
-    today,
-  ).lastInsertRowid);
-  return getVoiceBill(id);
+// Bills from the old Voice Bill tab become ordinary orders, so they show in Orders, dues, payments and
+// Shop Insights. Each bill's measurements and notes go onto the order, and its advance becomes a payment.
+export function migrateVoiceBills() {
+  const rows = db.prepare('SELECT * FROM voice_bills ORDER BY id').all();
+  const serviceIds = new Set(db.prepare('SELECT id FROM services').all().map((s) => s.id));
+  for (const r of rows) {
+    const items = JSON.parse(r.items_json || '[]')
+      .filter((it) => serviceIds.has(Number(it?.serviceId)) && Number(it?.qty) > 0)
+      .map((it) => ({ serviceId: Number(it.serviceId), qty: Math.round(Number(it.qty)), price: Math.max(0, Math.round(Number(it.price) || 0)) }));
+    const known = r.customer_id && db.prepare('SELECT id FROM customers WHERE id = ?').get(r.customer_id)?.id;
+    const customerId = known || syncVoiceCustomer(r.customer_name, r.phone) || createCustomer('Walk-in Customer', '');
+    const day = r.created_on || localToday();
+    const id = createOrder({ customerId, items, dueDate: r.due_date, spoken: r.spoken, today: day, sheet: JSON.parse(r.fields_json || '[]') });
+    const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+    const advance = Math.min(Math.max(0, Math.round(Number(r.advance) || 0)), total);
+    if (advance > 0) addPayment(id, advance, 'cash', day);
+    log('order.create', { id, customerId, items, advance, spoken: r.spoken, fromBill: r.id }, id);
+    db.prepare('DELETE FROM voice_bills WHERE id = ?').run(r.id);
+  }
+  return rows.length;
 }
 
-export function updateVoiceBill(id, { customerId, customerName, phone, fields, items, dueDate, advance, total, spoken, refinedText, refinedBy }) {
-  db.prepare(`
-    UPDATE voice_bills
-    SET customer_id = ?, customer_name = ?, phone = ?, fields_json = ?, items_json = ?, due_date = ?, advance = ?, total = ?, spoken = ?, refined_text = COALESCE(?, refined_text), refined_by = COALESCE(?, refined_by), updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    customerId ?? null,
-    String(customerName ?? '').trim().slice(0, 80),
-    String(phone ?? '').slice(0, 20),
-    JSON.stringify(fields ?? []),
-    JSON.stringify(items ?? []),
-    dueDate || null,
-    Number(advance) || 0,
-    Number(total) || 0,
-    String(spoken ?? '').slice(0, 2500),
-    refinedText !== undefined ? String(refinedText ?? '').slice(0, 2500) : null,
-    refinedBy !== undefined ? String(refinedBy ?? '').slice(0, 20) : null,
-    id,
-  );
-  return getVoiceBill(id);
-}
 
-export const deleteVoiceBill = (id) => db.prepare('DELETE FROM voice_bills WHERE id = ?').run(id);
-
+// Bills left from before the Voice Bill tab was folded into the Counter become orders now.
+tx(() => migrateVoiceBills());

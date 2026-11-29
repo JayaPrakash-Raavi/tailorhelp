@@ -241,6 +241,32 @@ try {
   await evalJs(`document.querySelector('#sheet [data-close]').click()`);
   ok(await evalJs(`!document.querySelector('#sheet').open`), 'sheet closes');
 
+  // A long dictation on the Counter: one card with each dress's measurements and notes. Saved, the
+  // order shows them, and its bill for the customer has the items and money but not the measurements.
+  await open(`${BASE}/?lang=te#counter`);
+  const dictation = 'స్వాతి, మొత్తం రెండు dresses. First dress top length 15, నడుము 30, sleeve 10, back neck deep. Second dress top length 40, భుజం 14';
+  await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(dictation)}; document.querySelector('#type-form').requestSubmit()`);
+  await sleep(900);
+  const dict = await evalJs(`({ groups: [...document.querySelectorAll('#draft .sheet-group h4')].map((h) => h.textContent), inputs: document.querySelectorAll('#draft .sheet-row input').length,
+    notes: document.querySelectorAll('#draft .sheet-note').length, save: !!document.querySelector('#draft button[type=submit]') })`);
+  ok(dict.groups.join() === 'Dress 1,Dress 2' && dict.inputs === 5 && dict.notes === 1 && dict.save, 'dictation card groups measurements by dress', JSON.stringify(dict));
+  await evalJs(`document.querySelector('#draft .sheet-row input').value = '16'; document.querySelector('#draft .sheet-row.note [data-action="remove-sheet"]').click()`);
+  await sleep(200);
+  ok(await evalJs(`document.querySelectorAll('#draft .sheet-note').length === 0 && document.querySelector('#draft .sheet-row input').value === '16'`), 'a dictated row can be corrected or removed');
+  await evalJs(`document.querySelector('#draft-form').requestSubmit()`);
+  await sleep(900);
+  await evalJs(`document.querySelector('#draft .saved [data-open-order]').click()`);
+  await sleep(400);
+  const ord = await evalJs(`({ groups: document.querySelectorAll('#sheet .sheet-group').length, first: document.querySelector('#sheet .sheet-group dd')?.textContent ?? '', bill: !!document.querySelector('#sheet [data-action="invoice"]') })`);
+  ok(ord.groups === 2 && ord.first.startsWith('16') && ord.bill, 'saved order shows the dictated measurements', JSON.stringify(ord));
+  await evalJs(`document.querySelector('#sheet [data-action="invoice"]').click()`);
+  await sleep(300);
+  const inv = await evalJs(`(() => { const d = document.querySelector('#invoice'); const r = d.getBoundingClientRect();
+    return { open: d.open, rows: d.querySelectorAll('tbody tr').length, measures: d.textContent.includes('Top length'), fits: r.left >= 0 && r.right <= innerWidth + 0.5 }; })()`);
+  ok(inv.open && inv.rows === 1 && !inv.measures && inv.fits, 'the bill shows items and money, not measurements', JSON.stringify(inv));
+  await evalJs(`document.querySelector('#invoice [data-invoice="close"]').click(); document.querySelector('#sheet').close()`);
+  await open(`${BASE}/?lang=en#counter`); // the checks below read English text
+
   // A customer opens from the Customers table, with measurements
   await evalJs(`document.querySelector('[data-tab="customers"]').click()`);
   await evalJs(`[...document.querySelectorAll('#customers-table tr[data-open-customer]')].find(r => r.textContent.includes('Lakshmi')).click()`);
