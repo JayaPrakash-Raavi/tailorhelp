@@ -751,6 +751,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// OWNER_PIN (4 to 6 digits) sets the owner PIN at start when none is set yet, so on a public demo
+// link the first visitor cannot pick a PIN and lock everyone else out of prices, edits and reset.
+const startPin = String(process.env.OWNER_PIN ?? '').trim();
+if (/^\d{4,6}$/.test(startPin) && !db.getSetting('owner_pin')) db.setSetting('owner_pin', hashPin(startPin));
+else if (startPin && !/^\d{4,6}$/.test(startPin)) console.warn('OWNER_PIN must be 4 to 6 digits; ignored.');
+
 server.listen(PORT, () => {
   console.log(`TailorHelp is running on http://localhost:${PORT}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
