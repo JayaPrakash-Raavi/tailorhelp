@@ -1,0 +1,33 @@
+# One-click deploy on Render's free plan (render.com → New → Blueprint → this repo).
+# The free plan sleeps after 15 minutes without visitors (the first visit then takes up to a minute)
+# and its disk is wiped on every restart, so the app starts again with the made-up sample data.
+# Fine for a demo link; for a real shop, run it on the shop's computer or a server with a disk.
+services:
+  - type: web
+    name: tailorhelp
+    runtime: docker
+    plan: free
+    region: singapore          # closest free region to India
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: TZ
+        value: Asia/Kolkata
+      - key: DATA_DIR
+        value: /data
+      # The owner PIN, set at start so visitors cannot set their own. Render asks for it on first deploy.
+      - key: OWNER_PIN
+        sync: false
+      # Optional. Leave empty to use only the browser's speech and the built-in rules (no cost).
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_MODEL
+        value: saaras:v4
+      - key: SARVAM_MODE
+        value: codemix
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_COUNTER_MODEL
+        value: gemini-3.1-flash-lite
