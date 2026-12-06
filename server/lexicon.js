@@ -1,5 +1,5 @@
-// Words the counter listens for, in English, Hindi, Telugu and Tamil (plus common
-// romanised Hindi). Telugu and Tamil entries are stems, matched at the start of a
+// Words the counter listens for, in English, Hindi, Telugu, Tamil and Kannada (plus common
+// romanised Hindi). Telugu, Tamil and Kannada entries are stems, matched at the start of a
 // word, because those languages add endings: బ్లౌజ matches బ్లౌజ్ and బ్లౌజులు.
 // Devanagari and Latin entries must match a whole word.
 
@@ -163,8 +163,8 @@ export const AMEND_FILLERS = ['no', 'wait', 'sorry', 'i mean', 'actually', 'corr
   'ga', 'గా', 'undali', 'ఉండాలి',
   'illa', 'illai', 'இல்ல', 'இல்லை', 'பண்ணுங்க', 'pannunga', 'pannu', 'பண்ணு', 'ku', 'la', 'ல', 'kulla', 'குள்ள'];
 // "add fall", "fall bhi", "plus pico", "ఫాల్ కూడా", "ஃபால் கூட"
-export const ADD_WORDS = ['add', 'plus', 'also', 'and', 'bhi', 'aur', 'jodo', 'भी', 'और', 'जोड़ो', 'kooda', 'kuda', 'inka',
-  'కూడా', 'ఇంకా', 'கூட', 'கூடவே'];
+export const ADD_WORDS = ['add', 'plus', 'also', 'and', 'more', 'another', 'extra', 'bhi', 'aur', 'jodo', 'भी', 'और', 'जोड़ो', 'kooda', 'kuda', 'inka',
+  'కూడా', 'ఇంకా', 'ఇంకో', 'మరో', 'கூட', 'கூடவே', 'இன்னும்', 'இன்னொரு'];
 // Said before an item to take it off ("no fall", "remove pico") or after it ("fall vaddu", "fall nahi", "ஃபால் வேண்டாம்")
 export const REMOVE_BEFORE = ['no', 'remove', 'without', 'not', 'drop', 'hatao', 'हटाओ', 'बिना', 'bina'];
 export const REMOVE_AFTER = ['nahi', 'nahin', 'mat', 'hatao', 'hata do', 'remove', 'vaddu', 'venda', 'vendam', 'nahi chahiye',
@@ -186,6 +186,28 @@ export const NAME_FILLERS = ['umm', 'um', 'uh', 'hmm', 'ok', 'okay', 'so', 'plea
   'அதாவது', 'புதிய', 'புது', 'கஸ்டமர்', 'அக்கா', 'அம்மா', 'மேடம்',
   // Words asking for an order to be taken ("take a new order for Sarita") are never the customer's name.
   ...ORDER_VERBS, 'can', 'could', 'would', 'will', 'you', 'an', 'let', 'lets', 'us', 'me', 'one', 'another', 'name', 'named', 'naam'];
+// Small English words left over around the items ("half a plate of idli more", "and one kilo of rice also",
+// "no, make it one kilo", "change the price") are never taken for a new customer's name. Kept apart from
+// the fillers above, which also decide where a sentence starts (a question starts on "is" or "how").
+export const NOT_NAMES = ['of', 'and', 'or', 'no', 'not', 'more', 'also', 'too', 'with', 'to', 'in', 'on', 'at', 'is', 'are', 'was', 'it', 'its', 'this', 'that', 'these', 'those',
+  'change', 'give', 'gave', 'want', 'wants', 'wanted', 'need', 'needs', 'get', 'got', 'some', 'any', 'each', 'plus', 'then', 'now', 'just', 'only', 'extra',
+  'here', 'there', 'my', 'your', 'his', 'her', 'their', 'our', 'we', 'he', 'she', 'they', 'them', 'him', 'yes', 'yeah', 'hello', 'hi', 'hey',
+  'how', 'what', 'which', 'when', 'where', 'who', 'why', 'much', 'many', 'both', 'all', 'from', 'by', 'as', 'if', 'but', 'do', 'does', 'did', 'have', 'has', 'had',
+  'be', 'been', 'am', 'sale', 'sell', 'sold', 'buy', 'bought', 'bring', 'send', 'pack', 'same', 'again', 'instead', 'about', 'table', 'price', 'rate', 'cost', 'costs',
+  // what is said to close a sentence or to answer the read-back ("save the order", "go ahead", "done", "thank you"):
+  // with a card open, such a word must never replace the customer's name
+  'save', 'saved', 'done', 'thanks', 'thank', 'sorry', 'next', 'correct', 'right', 'wrong', 'fine', 'sure', 'stop', 'wait', 'ahead', 'go', 'finish', 'finished', 'enough',
+  'bill', 'confirm', 'cancel', 'close', 'thats', 'bye', 'welcome', 'quick', 'quickly', 'fast', 'alright', 'nothing', 'else', 'over',
+  'అంతే', 'చాలు', 'ధన్యవాదాలు', 'థాంక్స్', 'సేవ్', 'కరెక్ట్', 'సరే', 'ఓకే', 'ఆగు', 'ఆగండి', 'సారీ', 'చెయ్', 'చెయ్యి', 'చేసేయ్', 'చేసెయ్', 'చేసేయండి',
+  'धन्यवाद', 'शुक्रिया', 'थैंक्स', 'सेव', 'सही', 'ठीक', 'ओके', 'रुको', 'रुकिए', 'सॉरी', 'इतना', 'ही', 'करो', 'कीजिए', 'करिए', 'दीजिये',
+  'போதும்', 'நன்றி', 'தேங்க்ஸ்', 'சேவ்', 'சேமி', 'சரி', 'ஓகே', 'அவ்வளவுதான்', 'சாரி', 'செய்', 'பண்ணு', 'பண்ணுங்க', 'செய்யுங்க', 'செய்யுங்கள்', 'சேமிக்கவும்',
+  'ಸಾಕು', 'ಅಷ್ಟೇ', 'ಧನ್ಯವಾದ', 'ಧನ್ಯವಾದಗಳು', 'ಥ್ಯಾಂಕ್ಸ್', 'ಸೇವ್', 'ಸರಿ', 'ಓಕೆ', 'ಸಾರಿ', 'ಮಾಡಿ', 'ಮಾಡು', 'ಉಳಿಸಿ', 'ಉಳಿಸು',
+  // the same small words in the other four languages: "टेबल चार पर दो डोसा", "ఇంకా ఒక టీ", "இன்னும் ஒரு காபி"
+  'पर', 'में', 'को', 'का', 'की', 'के', 'से', 'और', 'भी', 'ने', 'है', 'हैं', 'था', 'थी', 'यह', 'वह', 'ये', 'वो', 'साथ', 'बस', 'अब', 'फिर', 'तो', 'नहीं', 'हाँ', 'हां',
+  'देना', 'दे', 'दीजिए', 'चाहिए', 'लेना', 'करना', 'कर', 'टेबल', 'दाम', 'भाव', 'कीमत', 'वाला', 'वाली', 'इसे', 'उसे', 'इसको', 'उसको', 'कितना', 'कितने', 'कितनी', 'क्या',
+  'లో', 'తో', 'మరియు', 'కూడా', 'ఇంకా', 'ఇవ్వు', 'ఇవ్వండి', 'కావాలి', 'వద్దు', 'అవును', 'ఇది', 'అది', 'ఇప్పుడు', 'టేబుల్', 'ధర', 'ఎంత', 'ఏమిటి', 'చేయి', 'చేయండి',
+  'மற்றும்', 'கூட', 'இன்னும்', 'வேண்டும்', 'வேணும்', 'கொடு', 'கொடுங்க', 'ஆமாம்', 'இல்லை', 'இது', 'அது', 'இப்போ', 'டேபிள்', 'மேசை', 'விலை', 'எவ்வளவு', 'என்ன',
+  'ಮತ್ತು', 'ಕೂಡ', 'ಇನ್ನೂ', 'ಬೇಕು', 'ಕೊಡಿ', 'ಕೊಡು', 'ಹೌದು', 'ಇಲ್ಲ', 'ಇದು', 'ಅದು', 'ಈಗ', 'ಟೇಬಲ್', 'ಬೆಲೆ', 'ಎಷ್ಟು', 'ಏನು'];
 
 // Months for "Dec 3", "पांच दिसंबर", "డిసెంబర్ ఐదు", "டிசம்பர் 5". Index 0 is January.
 export const MONTHS = [
@@ -325,3 +347,128 @@ export const NUMBER_WORDS = new Map([
 // Endings that add a half: Telugu "నాలుగున్నర" and Tamil "நான்கரை" are both four and a half.
 export const HALF_ENDINGS = [{ end: 'న్నర', add: '' }, { end: 'nnara', add: '' }, { end: 'ரை', add: 'ு' },
   { end: 'arai', add: 'u' }]; // romanised Tamil "naalarai" = naalu + arai
+
+// ---------------------------------------------------------------------------------------------
+// Kannada. Like Telugu and Tamil, Kannada entries are stems matched at the start of a word, because
+// Kannada adds endings: ಬ್ಲೌಸ matches ಬ್ಲೌಸ್ and ಬ್ಲೌಸ್‌ಗಳು. Kept together here so the language can be
+// read (and corrected) in one place; the words join the same lists as the other languages.
+const KANNADA = {
+  question: ['ಎಷ್ಟು', 'ಏನು', 'ಯಾವ', 'ಯಾರು', 'ಯಾವಾಗ', 'eshtu', 'estu', 'yenu', 'yaava', 'yaavaga', 'yavaga'],
+  owe: ['ಬಾಕಿ', 'ಉಳಿದ'],
+  collection: ['ಕಲೆಕ್ಷನ', 'ವಸೂಲ', 'ಆದಾಯ', 'ದುಡ್ಡು', 'ಬಂತು', 'ಬಂದಿದೆ', 'bantu', 'banthu', 'bandide'],
+  advance: ['ಅಡ್ವಾನ್ಸ', 'ಮುಂಗಡ'],
+  paid: ['ಕಟ್ಟಿದ', 'ಕಟ್ಟಿದ್ದ', 'ಕೊಟ್ಟರು', 'ಕೊಟ್ಟಿದ್ದ', 'ಕೊಟ್ಟಳು', 'ಕೊಟ್ಟನು', 'ಪಾವತಿ', 'ಪೇಮೆಂಟ',
+    'kottaru', 'kottidare', 'kottidaare', 'kattidaru', 'kattidare', 'kattidaare'],
+  currency: ['ರೂಪಾಯ'],
+  cash: ['ಕ್ಯಾಶ', 'ನಗದು'],
+  upi: ['ಯುಪಿಐ', 'ಯೂಪಿಐ', 'ಗೂಗಲ್ ಪೇ', 'ಫೋನ್ ಪೇ', 'ಫೋನ್ಪೇ', 'ಜಿಪೇ', 'ಜಿ ಪೇ', 'ಪೇಟಿಎಂ'],
+  card: ['ಕಾರ್ಡ'],
+  cm: ['ಸೆಂಟಿಮೀಟರ', 'ಸೆಂಟಿ ಮೀಟರ'],
+  order: ['ಆರ್ಡರ'],
+  full: ['ಪೂರ್ತಿ', 'ಒಟ್ಟು', 'ಪೂರಾ'],
+  phone: ['ಫೋನ', 'ನಂಬರ'],
+  cutting: ['ಕಟಿಂಗ', 'ಕಟ್ಟಿಂಗ'],
+  // "ಹೊಲಿಯಬೇಕು" (has to be stitched) is how an order is placed, so only the ongoing forms are here.
+  stitching: ['ಹೊಲಿಗೆ', 'ಹೊಲಿಯುತ್ತ', 'ಹೊಲಿತಾ', 'ಸ್ಟಿಚಿಂಗ'],
+  ready: ['ರೆಡಿ', 'ಸಿದ್ಧ', 'ತಯಾರ'],
+  delivered: ['ಡೆಲಿವರ', 'ತಗೊಂಡು ಹೋ', 'ತೆಗೆದುಕೊಂಡು ಹೋ', 'ಕೊಟ್ಟಾಯ್ತು', 'delivery aaytu', 'delivery aytu', 'delivery aagide', 'delivery agide'],
+  askEnding: ['ಆಯ್ತಾ', 'ಆಗಿದೆಯಾ', 'ಆಗಿದ್ಯಾ', 'aayta', 'aaytha', 'aytha'],
+  cancelled: ['ಕ್ಯಾನ್ಸಲ', 'ರದ್ದು'],
+  chest: ['ಎದೆ', 'ಚೆಸ್ಟ', 'ede'],
+  waist: ['ಸೊಂಟ', 'sonta'],
+  length: ['ಉದ್ದ', 'ಲೆಂಥ', 'udda'],
+  shoulder: ['ಭುಜ', 'ಶೋಲ್ಡರ', 'bhuja'],
+  sleeve: ['ತೋಳ', 'ಸ್ಲೀವ', 'ಕೈ ಉದ್ದ', 'tolu', 'tholu'],
+  neck: ['ಕುತ್ತಿಗೆ', 'ಕತ್ತು', 'ಕಾಲರ', 'ನೆಕ್', 'kuttige'],
+  hip: ['ಹಿಪ', 'ಸೀಟ'],
+  thigh: ['ತೊಡೆ'],
+  knee: ['ಮೊಣಕಾಲ', 'ಮಂಡಿ'],
+  bottom: ['ಬಾಟಮ', 'ಮೊಹರಿ'],
+  measureWord: ['ಅಳತೆ', 'alate', 'alathe'],
+  whoWord: ['ಯಾರು', 'ಯಾರ', 'ಯಾರ್ಯಾರು', 'yaara'],
+  money: ['ದುಡ್ಡು', 'ಕಾಸು', 'ರೊಕ್ಕ', 'duddu'],
+  oweVerb: ['ಕೊಡಬೇಕು', 'kodabeku'],
+  owePhrase: ['ಕಟ್ಟಬೇಕು', 'ಕೊಡಬೇಕಿದೆ', 'kattabeku'],
+  discountWord: ['ಕಡಿಮೆ', 'ಡಿಸ್ಕೌಂಟ', 'ರಿಯಾಯಿತಿ', 'kadime'],
+  finalWord: ['ಫೈನಲ', 'ಟೋಟಲ'],
+  trialWord: ['ಟ್ರಯಲ', 'ಟ್ರೈಲ', 'ಫಿಟ್ಟಿಂಗ'],
+  repeat: ['ಹೋದ ಸಲದ ಹಾಗೆ', 'ಹೋದ ಸಲದಂತೆ', 'ಕಳೆದ ಸಲದ ಹಾಗೆ', 'ಕಳೆದ ಬಾರಿಯಂತೆ', 'ಮೊದಲಿನ ಹಾಗೆ', 'hoda salada haage', 'hoda salada hage', 'modalina haage'],
+  showWord: ['ತೋರಿಸ', 'ತೆರೆಯ', 'torisu', 'thorisu', 'torisi', 'thorisi'],
+  homePage: ['ಹೋಮ'],
+  counterPage: ['ಕೌಂಟರ'],
+  customersPage: ['ಕಸ್ಟಮರ್ಸ', 'ಕಸ್ಟಮರ್ಗಳು', 'ಗ್ರಾಹಕರು'],
+  pricesPage: ['ಬೆಲೆ', 'ರೇಟ'],
+  settingsPage: ['ಸೆಟ್ಟಿಂಗ'],
+  lateWord: ['ಲೇಟ', 'ತಡವಾ', 'tadavagi'],
+  progressWord: ['ನಡೆಯುತ್ತಿರುವ'],
+  periodWeek: ['ಈ ವಾರ', 'ee vaara', 'ee vara'],
+  periodMonth: ['ಈ ತಿಂಗಳ', 'ee tingalu', 'ee thingalu', 'ee tingala'],
+  periodYesterday: ['ನಿನ್ನೆ', 'ninne'],
+  allTime: ['ಇಲ್ಲಿಯವರೆಗ', 'ಇದುವರೆಗ', 'illiyavaregu'],
+  // Kannada asks both "how many" and "how much" with ಎಷ್ಟು
+  howMuch: ['ಎಷ್ಟು', 'eshtu', 'estu'],
+  // 'staff' is what every other kind of shop calls its tailors
+  tailorWord: ['ಟೈಲರ', 'ದರ್ಜಿ', 'ಸಿಬ್ಬಂದಿ', 'staff', 'staff member', 'स्टाफ', 'సిబ్బంది', 'பணியாளர'],
+  workWord: ['ಕೆಲಸ', 'kelasa'],
+  topWord: ['ಹೆಚ್ಚು', 'ಜಾಸ್ತಿ', 'ಅತಿ ಹೆಚ್ಚು', 'ಒಳ್ಳೆಯ ಕಸ್ಟಮರ'],
+  historyWord: ['ಹಳೆಯ', 'ಹಳೇ', 'ಹಿಂದಿನ', 'haleya', 'hale'],
+  whenWord: ['ಯಾವಾಗ', 'yaavaga', 'yavaga'],
+  notPicked: ['ತಗೊಂಡು ಹೋಗಿಲ್ಲ', 'ತೆಗೆದುಕೊಂಡು ಹೋಗಿಲ್ಲ', 'ತೆಗೆದುಕೊಂಡಿಲ್ಲ', 'ತಗೊಂಡಿಲ್ಲ', 'tagondilla'],
+  whereWord: ['ಎಲ್ಲಿ', 'elli'],
+  inHand: ['ಕೈಯಲ್ಲಿ', 'kaiyalli'],
+};
+for (const [key, words] of Object.entries(KANNADA)) KEYWORDS[key].push(...words);
+
+CORRECTIONS.push('ಅಲ್ಲ ಅಲ್ಲ', 'ಇಲ್ಲ ಇಲ್ಲ', 'ಅಲ್ಲ', 'ಇಲ್ಲ', 'ಅಂದರೆ', 'alla alla', 'alla');
+AMEND_FILLERS.push('ಅಲ್ಲ', 'ಇಲ್ಲ', 'ಮಾಡಿ', 'ಮಾಡು', 'ಅಂದರೆ', 'ಇದು', 'ಇದನ್ನು', 'ವರೆಗೆ', 'ಇರಬೇಕು', 'ಆಗಬೇಕು', 'alla', 'maadi', 'andre');
+ADD_WORDS.push('ಕೂಡ', 'ಸಹ', 'ಇನ್ನೂ', 'ಮತ್ತು', 'mattu', 'saha');
+REMOVE_AFTER.push('ಬೇಡ', 'ತೆಗೆಯಿರಿ', 'ತೆಗೆದುಬಿಡಿ', 'beda', 'bedi');
+const KANNADA_ORDER_VERBS = ['ಬರೆಯಿರಿ', 'ಬರೆ', 'ಬರ್ಕೊಳ್ಳಿ', 'ಬರೆದುಕೊಳ್ಳಿ', 'ತಗೊಳ್ಳಿ', 'ತೆಗೆದುಕೊಳ್ಳಿ', 'bareyiri', 'barkolli', 'tagolli'];
+ORDER_VERBS.push(...KANNADA_ORDER_VERBS);
+NAME_FILLERS.push('ಅಂದರೆ', 'ಹೊಸ', 'ಕಸ್ಟಮರ್', 'ಗ್ರಾಹಕ', 'ಅವರು', 'ಅವರಿಗೆ', 'ಅವರ', 'ಅಕ್ಕ', 'ಅಮ್ಮ', 'ಮೇಡಂ', 'ಹೆಸರು', 'ಅಂತ',
+  'ಇದೆ', 'ಆಯ್ತು', 'ಆಗಿದೆ', 'ಗೆ', 'hosa', 'avaru', 'avarige', 'hesaru', ...KANNADA_ORDER_VERBS);
+
+[['ಜನವರಿ'], ['ಫೆಬ್ರವರಿ', 'ಫೆಬ್ರುವರಿ'], ['ಮಾರ್ಚ್'], ['ಏಪ್ರಿಲ್'], ['ಮೇ'], ['ಜೂನ್'], ['ಜುಲೈ', 'ಜೂಲೈ'], ['ಆಗಸ್ಟ್'],
+  ['ಸೆಪ್ಟೆಂಬರ್'], ['ಅಕ್ಟೋಬರ್'], ['ನವೆಂಬರ್'], ['ಡಿಸೆಂಬರ್']].forEach((words, m) => MONTHS[m].push(...words));
+DAYS_WORDS.push('ದಿನ', 'dina', 'dinagalu');
+AFTER_WORDS.push('ನಂತರ', 'ಆಮೇಲೆ', 'ಬಿಟ್ಟು');
+const kannadaDay = (days, words) => RELATIVE_DAYS.find((r) => r.days === days).words.push(...words);
+kannadaDay(2, ['ನಾಡಿದ್ದು', 'naadiddu', 'nadiddu']);
+kannadaDay(7, ['ಮುಂದಿನ ವಾರ', 'mundina vaara', 'mundina vara']);
+kannadaDay(0, ['ಇಂದು', 'ಇವತ್ತು', 'ಈ ದಿನ', 'ivattu', 'ivathu']);
+kannadaDay(1, ['ನಾಳೆ', 'naale']);
+[['ಭಾನುವಾರ', 'ರವಿವಾರ', 'bhanuvara', 'bhaanuvaara'], ['ಸೋಮವಾರ', 'somavara', 'somavaara'], ['ಮಂಗಳವಾರ', 'mangalavara', 'mangalavaara'],
+  ['ಬುಧವಾರ', 'budhavara', 'budhavaara'], ['ಗುರುವಾರ', 'guruvara', 'guruvaara'], ['ಶುಕ್ರವಾರ', 'shukravara', 'shukravaara', 'sukravara'],
+  ['ಶನಿವಾರ', 'shanivara', 'shanivaara']].forEach((words, d) => WEEKDAYS[d].push(...words));
+DATE_SUFFIX.push('ತಾರೀಖು', 'ತಾರೀಕು', 'ದಿನಾಂಕ');
+
+// Kannada numbers. Tens and units are said as one word ("ಇಪ್ಪತ್ತೈದು" = 25, "ಮೂವತ್ತನಾಲ್ಕು" = 34), so those are built here.
+const kannadaNumber = (w, v, type = 'add') => NUMBER_WORDS.set(w.normalize('NFC'), type === 'hundred' ? { type } : { type, v });
+[['ಒಂದು', 1], ['ಎರಡು', 2], ['ಮೂರು', 3], ['ನಾಲ್ಕು', 4], ['ಐದು', 5], ['ಆರು', 6], ['ಏಳು', 7], ['ಎಂಟು', 8], ['ಒಂಬತ್ತು', 9], ['ಹತ್ತು', 10],
+  ['ಹನ್ನೊಂದು', 11], ['ಹನ್ನೆರಡು', 12], ['ಹದಿಮೂರು', 13], ['ಹದಿನಾಲ್ಕು', 14], ['ಹದಿನೈದು', 15], ['ಹದಿನಾರು', 16], ['ಹದಿನೇಳು', 17],
+  ['ಹದಿನೆಂಟು', 18], ['ಹತ್ತೊಂಬತ್ತು', 19], ['ಇಪ್ಪತ್ತು', 20], ['ಮೂವತ್ತು', 30], ['ನಲವತ್ತು', 40], ['ಐವತ್ತು', 50], ['ಅರವತ್ತು', 60],
+  ['ಎಪ್ಪತ್ತು', 70], ['ಎಂಬತ್ತು', 80], ['ತೊಂಬತ್ತು', 90],
+  ['ಇನ್ನೂರು', 200], ['ಮುನ್ನೂರು', 300], ['ನಾನೂರು', 400], ['ಐನೂರು', 500], ['ಆರುನೂರು', 600], ['ಏಳುನೂರು', 700], ['ಎಂಟುನೂರು', 800],
+  ['ಒಂಬೈನೂರು', 900], ['ಇನ್ನೂರ', 200], ['ಮುನ್ನೂರ', 300], ['ನಾನೂರ', 400], ['ಐನೂರ', 500], ['ಆರುನೂರ', 600], ['ಏಳುನೂರ', 700],
+  ['ಎಂಟುನೂರ', 800], ['ಒಂಬೈನೂರ', 900],
+  // Romanised Kannada ("aidu" and "aaru" are the same words as in Telugu, and are there already)
+  ['ondu', 1], ['eradu', 2], ['yeradu', 2], ['mooru', 3], ['muru', 3], ['nalku', 4], ['naalku', 4], ['elu', 7], ['yelu', 7],
+  ['entu', 8], ['yentu', 8], ['ombattu', 9], ['ombatthu', 9], ['hattu', 10], ['hatthu', 10], ['hannondu', 11], ['hanneradu', 12],
+  ['ippattu', 20], ['ippatthu', 20], ['moovattu', 30], ['muvattu', 30], ['nalavattu', 40], ['aivattu', 50], ['aravattu', 60],
+  ['eppattu', 70], ['embattu', 80], ['tombattu', 90],
+].forEach(([w, v]) => kannadaNumber(w, v));
+{
+  const tens = [['ಇಪ್ಪತ್', 20], ['ಮೂವತ್', 30], ['ನಲವತ್', 40], ['ಐವತ್', 50], ['ಅರವತ್', 60], ['ಎಪ್ಪತ್', 70], ['ಎಂಬತ್', 80], ['ತೊಂಬತ್', 90]];
+  // The unit joins the ten's last consonant as a vowel sign (…ತ್ + ತ + ೈದು), or follows it whole (…ತ್ತ + ಮೂರು, …ತ್ + ಮೂರು).
+  const joined = [['ೊಂದು', 1], ['ೆರಡು', 2], ['ೈದು', 5], ['ಾರು', 6], ['ೇಳು', 7], ['ೆಂಟು', 8], ['ೊಂಬತ್ತು', 9]];
+  const whole = [['ಮೂರು', 3], ['ನಾಲ್ಕು', 4]];
+  for (const [ten, t] of tens) {
+    for (const [unit, u] of joined) kannadaNumber(`${ten}ತ${unit}`, t + u);
+    for (const [unit, u] of whole) { kannadaNumber(`${ten}ತ${unit}`, t + u); kannadaNumber(`${ten}${unit}`, t + u); }
+  }
+}
+for (const w of ['ನೂರು', 'ನೂರ', 'ನೂರಾ']) kannadaNumber(w, 0, 'hundred');
+for (const w of ['ಸಾವಿರ', 'ಸಾವಿರದ', 'savira', 'saavira']) kannadaNumber(w, 1000, 'big');
+for (const w of ['ಲಕ್ಷ', 'ಲಕ್ಷದ']) kannadaNumber(w, 100000, 'big');
+// "ಎರಡೂವರೆ" = two and a half, "ಒಂದೂವರೆ" = one and a half
+HALF_ENDINGS.push({ end: 'ೂವರೆ', add: 'ು' });

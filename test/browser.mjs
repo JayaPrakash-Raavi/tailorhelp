@@ -24,7 +24,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL $
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '' },
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '' },
 });
 const chrome = spawn(CHROME, [
   '--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
@@ -82,6 +82,7 @@ try {
     ['te', 'లక్ష్మి రెండు బ్లౌజులు ఒకటి జిగ్ జాగ్ శుక్రవారం రెడీ అడ్వాన్స్ 300', 'new_order'],
     ['hi', 'फातिमा ने 500 यूपीआई से दिए', 'payment'],
     ['ta', 'பிரியா ரெட்டி பிளவுஸ் மார்பு 34 இடுப்பு 30 நீளம் 15 தோள் 14', 'measurement'],
+    ['kn', 'ಲಕ್ಷ್ಮಿ ಎರಡು ಬ್ಲೌಸ್ ಶುಕ್ರವಾರ ರೆಡಿ ಅಡ್ವಾನ್ಸ್ 300', 'new_order'],
     ['en', 'Meena kurti is ready', 'status'],
     ['en', 'Priya paid 200', 'payment-ambiguous'],
     ['hi', 'आज क्या देना है?', 'question'],
@@ -192,7 +193,7 @@ try {
     ok(await evalJs(`!document.querySelector('#tab-${tab}').hidden`), `tab ${tab}`);
     await shot(`tab-${tab}`);
   }
-  for (const lang of ['te', 'hi', 'ta', 'en']) {
+  for (const lang of ['te', 'hi', 'ta', 'kn', 'en']) {
     await evalJs(`document.querySelector('#lang-btn').click(); document.querySelector('#lang-pop [data-pop-lang="${lang}"]').click()`);
     ok(await evalJs(`document.documentElement.lang`) === lang, `switch to ${lang}`);
   }
@@ -202,7 +203,7 @@ try {
     return { open: !p.hidden, n: p.querySelectorAll('[data-pop-lang]').length, ticked: p.querySelector('[aria-checked="true"]')?.dataset.popLang, te: p.querySelector('[data-pop-lang="te"]').textContent.trim(),
       expanded: document.querySelector('#lang-btn').getAttribute('aria-expanded'), inView: r.right <= innerWidth && r.width > 0, focused: document.activeElement?.dataset.popLang }; })()`);
   await evalJs(`document.querySelector('#lang-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  ok(langMenu.open && langMenu.n === 4 && langMenu.ticked === 'en' && /తెలుగు\s*Telugu/.test(langMenu.te) && langMenu.expanded === 'true' && langMenu.inView && langMenu.focused === 'en'
+  ok(langMenu.open && langMenu.n === 5 && langMenu.ticked === 'en' && /తెలుగు\s*Telugu/.test(langMenu.te) && langMenu.expanded === 'true' && langMenu.inView && langMenu.focused === 'en'
     && await evalJs(`document.querySelector('#lang-pop').hidden`), 'the language menu lists each language with its English name, ticks the current one, and Escape closes it', JSON.stringify(langMenu));
   // "What can I say?" opens the examples; picking one closes it and runs it
   await evalJs(`document.querySelector('[data-tab="counter"]').click(); document.querySelector('#open-examples').click()`);
@@ -248,8 +249,15 @@ try {
   await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(dictation)}; document.querySelector('#type-form').requestSubmit()`);
   await sleep(900);
   const dict = await evalJs(`({ groups: [...document.querySelectorAll('#draft .sheet-group h4')].map((h) => h.textContent), inputs: document.querySelectorAll('#draft .sheet-row input').length,
-    notes: document.querySelectorAll('#draft .sheet-note').length, save: !!document.querySelector('#draft button[type=submit]') })`);
-  ok(dict.groups.join() === 'Dress 1,Dress 2' && dict.inputs === 5 && dict.notes === 1 && dict.save, 'dictation card groups measurements by dress', JSON.stringify(dict));
+    notes: document.querySelectorAll('#draft .sheet-note').length, save: !!document.querySelector('#draft button[type=submit]'),
+    note: document.querySelector('#draft .sheet-note')?.textContent ?? '', labels: [...document.querySelectorAll('#draft .sheet-label')].map((l) => l.textContent),
+    said: document.querySelector('#draft .story .heard q')?.textContent ?? '', read: document.querySelector('#draft .story-read')?.textContent ?? '',
+    hint: document.querySelector('#draft .draft-foot .hint')?.textContent ?? '' })`);
+  ok(dict.groups.join() === 'డ్రెస్ 1,డ్రెస్ 2' && dict.inputs === 5 && dict.notes === 1 && dict.save, 'dictation card groups measurements by dress', JSON.stringify(dict));
+  // Said half in English, shown wholly in Telugu; a style note is the part and, in brackets, how it should be
+  ok(dict.note === 'వెనుక మెడ: (డీప్)' && dict.labels.join() === 'టాప్ పొడవు,నడుము,స్లీవ్,టాప్ పొడవు,భుజం' && !/[a-z]/i.test(dict.labels.join('') + dict.note), 'the sheet is all in the language spoken', JSON.stringify(dict));
+  // The voice story: the words as spoken, then what was understood, then the form
+  ok(dict.said === dictation && dict.read.includes('స్వాతి') && dict.read.includes('వెనుక మెడ: (డీప్)') && dict.hint.includes('అవును'), 'the card tells the voice story and asks for a spoken yes', JSON.stringify(dict));
   await evalJs(`document.querySelector('#draft .sheet-row input').value = '16'; document.querySelector('#draft .sheet-row.note [data-action="remove-sheet"]').click()`);
   await sleep(200);
   ok(await evalJs(`document.querySelectorAll('#draft .sheet-note').length === 0 && document.querySelector('#draft .sheet-row input').value === '16'`), 'a dictated row can be corrected or removed');
@@ -435,6 +443,60 @@ try {
   const readBackSaid = await evalJs(`window.__said.join(' | ')`);
   ok(/Fatima/.test(readBackSaid) && /save/i.test(readBackSaid) && readBackSaid.includes('500'), 'card is read back after a spoken sentence', readBackSaid);
 
+  // "Read it back": the open card is said again in full and nothing changes; after the save, the
+  // saved order is said; the sentence after that is simply the next order.
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi, two blouses, ready Friday, advance 300. Chest 34, waist 30')}`);
+  const typeIt = async (words) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(words)}; document.querySelector('#type-form').requestSubmit()`); await sleep(800); };
+  const saidBefore = await evalJs(`window.__said.length`);
+  const ordersBefore = await orderCount();
+  await typeIt('Read it back.');
+  const again = await evalJs(`({ n: window.__said.length, last: window.__said.at(-1) ?? '', title: document.querySelector('#draft h2')?.textContent, saved: !!document.querySelector('#draft .saved'),
+    button: !!document.querySelector('#draft [data-action="read-card"]') })`);
+  ok(again.n === saidBefore + 1 && /Lakshmi/.test(again.last) && /34/.test(again.last) && /30/.test(again.last) && /save/i.test(again.last) && again.title === 'New order' && !again.saved && again.button
+    && await orderCount() === ordersBefore, '"read it back" says the open card in full and changes nothing', JSON.stringify(again));
+  await evalJs(`document.querySelector('#draft [data-action="read-card"]').click()`);
+  await sleep(300);
+  ok(await evalJs(`window.__said.length`) === saidBefore + 2, 'the card has a Read to me button');
+  await typeIt('save');
+  ok(await orderCount() === ordersBefore + 1, 'the card saves after being read back');
+  await typeIt('tell me the order');
+  const toldBack = await evalJs(`({ last: window.__said.at(-1) ?? '', saved: !!document.querySelector('#draft .saved'), button: !!document.querySelector('#draft .saved [data-action="read-saved"]'),
+    hint: document.querySelector('#draft .saved-hint')?.textContent ?? '' })`);
+  ok(/Lakshmi/.test(toldBack.last) && /2 /.test(toldBack.last) && /300/.test(toldBack.last) && /34/.test(toldBack.last) && toldBack.saved && toldBack.button && /read it back/i.test(toldBack.hint)
+    && await orderCount() === ordersBefore + 1, 'the saved order is told back when asked', JSON.stringify(toldBack));
+  await typeIt('Meena, one blouse');
+  ok(await evalJs(`document.querySelector('#draft h2')?.textContent === 'New order' && !document.querySelector('#draft .saved')`) && await orderCount() === ordersBefore + 1, 'the next sentence is the next order');
+  await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`);
+  await open(`${BASE}/?lang=te#counter`);
+  await typeIt('మళ్ళీ చెప్పు');
+  ok(await evalJs(`!document.querySelector('#draft h2') || document.querySelector('#draft').hidden`), 'asked with nothing to read, no card is made');
+
+  // The Counter as a conversation: each thing heard is said back in the same words and it listens
+  // again; "stop hearing me" ends it and everything said becomes one form. (What the mic "hears" is
+  // given here; the voice is caught, and finishes at once.)
+  const talk = async (heard) => {
+    await open(`${BASE}/?lang=en#counter`);
+    await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`); // no card left open from the talk before
+    await sleep(200);
+    await evalJs(`window.__said = []; speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 10); };
+      window.__q = ${JSON.stringify(heard)}; window.__hear = async () => { await new Promise((r) => setTimeout(r, 30)); return window.__q.shift() ?? ''; }; document.querySelector('#mic').click()`);
+    await sleep(2500);
+    return evalJs(`({ said: window.__said, title: document.querySelector('#draft h2')?.textContent ?? '', qty: document.querySelector('#draft [data-k=qty]')?.value ?? '',
+      advance: document.querySelector('#draft [data-k=advance]')?.value ?? '', who: document.querySelector('#draft [data-k=customer]')?.selectedOptions[0]?.textContent ?? '',
+      pressed: document.querySelector('#mic').getAttribute('aria-pressed'), heard: document.querySelector('#draft .story .heard q')?.textContent ?? '', left: window.__q.length })`);
+  };
+  const conv = await talk(['Lakshmi, two blouses, ready Friday', 'advance 300', 'Stop hearing me, stop taking them.', 'this is never heard']);
+  ok(/listening/i.test(conv.said[0] ?? '') && conv.said[1] === 'Lakshmi, two blouses, ready Friday' && conv.said[2] === 'advance 300', 'the counter says back each thing it hears, word for word', JSON.stringify(conv));
+  ok(conv.title === 'New order' && conv.qty === '2' && conv.advance === '300' && /Lakshmi/.test(conv.who) && conv.heard === 'Lakshmi, two blouses, ready Friday advance 300' && conv.pressed === 'false' && conv.left === 1,
+    '"stop hearing me" ends the listening and makes one form of all that was said', JSON.stringify(conv));
+  ok(/Lakshmi/.test(conv.said.at(-1) ?? '') && /save|yes/i.test(conv.said.at(-1) ?? ''), 'the form is read back and a yes asked for', JSON.stringify(conv.said));
+  const tail = await talk(['Meena, one blouse, advance 200. Okay, stop it.']);
+  ok(tail.title === 'New order' && tail.advance === '200' && tail.heard === 'Meena, one blouse, advance 200.', 'an order that ends in "stop" is taken without the stop', JSON.stringify(tail));
+  const none = await talk(['stop']);
+  ok(none.title === '' && /did not hear/i.test(none.said.at(-1) ?? '') && none.pressed === 'false', 'stop with nothing said makes no form and says so', JSON.stringify(none));
+  const quiet = await talk(['Fatima paid 500 on UPI']);
+  ok(quiet.title !== '' && /Fatima/.test(quiet.said.at(-1) ?? '') && quiet.pressed === 'false', 'silence after speaking ends the listening and makes the form', JSON.stringify(quiet));
+
   // A short sentence with a card open corrects that card instead of starting a new one
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi, two blouses, one with zig zag, ready Friday, advance 300')}`);
   const qtyBefore = await evalJs(`[...document.querySelectorAll('#draft [data-k=qty]')].map(i => i.value).join(',')`);
@@ -464,7 +526,7 @@ try {
   const retry = await evalJs(`[...document.querySelectorAll('#draft .retry-langs [data-lang]')].map(b => b.dataset.lang).join(',')`);
   await evalJs(`document.querySelector('#draft .retry-langs [data-lang="te"]').click()`);
   await sleep(300);
-  ok(retry === 'te,hi,ta' && await evalJs(`document.documentElement.lang === 'te' && localStorage.getItem('lang') === 'te'`), '"Try again in" switches the language', retry);
+  ok(retry === 'te,hi,ta,kn' && await evalJs(`document.documentElement.lang === 'te' && localStorage.getItem('lang') === 'te'`), '"Try again in" switches the language', retry);
 
   // ---- Home, navigation, theme
   await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -548,7 +610,7 @@ try {
   const pick = await evalJs(`({ open: document.querySelector('#lang-pick').open, n: document.querySelectorAll('#lang-pick [data-pick-lang]').length })`);
   await evalJs(`document.querySelector('#lang-pick [data-pick-lang="hi"]').click()`);
   await sleep(200);
-  ok(pick.open && pick.n === 4 && await evalJs(`!document.querySelector('#lang-pick').open && document.documentElement.lang === 'hi' && localStorage.getItem('lang') === 'hi'`), 'first run asks the language and a tap sets it', JSON.stringify(pick));
+  ok(pick.open && pick.n === 5 && await evalJs(`!document.querySelector('#lang-pick').open && document.documentElement.lang === 'hi' && localStorage.getItem('lang') === 'hi'`), 'first run asks the language and a tap sets it', JSON.stringify(pick));
   const welcome = await evalJs(`({ open: document.querySelector('#welcome').open, steps: document.querySelectorAll('#welcome .steps li').length, tries: document.querySelectorAll('#welcome-examples .chip').length })`);
   await evalJs(`document.querySelector('#welcome [data-welcome="start"]').click()`);
   await sleep(200);
@@ -673,8 +735,8 @@ try {
 
   // Backup and restore
   const backupText = await evalJs(`fetch('/api/backup').then(r => r.text())`);
-  ok(JSON.parse(backupText).app === 'TailorHelp', 'backup gives a TailorHelp file');
-  await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(backupText)}], 'tailorhelp-backup.json', { type: 'application/json' }));
+  ok(JSON.parse(backupText).app === 'VyapariHelp', 'backup gives a VyapariHelp file');
+  await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(backupText)}], 'vyaparihelp-backup.json', { type: 'application/json' }));
     const i = document.querySelector('#restore-file'); i.files = dt.files; i.dispatchEvent(new Event('change')); })()`);
   await sleep(300);
   await evalJs(`document.querySelector('#tailor-name').value = 'Temp'; document.querySelector('#tailor-form').requestSubmit()`);
@@ -761,7 +823,7 @@ try {
   const pwa = await evalJs(`(async () => { const m = await fetch('/manifest.webmanifest').then(r => r.json()); const icon = await fetch('/icon-512.png');
     await new Promise(r => setTimeout(r, 500)); const reg = await navigator.serviceWorker.getRegistration();
     return { name: m.name, start: m.start_url, icons: m.icons.length, maskable: m.icons.some(i => i.purpose === 'maskable'), png: icon.headers.get('content-type'), sw: !!reg }; })()`);
-  ok(pwa.name === 'TailorHelp' && pwa.start === '/#home' && pwa.maskable && pwa.png === 'image/png' && pwa.sw, 'installable: manifest, icons and service worker', JSON.stringify(pwa));
+  ok(pwa.name === 'VyapariHelp' && pwa.start === '/#home' && pwa.maskable && pwa.png === 'image/png' && pwa.sw, 'installable: manifest, icons and service worker', JSON.stringify(pwa));
   const extraErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
   ok(!extraErrs.length, 'no page errors in the order extras, settings and install checks', JSON.stringify(extraErrs.map((e) => e.params)).slice(0, 600));
 
@@ -929,7 +991,7 @@ try {
   await evalJs(`document.querySelector('#more-sheet [data-more-lang="en"]').click(); document.querySelector('#more-sheet [data-more-tab="settings"]').click()`);
   ok(moreHi.lang === 'hi' && moreHi.open && moreHi.pressed === 'true' && await evalJs(`location.hash === '#settings' && !document.querySelector('#more-sheet').open`), 'phone: More switches the language and opens Settings', JSON.stringify(moreHi));
   const bar3 = await evalJs(`[...document.querySelectorAll('.tabs button')].filter(b => getComputedStyle(b).display !== 'none').sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(b => b.dataset.tab).join(',')`);
-  ok(bar3 === 'home,orders,counter,customers,prices', 'phone: the Counter mic sits in the middle of the bar', bar3);
+  ok(bar3 === 'home,assistant,counter,orders,customers', 'phone: the Counter mic sits in the middle of the bar', bar3);
   await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
   ok(await evalJs(`document.querySelector('#take-order').getBoundingClientRect().top < document.querySelector('.ask-home').getBoundingClientRect().top`), 'phone: Take an order comes before the Ask bar');
   for (const lang of ['te', 'ta']) {

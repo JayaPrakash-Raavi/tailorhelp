@@ -1,17 +1,77 @@
 // A small SQLite database built into Node (node:sqlite), so the app needs no
 // database server and no keys. Starts with made-up demo customers and orders.
+//
+// Every shop has its own database file. A request runs "inside" its owner's shop (inShop), and every
+// function below then reads and writes that shop alone: there is no query that could reach another
+// shop's customers or orders, because they are not in the same file. With SINGLE_SHOP=1 (one shop on
+// one computer, no sign-in) the one shop is the file in the data folder, as it always was.
 import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { SQL_LINE_TOTAL, itemsTotal, baseName } from '../public/units.js';
+import { normalize } from './text.js';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { SERVICES, CUSTOMERS } from './seed-data.js';
+import { CUSTOMERS } from './seed-data.js';
+import { businessOf } from './businesses.js';
 import { canon } from './text.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 mkdirSync(dataDir, { recursive: true });
-export const db = new DatabaseSync(path.join(dataDir, 'tailorhelp.db'));
-db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
 
-db.exec(`
+const shops = new Map(); // folder -> { db, photoDir, business }
+const active = new AsyncLocalStorage();
+let single = null;
+// The shop this piece of work belongs to; outside any shop it is the single shop in the data folder.
+const current = () => active.getStore() ?? (single ??= openShop(dataDir, 'tailor'));
+// `db` is whichever shop's database is current, so the functions below need not know about shops.
+export const db = new Proxy({}, {
+  get(_, k) {
+    const d = current().db;
+    const v = d[k];
+    return typeof v === 'function' ? v.bind(d) : v;
+  },
+});
+export const inShop = (shop, fn) => active.run(shop, fn);
+export function shopOf(owner) {
+  // Each of an owner's businesses has a folder of its own: "7" for their first, "7-12" for one added later.
+  const dir = /^\d+(-\d+)?$/.test(String(owner.dir ?? '')) ? String(owner.dir) : String(Number(owner.id));
+  const shop = openShop(path.join(dataDir, 'shops', dir), owner.business, { demo: owner.demo });
+  shop.owner = { shopName: owner.shopName, phone: owner.phone };
+  return shop;
+}
+export const currentShop = () => current();
+export const currentBusiness = () => businessOf(current().business);
+// Order photos live beside the shop's database.
+export const photoDir = () => current().photoDir;
+const catalog = () => currentBusiness().catalog;
+
+function openShop(dir, business, { demo = true } = {}) {
+  const key = path.resolve(dir);
+  if (shops.has(key)) return shops.get(key);
+  mkdirSync(path.join(key, 'photos'), { recursive: true });
+  const shop = { db: new DatabaseSync(path.join(key, 'tailorhelp.db')), photoDir: path.join(key, 'photos'), business: businessOf(business).key };
+  shops.set(key, shop);
+  try {
+    active.run(shop, () => {
+      db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
+      db.exec(SCHEMA);
+      addColumns();
+      if (!db.prepare('SELECT COUNT(*) AS n FROM services').get().n) {
+        if (demo) seed();
+        else tx(() => catalog().forEach((row, i) => insertService(row, i)));
+      } else syncServices();
+      // Bills left from before the Voice Bill tab was folded into the Counter become orders now.
+      tx(() => migrateVoiceBills());
+    });
+  } catch (e) {
+    shops.delete(key);
+    shop.db.close();
+    throw e;
+  }
+  return shop;
+}
+
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS customers (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
@@ -57,12 +117,13 @@ CREATE TABLE IF NOT EXISTS voice_bills (
   created_on TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-`);
+`;
 
 // Columns added after the first release: added in place, so an existing shop database keeps its data.
 const addColumn = (table, column, type) => {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 };
+function addColumns() {
 addColumn('orders', 'discount', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('orders', 'trial_date', 'TEXT');
 addColumn('orders', 'tailor_id', 'INTEGER REFERENCES tailors (id)');
@@ -70,14 +131,16 @@ addColumn('orders', 'notified_on', 'TEXT');
 addColumn('history', 'order_id', 'INTEGER');
 addColumn('services', 'wear', "TEXT NOT NULL DEFAULT 'all'");
 addColumn('services', 'fields', "TEXT NOT NULL DEFAULT '[]'");
+addColumn('customers', 'address', "TEXT NOT NULL DEFAULT ''");
+addColumn('customers', 'notes', "TEXT NOT NULL DEFAULT ''");
+addColumn('services', 'hidden', 'INTEGER NOT NULL DEFAULT 0'); // taken off the price list by the owner; old orders keep their lines
+addColumn('services', 'name_kn', "TEXT NOT NULL DEFAULT ''"); // Kannada came later than the other four languages
 // A long dictation's measurements and style notes, grouped by dress: [{ category, label, value, unit, isNote }]
 addColumn('orders', 'sheet_json', "TEXT NOT NULL DEFAULT '[]'");
 // voice_bills is from the old Voice Bill tab. Its rows become orders at start-up (migrateVoiceBills),
 // and the table stays so an older backup can still be restored.
 addColumn('voice_bills', 'refined_text', "TEXT NOT NULL DEFAULT ''");
-
-export const photoDir = path.join(dataDir, 'photos');
-mkdirSync(photoDir, { recursive: true });
+}
 
 export function localToday() {
   const d = new Date();
@@ -85,19 +148,19 @@ export function localToday() {
 }
 const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
-function insertService([key, kind, price, en, te, hi, ta, kw, wear = 'all', fields = []], sort) {
-  db.prepare('INSERT INTO services (key, kind, price, name_en, name_te, name_hi, name_ta, keywords, sort, wear, fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(key, kind, price, en, te, hi, ta, JSON.stringify(kw), sort, wear, JSON.stringify(fields));
+function insertService([key, kind, price, en, te, hi, ta, kw, wear = 'all', fields = [], kn = ''], sort) {
+  db.prepare('INSERT INTO services (key, kind, price, name_en, name_te, name_hi, name_ta, name_kn, keywords, sort, wear, fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(key, kind, price, en, te, hi, ta, kn, JSON.stringify(kw), sort, wear, JSON.stringify(fields));
 }
 
 // A shop that started on an older version gets new garments added, and the words and fields of
 // existing ones refreshed. Its own prices are left as they are.
 function syncServices() {
   const have = new Map(db.prepare('SELECT key, id FROM services').all().map((s) => [s.key, s.id]));
-  const update = db.prepare('UPDATE services SET name_en = ?, name_te = ?, name_hi = ?, name_ta = ?, keywords = ?, sort = ?, wear = ?, fields = ? WHERE key = ?');
-  SERVICES.forEach((row, i) => {
-    const [key, , , en, te, hi, ta, kw, wear = 'all', fields = []] = row;
-    if (have.has(key)) update.run(en, te, hi, ta, JSON.stringify(kw), i, wear, JSON.stringify(fields), key);
+  const update = db.prepare('UPDATE services SET name_en = ?, name_te = ?, name_hi = ?, name_ta = ?, name_kn = ?, keywords = ?, sort = ?, wear = ?, fields = ? WHERE key = ?');
+  catalog().forEach((row, i) => {
+    const [key, , , en, te, hi, ta, kw, wear = 'all', fields = [], kn = ''] = row;
+    if (have.has(key)) update.run(en, te, hi, ta, kn, JSON.stringify(kw), i, wear, JSON.stringify(fields), key);
     else insertService(row, i);
   });
 }
@@ -107,15 +170,36 @@ export function seed() {
   db.exec('BEGIN');
   try {
     db.exec('DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM tailors; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
-    for (const f of readdirSync(photoDir)) rmSync(path.join(photoDir, f), { force: true });
+    for (const f of readdirSync(photoDir())) rmSync(path.join(photoDir(), f), { force: true });
     const addTailor = db.prepare('INSERT INTO tailors (name) VALUES (?)');
     const tailorIds = ['Ravi', 'Salma'].map((n) => Number(addTailor.run(n).lastInsertRowid));
-    SERVICES.forEach((row, i) => insertService(row, i));
+    catalog().forEach((row, i) => insertService(row, i));
     const addCustomer = db.prepare('INSERT INTO customers (name, phone) VALUES (?, ?)');
     const ids = CUSTOMERS.map(([n, p]) => Number(addCustomer.run(n, p).lastInsertRowid));
     const sid = Object.fromEntries(db.prepare('SELECT key, id, price FROM services').all().map((s) => [s.key, s]));
 
-    const demo = [
+    const business = currentBusiness();
+    const keys = catalog().map((row) => row[0]);
+    const k = (i) => keys[i % keys.length];
+    const priceOf = (items) => items.reduce((sum, [key, qty]) => sum + sid[key].price * qty, 0);
+    const part = (items, share) => Math.round(priceOf(items) * share);
+    // Another kind of shop gets the same people with its own goods: jobs at every stage, or sales with
+    // some paid and some on credit, so the first screen and "who owes money?" have something to show.
+    const jobs = (rows) => rows.map(([c, status, due, items, share, method, tailor, ago]) => [ids[c], status, due, items, part(items, share), method, tailor === null ? null : tailorIds[tailor], ago]);
+    const general = business.flow === 'job' ? jobs([
+      [4, 'stitching', 0, [[k(0), 1]], 0.5, 'cash', 0, 3],
+      [5, 'ready', 0, [[k(1), 2], [k(2), 1]], 0.5, 'upi', 1, 3],
+      [3, 'cutting', -1, [[k(3), 1]], 0, 'cash', 0, 3],
+      [6, 'received', 7, [[k(4), 1]], 0.5, 'upi', null, 0],
+      [1, 'delivered', -2, [[k(5), 2]], 1, 'cash', 1, 3],
+    ]) : jobs([
+      [0, 'delivered', -1, [[k(0), 2], [k(1), 1]], 1, 'cash', null, 1],
+      [1, 'delivered', -2, [[k(2), 1], [k(3), 1]], 0, 'cash', null, 2],
+      [3, 'delivered', -3, [[k(0), 5]], 0.5, 'upi', null, 3],
+      [6, 'delivered', 0, [[k(4), 2]], 1, 'upi', null, 0],
+      [5, 'delivered', -1, [[k(1), 3]], 0, 'cash', null, 1],
+    ]);
+    const demo = business.key !== 'tailor' ? general : [
       // customer, status, due in days, items, paid, paid by, tailor, paid how many days ago
       // Fatima's order is a day late and Kavya paid today, so the first screen has something to show.
       [ids[4], 'stitching', 0, [['kurti', 1]], 200, 'cash', tailorIds[0], 3],
@@ -133,9 +217,9 @@ export function seed() {
       }
       if (paid) db.prepare('INSERT INTO payments (order_id, amount, method, paid_on) VALUES (?, ?, ?, ?)').run(oid, paid, method, shift(today, -paidAgo));
     }
-    db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
+    if (business.measures) db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
       .run(ids[0], 'blouse', 'in', JSON.stringify({ chest: 34, waist: 30, length: 14, shoulder: 14 }), 1, shift(today, -30));
-    if (ids[7] && sid.shirt) {
+    if (business.measures && ids[7] && sid.shirt) {
       db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
         .run(ids[7], 'shirt', 'in', JSON.stringify({ chest: 40, waist: 36, length: 29, shoulder: 18, sleeve: 24, neck: 15.5 }), 1, shift(today, -60));
     }
@@ -146,20 +230,25 @@ export function seed() {
   }
 }
 
-if (!db.prepare('SELECT COUNT(*) AS n FROM services').get().n) seed();
-else syncServices();
 
+// The owner's own item is asked for by its name without the unit in brackets: "Ragi (kg)" is "half kg ragi".
+// (Worked out as the list is read, so an item added before this was known is heard too.)
+const heardAs = (s) => {
+  const words = JSON.parse(s.keywords);
+  const plain = s.key.startsWith('own_') ? normalize(baseName(s.name_en)) : '';
+  return plain && !words.includes(plain) ? [plain, ...words] : words;
+};
 export const listServices = () => db.prepare('SELECT * FROM services ORDER BY sort').all()
-  .map((s) => ({ ...s, keywords: JSON.parse(s.keywords), fields: JSON.parse(s.fields || '[]') }));
+  .map((s) => ({ ...s, keywords: heardAs(s), fields: JSON.parse(s.fields || '[]') }));
 
-export const listCustomers = () => db.prepare('SELECT id, name, phone FROM customers ORDER BY name').all();
+export const listCustomers = () => db.prepare('SELECT id, name, phone, address, notes FROM customers ORDER BY name').all();
 
 export function listOrders() {
   const orders = db.prepare(`
     SELECT o.id, o.status, o.due_date AS dueDate, o.created_on AS createdOn, o.spoken,
            o.discount, o.trial_date AS trialDate, o.tailor_id AS tailorId, t.name AS tailor, o.notified_on AS notifiedOn,
            o.sheet_json AS sheetJson, c.id AS customerId, c.name AS customer, c.phone,
-           COALESCE((SELECT SUM(qty * price) FROM order_items WHERE order_id = o.id), 0) - o.discount AS total,
+           COALESCE((SELECT SUM(${SQL_LINE_TOTAL}) FROM order_items WHERE order_id = o.id), 0) - o.discount AS total,
            COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.id), 0) AS paid
     FROM orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN tailors t ON t.id = o.tailor_id
     ORDER BY o.status IN ('delivered', 'cancelled'), o.due_date IS NULL, o.due_date, o.id DESC`).all();
@@ -196,7 +285,7 @@ export const orderHistory = (orderId) => db.prepare('SELECT at, action, detail F
 // After a restore, photo files that no order points to any more are removed.
 export function prunePhotoFiles() {
   const keep = new Set(db.prepare('SELECT file FROM photos').all().map((p) => p.file));
-  for (const f of readdirSync(photoDir)) if (!keep.has(f)) rmSync(path.join(photoDir, f), { force: true });
+  for (const f of readdirSync(photoDir())) if (!keep.has(f)) rmSync(path.join(photoDir(), f), { force: true });
 }
 
 // Everything a shop has, for a backup file; and putting it back.
@@ -242,9 +331,11 @@ export function tx(fn) {
 export const log = (action, detail, orderId = null) =>
   db.prepare('INSERT INTO history (action, detail, order_id) VALUES (?, ?, ?)').run(action, JSON.stringify(detail), orderId);
 
-export function createCustomer(name, phone) {
-  return Number(db.prepare('INSERT INTO customers (name, phone) VALUES (?, ?)').run(name, phone || '').lastInsertRowid);
+export function createCustomer(name, phone, address = '', notes = '') {
+  return Number(db.prepare('INSERT INTO customers (name, phone, address, notes) VALUES (?, ?, ?, ?)').run(name, phone || '', address || '', notes || '').lastInsertRowid);
 }
+export const updateCustomer = (id, { name, phone, address, notes }) =>
+  db.prepare('UPDATE customers SET name = ?, phone = ?, address = ?, notes = ? WHERE id = ?').run(name, phone, address, notes, id);
 
 export function createOrder({ customerId, items, dueDate, spoken, today, sheet = [] }) {
   const id = Number(db.prepare('INSERT INTO orders (customer_id, due_date, created_on, spoken, sheet_json) VALUES (?, ?, ?, ?, ?)')
@@ -269,14 +360,33 @@ export const paymentsBetween = (from, to) => db.prepare(
 export const deletePayment =(id) => db.prepare('DELETE FROM payments WHERE id = ?').run(id);
 
 // Changes who the order is for, its due date and its items. Payments stay with the order.
-export function updateOrder(orderId, { customerId, dueDate, items }) {
+export function updateOrder(orderId, { customerId, dueDate, items, sheet }) {
   db.prepare('UPDATE orders SET customer_id = ?, due_date = ? WHERE id = ?').run(customerId, dueDate || null, orderId);
+  if (sheet !== undefined) db.prepare('UPDATE orders SET sheet_json = ? WHERE id = ?').run(JSON.stringify(cleanSheet(sheet)), orderId);
   db.prepare('DELETE FROM order_items WHERE order_id = ?').run(orderId);
   const add = db.prepare('INSERT INTO order_items (order_id, service_id, qty, price) VALUES (?, ?, ?, ?)');
   for (const it of items) add.run(orderId, it.serviceId, it.qty, it.price);
 }
 
 export const setPrice = (serviceId, price) => db.prepare('UPDATE services SET price = ? WHERE id = ?').run(price, serviceId);
+
+// The owner's own items: work or goods the ready-made list does not have. Their key starts with
+// "own_", the name is the same in every language (it is the owner's word), and a later version of
+// the ready-made list never touches them.
+export const OWN_ITEM = 'own_';
+export function addService(name, price, keywords) {
+  const rows = db.prepare('SELECT key, sort FROM services').all();
+  const top = rows.reduce((m, r) => Math.max(m, r.sort), 0);
+  const last = rows.filter((r) => r.key.startsWith(OWN_ITEM)).reduce((m, r) => Math.max(m, Number(r.key.slice(OWN_ITEM.length)) || 0), 0);
+  const key = `${OWN_ITEM}${last + 1}`;
+  insertService([key, 'garment', price, name, name, name, name, keywords, 'all', [], name], top + 1);
+  return db.prepare('SELECT id FROM services WHERE key = ?').get(key).id;
+}
+// An item that is on an order (or has measurements) stays, so old orders keep their lines.
+export const serviceInUse = (s) => Boolean(db.prepare('SELECT 1 FROM order_items WHERE service_id = ? LIMIT 1').get(s.id)
+  || db.prepare('SELECT 1 FROM measurements WHERE garment = ? LIMIT 1').get(s.key));
+export const removeService = (serviceId) => db.prepare('DELETE FROM services WHERE id = ?').run(serviceId);
+export const setHidden = (serviceId, hidden) => db.prepare('UPDATE services SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, serviceId);
 
 export const setStatus = (orderId, status) => db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, orderId);
 
@@ -304,6 +414,8 @@ export function cleanSheet(list) {
   return (Array.isArray(list) ? list : []).slice(0, 80).map((f) => ({
     category: str(f?.category, 40), label: str(f?.label, 60), value: str(f?.value, 80),
     unit: ['in', 'cm'].includes(f?.unit) ? f.unit : '', ...(f?.isNote ? { isNote: true } : {}),
+    // a shop's own details ("vehicle", "parcel") carry their key, so the card finds them again
+    ...(/^[a-z_]{2,24}$/.test(String(f?.key ?? '')) ? { key: f.key } : {}),
   })).filter((f) => f.label);
 }
 
@@ -336,12 +448,12 @@ export function migrateVoiceBills() {
   for (const r of rows) {
     const items = JSON.parse(r.items_json || '[]')
       .filter((it) => serviceIds.has(Number(it?.serviceId)) && Number(it?.qty) > 0)
-      .map((it) => ({ serviceId: Number(it.serviceId), qty: Math.round(Number(it.qty)), price: Math.max(0, Math.round(Number(it.price) || 0)) }));
+      .map((it) => ({ serviceId: Number(it.serviceId), qty: Math.max(1, Math.round(Number(it.qty))), price: Math.max(0, Math.round(Number(it.price) || 0)) }));
     const known = r.customer_id && db.prepare('SELECT id FROM customers WHERE id = ?').get(r.customer_id)?.id;
     const customerId = known || syncVoiceCustomer(r.customer_name, r.phone) || createCustomer('Walk-in Customer', '');
     const day = r.created_on || localToday();
     const id = createOrder({ customerId, items, dueDate: r.due_date, spoken: r.spoken, today: day, sheet: JSON.parse(r.fields_json || '[]') });
-    const total = items.reduce((s, it) => s + it.qty * it.price, 0);
+    const total = itemsTotal(items);
     const advance = Math.min(Math.max(0, Math.round(Number(r.advance) || 0)), total);
     if (advance > 0) addPayment(id, advance, 'cash', day);
     log('order.create', { id, customerId, items, advance, spoken: r.spoken, fromBill: r.id }, id);
@@ -350,6 +462,3 @@ export function migrateVoiceBills() {
   return rows.length;
 }
 
-
-// Bills left from before the Voice Bill tab was folded into the Counter become orders now.
-tx(() => migrateVoiceBills());

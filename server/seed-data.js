@@ -1,5 +1,6 @@
 // Demo price list and customers. Every name and number here is made up.
-// A row: [key, kind, price, name_en, name_te, name_hi, name_ta, keywords, wear, fields]
+// A row: [key, kind, price, name_en, name_te, name_hi, name_ta, keywords, wear, fields, name_kn]
+// (the Kannada name is added to each row below the list)
 // wear is 'women', 'men' or 'all'; fields are the measurements a garment's card shows, in order (none for add-ons).
 // Keywords: English and romanised words match whole words; Telugu and Tamil are stems; Hindi takes plural endings.
 export const SERVICES = [
@@ -55,7 +56,42 @@ export const SERVICES = [
   ['alteration', 'addon', 100, 'Alteration', 'ఆల్టరేషన్', 'ऑल्टरेशन', 'ஆல்டரேஷன்',
     ['alteration', 'alter', 'ऑल्टरेशन', 'अल्टर', 'ఆల్టర', 'ஆல்டர'],
     'all', []],
+  // What customers ask for by its everyday name: "one dress", "a top". Listed last, so the older rows keep their order.
+  ['dress', 'garment', 450, 'Dress stitching', 'డ్రెస్ కుట్టు', 'ड्रेस सिलाई', 'டிரஸ் தையல்',
+    ['dress', 'dresses', 'frock', 'ड्रेस', 'फ्रॉक', 'డ్రెస', 'డ్రెస్సు', 'ఫ్రాక', 'டிரஸ', 'ட்ரெஸ', 'ஃப்ராக'],
+    'women', ['chest', 'waist', 'hip', 'length', 'shoulder', 'sleeve', 'neck']],
+  ['top', 'garment', 300, 'Top stitching', 'టాప్ కుట్టు', 'टॉप सिलाई', 'டாப் தையல்',
+    ['top', 'tops', 'टॉप', 'టాప', 'டாப'],
+    'women', ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck']],
 ];
+
+// Kannada: each price-list row's name (added as its 11th element, name_kn) and the words it is asked for by.
+// Like Telugu and Tamil, the words are stems: ಬ್ಲೌಸ matches ಬ್ಲೌಸ್ and ಬ್ಲೌಸ್‌ಗಳು.
+const KANNADA_SERVICES = {
+  blouse: ['ಬ್ಲೌಸ್ ಹೊಲಿಗೆ', ['ಬ್ಲೌಸ', 'ರವಿಕೆ', 'ಕುಪ್ಪಸ']],
+  churidar: ['ಚೂಡಿದಾರ್ ಹೊಲಿಗೆ', ['ಚೂಡಿದಾರ', 'ಚುಡಿದಾರ', 'ಸಲ್ವಾರ']],
+  kurti: ['ಕುರ್ತಿ ಹೊಲಿಗೆ', ['ಕುರ್ತಿ', 'ಕುರ್ತೀ']],
+  lehenga: ['ಲೆಹೆಂಗಾ ಹೊಲಿಗೆ', ['ಲೆಹೆಂಗ', 'ಲೆಹಂಗ', 'ಲಂಗ']],
+  shirt: ['ಶರ್ಟ್ ಹೊಲಿಗೆ', ['ಶರ್ಟ', 'ಅಂಗಿ']],
+  pant: ['ಪ್ಯಾಂಟ್ ಹೊಲಿಗೆ', ['ಪ್ಯಾಂಟ']],
+  kurta: ['ಕುರ್ತಾ ಹೊಲಿಗೆ', ['ಕುರ್ತಾ']],
+  pyjama: ['ಪೈಜಾಮ ಹೊಲಿಗೆ', ['ಪೈಜಾಮ', 'ಪಾಯಿಜಾಮ']],
+  nehru_jacket: ['ನೆಹರೂ ಜಾಕೆಟ್', ['ನೆಹರೂ ಜಾಕೆಟ', 'ನೆಹರು ಜಾಕೆಟ', 'ನೆಹರೂ', 'ನೆಹರು', 'ಜಾಕೆಟ']],
+  blazer: ['ಬ್ಲೇಜರ್ / ಕೋಟ್', ['ಬ್ಲೇಜರ', 'ಕೋಟ್', 'ಕೋಟು']],
+  sherwani: ['ಶೇರ್ವಾನಿ', ['ಶೇರ್ವಾನಿ', 'ಶೆರ್ವಾನಿ']],
+  fall: ['ಸೀರೆ ಫಾಲ್', ['ಫಾಲ']],
+  pico: ['ಸೀರೆ ಪಿಕೋ', ['ಪಿಕೋ', 'ಪೀಕೋ']],
+  zigzag: ['ಜಿಗ್ ಜಾಗ್', ['ಜಿಗ್ ಜಾಗ', 'ಜಿಗ್ಜಾಗ']],
+  embroidery: ['ಕಂಪ್ಯೂಟರ್ ಎಂಬ್ರಾಯ್ಡರಿ', ['ಎಂಬ್ರಾಯ್ಡರ', 'ಎಂಬ್ರಾಯಿಡರ', 'ಕಸೂತಿ']],
+  alteration: ['ಆಲ್ಟರೇಷನ್', ['ಆಲ್ಟರ']],
+  dress: ['ಡ್ರೆಸ್ ಹೊಲಿಗೆ', ['ಡ್ರೆಸ', 'ಫ್ರಾಕ']],
+  top: ['ಟಾಪ್ ಹೊಲಿಗೆ', ['ಟಾಪ']],
+};
+for (const row of SERVICES) {
+  const [name, words] = KANNADA_SERVICES[row[0]];
+  row[7].push(...words);
+  row[10] = name;
+}
 
 export const CUSTOMERS = [
   ['Lakshmi Devi', '9876500001'], ['Priya Sharma', '9876500002'], ['Priya Reddy', '9876500003'],

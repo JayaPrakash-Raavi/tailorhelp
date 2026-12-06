@@ -6,11 +6,11 @@ import {
 } from './lexicon.js';
 
 const ZERO_WIDTH = /[​-‍﻿]/g;
-const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6]; // Devanagari, Telugu, Tamil
+const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6, 0x0ce6]; // Devanagari, Telugu, Tamil, Kannada
 
 export function normalize(raw) {
   let s = String(raw ?? '').normalize('NFC').replace(ZERO_WIDTH, '').toLowerCase();
-  s = s.replace(/[०-९౦-౯௦-௯]/g, (c) => {
+  s = s.replace(/[०-९౦-౯௦-௯೦-೯]/g, (c) => {
     const cp = c.codePointAt(0);
     return String(cp - DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9));
   });
@@ -119,9 +119,9 @@ export function groupNumbers(tokens) {
   return out;
 }
 
-// Devanagari (U+0900), Tamil (U+0B80) and Telugu (U+0C00) share one layout inside
-// their blocks, inherited from ISCII, so one table keyed by offset reads all three.
-const BLOCKS = [0x0900, 0x0b80, 0x0c00];
+// Devanagari (U+0900), Tamil (U+0B80), Telugu (U+0C00) and Kannada (U+0C80) share one layout inside
+// their blocks, inherited from ISCII, so one table keyed by offset reads all four.
+const BLOCKS = [0x0900, 0x0b80, 0x0c00, 0x0c80];
 const DEVANAGARI = 0x0900;
 const CONSONANTS = {
   0x15: 'k', 0x16: 'kh', 0x17: 'g', 0x18: 'gh', 0x19: 'n', 0x1a: 'ch', 0x1b: 'chh', 0x1c: 'j', 0x1d: 'jh', 0x1e: 'ny',
@@ -292,7 +292,7 @@ export function findDate(tokens, today, used = new Set()) {
     const n = Number(tokens[i]);
     if (!Number.isInteger(n) || n < 1 || n > 60) continue;
     const after = tokens[i + 2] !== undefined && findKw([tokens[i + 2]], PREPARED_AFTER).length > 0;
-    const inflected = !isLatin(tokens[i + 1]) && /(లో|ల్లో|ில்|ல)$/.test(tokens[i + 1]);
+    const inflected = !isLatin(tokens[i + 1]) && /(లో|ల్లో|ில்|ல|ಲ್ಲಿ)$/.test(tokens[i + 1]);
     if (!after && !inflected && tokens[i - 1] !== 'in' && tokens[i - 1] !== 'within') continue;
     used.add(i); used.add(i + 1);
     if (after) used.add(i + 2);

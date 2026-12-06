@@ -1,8 +1,40 @@
-# TailorHelp
+# VyapariHelp
 
-TailorHelp keeps orders, measurements and what each customer still owes for a small tailoring shop. This repository is its voice-first counter. Staff tap one button and say what is happening at the counter: a new order, a customer's measurements, a payment, an order that is ready, or a question. They can speak Telugu, Hindi, Tamil, English, or a mix of these. TailorHelp fills in a card, shows it for a quick check, and saves it with one tap or the word "save". It answers questions out loud in the same language.
+VyapariHelp runs a small shop by voice. It began as the order book of a tailoring shop, and now opens for fifteen kinds of small business: tailor, kirana store, petrol bunk, bike mechanic, laundry, electrician, flower shop, dairy, tiffin centre, pharmacy, stationery, mobile repair, vegetable shop, salon and carpenter. The owner or the customer says what is happening at the counter: a new order or sale, measurements, a payment, something given on credit, a job that is ready, or a question. They can speak Telugu, Hindi, Tamil, Kannada, English, or a mix of these. VyapariHelp shows what it heard, what it understood, and the filled-in form, reads it back in the language that was spoken, and asks "say yes to save". The answer is taken by voice.
 
-Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**. TailorHelp's order book already runs at a working tailoring shop; this repository is the voice counter, built during the hackathon, with made-up demo data only.
+Each owner signs in with a phone number and a PIN, and gets a shop of their own: its customers, orders and money are in a separate database that no other owner can open.
+
+One mobile number can run several businesses (a kirana store and a petrol bunk, say). **My businesses**, in the sidebar, in Settings and under More on a phone, lists them, opens another with one tap, and adds a new one; each business keeps its own customers, orders, price list and money. **Sign out** is beside it on every page.
+
+Every shop does work the ready-made price list does not have. **Add your own item**, at the top of the Price list, takes a name and a price; or say it at the Counter ("Add item hair spa 500", in any of the five languages) and answer "yes". From then on the item is heard, sold and billed like any other, its price is changed the same way, and its price is the owner's to change. Any item, ready-made or own, can be taken off the list: press and hold it (or tap **Select**), tick more or **Select all**, then **Delete**. Old orders keep their lines, and removed items wait under **Removed items** to be put back. Own items belong to that one business, and with an owner PIN set only the owner can add or remove them.
+
+## The Assistant
+
+The **Assistant** page is a conversation, not one sentence at a time. Tap **Start talking** and speak; she answers aloud in the language you spoke and listens again, until you say "stop". It runs on Sarvam end to end: speech-to-text, the chat model that thinks (`sarvam-105b-conversations`), and a woman's voice for each of the five languages.
+
+- **Ask anything about the shop:** who owes the most, what was collected today or this month, a customer's phone, address, measurements and orders, which orders are ready or late, any price.
+- **Tell her to add or change:** a customer (name, phone, address, notes), items on the price list and their prices, an order for a customer, a payment, an order's stage, measurements.
+- **Nothing is saved without a yes.** Every change is read back and shown on the page; "yes" (said, typed or tapped) saves it, "no" drops it. The model cannot save in the same turn it prepared a change, and with an owner PIN set, price-list changes and order edits still ask for the PIN.
+- **She only says "saved" when it is saved.** A yes in your own words counts ("okay, go ahead", "అవును save చేయి", "हाँ कर दो"). If the model claims a save that did not happen, the app asks it again, and failing that tells you plainly that nothing is saved yet. What a turn saved shows under her reply as a chip that opens the order or the customer.
+- **Cut in whenever you like.** While she is speaking the microphone stays open; start talking and she stops at once and listens. (Needs Sarvam speech; with the browser's own speech she finishes first.)
+- **She speaks the way you spoke.** English gets English; Telugu with English words mixed in gets the same mix. The voice starts on the first sentence while the rest is prepared, and speaks a little briskly (`SARVAM_PACE`, default 1.2).
+- **She cannot delete.** There is no action for deleting or cancelling anything; she says it is done on the screen.
+- **She cannot make numbers up.** She only reaches the shop through a fixed set of lookups and actions ([server/agent.js](server/agent.js)), and may only change a customer or order she has actually looked up in that conversation.
+- **You can see her working.** The ring around the microphone moves with your voice. A strip shows where she is: **Hear → Understand → Answer**. Under what you said it writes **Heard in Telugu + English** (the language your voice was heard in), and above her answer what she did on the way: *Looked up "Ravi": 1 found*, *Worked out the price*, *Got it ready, not saved yet*, *Saved*. The sentence being spoken is lit as she says it.
+- **She works in every kind of shop.** In a shop that sells over the counter, *two soaps and half a kilo of sugar* is a walk-in sale paid in full; *Ravi, one kilo rice, on credit* goes on Ravi's account; *100 rupees of sugar* is worked out in kilos. In a mechanic's or a phone repairer's shop she notes the bike number, the phone model or the problem with the job, and finds a job again by its number plate.
+
+### How a sentence travels
+
+1. **The microphone.** The browser records while you speak. A level meter, many times a second, moves the ring on the screen and decides when your voice has stopped (and, while she is talking, whether you have cut in).
+2. **Speech to text.** The recording goes to the server and on to Sarvam (`saaras:v4`), which writes it down in the language spoken, mixed languages included. With no Sarvam speech, the browser's own recognition does this.
+3. **Understanding.** The sentence, the shop's price list and the conversation so far go to the chat model with a fixed set of tools: look-ups (customers, orders, the day's money, what something costs) and *prepare* tools (an order or sale, a payment, a customer, a price). A prepare tool saves nothing: it returns the change in words, with the amounts already worked out by the app.
+4. **Checks, before anything is said.** The server reads the reply first. "Saved" may only be said when this turn saved something. A rupee amount must be one a tool gave. An order that was only talked about is taken down the way the Counter's rules read it. An item put in place of the one that was said (tea for coffee) is sent back. A tick such as *urgent* or *parcel* is kept, or taken off, only when its word was heard. A reply in the wrong language is asked for again. A trailing "anything else?" is dropped. A lock code or password that was said is removed before the sentence reaches the model.
+5. **Yes, then save.** Only a yes in a later turn saves, through the same checked save as the Counter. A yes is a yes only when nothing else was said with it: *yes, and one more soap* is a correction, not a yes.
+6. **The voice.** The reply is split into sentences and sent to Sarvam's voice (`bulbul:v3`) one at a time, so she starts speaking on the first sentence while the rest is prepared.
+
+The Assistant needs `SARVAM_API_KEY` and the internet; customer names and phone numbers it looks up are sent to Sarvam to form the answer. Without the key the page says so, and the Counter works as before with its built-in rules. `SARVAM_AGENT_MODEL` changes the model, `SARVAM_VOICE` sets one voice for every language, `AGENT=off` switches the Assistant off, and `AGENT_DEBUG=1` prints each step the model takes in the server log.
+
+Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**. VyapariHelp's order book already runs at a working tailoring shop; this repository is the voice counter, built during the hackathon, with made-up demo data only.
 
 ## Start it
 
@@ -10,7 +42,9 @@ Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods an
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. No keys, accounts or `.env` file are needed.
+Open **http://localhost:3000**. No keys or `.env` file are needed. The first page lists the businesses: pick one (or tap the microphone and say it), give the shop a name, a phone number and a PIN, and the shop opens with made-up sample data.
+
+To run it the old way, as one tailoring shop with no sign-in (and to keep using a `data/tailorhelp.db` from before), start it with `SINGLE_SHOP=1`.
 
 Without Docker (Node 22.13 or newer, no packages to install):
 
@@ -20,7 +54,7 @@ npm start
 
 ## Try it
 
-Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type a sentence, or open **What can I say?** under the microphone and tap an example.
+Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type a sentence, or open **What can I say?** under the microphone and tap an example. The examples there are made from the shop's own price list, so a kirana store sees sales of rice and oil, and a mechanic sees services and repairs. The table below is a tailor's.
 
 | Say | What happens |
 | --- | --- |
@@ -36,16 +70,29 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 | *Lakshmi same as last time* | A new order with the items of Lakshmi's last order, at today's prices |
 | *ऑर्डर 3 रद्द करो* | Order 3 is cancelled |
 | *show late orders* / *open order 3* / *settings* | Goes to that page or order |
-| *save* / *సేవ్* / *सेव करो* / *சேவ்* | Said while a card is open, saves it. *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
+| *yes* / *అవును* / *हाँ* / *ஆமாம்* (or *save*) | After the card is read back, VyapariHelp listens for the answer by itself: *yes* saves it. *no* / *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
+| *read it back* / *మళ్ళీ చెప్పు* / *ऑर्डर बताओ* / *ஆர்டர் சொல்* / *ಆರ್ಡರ್ ಹೇಳಿ* | The open card is said again in full, measurements included, and the answer is listened for. After a save, the order just saved is told back. Nothing changes, so the next sentence is simply the next order. The card and the saved panel also have a **Read to me** button |
+
+The Counter listens like a conversation. Tap the microphone once and talk: each thing it hears is said back in the same words, and it listens again, so an order can be given in several breaths. Say *stop* (*stop hearing me*, *that is all*, *ఆపు*, *बस*, *நிறுத்து*, *ನಿಲ್ಲಿಸಿ*), or tap the microphone, and everything said becomes one form, read back, with *say yes to save*. Three silences in a row end the listening the same way.
 
 While a card is open, a short sentence changes only what it names: *no, advance 600*, *make it 700*, *fall vaddu* (take the saree fall off), *chest 36*, *రేపు* (tomorrow). An order sentence can also carry a discount (*give 50 less*, *650 final*), a trial date (*trial Wednesday*) and a tailor (*Ravi will stitch*).
 
-A link can open the counter with a sentence already said, which is useful for demos:
+In a shop that sells over the counter (kirana, petrol, pharmacy, vegetables and so on), a sentence such as *two kg rice and one litre oil, paid by UPI* is saved as a finished sale, paid in full. *Ramesh, one kg sugar, on credit* is put on Ramesh's account, and *Ramesh paid 200* takes it off. A sale with no name goes to a walk-in customer.
+
+**How much was asked for.** What is sold loose is sold in parts, in the words people use: *half kg sugar*, *pav kilo rice*, *250 grams*, *one and a half kg*, *पौने दो किलो चीनी*, *అరకేజీ పంచదార*, *கால் கிலோ சர்க்கரை*, *ಮುಕ್ಕಾಲು ಕೆಜಿ ಸಕ್ಕರೆ*, *500 ml oil*, *half dozen banana*, *half plate idli*, *half moora jasmine*. Each line is priced to the nearest rupee (half a kilo at ₹45 is ₹23) and written the way it is said: **250 g**, **1½ kg**. *100 rupees of sugar*, or at a petrol bunk just *petrol 500*, is that much money's worth, worked out in kilos or litres. In a xerox shop *20 pages 3 copies* is 60 pages. What is sold whole stays whole: nobody is sold half a soap. On the card the amounts asked for most are one tap away (250 g, 500 g, 1 kg, 2 kg; at a pump ₹100, ₹200, ₹500, ₹1,000). An item of your own can carry its unit: *add item ragi 60 rupees per kg* is sold as *half kg ragi* from then on.
+
+**What each shop notes.** Besides the items, every kind of shop keeps the few things it needs, said in the same sentence and shown in their own boxes on the card: a mechanic the number plate, the bike, the km reading and the problem (*Ravi puncture, bike number AP 09 AB 1234, urgent*); a petrol bunk the vehicle number and *full tank*; a phone repairer the model, the problem and the lock code (kept on the card only: never read aloud, and never sent to a model); an electrician or carpenter the address and the work; a laundry the count of clothes; a tiffin centre *parcel* and the table; a pharmacy the doctor; a xerox shop *both sides*, colour and paper size; a kirana, vegetable, flower or dairy shop *home delivery* and the address.
+
+**Answering the read-back.** *yes, save it*, *go ahead*, *हाँ कर दो*, *అవును save చేయి* save the card; *no, leave it* closes it. Words that only close a sentence (*thank you*, *done*, *that's all*) never change the card and never become the customer's name. *one more* adds one to the only item on the card.
+
+A long dictation is written down as it was said. *A dress and a top* is one dress and one top. Numbers said with no name (*4, 5, 34*) are not guessed into measurements: they are kept together as a note. *Neck deep* is written as **Neck: (deep)**. The whole sheet is shown in one language, the one that was spoken, even when Telugu and English were mixed.
+
+A link can open the counter with a sentence already said, which is useful for demos (sign in first):
 `http://localhost:3000/?lang=hi&say=मीना का कितना बाकी है?`
 
 ## The app
 
-On the first visit TailorHelp asks which language you speak and shows a short welcome once. Each page has its own address (`#orders`, `#customers`, ...), so Back works and a refresh stays put.
+On the first visit VyapariHelp asks which language you speak and shows a short welcome once. Each page has its own address (`#orders`, `#customers`, ...), so Back works and a refresh stays put.
 
 - **Home**: today's money, split into cash, UPI and card; counts of late, due-today, ready and tomorrow's orders; who still owes; ready orders the customer has not been told about, each with a WhatsApp Send; the latest orders and payments. **Take an order** goes to the Counter and starts listening.
 - **Counter**: the microphone (with the listening language beside it), the card to check, and today's work alongside. Tap **₹X today** to see the day's payments and undo one taken by mistake. The mic keeps listening through pauses until it is tapped again, so a tailor can dictate a whole order in one go: *"Swathi, two dresses. First dress top length 15, waist 30, sleeve 10, back neck deep. Second dress top length 40, shoulder 14."* The card then also shows the measurements and style notes grouped by dress (Dress 1, Dress 2, Top, Pant), each one correctable or removable before Save.
@@ -56,14 +103,14 @@ On the first visit TailorHelp asks which language you speak and shows a short we
 
 The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before price changes, order edits, photo removal, backup, restore and reset. Backup downloads one JSON file with all orders, customers, payments and measurements; photo files are not in it.
 
-TailorHelp installs as an app on a phone or computer (a web app manifest and a service worker). The screen opens without a connection; saving needs the shop computer running the server.
+VyapariHelp installs as an app on a phone or computer (a web app manifest and a service worker). The screen opens without a connection; saving needs the shop computer running the server.
 
 **With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
 
 ## How it works
 
 1. **Hear.** The browser's speech recognition turns speech into text in the chosen language (`te-IN`, `hi-IN`, `ta-IN`, `en-IN`). Optionally, local Whisper (audio stays on the machine) or Sarvam (cloud, best for mixed Indian languages) does this instead.
-2. **Understand.** A rule-based parser written for this project reads the sentence in any of the four languages, including mixed sentences:
+2. **Understand.** A rule-based parser written for this project reads the sentence in any of the five languages, including mixed sentences:
    - **Numbers** in digits or words: *muppai nalugu*, *ముప్పై నాలుగు*, *चौंतीस*, *முப்பத்து நான்கு* and *thirty-four* all become 34. *ఐదు వందల యాభై* is 550.
    - **Dates**: *Friday*, *శుక్రవారం*, *कल*, *நாளை மறுநாள்*, *the 15th*, *in 3 days*.
    - **Items** from the shop's own price list, in every language the list has.
@@ -99,7 +146,7 @@ cp .env.example .env          # then set SARVAM_API_KEY=<your key from dashboard
 docker compose up --build
 ```
 
-Then choose **Settings → Listening → Sarvam (internet)**. It uses Sarvam's `saaras:v4` model in `codemix` mode (Indian words in their own script, English words in English letters, which the rules read directly). The shop's customer and service names are sent with each sentence as hints, so names come out right. `npm start` also reads `.env`. The key stays on the server; the browser sends the recorded sentence to TailorHelp, which passes it to Sarvam. This option needs internet and costs about ₹30 per hour of audio (a busy shop speaks about 4 hours a month). If the key is missing, the credit runs out, or Sarvam is unreachable, the app says so and the browser speech still works.
+Then choose **Settings → Listening → Sarvam (internet)**. It uses Sarvam's `saaras:v4` model in `codemix` mode (Indian words in their own script, English words in English letters, which the rules read directly). The shop's customer and service names are sent with each sentence as hints, so names come out right. `npm start` also reads `.env`. The key stays on the server; the browser sends the recorded sentence to VyapariHelp, which passes it to Sarvam. This option needs internet and costs about ₹30 per hour of audio (a busy shop speaks about 4 hours a month). If the key is missing, the credit runs out, or Sarvam is unreachable, the app says so and the browser speech still works.
 
 **Local model (Ollama)**, for unusual phrasing and Shop Insights questions the rules cannot place:
 
@@ -128,48 +175,70 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 
 ## Privacy
 
-- Audio is never stored by TailorHelp. With local Whisper it never leaves the machine. Browser speech in Chrome sends audio to Google (Edge to Microsoft), and the Sarvam option sends it to Sarvam.
+- Audio is never stored by VyapariHelp. With local Whisper it never leaves the machine. Browser speech in Chrome sends audio to Google (Edge to Microsoft), and the Sarvam option sends it to Sarvam.
 - The shop's customers, measurements, money and order photos stay on the shop's own machine, in `data/` (or `DATA_DIR`).
 - Demo data is made up. No real customers are included.
-- There is no login: TailorHelp is meant to run on the shop's own computer or a trusted shop network. The owner PIN keeps prices, edits and backups with the owner. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
+- Each owner signs in with a phone number and a PIN of 4 to 8 digits (stored as a salted scrypt hash). Five wrong PINs lock that number for ten minutes. Every shop has its own database and photo folder under `data/shops/`, and every request is answered from the signed-in owner's shop only. Nothing of a shop is served to a visitor who is not signed in.
+- Inside a shop, the owner PIN from Settings still keeps prices, edits and backups with the owner. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
+- This is a hackathon build: the sign-in cookie is not marked Secure unless the site is served over HTTPS, and there is no way yet to reset a forgotten PIN.
 
 ## Tests
 
 ```bash
-npm test               # 128 tests: parser, dictation reader, AI refiner, Sarvam, and Ollama against stand-in servers
-npm run test:e2e       # starts the server on a fresh database and checks every API route (200 checks)
-npm run test:browser   # drives headless Chrome or Edge through the page in all four languages (233 checks)
+npm test               # 183 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, Sarvam, Ollama
+npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
+npm run test:browser   # drives headless Chrome or Edge through the app in five languages (255 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, selecting and deleting items, a second business and sign-out (145 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three
 ```
 
-On GitHub, every push runs the tests on Node 22.13 and 24, builds the Docker image, starts it with `docker compose up` and checks that port 3000 answers.
+The Assistant's tests use a stand-in for the chat model that makes, on cue, each mistake the real one has been seen to make (talking of a sale without taking it down, a total of its own, tea for coffee, a tick nobody asked for, the wrong language, "anything else?"), and check that what is saved and said is right all the same.
+
+On GitHub, every push runs the tests on Node 22.13 and 24, builds the Docker image, starts it with `docker compose up`, and checks that port 3000 answers, an owner can sign up, and the Counter understands a sentence.
 
 ## Project layout
 
 ```
 server/
-  index.js       HTTP server, API, owner PIN, photos, backup, saving a checked draft
+  index.js       HTTP server, API, sign-in, owner PIN, photos, backup, saving a checked draft
+  accounts.js    owners: phone and PIN, sign-in sessions, lockout after wrong PINs
+  businesses.js  the fifteen kinds of shop: price list, own words and example sentences in five languages
+  agent.js       the Assistant: the model's tools, what it may prepare, and the checks on what it says and saves
+  quantity.js    how much was asked for: half a kilo, 250 grams, a quarter dozen, 500 rupees of petrol, pages and copies
+  details.js     what each kind of shop notes on an order (number plate, parcel, address, lock code), read from what was said
+  sheet-lang.js  which language was spoken, and a dictation's sheet written wholly in that language
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
-  voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in four languages
+  voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in five languages
   ai-refiner.js  optional clean-up of a long dictation by a model (Gemini / Sarvam / Ollama); the rules are the fallback
   text.js        normalising, number words, transliteration, keyword and date matching
-  lexicon.js     the words it listens for, in four languages
+  lexicon.js     the words it listens for, in five languages
   local-ai.js    optional local Whisper and Ollama
   sarvam.js      optional Sarvam speech-to-text & natural Indian voice TTS
-  db.js          SQLite tables, queries and demo orders; bills from the old Voice Bill tab become orders at start-up
+  db.js          one SQLite database per shop, its tables, queries and demo orders
   seed-data.js   the demo price list and made-up customers
 public/
-  index.html, app.js, i18n.js, style.css                  pages, the customer bill, and screen text in four languages
+  welcome.html, welcome.js                                the front door: the businesses, opening a shop, signing in
+  index.html, app.js, i18n.js, style.css                  pages, the customer bill, and screen text in five languages
+  units.js, answers.js                                    used by the page and the server alike: units and line totals; what counts as a yes or a no
   sw.js, manifest.webmanifest, icon-*                     install and offline start
 test/
   parser.test.js          unit tests for the parser
-  voice-bill.test.js      unit tests for the dictation reader in four languages
+  voice-bill.test.js      unit tests for the dictation reader in five languages
   dictation-api.test.js   a dictation on the Counter, saved as an order; old bills becoming orders
   ai-refiner.test.js      two-stage AI refiner tests against stand-in Sarvam, Gemini & Ollama servers
   sarvam.test.js          Sarvam speech, against a stand-in server
   local-ai.test.js        the optional local model, against a stand-in Ollama
   e2e.mjs                 the server, end to end
+  sheet-lang.test.js      a dictation written down as said, in one language
+  shops.test.js           sign-up, sign-in, one shop closed to another, sales and credit, every business in five languages
+  counter-shops.test.js   the Counter in every kind of shop: quantities, money's worth, details, corrections to an open card
+  units.test.js           units, parts of a unit, line totals and how a quantity is written and said
+  details.test.js         what each shop notes, read in five languages; a lock code never passed on
+  answers.test.js         a yes, a no, and what is neither; closing words never become a customer
+  agent.test.js           the Assistant against a stand-in model: look-ups, read-back, save only after a yes
+  agent-shops.test.js     the Assistant in other kinds of shop, and each check on what the model does
   browser.mjs             the page, in a real browser
+  browser-shops.mjs       the front door, a new shop, sales by weight and by money, signing out, in a real browser
+  browser-agent.mjs       the Assistant page in a real browser: the conversation, its steps, Yes and No
 ```
 
 ## License

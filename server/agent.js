@@ -1,0 +1,857 @@
+// The shop's assistant: a conversation, not one sentence at a time. Sarvam's chat model does the
+// talking; this file gives it a fixed set of tools, and nothing else reaches the shop's data.
+//   - Lookup tools read customers, orders, money and the price list.
+//   - Change tools only PREPARE a change. It is saved after the person says yes, by confirm_save,
+//     and never in the turn it was prepared in. There is no tool that deletes.
+// Off unless SARVAM_API_KEY is set (AGENT=off switches it off even then).
+//   SARVAM_AGENT_MODEL  sarvam-105b-conversations by default: tuned for voice, answers in well under two seconds
+import * as db from './db.js';
+import { normalize, canon, similarity, tokenize, groupNumbers } from './text.js';
+import { unitOf, stepOf, partly, cleanQty, maxQty, lineLabel, lineSaid, lineTotal, itemsTotal, baseName } from '../public/units.js';
+import { plainAnswer } from '../public/answers.js';
+import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
+import { detailKeys, detailKind, isSecret, detailNames, detailsForTools, secretDetails, rowsFrom, mergeDetails, detailsLine, readDetails, withoutSecrets } from './details.js';
+
+const KEY = process.env.SARVAM_API_KEY || '';
+const MODEL = process.env.SARVAM_AGENT_MODEL || 'sarvam-105b-conversations';
+const URL_BASE = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/$/, '');
+export const agentSet = () => Boolean(KEY) && process.env.AGENT !== 'off';
+const DEBUG = process.env.AGENT_DEBUG === '1'; // prints each step the model takes: for working on its instructions
+
+const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
+const LANG_NAME = { en: 'English', te: 'Telugu', hi: 'Hindi', ta: 'Tamil', kn: 'Kannada' };
+const MAX_ROUNDS = 8; // model calls in one turn: look up, look up again, prepare, speak, and a second try when a check sends it back
+const KEEP_MESSAGES = 30;
+const SESSION_MS = 30 * 60 * 1000;
+const OPEN = (o) => !['delivered', 'cancelled'].includes(o.status);
+const WALK_IN = 'Walk-in'; // the Counter's name for a sale with no customer named
+
+// ---------------------------------------------------------------- conversations
+// One per signed-in browser and shop, kept in memory: a restart or half an hour of silence forgets it.
+const sessions = new Map();
+function sessionFor(key) {
+  const now = Date.now();
+  for (const [k, s] of sessions) if (now - s.at > SESSION_MS) sessions.delete(k);
+  let s = sessions.get(key);
+  if (!s) { s = { messages: [], pending: null, turn: 0, at: now, seen: { customers: new Set(), orders: new Set() } }; sessions.set(key, s); }
+  s.at = now;
+  return s;
+}
+export const forget = (key) => sessions.delete(key);
+
+// ---------------------------------------------------------------- what the tools read
+const int = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : NaN);
+const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const phoneOf = (v) => String(v ?? '').replace(/[^\d+ ]/g, '').trim().slice(0, 15);
+// "AP 09 AB 1234" and "ap09ab1234" are the same thing to look for
+const squash = (v) => normalize(clean(v, 80)).replace(/\s+/g, '');
+const realDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+function shopData() {
+  const services = db.listServices();
+  const name = new Map(services.map((s) => [s.id, s.name_en]));
+  const orders = db.listOrders().map((o) => ({
+    orderId: o.id, customerId: o.customerId, customer: o.customer, takenOn: o.createdOn, dueDate: o.dueDate || null, status: o.status,
+    items: o.items.map((i) => { const n = name.get(i.serviceId) ?? i.key; return partly(unitOf(n)) ? lineLabel(i.qty, n) : `${i.qty} ${n}`; }).join(', '), total: o.total, paid: o.paid, balance: o.balance,
+    // what this kind of shop notes on an order: the bike's number, "parcel", the address (never a lock code)
+    ...(detailsLine(o.sheet) ? { details: detailsLine(o.sheet) } : {}), raw: o,
+  }));
+  return { services, live: services.filter((s) => !s.hidden), customers: db.listCustomers(), orders };
+}
+const brief = ({ raw, ...o }) => o;
+const customerCard = (c, orders) => {
+  const mine = orders.filter((o) => o.customerId === c.id);
+  return { customerId: c.id, name: c.name, phone: c.phone || null, address: c.address || null, notes: c.notes || null,
+    orders: mine.length, openOrders: mine.filter(OPEN).length, balanceDue: mine.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + Math.max(0, o.balance), 0) };
+};
+
+// Names are matched by sound, so "లక్ష్మి" finds "Lakshmi"; a phone number is matched by its digits.
+function findCustomers(query, data) {
+  const q = clean(query, 80);
+  if (!q) return data.customers;
+  const digits = q.replace(/\D/g, '');
+  if (digits.length >= 4) return data.customers.filter((c) => String(c.phone).replace(/\D/g, '').includes(digits));
+  const key = canon(q);
+  const plain = normalize(q);
+  return data.customers.map((c) => {
+    const ck = canon(c.name);
+    const score = normalize(c.name) === plain || ck === key ? 1
+      : (key && ck.includes(key)) || normalize(c.name).includes(plain) ? 0.9
+        : Math.max(similarity(ck, key), ...c.name.split(/\s+/).map((w) => similarity(canon(w), key)));
+    return { c, score };
+  }).filter((x) => x.score >= 0.72).sort((a, b) => b.score - a.score).map((x) => x.c);
+}
+
+// A customer or an order can be changed only after a lookup has shown it in this conversation (or the
+// person said the order's number): the model must never act on a number it made up.
+function known(args, data, ctx) {
+  const said = (n) => new RegExp(`(^|\\D)${n}(\\D|$)`).test(ctx.heard);
+  if (args.customerId !== undefined && args.customerId !== null) {
+    const c = data.customers.find((x) => x.id === int(args.customerId));
+    if (!c || !ctx.seen.customers.has(c.id)) return { error: 'You have not looked this customer up. Call search_customers with their name first, and use the customerId it returns. Never guess a customerId.' };
+    // The name the model believes it is acting on must be this customer's name
+    const believed = clean(args.customerName, 80);
+    if (believed && Math.max(similarity(canon(believed), canon(c.name)), ...c.name.split(/\s+/).map((w) => similarity(canon(w), canon(believed)))) < 0.6 && !canon(c.name).includes(canon(believed))) {
+      return { error: `customerId ${c.id} is ${c.name}, not ${believed}. Call search_customers for ${believed} and use the right customerId.` };
+    }
+  }
+  if (args.orderId !== undefined && args.orderId !== null) {
+    const id = int(args.orderId);
+    if (!ctx.seen.orders.has(id) && !said(id)) return { error: 'You have not looked this order up. Call list_orders (with the customerId) or order_details first, and use the orderId it returns. Never guess an orderId.' };
+  }
+  return null;
+}
+
+const READ = {
+  search_customers({ query }, data, { seen }) {
+    const found = findCustomers(query, data).slice(0, 12);
+    for (const c of found) seen.customers.add(c.id);
+    return { count: found.length, customers: found.map((c) => customerCard(c, data.orders)) };
+  },
+  customer_details({ customerId }, data, { seen }) {
+    const c = data.customers.find((x) => x.id === int(customerId));
+    if (!c) return { error: 'No customer has that customerId. Use search_customers first.' };
+    seen.customers.add(c.id);
+    for (const o of data.orders) if (o.customerId === c.id) seen.orders.add(o.orderId);
+    const measurements = db.latestMeasurements().filter((m) => m.customerId === c.id)
+      .map((m) => ({ garment: data.services.find((s) => s.key === m.garment)?.name_en ?? m.garment, unit: m.unit, values: m.values, takenOn: m.takenOn }));
+    return { ...customerCard(c, data.orders), measurements,
+      recentOrders: data.orders.filter((o) => o.customerId === c.id).sort((a, b) => b.orderId - a.orderId).slice(0, 10).map(brief) };
+  },
+  list_orders({ filter, customerId, search, limit }, data, { day, seen }) {
+    const words = squash(search);
+    const pick = {
+      open: OPEN, ready: (o) => o.status === 'ready', late: (o) => OPEN(o) && o.dueDate && o.dueDate < day, due_today: (o) => OPEN(o) && o.dueDate === day,
+      unpaid: (o) => o.status !== 'cancelled' && o.balance > 0, taken_today: (o) => o.takenOn === day, delivered: (o) => o.status === 'delivered', all: () => true,
+    }[filter ?? (words ? 'all' : 'open')] ?? OPEN;
+    let list = data.orders.filter(pick);
+    if (customerId) list = list.filter((o) => o.customerId === int(customerId));
+    // "whose bike is 1234", "the Redmi": looked for in the order's details, its items and the customer
+    if (words) list = list.filter((o) => squash(`${o.customer} ${o.items} ${o.details ?? ''} ${o.raw.phone ?? ''}`).includes(words)).sort((a, b) => b.orderId - a.orderId);
+    const n = Math.min(Math.max(int(limit) || 15, 1), 40);
+    for (const o of list.slice(0, n)) { seen.orders.add(o.orderId); seen.customers.add(o.customerId); }
+    return { count: list.length, totalValue: list.reduce((s, o) => s + o.total, 0), totalBalance: list.reduce((s, o) => s + Math.max(0, o.balance), 0), orders: list.slice(0, n).map(brief) };
+  },
+  order_details({ orderId }, data, { seen }) {
+    const o = data.orders.find((x) => x.orderId === int(orderId));
+    if (!o) return { error: 'No order has that number.' };
+    seen.orders.add(o.orderId);
+    seen.customers.add(o.customerId);
+    return { ...brief(o), phone: o.raw.phone || null, discount: o.raw.discount, tailor: o.raw.tailor || null,
+      lines: o.raw.items.map((i) => ({ itemId: i.serviceId, name: data.services.find((s) => s.id === i.serviceId)?.name_en ?? i.key, qty: i.qty, price: i.price })) };
+  },
+  // "How much is half a kilo of sugar?": worked out the way a bill would be, to the rupee; nothing is prepared
+  price_of({ items }, data, { lang }) {
+    const got = itemsFor(items, data);
+    if (got.error) return got;
+    return { lines: got.items.map((i) => ({ item: itemsSaid([i], data, lang)[0], pricePerUnit: i.price, amount: lineTotal(i.qty, i.price) })), total: itemsTotal(got.items),
+      note: 'Only the price was worked out; no order is made by this. Say these amounts as they are.' };
+  },
+  shop_summary({ from, to }, data, { day, business }) {
+    const sale = business?.flow === 'sale';
+    const a = realDate(from) ? from : day;
+    const b = realDate(to) ? to : day;
+    const paid = db.paymentsBetween(a, b);
+    const taken = data.orders.filter((o) => o.takenOn >= a && o.takenOn <= b && o.status !== 'cancelled');
+    const live = data.orders.filter((o) => o.status !== 'cancelled');
+    const top = (rows, value) => [...rows.reduce((m, o) => m.set(o.customer, (m.get(o.customer) ?? 0) + value(o)), new Map())]
+      .filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([customer, amount]) => ({ customer, amount }));
+    return {
+      // named so that no number can be taken for another: what was sold, and separately what money came in and how
+      from: a, to: b, [sale ? 'salesMade' : 'ordersTaken']: taken.length, [sale ? 'valueOfSales' : 'valueOfOrdersTaken']: taken.reduce((s, o) => s + o.total, 0),
+      moneyCollected: paid.reduce((s, p) => s + p.amount, 0),
+      ...Object.fromEntries(['cash', 'upi', 'card'].map((m) => [`collectedBy${m[0].toUpperCase()}${m.slice(1)}`, paid.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0)])),
+      topCustomersInPeriod: top(taken, (o) => o.total),
+      now: { customers: data.customers.length, openOrders: live.filter(OPEN).length, readyWaitingForPickup: live.filter((o) => o.status === 'ready').length,
+        lateOrders: live.filter((o) => OPEN(o) && o.dueDate && o.dueDate < day).length, totalOwedToShop: live.reduce((s, o) => s + Math.max(0, o.balance), 0),
+        whoOwesMost: top(live, (o) => Math.max(0, o.balance)) },
+    };
+  },
+};
+
+// ---------------------------------------------------------------- what the tools prepare
+// Each gives the draft the app's own save step takes, and one plain line for the screen.
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+function itemsFor(list, data) {
+  if (!Array.isArray(list) || !list.length) return { error: 'Give at least one item, each with itemId and qty.' };
+  const items = [];
+  for (const it of list.slice(0, 40)) {
+    const s = data.live.find((x) => x.id === int(it?.itemId));
+    if (!s) return { error: `itemId ${it?.itemId} is not on the price list. Use the itemId values from the price list, or add the item first.` };
+    const unit = unitOf(s.name_en);
+    const loose = stepOf(unit) <= 0.001; // sold by weight or volume
+    if (it.rupees !== undefined && it.rupees !== null && !(loose && s.price > 0)) return { error: `${s.name_en} is not sold loose by weight or volume: give a quantity, not rupees.` };
+    // "100 rupees of sugar": the quantity is what that money buys
+    const qty = it.rupees !== undefined && it.rupees !== null ? cleanQty(Number(it.rupees) / s.price, unit) : cleanQty(Number(it?.qty ?? 1), unit);
+    if (!Number.isFinite(qty)) {
+      return { error: partly(unit)
+        ? `The quantity of ${s.name_en} is counted in ${unit}: 0.5 for half, 0.25 for a quarter${loose ? ', 0.1 for 100 grams or 100 ml' : ''}. It must be above zero and at most ${maxQty(unit)}.`
+        : `${s.name_en} is sold whole: the quantity must be a whole number from 1 to ${maxQty(unit)}.` };
+    }
+    const price = it.price === undefined || it.price === null ? s.price : int(it.price);
+    if (!(price >= 0)) return { error: `The price of ${s.name_en} is not a number.` };
+    items.push({ serviceId: s.id, key: s.key, kind: s.kind, qty, price, name: s.name_en, ...(it.rupees !== undefined && it.rupees !== null ? { rupees: Math.round(Number(it.rupees)) } : {}) });
+  }
+  return { items };
+}
+const WORTH = { en: (n, x) => `${n} rupees of ${x}`, te: (n, x) => `${n} రూపాయలకు ${x}`, hi: (n, x) => `${n} रुपये में ${x}`, ta: (n, x) => `${n} ரூபாய்க்கு ${x}`, kn: (n, x) => `${n} ರೂಪಾಯಿಗೆ ${x}` };
+const itemsLine = (items) => items.map((i) => (partly(unitOf(i.name)) ? lineLabel(i.qty, i.name) : `${i.qty} × ${i.name}`)).join(', '); // "2 × Soap, 250 g Sugar"
+// The same lines as they are said aloud in the language being spoken ("250 గ్రాములు చక్కెర"), so a
+// quantity is read back as it stands and never worked out again
+const itemsSaid = (items, data, lang) => items.map((i) => {
+  const s = data.services.find((x) => x.id === i.serviceId);
+  const local = s?.[`name_${lang}`] || i.name;
+  // asked for by money ("100 rupees of sugar"): said that way, with what it comes to
+  return i.rupees ? `${(WORTH[lang] ?? WORTH.en)(i.rupees, baseName(local))} (${lineSaid(i.qty, local, i.name, lang)})` : lineSaid(i.qty, local, i.name, lang);
+});
+// What a new item can be sold by; it goes in the name's brackets ("Ragi (kg)")
+const UNITS = ['kg', 'litre', 'metre', 'dozen', 'plate', 'packet', 'page', 'bunch', 'piece', 'bottle', 'strip'];
+// The shop's own details on an order, from what the model gave: rows for the order's sheet. A detail
+// given as false or empty is taken off. null when none were given, so an edit leaves them alone.
+// heardRows: what the Counter's own rules picked out of the person's words. Something ticked or chosen
+// ("parcel", "full tank", "both sides") is taken only when its words were heard, and as they were heard:
+// the model may not tick one by itself. What is written (a number plate, an address) is the model's to give.
+// heardNow: the same from the sentence just said. On a new order (addHeard) a tick heard in it is put on
+// even when the model left it out, as the Counter would.
+function detailRows(details, existing, { business, lang, heardRows, heardNow }, { addHeard = false } = {}) {
+  const given = details && typeof details === 'object' && !Array.isArray(details) ? details : {};
+  const keys = detailKeys(business);
+  const ticks = (rows) => (rows ?? []).filter((r) => detailKind(r.key) !== 'text' && !isSecret(r.key));
+  const own = addHeard ? ticks(heardNow) : [];
+  if (!keys.some((k) => given[k] !== undefined && given[k] !== null) && !own.length) return null;
+  // A tick is taken off, too, only when its word was heard ("not urgent", "no parcel"): never by the model alone
+  const heardKeys = new Set((heardRows ?? []).map((r) => r.key));
+  const dropped = keys.filter((k) => (given[k] === false || given[k] === '') && (!heardRows || detailKind(k) === 'text' || heardKeys.has(k)));
+  const kept = (Array.isArray(existing) ? existing : []).filter((f) => !dropped.includes(f.key));
+  const wanted = (k) => given[k] !== undefined && given[k] !== null && !dropped.includes(k);
+  const written = Object.fromEntries(keys.filter((k) => wanted(k) && (!heardRows || detailKind(k) === 'text')).map((k) => [k, given[k]]));
+  const ticked = [...ticks(heardRows).filter((r) => wanted(r.key)), ...own].filter((r, i, all) => all.findIndex((x) => x.key === r.key) === i);
+  return mergeDetails(kept, [...rowsFrom(written, business, lang, { secrets: false }), ...ticked]);
+}
+
+const PREPARE = {
+  add_customer({ name, phone, address, notes }, data) {
+    const n = clean(name, 80);
+    if ([...n].length < 2 || !/\p{L}/u.test(n)) return { error: 'A customer needs a name. Ask for it.' };
+    const p = phoneOf(phone);
+    const same = data.customers.find((c) => normalize(c.name) === normalize(n) && (!p || !c.phone || c.phone.replace(/\D/g, '') === p.replace(/\D/g, '')));
+    if (same) return { error: `A customer named ${same.name} is already saved (customerId ${same.id}). Use edit_customer to change their details.` };
+    const draft = { intent: 'add_customer', name: n, phone: p, address: clean(address, 200), notes: clean(notes, 300) };
+    return { draft, line: `+ ${[n, p, draft.address, draft.notes].filter(Boolean).join(' · ')}` };
+  },
+  edit_customer({ customerId, name, phone, address, notes }, data) {
+    const c = data.customers.find((x) => x.id === int(customerId));
+    if (!c) return { error: 'No customer has that customerId. Use search_customers first.' };
+    const draft = { intent: 'edit_customer', customerId: c.id };
+    const changes = [];
+    for (const [k, v, max] of [['name', name, 80], ['phone', phone, 15], ['address', address, 200], ['notes', notes, 300]]) {
+      if (v === undefined || v === null) continue;
+      const val = k === 'phone' ? phoneOf(v) : clean(v, max);
+      if (val === String(c[k] ?? '')) continue;
+      draft[k] = val;
+      changes.push(`${k}: ${val || '—'}`);
+    }
+    if (draft.name !== undefined && [...draft.name].length < 2) return { error: 'The new name is too short.' };
+    if (!changes.length) return { error: 'Nothing would change: these are the details already saved.' };
+    return { draft, line: `${c.name} → ${changes.join(', ')}` };
+  },
+  add_price_item({ name, price, unit }, data) {
+    // "ragi, 60 a kilo": the unit goes in the name's brackets, which is where every sum reads it from
+    const bare = clean(name, 40).replace(/\s*\([^)]*\)\s*$/, '');
+    const u = UNITS.includes(unit) ? unit : unitOf(clean(name, 40));
+    const n = u ? `${bare} (${u})` : bare;
+    const p = int(price);
+    if ([...bare].length < 2 || !/\p{L}/u.test(bare)) return { error: 'The item needs a name. Ask for it.' };
+    if (!(p > 0)) return { error: `Ask for the price of ${n}; do not guess it.` };
+    const same = data.live.find((s) => [s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn].some((x) => [normalize(n), normalize(bare)].includes(normalize(x)) || normalize(baseName(x)) === normalize(bare)));
+    if (same) return { error: `${same.name_en} is already on the price list at ${same.price} rupees (itemId ${same.id}). Use change_price to change it.` };
+    return { draft: { intent: 'add_service', name: n, price: p }, line: `+ ${n} — ${rupees(p)}` };
+  },
+  change_price({ itemId, price }, data) {
+    const s = data.live.find((x) => x.id === int(itemId));
+    const p = int(price);
+    if (!s) return { error: 'That itemId is not on the price list.' };
+    if (!(p > 0)) return { error: 'The new price must be above zero. Ask for it.' };
+    if (p === s.price) return { error: `${s.name_en} is already ${p} rupees.` };
+    return { draft: { intent: 'set_price', serviceId: s.id, price: p }, line: `${s.name_en}: ${rupees(s.price)} → ${rupees(p)}` };
+  },
+  new_order({ customerId, customerName, newCustomerName, newCustomerPhone, items, dueDate, advance, discount, details, onCredit, paidBy }, data, ctx) {
+    let c = customerId ? data.customers.find((x) => x.id === int(customerId)) : null;
+    if (customerId && !c) return { error: 'No customer has that customerId. Use search_customers, or give newCustomerName.' };
+    // A name given with no customerId is someone to add with the order, whichever of the two it came in
+    let newName = c ? '' : clean(newCustomerName, 80) || clean(customerName, 80);
+    const sale = ctx.business.flow === 'sale';
+    // Over the counter, a sale with no name is the walk-in customer's, the same one each time, as at the Counter
+    const walkIn = !c && sale && ([...newName].length < 2 || /^walk[\s-]?in\b/i.test(newName));
+    if (walkIn) { c = data.customers.find((x) => x.name === WALK_IN) ?? null; newName = WALK_IN; }
+    if (!c && [...newName].length < 2) return { error: 'Who is the order for? Give customerId, or newCustomerName for someone new.' };
+    // Someone already saved under exactly that name is that customer, never a second one
+    if (!c) {
+      const same = data.customers.filter((x) => normalize(x.name) === normalize(newName));
+      if (same.length > 1) return { error: `${same.length} customers are saved as ${newName}. Ask the person which one, then use that customerId from search_customers.` };
+      if (same.length) c = same[0];
+    }
+    const got = itemsFor(items, data);
+    if (got.error) return got;
+    if (dueDate && !realDate(dueDate)) return { error: 'dueDate must be YYYY-MM-DD.' };
+    const total = itemsTotal(got.items) - (int(discount) > 0 ? int(discount) : 0);
+    if (total < 0) return { error: 'The discount is more than the order.' };
+    // A sale over the counter is paid in full on the spot, as at the Counter, unless it goes on credit
+    // or a part payment was said
+    const credit = sale && onCredit === true;
+    const said = advance !== undefined && advance !== null && advance !== '';
+    const adv = said ? Math.max(0, int(advance) || 0) : sale && !credit ? total : 0;
+    if (adv > total) return { error: `The advance (${adv}) is more than the order total (${total}).` };
+    const method = sale && ['upi', 'card'].includes(paidBy) ? paidBy : null;
+    const sheet = ctx.sheet ?? detailRows(details, [], ctx, { addHeard: true }) ?? []; // ctx.sheet: the rows as the Counter's rules read them
+    const draft = { intent: 'new_order', customer: c ? { id: c.id, name: c.name } : null, newCustomer: c ? null : { name: newName, phone: phoneOf(newCustomerPhone) },
+      items: got.items.map(({ name, rupees: byMoney, ...i }) => i), dueDate: dueDate || null, advance: adv || null, ...(int(discount) > 0 ? { discount: int(discount) } : {}),
+      ...(sale ? { sale: true, ...(credit || (said && adv < total) ? { credit: true } : {}), ...(method ? { payMethod: method } : {}) } : {}),
+      ...(sheet.length ? { sheet } : {}), text: '' };
+    const money = adv >= total && total > 0 && sale ? `, paid in full${method ? ` by ${method}` : ''}` : adv ? `, paid now ${rupees(adv)}${sale ? `, ${rupees(total - adv)} on credit` : ''}` : sale ? ', on credit' : '';
+    return { draft, total, paidNow: adv, balance: total - adv, inWords: itemsSaid(got.items, data, ctx.lang), ...(sheet.length ? { details: detailsLine(sheet) } : {}),
+      line: `${c ? c.name : walkIn ? newName : `${newName} (new)`}: ${itemsLine(got.items)} = ${rupees(total)}${money}${dueDate ? `, ready ${dueDate}` : ''}${sheet.length ? ` · ${detailsLine(sheet)}` : ''}` };
+  },
+  edit_order({ orderId, items, dueDate, details }, data, ctx) {
+    const o = data.orders.find((x) => x.orderId === int(orderId));
+    if (!o) return { error: 'No order has that number.' };
+    if (o.status === 'cancelled') return { error: 'That order is cancelled and cannot be changed.' };
+    let lines = o.raw.items.map((i) => ({ serviceId: i.serviceId, qty: i.qty, price: i.price, name: data.services.find((s) => s.id === i.serviceId)?.name_en ?? i.key }));
+    if (items !== undefined && items !== null) {
+      const got = itemsFor(items, data);
+      if (got.error) return got;
+      // an item kept from before keeps the price it was taken at
+      lines = got.items.map((i) => ({ ...i, price: items.find((x) => int(x.itemId) === i.serviceId)?.price === undefined ? (o.raw.items.find((x) => x.serviceId === i.serviceId)?.price ?? i.price) : i.price }));
+    }
+    if (dueDate && !realDate(dueDate)) return { error: 'dueDate must be YYYY-MM-DD.' };
+    const due = dueDate === undefined ? o.dueDate : (dueDate || null);
+    const total = itemsTotal(lines) - (o.raw.discount || 0);
+    if (total < o.paid) return { error: `${o.paid} rupees is already paid on this order; the new total (${total}) cannot be less.` };
+    const sheet = detailRows(details, o.raw.sheet, ctx);
+    const draft = { intent: 'edit_order', orderId: o.orderId, customer: { id: o.customerId }, items: lines.map(({ serviceId, qty, price }) => ({ serviceId, qty, price })),
+      dueDate: due, discount: o.raw.discount || 0, trialDate: o.raw.trialDate || null, ...(sheet ? { sheet } : {}) };
+    return { draft, total, inWords: itemsSaid(lines, data, ctx.lang), ...(sheet ? { details: detailsLine(sheet) } : {}),
+      line: `#${o.orderId} ${o.customer}: ${itemsLine(lines)} = ${rupees(total)}${due ? `, ready ${due}` : ''}${sheet && detailsLine(sheet) ? ` · ${detailsLine(sheet)}` : ''}` };
+  },
+  record_payment({ orderId, amount, method }, data) {
+    const o = data.orders.find((x) => x.orderId === int(orderId));
+    const a = int(amount);
+    if (!o) return { error: 'No order has that number. Use list_orders with the customerId to find it.' };
+    if (o.status === 'cancelled') return { error: 'That order is cancelled.' };
+    if (!(a > 0)) return { error: 'How much was paid? Ask for the amount.' };
+    if (a > o.balance) return { error: `Only ${o.balance} rupees is due on order ${o.orderId}.` };
+    const m = ['cash', 'upi', 'card'].includes(method) ? method : 'cash';
+    return { draft: { intent: 'payment', orderId: o.orderId, amount: a, method: m }, balanceAfter: o.balance - a, line: `#${o.orderId} ${o.customer}: ${rupees(a)} ${m}` };
+  },
+  set_order_status({ orderId, status, evenIfUnpaid }, data) {
+    const o = data.orders.find((x) => x.orderId === int(orderId));
+    if (!o) return { error: 'No order has that number.' };
+    if (!STATUSES.includes(status) || status === 'cancelled') return { error: `status must be one of: ${STATUSES.filter((s) => s !== 'cancelled').join(', ')}. Cancelling an order is done on the screen.` };
+    if (!OPEN(o)) return { error: `Order ${o.orderId} is already ${o.status}. Reopening is done on the screen.` };
+    if (o.status === status) return { error: `Order ${o.orderId} is already ${status}.` };
+    if (status === 'delivered' && o.balance > 0 && evenIfUnpaid !== true) {
+      return { error: `${o.customer} still owes ${o.balance} rupees on this order. Ask whether to take the payment first, or to hand it over anyway (then call again with evenIfUnpaid true).` };
+    }
+    return { draft: { intent: 'status', orderId: o.orderId, status, ...(evenIfUnpaid === true ? { allowOwed: true } : {}) }, line: `#${o.orderId} ${o.customer}: ${o.status} → ${status}` };
+  },
+  save_measurements({ customerId, itemId, unit, values }, data) {
+    const c = data.customers.find((x) => x.id === int(customerId));
+    const s = data.live.find((x) => x.id === int(itemId) && x.kind === 'garment');
+    if (!c) return { error: 'No customer has that customerId.' };
+    if (!s) return { error: 'itemId must be a garment on the price list.' };
+    const given = Object.fromEntries(MEASURE_FIELDS.filter((f) => Number(values?.[f]) > 0 && Number(values[f]) < 200).map((f) => [f, Number(values[f])]));
+    if (!Object.keys(given).length) return { error: `Give at least one of: ${MEASURE_FIELDS.join(', ')}.` };
+    const u = unit === 'cm' ? 'cm' : 'in';
+    return { draft: { intent: 'measurement', customer: { id: c.id }, garment: s.key, unit: u, values: given },
+      line: `${c.name}, ${s.name_en}: ${Object.entries(given).map(([k, v]) => `${k} ${v}`).join(', ')} ${u}` };
+  },
+};
+
+// ---------------------------------------------------------------- the tools, as the model sees them
+const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
+const S = { type: 'string' }, N = { type: 'number' }, I = { type: 'integer' };
+const ITEMS = { type: 'array', description: 'The lines of the order. itemId comes from the price list. qty is counted in the unit the price list shows in brackets: for "(kg)" half a kilo is 0.5, a quarter (paav, పావు, கால், ಕಾಲು) is 0.25, 100 grams is 0.1, one and a half is 1.5; for "(litre)" 500 ml is 0.5; for "(dozen)" half a dozen is 0.5; for "(plate)" half a plate is 0.5. Anything else is a whole number. When money\'s worth is asked for ("100 rupees of sugar", "500 ka petrol"), give rupees instead of qty. price only when a different price was said.', items: { type: 'object', properties: { itemId: I, qty: N, rupees: N, price: N }, required: ['itemId', 'qty'] } };
+function toolList(business) {
+  const measures = business.measures;
+  // What this kind of shop notes on an order: only then do the order tools take "details"
+  const props = detailsForTools(business);
+  const details = Object.keys(props).length ? { details: { type: 'object', description: 'What this shop notes on an order, when it was said. Give only what the person said; never invent one.', properties: props } } : {};
+  const sale = business.flow === 'sale';
+  return [
+    fn('search_customers', 'Find customers by name (any script) or phone number. An empty query lists customers. Gives customerId, phone, address, notes, number of orders and money still due.', { query: S }),
+    fn('customer_details', 'Everything about one customer: details, measurements, and their recent orders with items, totals, paid and balance.', { customerId: I }, ['customerId']),
+    fn('list_orders', 'Orders, with totals. filter: open (not yet handed over), ready (waiting for pickup), late, due_today, unpaid (money still due), taken_today, delivered, all. search finds orders by words or numbers in their details, items or customer: a vehicle number or its last digits, a phone model, a street.',
+      { filter: { type: 'string', enum: ['open', 'ready', 'late', 'due_today', 'unpaid', 'taken_today', 'delivered', 'all'] }, customerId: I, search: S, limit: I }),
+    fn('order_details', 'One order by its number: lines with prices, total, paid, balance, status, due date, and the details noted on it.', { orderId: I }, ['orderId']),
+    fn('shop_summary', `Between two dates (default today): how many ${sale ? 'sales were made' : 'orders were taken'} and what they are worth; and, separately, the money that came in, in all and by cash, UPI and card. Also the shop now: customers, open, ready and late orders, total owed, who owes most. Dates are YYYY-MM-DD.`, { from: S, to: S }),
+    fn('price_of', 'Only for a question about price ("how much is half a kilo of sugar?", "what do two soaps and a kilo of rice cost?"): what the items would come to. Nothing is prepared or saved. Items said with no question are an order or a sale: use new_order for those.', { items: ITEMS }, ['items']),
+    fn('add_customer', 'Prepare a new customer. Not saved until the person says yes.', { name: S, phone: S, address: S, notes: S }, ['name']),
+    fn('edit_customer', "Prepare a change to a customer's details. customerId and customerName (their name as saved now) come from search_customers. Give only the fields that change; name is a NEW name.", { customerId: I, customerName: S, name: S, phone: S, address: S, notes: S }, ['customerId', 'customerName']),
+    fn('add_price_item', 'Prepare a new item or kind of work for the price list. Call once for each item. Never guess a price. unit only when it is sold by one ("60 rupees a kilo" is unit kg, "5 rupees a page" is unit page); leave it out for things sold one by one.',
+      { name: S, price: N, unit: { type: 'string', enum: UNITS } }, ['name', 'price']),
+    fn('change_price', 'Prepare a new price for an item already on the price list.', { itemId: I, price: N }, ['itemId', 'price']),
+    fn('new_order', sale
+      ? 'Prepare a sale. customerId and customerName (from search_customers) for a saved customer, newCustomerName for someone not saved yet, or no customer at all for a walk-in sale. It is taken as paid in full now. onCredit true only when the person said it goes on the customer\'s account (credit, khata, udhaar, బాకీ, అప్పు, उधार, கடன், ಸಾಲ). advance only when a part of the money was paid now. paidBy only when UPI or card was said.'
+      : 'Prepare a new order for a customer. customerId and customerName (from search_customers) for a saved customer, or newCustomerName (and phone) for someone not saved yet. advance is money paid now. dueDate is YYYY-MM-DD.',
+      { customerId: I, customerName: S, newCustomerName: S, newCustomerPhone: S, items: ITEMS, dueDate: S, advance: N, discount: N,
+        ...(sale ? { onCredit: { type: 'boolean' }, paidBy: { type: 'string', enum: ['cash', 'upi', 'card'] } } : {}), ...details }, ['items']),
+    fn('edit_order', `Prepare a change to a saved order. items, when given, is the complete new list of lines. dueDate is YYYY-MM-DD.${details.details ? ' details changes only the ones given; false takes one off.' : ''}`, { orderId: I, items: ITEMS, dueDate: S, ...details }, ['orderId']),
+    fn('record_payment', 'Prepare a payment received on an order.', { orderId: I, amount: N, method: { type: 'string', enum: ['cash', 'upi', 'card'] } }, ['orderId', 'amount']),
+    fn('set_order_status', 'Prepare moving an order to a stage.', { orderId: I, status: { type: 'string', enum: STATUSES.filter((s) => s !== 'cancelled') }, evenIfUnpaid: { type: 'boolean' } }, ['orderId', 'status']),
+    ...(measures ? [fn('save_measurements', "Prepare a customer's measurements for a garment. unit is in or cm.",
+      { customerId: I, customerName: S, itemId: I, unit: { type: 'string', enum: ['in', 'cm'] }, values: { type: 'object', properties: Object.fromEntries(MEASURE_FIELDS.map((f) => [f, N])) } }, ['customerId', 'itemId', 'values'])] : []),
+    fn('confirm_save', 'Save what was prepared. Call ONLY after the person has heard it read back and has agreed in their latest message.'),
+    fn('cancel_pending', 'Drop what was prepared, when the person says no or changes their mind.'),
+  ];
+}
+
+function systemPrompt({ shopName, lang, day, data, business, spokenIn = LANG_NAME[lang] ?? 'English' }) {
+  const weekday = new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
+  const prices = data.live.map((s) => `${s.id}|${s.name_en}${lang !== 'en' && s[`name_${lang}`] && s[`name_${lang}`] !== s.name_en ? ` (${s[`name_${lang}`]})` : ''}|${s.price}`).join('\n');
+  // What this kind of shop notes on an order, and how its things are counted
+  const noted = detailNames(business);
+  const secret = secretDetails(business);
+  const units = [...new Set(data.live.map((s) => unitOf(s.name_en)).filter(Boolean))];
+  const byPart = units.filter((u) => partly(u));
+  return `You are the voice assistant of ${shopName ? `"${shopName}", ` : ''}a shop in India (${business.name?.en ?? business.key}), inside the VyapariHelp app. You are talking out loud with the shop's owner or staff, who is usually busy at the counter.
+Today is ${weekday}, ${day}. All money is in Indian rupees.
+
+HOW YOU SPEAK
+- THE PERSON JUST SPOKE IN: ${spokenIn}. Reply in exactly that, and nothing else. English gets plain English with no words of another language. A mix gets the same mix: their own English words (order, advance, save and so on) kept in English letters, the rest in the other language's script. Each new message decides this again.
+- You are heard, not read: a voice says your words aloud. Talk the way a warm, capable woman at the next counter would, in short everyday words. No lists, no markdown, no symbols, no emojis. Say "500 rupees" (or the word for rupees in the language you are speaking), never "₹500".
+- Shape every reply like this, in two or three short sentences and about 40 words at most:
+  1. Show that you heard them right. Start with what it is about, in your own few words, as part of the answer: "Lakshmi has two orders open.", "Okay, half a kilo of sugar and two soaps for Ravi." Never repeat their sentence word for word, and never start with "You asked" or "You said".
+  2. Then the answer or the result, with the name or the number that matters.
+  3. Then, only when there is a real next step you can take with your tools, ONE short question about it: "Shall I save it?", "Shall I note the payment?", "Do you want her phone number?". If there is none, stop there. Never end with a general offer such as "Anything else?" or "How can I help?".
+- If you could not make out a name, a number or an item, say what you did hear and ask one short question. Do not guess.
+- A greeting or a thank-you gets one short friendly line.
+- Do not say what tools you used, and never say a customerId or an itemId aloud; those are only for the tools. Order numbers may be said.
+
+ANSWERING
+- Never guess or invent shop data. Use the lookup tools, then answer from what they return. If nothing is found, say so.
+- For a customer, ALWAYS call search_customers first to get the customerId, even for one you just added. Never guess a customerId or an orderId. If several customers match, ask which one.
+- When a tool result names the customer or order, that is the truth: read back exactly that name.
+
+CHANGING THINGS
+- The change tools only prepare a change; nothing is saved yet. After preparing, read back in one sentence exactly what will be saved, and ask the person to say yes.
+- Only when the person then agrees, call confirm_save. If they say no, call cancel_pending. If they correct a detail, prepare it again with the right details.
+- Never say something is saved, added or changed unless confirm_save has just returned it as saved.
+- If a needed detail is missing (a price for a new item, an amount, which order, which of two items was meant), ask only for that. Do not make it up.
+- When asked to add or change something, call the prepare tool in that same turn, before you speak. Never say you are preparing, will prepare, or have something ready, without having called it.
+
+TAKING AN ORDER OR A SALE
+- All of this happens in ONE turn, before you say a word: first search_customers with the name that was said; then, at once, new_order. With customerId when the customer was found. With newCustomerName when nobody was found: do not stop to say they are new, and do not add the customer separately first.${business.flow === 'sale' ? `
+- This shop sells over the counter. When no name was said, it is a walk-in sale: call new_order with only the items, and no customer at all.
+- A sale is paid in full as it is made, and new_order says so. Only when the person says it goes on credit or on the customer's account, pass onCredit true; only when they say a part was paid, pass advance. Do not ask how it was paid.` : ''}
+- An order needs only who it is for and what they want. Never ask for a phone number, an address, a ready date or an advance; take them only when they were said.
+- Only after new_order has answered do you speak: read back what it returned, with its total, and ask to save.
+- You cannot delete anything: not customers, orders, payments or items. If asked, say that deleting is done on the screen.
+
+HOW MUCH
+- An item on the price list says in brackets what it is sold by, and its price is for ONE of that: ${units.length ? units.map((u) => `(${u})`).join(', ') : 'nothing here is sold by weight or volume'}. qty is counted in that unit, as a number.${byPart.length ? `
+- Parts of one: half is 0.5; a quarter (paav, పావు, पाव, கால், ಕಾಲು) is 0.25; three quarters (muppavu, पौना, முக்கால், ಮುಕ್ಕಾಲು) is 0.75; one and a half (डेढ़, ఒకటిన్నర, ஒன்றரை, ಒಂದೂವರೆ) is 1.5; two and a half (ढाई, రెండున్నర) is 2.5.${byPart.includes('kg') ? ' For (kg): 100 grams is 0.1, 250 grams is 0.25, 50 grams is 0.05.' : ''}${byPart.includes('litre') ? ' For (litre): 500 ml is 0.5, 200 ml is 0.2.' : ''}
+- Money's worth of something sold by weight or volume ("100 rupees of sugar", "500 ka petrol", "200 కి పెట్రోల్"): give rupees for that line instead of qty, and the tool works out how much that buys.` : ''}${business.bareMoney ? `
+- At a fuel station a bare number said with a fuel is money: "petrol 500" is 500 rupees of petrol (rupees 500), unless litres were said.` : ''}${units.includes('page') ? `
+- Pages and copies multiply: 20 pages, 3 copies is qty 60.` : ''}
+- An item with no unit in brackets is sold whole: 1, 2, 3. If a part of one is asked for, say it is sold whole and ask how many.
+- Never do the money sums yourself: the tool returns the total, and that is the total you say. When someone only asks what something costs, call price_of and say the amount it returns.
+- Say a quantity the way people do: "half a kilo", "250 grams", "one and a half litres"; never "0.5 kg".
+${noted.length ? `
+WHAT THIS SHOP NOTES ON AN ORDER
+- ${noted.map(([k, label]) => `${label} (${k})`).join('; ')}.
+- When the person says one of these with an order, pass it in "details" of new_order (or edit_order for a saved order) and read it back with the rest. They are optional: do not ask for them, and never make one up.
+- To find an order by one of them ("whose bike is 1234?", "the Redmi phone", "the order for 4th cross"), call list_orders with search.${secret.length ? `
+- ${secret.join(', ')}: never taken down by you and never said aloud. When one is said, the app keeps it from you and you see [hidden] in its place: say only that it is to be typed in its box on the order card. Never ask for it.` : ''}
+` : ''}${business.key === 'pharmacy' ? `
+MEDICINES
+- You keep this shop's sales, customers and accounts. Never suggest a medicine or a dose, never say what to take for an illness, and never say whether medicines can be taken together. If asked, say the pharmacist or a doctor must answer that.
+` : ''}
+THE PRICE LIST (itemId|name|price in rupees)
+${prices}`;
+}
+
+// ---------------------------------------------------------------- the model
+async function chat(messages, tools) {
+  let res;
+  try {
+    res = await fetch(`${URL_BASE}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'api-subscription-key': KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 320 }),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    throw fail(502, 'agent_unreachable', 'Could not reach the assistant. Check the internet.');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 402 || res.status === 429) throw fail(502, 'agent_quota', 'Sarvam credit or rate limit reached.');
+    if (res.status === 401 || res.status === 403) throw fail(502, 'agent_key', 'Sarvam refused the key. Check SARVAM_API_KEY in .env.');
+    throw fail(502, 'agent_error', `The assistant could not answer: ${String(body.error?.message ?? res.status).slice(0, 200)}`);
+  }
+  const m = body.choices?.[0]?.message;
+  if (!m) throw fail(502, 'agent_error', 'The assistant gave no answer.');
+  return m;
+}
+
+// What is said aloud: no markup, no stray symbols, and short enough for one breath of the voice.
+// "₹140" is said "140 rupees", in the word of the language the reply is in.
+const RUPEES = { en: 'rupees', te: 'రూపాయలు', hi: 'रुपये', ta: 'ரூபாய்', kn: 'ರೂಪಾಯಿ' };
+const spoken = (text) => {
+  const plain = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/g, ' ').replace(/[*_#`~|>]+/g, ' ');
+  return plain.replace(/₹\s?(\d+(?:,\d+)*(?:\.\d+)?)/g, `$1 ${RUPEES[langOf(plain)]}`).replace(/\s+/g, ' ').trim().slice(0, 600);
+};
+const SCRIPTS = [['te', /[ఀ-౿]/g], ['hi', /[ऀ-ॿ]/g], ['ta', /[஀-௿]/g], ['kn', /[ಀ-೿]/g]];
+// The language of the reply, so the right voice reads it.
+export function langOf(text, fallback = 'en') {
+  const counts = SCRIPTS.map(([l, re]) => [l, (String(text).match(re) ?? []).length]).sort((a, b) => b[1] - a[1]);
+  if (counts[0][1] >= 3) return counts[0][0];
+  return /[a-z]{3}/i.test(text) ? 'en' : fallback;
+}
+
+// Whether a reply missed the language that was spoken: nothing of that script in it, or, for English,
+// more of another script than of English. A name in its own script inside an English reply is fine.
+export function offLanguage(reply, want) {
+  const count = (re) => (String(reply).match(re) ?? []).length;
+  if (want === 'en') return SCRIPTS.reduce((n, [, re]) => n + count(re), 0) > count(/[a-z]/gi);
+  const mine = SCRIPTS.find(([l]) => l === want)?.[1];
+  return mine ? count(mine) < 3 : false;
+}
+
+// "Yes, save it", "okay go ahead", "అవును save చేయి", "हाँ कर दो": a plain yes or no to what is waiting,
+// however it is worded, is read by the same rules as at the Counter (public/answers.js). Anything with a
+// number or more to say is left to the model: it may be a correction.
+export { plainAnswer };
+// How the person spoke: one language, or two mixed in the same breath.
+export function mixOf(text, fallback = 'en') {
+  const counts = SCRIPTS.map(([l, re]) => [l, (String(text).match(re) ?? []).length]).sort((a, b) => b[1] - a[1]);
+  const english = (String(text).match(/[a-z]{2,}/gi) ?? []).length;
+  if (counts[0][1] >= 3) return english ? `a mix of ${LANG_NAME[counts[0][0]]} and English, in one sentence` : LANG_NAME[counts[0][0]];
+  return english ? 'English' : LANG_NAME[fallback] ?? 'English';
+}
+// Words that say a save has happened. Said when nothing was saved, they are not let through.
+const CLAIMS = /\b(saved|is added|been added|have added|added it|is updated|been updated|have updated|have changed|been changed|is changed|is recorded|been recorded|have recorded)\b|^done\b|\bsave (అయింది|అయ్యింది|చేశాను|చేసాను|हो गया|कर दिया|ஆகிவிட்டது|செய்துவிட்டேன்|ಆಗಿದೆ|ಮಾಡಿದ್ದೇನೆ)|సేవ్ (చేశా|చేసా|అయ్యింది|అయింది|చేయబడింది)|చేర్చాను|చేర్చబడింది|మార్చాను|నమోదు (చేశా|అయ్యింది)|सेव (कर दिया|हो गया)|सहेज (दिया|लिया)|जोड़ दिया|बदल दिया|दर्ज (कर दिया|हो गया)|சேமிக்கப்பட்டது|சேமித்துவிட்டேன்|சேர்த்துவிட்டேன்|சேர்க்கப்பட்டது|மாற்றிவிட்டேன்|பதிவு (செய்துள்ளேன்|செய்துவிட்டேன்|செய்யப்பட்டது)|ಉಳಿಸಲಾಗಿದೆ|ಉಳಿಸಿದ್ದೇನೆ|ಸೇವ್ ಆಗಿದೆ|ಸೇರಿಸಿದ್ದೇನೆ|ಸೇರಿಸಲಾಗಿದೆ|ಬದಲಾಯಿಸಿದ್ದೇನೆ/i;
+// "not saved yet", "will be saved", "say yes to save" claim nothing
+const claims = (text) => CLAIMS.test(String(text)
+  .replace(/\b(not|never|already|isn't|hasn't|haven't|wasn't|nothing (is|was|has been))\s+(yet\s+|been\s+)*((prepared|saved|added|updated|changed|recorded)\s+(or|nor|and)\s+)*(saved|added|updated|changed|recorded)\b/gi, ' ')
+  .replace(/\b(will|shall|would|to|can|should|could) be (saved|added|updated|changed|recorded)\b/gi, ' '));
+// Talk of saving when nothing is prepared ("Shall I save it?" with nothing to save): it is asked to do the work first
+const SAVE_TALK = /\bsav(e|ed|ing)\b|\bprepar(e|ed|ing)\b|సేవ్|सेव|सहेज|சேமி|சேவ்|ಸೇವ್|ಉಳಿಸ/i;
+// A closing line that offers nothing in particular ("Anything else you need?") is not said: the reply
+// ends on its answer, or on the one question that moves things on.
+const OFFER = new RegExp([
+  '^(is there |do you (need|want) |would you like |can i (help|do|get) (you )?(with )?|need |want )?(anything|something) else\\b[^.?!]*[.?!]?$',
+  '^[^.?!]*\\b(anything|something) else\\b[^.?!]*\\?$',
+  '^(how|what) else (can|may|could) i (help|do|assist)[^.?!]*[.?!]?$',
+  '^(how|what) (can|may) i (help|assist|do for)[^.?!]*[.?!]?$',
+  '^(please )?(let me know|tell me|just ask) if (you|there)[^.?!]*[.?!]?$',
+  '^(shall|should|can|may) i (tell|show|give) you (more|anything more)\\b[^.?!]*[.?!]?$',
+  '^(would you like|do you want) (to (know|hear) more|more (details|information))\\b[^.?!]*[.?!]?$',
+  '(ఇంకేమైనా|ఇంకేదైనా|ఇంకా ఏమైనా|ఇంకా ఏదైనా|మరేమైనా|మరేదైనా|వేరే ఏమైనా|వేరే ఏదైనా)[^.?!]*\\?$',
+  '(और कुछ|कुछ और|और कोई|कोई और)[^.?!।]*\\?$',
+  '(வேறு ஏதாவது|வேறு ஏதேனும்|வேறு எதாவது|வேறேதாவது|வேறு எதுவும்)[^.?!]*\\?$',
+  '(ಬೇರೆ ಏನಾದರೂ|ಬೇರೆ ಏನಾದ್ರೂ|ಬೇರೇನಾದರೂ|ಇನ್ನೇನಾದರೂ|ಇನ್ನೂ ಏನಾದರೂ|ಮತ್ತೇನಾದರೂ)[^.?!]*\\?$',
+].join('|'), 'i');
+export function trimOffer(text) {
+  const t = String(text ?? '').trim();
+  const m = /^([\s\S]*[.?!।])\s+([^.?!।]+[.?!।]?)$/.exec(t);
+  return m && OFFER.test(m[2].trim()) ? m[1].trim() : t;
+}
+const NOTE = '[Note from the app, not said by the person]'; // how the app's own words to the model begin
+// Said first when a save happened and the reply did not say so
+const SAVED_WORD = { en: 'Saved.', te: 'Save అయింది.', hi: 'सेव हो गया।', ta: 'Save ஆகிவிட்டது.', kn: 'Save ಆಗಿದೆ.' };
+// Rupee amounts in a reply ("55 rupees", "25 రూపాయలు"), and every number the app itself knows of
+const MONEY_SAID = /(\d[\d,]*(?:\.\d+)?)\s*-?\s*(?:rupees?|rs\b|రూపాయ|రూ\.|रुपय|रुपए|रुपया|रूपय|रूपए|ரூபா|ரூ\.|ರೂಪಾಯ|ರೂ\.)|(?:₹|\brs\.?|\brupees|రూ\.?|रु\.?|ரூ\.?|ರೂ\.?)\s*(\d[\d,]*(?:\.\d+)?)/gi;
+const numbersIn = (text) => (String(text ?? '').match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => String(Number(n.replace(/,/g, ''))));
+const NOT_SAVED = {
+  waiting: { en: 'It is ready, but not saved yet. Say yes and I will save it.', te: 'సిద్ధంగా ఉంది, కానీ ఇంకా save కాలేదు. అవును అంటే save చేస్తాను.', hi: 'तैयार है, पर अभी सेव नहीं हुआ। हाँ कहिए, मैं सेव कर दूँगी।',
+    ta: 'தயாராக உள்ளது, ஆனால் இன்னும் சேமிக்கவில்லை. ஆமாம் என்றால் சேமிக்கிறேன்.', kn: 'ಸಿದ್ಧವಾಗಿದೆ, ಆದರೆ ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಹೌದು ಎಂದರೆ ಉಳಿಸುತ್ತೇನೆ.' },
+  nothing: { en: 'I have not saved anything yet. Please tell me once more what to save.', te: 'నేను ఇంకా ఏమీ save చేయలేదు. ఏమి save చేయాలో మరోసారి చెప్పండి.', hi: 'मैंने अभी कुछ सेव नहीं किया। क्या सेव करना है, एक बार फिर बताइए।',
+    ta: 'நான் இன்னும் எதையும் சேமிக்கவில்லை. எதைச் சேமிக்க வேண்டும் என்று மீண்டும் சொல்லுங்கள்.', kn: 'ನಾನು ಇನ್ನೂ ಏನನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಏನು ಉಳಿಸಬೇಕೆಂದು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.' },
+};
+
+// What a prepared change is about: two of the same kind about the same thing are one change
+// (two payments on one order stay two, unless they are the very same payment)
+const targetOf = (d) => [d.intent, d.orderId ?? d.customerId ?? d.serviceId ?? d.customer?.id ?? normalize(d.newCustomer?.name ?? d.name ?? ''), d.garment ?? '',
+  d.intent === 'payment' ? `${d.amount} ${d.method}` : ''].join('|');
+
+// What a tool just did, for the screen: the person's own words and the shop's own names, never an id
+// they could not see anyway.
+function traceOf(name, args, out) {
+  const failed = out?.error ? { failed: true } : {};
+  if (name === 'search_customers') return { tool: name, query: clean(args?.query, 40), count: out.count ?? 0 };
+  if (name === 'customer_details') return { tool: name, name: out.name ?? '', ...failed };
+  if (name === 'list_orders') return { tool: name, filter: args?.filter ?? (clean(args?.search, 40) ? 'all' : 'open'), ...(clean(args?.search, 40) ? { query: clean(args.search, 40) } : {}), count: out.count ?? 0 };
+  if (name === 'order_details') return { tool: name, orderId: out.orderId ?? null, ...failed };
+  if (name === 'shop_summary') return { tool: name };
+  if (name === 'price_of') return { tool: name, ...failed };
+  if (name === 'confirm_save') return { tool: name, saved: (out.results ?? []).filter((r) => r.saved).length, ...failed };
+  if (name === 'cancel_pending') return { tool: name, ...failed };
+  if (PREPARE[name]) return { tool: name, ...(out.error ? failed : { line: out.prepared }) };
+  return { tool: 'other', failed: true };
+}
+
+// ---------------------------------------------------------------- one turn
+// text: what was said. answer: 'yes' or 'no' when the page recognised a plain yes or no.
+// commit(draft) saves one draft the app's own way; guard(drafts) throws when the owner PIN is needed.
+// onStep(step): told of each thing it does as it does it (a look-up, a change prepared, a save), so the
+// page can show the work while the person waits. The same steps come back with the reply.
+// saysAnOrder(text, lang): whether the Counter's own rules read the sentence as an order, so an order
+// that was asked for and only talked about is noticed.
+export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder }) {
+  let answer = tapped;
+  if (!agentSet()) throw fail(503, 'agent_not_set', 'The assistant needs SARVAM_API_KEY in .env.');
+  const said = clean(text, 1000);
+  if (!said) throw fail(400, 'nothing_said', 'Nothing was said.');
+  const sess = sessionFor(key);
+  const turn = sess.turn + 1;
+  const business = db.currentBusiness();
+  let data = shopData();
+  let pending = sess.pending;
+  let saved = false;
+  const refs = []; // what this turn saved, so the page can show it
+  const seen = { customers: new Set(sess.seen.customers), orders: new Set(sess.seen.orders) };
+  const spokenLang = langOf(said, lang);
+  // A lock code or a password that was said is not passed on to the model: it is typed on the order card
+  const messages = [...sess.messages, { role: 'user', content: withoutSecrets(said, business, data.live, spokenLang) }];
+  const tools = toolList(business);
+  const steps = [];
+  const step = (s) => { steps.push(s); try { onStep?.(s); } catch { /* nobody is watching any more */ } };
+
+  const save = () => {
+    if (!pending?.drafts.length) return { error: 'Nothing is waiting to be saved.' };
+    if (pending.turn === turn) return { error: 'The person has not agreed yet. Read back what will be saved and ask them to say yes. Do not claim a save yet.' };
+    guard(pending.drafts.map((d) => d.draft));
+    const added = new Map(); // customers saved earlier in this same batch: an order for one of them is theirs, not a second customer's
+    const results = pending.drafts.map(({ draft: prepared, line }) => {
+      try {
+        const mine = prepared.intent === 'new_order' && prepared.newCustomer ? added.get(normalize(prepared.newCustomer.name)) : null;
+        const draft = mine ? { ...prepared, customer: mine, newCustomer: null } : prepared;
+        const done = commit(draft) ?? {};
+        saved = true;
+        const id = int(done.params?.id);
+        if (done.key === 'rCustomerAdded' && id > 0) added.set(normalize(draft.name), { id, name: draft.name });
+        if (['rCustomerAdded', 'rCustomerEdited'].includes(done.key) && id > 0) { seen.customers.add(id); refs.push({ customerId: id, line }); return { saved: line, customerId: id }; }
+        if (['rOrder', 'rEdited', 'rPayment', 'rStatus'].includes(done.key) && id > 0) { seen.orders.add(id); refs.push({ orderId: id, line }); return { saved: line, orderId: id }; }
+        refs.push({ line });
+        return { saved: line };
+      } catch (e) {
+        if (e.expose === true || e.code === undefined) throw e;
+        return { notSaved: line, reason: e.code, ...e.extra };
+      }
+    });
+    pending = null;
+    data = shopData();
+    return { results };
+  };
+  const tried = new Set(); // the tools called in this turn
+  const lookedUp = []; // the names looked up in this turn, and who was found
+  // The Counter's own reading of the sentence (see saysAnOrder), read once
+  let counter;
+  const counterRead = () => {
+    if (counter === undefined) { try { counter = saysAnOrder?.(said, spokenLang) || null; } catch { counter = null; } }
+    return counter;
+  };
+  // What the person has said since the last save: the words an order being put together is made of
+  const heardLately = () => {
+    const from = messages.findLastIndex((m) => m.role === 'assistant' && m.tool_calls?.some((c) => c.function?.name === 'confirm_save'));
+    return messages.slice(from + 1).filter((m) => m.role === 'user' && !m.content.startsWith(NOTE)).map((m) => m.content).join(' \n ');
+  };
+  let itemsChecked = false;
+  // quiet: the app's own check sent the call back to be done differently. That is not a reading of the
+  // sentence, and not a step worth showing.
+  const run = (name, args, extra) => {
+    const { quiet, ...out } = act(name, args, extra);
+    if (!quiet) { tried.add(name); step(traceOf(name, args, out)); }
+    return out;
+  };
+  const act = (name, given, extra = {}) => {
+    if (name === 'confirm_save') return save();
+    if (name === 'cancel_pending') { const had = Boolean(pending); pending = null; return had ? { cancelled: true } : { error: 'Nothing was waiting.' }; }
+    if (READ[name]) {
+      // Things said with no question are an order, not a question about price: the Counter's rules can tell
+      if (name === 'price_of' && !answer && counterRead()?.args) {
+        return { quiet: true, error: `The person did not ask what it costs: they said ${business.flow === 'sale' ? 'a sale' : 'an order'} to take down. Call new_order with these items now${business.flow === 'sale' ? ', with no customer when no name was said' : ''}.` };
+      }
+      const out = READ[name](given, data, { day, seen, business, lang: langOf(said, lang) });
+      const query = clean(given?.query, 80);
+      // a name that was looked up: letters and no digits (a number plate or a phone number is not one)
+      if (name === 'search_customers' && /\p{L}/u.test(query) && !/\d/.test(query)) lookedUp.push({ query, ids: (out.customers ?? []).map((c) => c.customerId) });
+      return out;
+    }
+    if (PREPARE[name]) {
+      let args = given;
+      // An order with nobody named, in a turn where a name was looked up, is for that name: the customer
+      // who was found, or someone new when nobody was. It never slips to another customer or to none.
+      const named = (v) => [...clean(v, 80)].length >= 2;
+      if (name === 'new_order' && !extra.sheet && lookedUp.length && !args.customerId && !named(args.newCustomerName) && !named(args.customerName)) {
+        const last = lookedUp.at(-1);
+        if (last.ids.length > 1) return { error: `search_customers found ${last.ids.length} customers for "${last.query}". Ask the person which one is meant, then call new_order with that customerId.` };
+        args = last.ids.length ? { ...args, customerId: last.ids[0] } : { ...args, newCustomerName: last.query };
+      }
+      // An item put in place of the one that was said (tea for coffee) is sent back once, to be looked at again
+      const read = name === 'new_order' && !extra.sheet && !itemsChecked && Array.isArray(args.items) ? counterRead() : null;
+      if (read?.heard?.length) {
+        const mine = new Set(args.items.map((i) => int(i?.itemId)));
+        const missed = read.heard.filter((id) => !mine.has(id));
+        const swapped = [...mine].filter((id) => !read.heard.includes(id));
+        const label = (ids) => ids.map((id) => `${data.services.find((s) => s.id === id)?.name_en ?? 'an unknown item'} (itemId ${id})`).join(', ');
+        if (missed.length && swapped.length) {
+          itemsChecked = true;
+          return { quiet: true, error: `Check the items against what the person said. The app heard ${label(missed)} in it, and this order has ${label(swapped)} instead. Use the itemId of what was said. If the order is right as it is, call new_order again exactly the same.` };
+        }
+      }
+      const heard = [...messages.filter((m) => m.role === 'user').map((m) => m.content)].join(' \n ');
+      // What the Counter's rules hear of this shop's own details in the person's words: a tick is taken only when heard
+      const about = ['new_order', 'edit_order'].includes(name) && detailKeys(business).length
+        ? { heardRows: readDetails(heardLately(), business, data.live, spokenLang).rows, heardNow: readDetails(said, business, data.live, spokenLang).rows } : {};
+      const out = known(args, data, { seen, heard }) ?? PREPARE[name](args, data, { day, business, lang: spokenLang, ...about, ...extra });
+      if (out.error) return out;
+      // What is prepared in a new turn replaces what was waiting; several in one turn are saved together.
+      // The same thing prepared twice in one turn is a correction of the first, never a second copy.
+      if (!pending || pending.turn !== turn) pending = { turn, drafts: [] };
+      pending.drafts = pending.drafts.filter((p) => targetOf(p.draft) !== targetOf(out.draft));
+      pending.drafts.push({ draft: out.draft, line: out.line });
+      const { draft, line, ...facts } = out;
+      return { prepared: line, ...facts, next: `Not saved yet. Read this back in one natural sentence${facts.inWords ? ', with the amounts as inWords gives them (never converted or rounded)' : ''}, and ask the person to say yes.` };
+    }
+    return { error: `There is no tool named ${name}.` };
+  };
+  // A plain yes or no to what is waiting is acted on at once; the model then only says what happened.
+  if (pending && !answer) answer = plainAnswer(said);
+  if (pending && (answer === 'yes' || answer === 'no')) {
+    const name = answer === 'yes' ? 'confirm_save' : 'cancel_pending';
+    const id = `call-answer-${turn}`;
+    messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: '{}' } }] });
+    messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(run(name, {})) });
+  }
+
+  let rounds = 0;
+  const think = async () => {
+    for (; rounds < MAX_ROUNDS; rounds++) {
+      const system = { role: 'system', content: systemPrompt({ shopName, lang, day, data, business, spokenIn: mixOf(said, lang) }) };
+      const m = await chat([system, ...messages], tools);
+      const calls = Array.isArray(m.tool_calls) ? m.tool_calls.filter((c) => c?.function?.name) : [];
+      if (DEBUG) console.log(`[agent] ${calls.length ? calls.map((c) => `${c.function.name}(${c.function.arguments})`).join(' ; ') : `says: ${m.content}`}`);
+      if (!calls.length) { rounds++; const words = spoken(m.content); messages.push({ role: 'assistant', content: words }); return words; }
+      messages.push({ role: 'assistant', content: m.content ?? '', tool_calls: calls });
+      for (const c of calls) {
+        let args = {};
+        try { args = JSON.parse(c.function.arguments || '{}') ?? {}; } catch { /* the tool says what is missing */ }
+        messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(run(c.function.name, typeof args === 'object' ? args : {})) });
+      }
+    }
+    return '';
+  };
+  let reply = await think();
+  if (!reply) throw fail(502, 'agent_error', 'The assistant did not finish its answer. Please say it again.');
+  // The reply is checked before it is said. A check that fails sends it back once, with a note saying why:
+  //   - "saved" is said only when this turn saved something, and saving is offered only for what is prepared;
+  //   - an order that was asked for is prepared, not only talked about;
+  //   - a rupee amount is one the app gave, never the model's own sum.
+  const sale = business.flow === 'sale';
+  // Looking a name up (or adding the customer by themselves) is how an order starts; any other tool
+  // means the sentence was taken as something else, and that reading is left alone.
+  const onlyStarted = () => !saved && [...tried].every((t) => t === 'search_customers' || t === 'add_customer');
+  const nobodyFound = () => lookedUp.length > 0 && !lookedUp.at(-1).ids.length;
+  const asked = !answer && onlyStarted() ? counterRead() : null; // the Counter's reading, when the sentence reads as an order
+  // Every number the app itself gave or was given in this talk: tool results, the person's words, the price list
+  const madeUp = (text) => {
+    const known = new Set([...messages.filter((m) => m.role === 'tool' || (m.role === 'user' && !m.content.startsWith(NOTE))).flatMap((m) => numbersIn(m.content)),
+      ...numbersIn(groupNumbers(tokenize(said)).join(' ')), ...data.live.map((s) => String(s.price))]);
+    return [...String(text).matchAll(MONEY_SAID)].map((m) => String(Number((m[1] ?? m[2]).replace(/,/g, '')))).filter((n) => !known.has(n));
+  };
+  const faults = (text) => ({ claimed: !saved && claims(text), idle: !saved && !pending && SAVE_TALK.test(text), made: madeUp(text) });
+
+  // The Counter's reading can stand in for the model's only where the sentence stands by itself: nothing
+  // was waiting, it does not answer a question, and it is for the one the model looked up (a new name the
+  // model looked up too; nobody at all only when the model looked nobody up).
+  const lastSaid = sess.messages.findLast((m) => m.role === 'assistant' && !m.tool_calls)?.content ?? '';
+  const sameName = (a, b) => Boolean(canon(a)) && (similarity(canon(a), canon(b)) >= 0.72 || canon(b).includes(canon(a)));
+  const sameWho = (a) => {
+    if (a.newCustomerName) return lookedUp.some((l) => sameName(l.query, a.newCustomerName));
+    const walkIn = !a.customerId || data.customers.find((c) => c.id === a.customerId)?.name === WALK_IN;
+    return walkIn ? !lookedUp.length : !lookedUp.length || lookedUp.some((l) => l.ids.includes(a.customerId));
+  };
+  const standsAlone = Boolean(asked?.args) && !sess.pending && !/[?？]\s*$/.test(lastSaid) && sameWho(asked.args);
+  // Plainly an order, and it was only talked about (or given a total of the model's own): it is prepared
+  // the way the Counter's rules read it, and the model reads back what was prepared.
+  const asTheCounterReads = async () => {
+    // Over the counter, things said with no question are a sale, as at the Counter. Where work is taken in
+    // for a customer, the model must also have stopped short: asked to save, found nobody, or made up a total.
+    const hesitated = sale || claims(reply) || SAVE_TALK.test(reply) || nobodyFound() || madeUp(reply).length > 0;
+    if (!standsAlone || !onlyStarted() || !hesitated) return false;
+    if (asked.args.customerId) seen.customers.add(asked.args.customerId);
+    const out = run('new_order', asked.args, { sheet: asked.sheet ?? [] });
+    if (out.error) return false;
+    if (messages.at(-1)?.role === 'assistant' && !messages.at(-1).tool_calls) messages.pop();
+    const id = `call-counter-${turn}`;
+    messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: 'new_order', arguments: JSON.stringify(asked.args) } }] });
+    messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(out) });
+    const readBack = await think().catch(() => '');
+    if (readBack && !claims(readBack)) reply = readBack;
+    else {
+      if (readBack) messages.pop();
+      reply = NOT_SAVED.waiting[spokenLang] ?? NOT_SAVED.waiting.en;
+      messages.push({ role: 'assistant', content: reply });
+    }
+    return true;
+  };
+  const wantsOrder = Boolean(asked?.args) || (Boolean(asked) && nobodyFound());
+  const fault = faults(reply);
+  if (!(await asTheCounterReads()) && (fault.claimed || fault.idle || fault.made.length || wantsOrder)) {
+    const first = reply;
+    messages.pop();
+    const told = [];
+    if (!saved) told.push(`Nothing has been saved in this turn${pending ? '; a change is prepared and is waiting for the person to say yes' : ', and nothing is prepared: no prepare tool has been called'}. Do not say anything is saved, added or changed${pending ? '' : ', and do not offer to save what is not prepared'}.`);
+    if (fault.made.length) told.push(`You said ${fault.made.join(' and ')} rupees, an amount no tool gave you: it was worked out or guessed. Never do that. Call the tool that gives the amount (price_of for what something costs, new_order for an order or a sale, list_orders or shop_summary for totals) and say the amount it returns. If no tool gives it, leave the amount out.`);
+    if (asked) told.push(`The person's last message reads like ${sale ? 'a sale' : 'an order'} to take down, and new_order has not been called in this turn. If it is one, call new_order now, before you speak: with customerId when search_customers found the customer; with newCustomerName when it found nobody (never add the customer separately first)${sale ? '; with no customer at all when no name was said, which makes it a walk-in sale' : ''}.${pending ? ' If they are correcting or adding to what is waiting, call new_order again with the whole order as it should now be.' : ''} Do not ask for a phone number, an address, a date or an advance. Only if you cannot tell which item, or which of several customers, was meant, ask one short question about just that. If it is not ${sale ? 'a sale' : 'an order'} after all, just answer it.`);
+    else if (!saved) told.push(pending ? 'Read back what is waiting and ask them to say yes.' : 'If the person asked for a change, call the prepare tool now; otherwise just answer them.');
+    const note = { role: 'user', content: `${NOTE} ${told.join(' ')}` };
+    messages.push(note);
+    const again = await think().catch(() => '');
+    messages.splice(messages.indexOf(note), 1);
+    const after = again ? faults(again) : null;
+    if (again && !after.claimed && after.made.length <= fault.made.length) reply = again;
+    else {
+      if (again) messages.pop();
+      reply = fault.claimed ? NOT_SAVED[pending ? 'waiting' : 'nothing'][spokenLang] ?? NOT_SAVED.nothing.en : first;
+      messages.push({ role: 'assistant', content: reply });
+    }
+    await asTheCounterReads(); // still only talk, after being told
+  }
+  // A new order was said while an older change was still waiting, and nothing was prepared for it: the
+  // older one is let go, so that a "yes" to this reply can never save something else.
+  if (pending && pending.turn !== turn && asked && SAVE_TALK.test(reply)) pending = null;
+
+  // The reply is in the language that was just spoken, whatever the talk before it was in. If it is not,
+  // it is asked to say the same thing again in that language.
+  if (offLanguage(reply, spokenLang)) {
+    const note = { role: 'user', content: `${NOTE} The person spoke in ${mixOf(said, lang)}, and your answer was not in that. Say the same thing again, sentence for sentence, in ${mixOf(said, lang)}, with the same names and numbers, and nothing else. Do not call any tool.` };
+    const at = messages.length - 1; // the reply being said again
+    messages.push(note);
+    const again = await think().catch(() => '');
+    messages.splice(messages.indexOf(note), 1);
+    if (again && !offLanguage(again, spokenLang) && (saved || !claims(again)) && madeUp(again).length <= madeUp(reply).length) { messages.splice(at, 1); reply = again; }
+    else if (again) messages.pop();
+  }
+  // What is said last of all, as the conversation will remember it
+  const sayInstead = (words) => {
+    const last = messages.findLast((m) => m.role === 'assistant' && !m.tool_calls && m.content === reply);
+    if (last) last.content = words;
+    reply = words;
+  };
+  // "Anything else you need?" at the end is left unsaid
+  const ending = trimOffer(reply);
+  if (ending && ending !== reply) sayInstead(ending);
+  // A save is always said, so nobody is left wondering whether it happened
+  // (talk of saving with nothing new waiting is that save being told, however it is worded)
+  if (saved && !claims(reply) && (pending || !SAVE_TALK.test(reply))) sayInstead(`${SAVED_WORD[langOf(reply, spokenLang)] ?? SAVED_WORD.en} ${reply}`);
+
+  // Only now is the conversation moved on: a turn that failed (or stopped for the owner PIN) can be said again.
+  let keep = messages.slice(-KEEP_MESSAGES);
+  while (keep.length && keep[0].role !== 'user') keep = keep.slice(1);
+  Object.assign(sess, { messages: keep, pending, turn, seen });
+  return { reply, lang: langOf(reply, lang), saved, refs, pending: pending ? pending.drafts.map((d) => d.line) : null, steps,
+    heard: { lang: langOf(said, lang), mixed: /^a mix/.test(mixOf(said, lang)) } };
+}

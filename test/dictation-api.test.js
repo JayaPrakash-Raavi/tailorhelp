@@ -14,7 +14,7 @@ const appDir = path.join(import.meta.dirname, '..');
 async function start(port, dataDir) {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: appDir,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
   });
   let out = '';
   child.stdout.on('data', (b) => { out += b; });
@@ -42,14 +42,14 @@ test('A long dictation on the Counter becomes one order with its measurements an
     const { json: { draft } } = await app.post('/api/parse', { text });
     assert.equal(draft.intent, 'new_order');
     assert.equal(draft.newCustomer?.name, 'స్వాతి');
-    assert.deepEqual(draft.items.map((i) => [i.key, i.qty]), [['churidar', 2]]);
+    assert.deepEqual(draft.items.map((i) => [i.key, i.qty]), [['dress', 2]]);
     assert.equal(draft.advance, 500);
     assert.deepEqual(draft.missing, []);
     assert.deepEqual(draft.sheet.map((f) => [f.category, f.label, f.value]), [
-      ['Dress 1', 'Top length', '15'], ['Dress 1', 'నడుము', '30'], ['Dress 1', 'Sleeve', '10'], ['Dress 1', 'Back neck deep', 'Yes'],
-      ['Dress 2', 'Top length', '40'], ['Dress 2', 'భుజం', '14'],
+      ['డ్రెస్ 1', 'టాప్ పొడవు', '15'], ['డ్రెస్ 1', 'నడుము', '30'], ['డ్రెస్ 1', 'స్లీవ్', '10'], ['డ్రెస్ 1', 'వెనుక మెడ', 'డీప్'],
+      ['డ్రెస్ 2', 'టాప్ పొడవు', '40'], ['డ్రెస్ 2', 'భుజం', '14'],
     ]);
-    assert.ok(draft.sheet.find((f) => f.label === 'Back neck deep').isNote);
+    assert.ok(draft.sheet.find((f) => f.label === 'వెనుక మెడ').isNote);
     assert.equal(draft.sheetBy, undefined, 'no model is set, so nothing is labelled as AI');
 
     // Nothing is saved until Save; then it is an ordinary order, with a corrected value kept
@@ -87,11 +87,11 @@ test('Bills from the old Voice Bill tab become orders at start-up', async () => 
   await app.stop();
   // A bill as the old tab saved it, for a customer who is not on the list yet
   const raw = new DatabaseSync(path.join(dataDir, 'tailorhelp.db'));
-  const dress = raw.prepare("SELECT id FROM services WHERE key = 'churidar'").get().id;
+  const dress = raw.prepare("SELECT id FROM services WHERE key = 'dress'").get().id;
   raw.prepare(`INSERT INTO voice_bills (customer_name, phone, fields_json, items_json, due_date, advance, total, spoken, created_on)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run('Sarita', '9000000003',
     JSON.stringify([{ key: 'waist', label: 'Waist', value: '30', unit: 'in', category: 'Dress 1' }, { key: 'note', label: 'Lining given', value: 'Yes', isNote: true }]),
-    JSON.stringify([{ serviceId: dress, key: 'churidar', name: 'Dress stitching', qty: 2, price: 450 }, { serviceId: 999, name: 'Unknown', qty: 1, price: 50 }]),
+    JSON.stringify([{ serviceId: dress, key: 'dress', name: 'Dress stitching', qty: 2, price: 450 }, { serviceId: 999, name: 'Unknown', qty: 1, price: 50 }]),
     '2026-12-05', 300, 950, 'Sarita two dresses', '2026-11-28');
   raw.close();
   app = await start(3572, dataDir);
@@ -100,7 +100,7 @@ test('Bills from the old Voice Bill tab become orders at start-up', async () => 
     const order = s.orders.find((o) => o.customer === 'Sarita');
     assert.ok(order, 'the bill is now an order');
     assert.equal(order.phone, '9000000003');
-    assert.deepEqual(order.items.map((i) => [i.key, i.qty, i.price]), [['churidar', 2, 450]], 'an item not on the price list is left out');
+    assert.deepEqual(order.items.map((i) => [i.key, i.qty, i.price]), [['dress', 2, 450]], 'an item not on the price list is left out');
     assert.equal(order.dueDate, '2026-12-05');
     assert.equal(order.paid, 300);
     assert.equal(order.balance, 600);

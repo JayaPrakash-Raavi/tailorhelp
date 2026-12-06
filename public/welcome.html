@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VyapariHelp — run your shop by voice</title>
+  <meta name="description" content="Orders, sales, credit and payments for any small shop in India, by voice, in Telugu, Hindi, Tamil or English.">
+  <meta name="theme-color" content="#F5F3F4">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .w-page { max-width: 1080px; margin: 0 auto; padding: 16px 20px 64px; }
+    .w-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0 20px; }
+    .w-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+    .w-brand .wm-b { color: var(--wine-ink); }
+    .w-langs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .w-langs button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+    .w-langs button[aria-pressed="true"] { background: var(--wine); border-color: var(--wine); color: var(--on-wine); }
+    .w-hero { display: grid; gap: 14px; padding: 28px 0 8px; }
+    .w-hero h1 { margin: 0; font-size: clamp(30px, 6vw, 52px); line-height: 1.12; letter-spacing: -.02em; max-width: 17ch; }
+    .w-hero h1 em { font-style: normal; color: var(--wine-ink); }
+    :lang(te) .w-hero h1, :lang(hi) .w-hero h1, :lang(ta) .w-hero h1 { line-height: 1.35; letter-spacing: 0; max-width: 22ch; }
+    .w-hero p { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+    .w-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .w-steps li { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; }
+    .w-steps b { font-size: 13px; color: var(--wine-ink); letter-spacing: .04em; }
+    .w-steps span { font-weight: 600; }
+    .w-steps small { color: var(--muted); font-size: 14px; }
+    .w-continue { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--ready-soft); color: var(--ink); border-radius: 14px; padding: 14px 16px; font-weight: 600; }
+    .w-shops { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; }
+    .w-section { padding-top: 40px; display: grid; gap: 14px; }
+    .w-section h2 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+    .w-section > p { margin: 0; color: var(--muted); }
+    .w-say { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .w-mic { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--wine); color: var(--on-wine); font: inherit; font-weight: 700; cursor: pointer; }
+    .w-mic.listening { background: var(--owed); animation: w-pulse 1.2s ease-in-out infinite; }
+    @keyframes w-pulse { 50% { box-shadow: 0 0 0 10px rgb(163 38 31 / .15); } }
+    @media (prefers-reduced-motion: reduce) { .w-mic.listening { animation: none; } }
+    .w-heard { color: var(--muted); min-height: 1.5em; }
+    .w-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .w-card { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start; text-align: start; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); font: inherit; cursor: pointer; transition: border-color .12s, transform .12s; }
+    .w-card:hover, .w-card:focus-visible { border-color: var(--wine-ink); transform: translateY(-1px); }
+    .w-card.match { border-color: var(--wine-ink); background: var(--wine-soft); }
+    .w-card .w-icon { grid-row: span 2; font-size: 28px; line-height: 1.2; }
+    .w-card strong { font-size: 17px; }
+    .w-card small { color: var(--muted); font-size: 14px; line-height: 1.4; }
+    .w-form { display: grid; gap: 14px; max-width: 420px; }
+    .w-form .field input { font-size: 17px; height: 48px; }
+    .w-form .check { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+    .w-form .check input { width: 20px; height: 20px; accent-color: var(--wine); }
+    .w-error { margin: 0; color: var(--owed); font-weight: 600; min-height: 1.5em; }
+    .w-note { margin: 0; color: var(--muted); font-size: 14px; }
+    #signup { width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 18px; padding: 22px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sheet, 0 24px 60px -16px rgb(0 0 0 / .4)); }
+    #signup::backdrop { background: var(--backdrop, rgb(0 0 0 / .45)); }
+    #signup h2 { margin: 0 0 4px; font-size: 22px; display: flex; gap: 10px; align-items: center; }
+    #signup .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+    .w-signin { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; margin-top: 40px; }
+    .w-foot { margin-top: 32px; color: var(--muted); font-size: 14px; }
+    @media (max-width: 700px) { .w-steps { grid-template-columns: 1fr; } .w-hero p { font-size: 16px; } }
+  </style>
+</head>
+<body>
+  <div class="w-page">
+    <header class="w-top">
+      <div class="w-brand"><img src="icon.svg" alt="" width="34" height="34"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></div>
+      <div class="w-langs" id="langs" role="group" aria-label="Language"></div>
+    </header>
+
+    <main>
+      <section class="w-hero">
+        <div class="w-continue" id="continue" hidden><span id="continue-text"></span><span><a class="btn primary" href="/" id="continue-go"></a> <button type="button" class="btn" id="signout"></button></span><span class="w-shops" id="continue-shops" hidden></span></div>
+        <h1 id="hero-title"></h1>
+        <p id="hero-sub"></p>
+        <ol class="w-steps">
+          <li><b>1</b><span data-w="step1"></span><small data-w="step1d"></small></li>
+          <li><b>2</b><span data-w="step2"></span><small data-w="step2d"></small></li>
+          <li><b>3</b><span data-w="step3"></span><small data-w="step3d"></small></li>
+        </ol>
+      </section>
+
+      <section class="w-section" aria-labelledby="pick-title">
+        <h2 id="pick-title" data-w="pickTitle"></h2>
+        <p id="pick-sub" data-w="pickSub"></p>
+        <div class="w-say">
+          <button type="button" class="w-mic" id="say"><span aria-hidden="true">🎤</span><span data-w="sayBusiness"></span></button>
+          <span class="w-heard" id="heard" role="status" aria-live="polite"></span>
+        </div>
+        <div class="w-grid" id="grid"></div>
+      </section>
+
+      <section class="w-signin" id="signin-section" aria-labelledby="signin-title">
+        <form class="w-form" id="signin-form" novalidate>
+          <h2 id="signin-title" data-w="signinTitle"></h2>
+          <label class="field"><span data-w="phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required></label>
+          <label class="field"><span data-w="pin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
+          <p class="w-error" id="signin-error" role="alert"></p>
+          <div><button type="submit" class="btn primary" data-w="signIn"></button></div>
+        </form>
+      </section>
+
+      <p class="w-foot" data-w="privacy"></p>
+    </main>
+  </div>
+
+  <dialog id="signup" aria-labelledby="signup-title">
+    <form class="w-form" id="signup-form" novalidate>
+      <h2 id="signup-title"></h2>
+      <p class="w-note" id="signup-line"></p>
+      <label class="field"><span data-w="shopName"></span><input name="shopName" type="text" autocomplete="organization" maxlength="60" required></label>
+      <label class="field"><span data-w="phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required></label>
+      <label class="field"><span data-w="newPin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></label>
+      <label class="check"><input name="demo" type="checkbox" checked><span data-w="demo"></span></label>
+      <p class="w-error" id="signup-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" id="signup-cancel" data-w="cancel"></button>
+        <button type="submit" class="btn primary" data-w="openShop"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="welcome.js"></script>
+</body>
+</html>

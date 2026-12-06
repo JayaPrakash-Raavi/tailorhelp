@@ -1,8 +1,8 @@
-// TailorHelp's service worker: keeps the page itself so the app opens without the network.
+// VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'tailorhelp-shell-v7';
-const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
+const CACHE = 'vyaparihelp-shell-v19';
+const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n.js', '/units.js', '/answers.js', '/welcome.html', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   // One missing file must not stop the rest from being kept
@@ -20,9 +20,11 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/photos/')) return;
   // Only the shell's own files are kept, each under its plain path (a ?lang=… link still finds "/")
-  const key = e.request.mode === 'navigate' ? '/' : url.pathname;
+  // (the front door, /welcome.html, is its own page)
+  const key = e.request.mode !== 'navigate' ? url.pathname : url.pathname === '/welcome.html' ? url.pathname : '/';
   e.respondWith(fetch(e.request).then((res) => {
-    if (res.ok && SHELL.includes(key)) {
+    // A redirect to the front door (nobody signed in) must never be kept as the app itself
+    if (res.ok && !res.redirected && SHELL.includes(key)) {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(key, copy));
     }

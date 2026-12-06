@@ -36,8 +36,13 @@ jobs:
         run: |
           for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/health && break; sleep 2; done
           curl -fsS http://localhost:3000/api/health
-          curl -fsS http://localhost:3000/ | grep -q '<title>TailorHelp</title>'
-          curl -fsS -X POST -H 'content-type: application/json' \
+          # nobody is signed in yet: the front door
+          curl -fsSL http://localhost:3000/ | grep -q '<title>VyapariHelp'
+          # an owner signs up (a made-up number), the shop opens, and the Counter understands a sentence
+          curl -fsS -c jar.txt -X POST -H 'content-type: application/json' \
+            -d '{"phone":"9000000001","pin":"1234","shopName":"CI Shop","business":"tailor","demo":true}' http://localhost:3000/api/signup
+          curl -fsS -b jar.txt http://localhost:3000/ | grep -q '<title>VyapariHelp</title>'
+          curl -fsS -b jar.txt -X POST -H 'content-type: application/json' \
             -d '{"text":"फातिमा ने 500 यूपीआई से दिए"}' http://localhost:3000/api/parse | grep -q '"intent":"payment"'
 
       - name: Docker reports the container healthy

@@ -11,7 +11,7 @@ const URL_BASE = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/
 export const sarvamSet = () => Boolean(KEY);
 
 // English screen: let Sarvam detect the language, since staff often still speak Telugu, Hindi or Tamil.
-const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
+const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN' };
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
@@ -52,20 +52,26 @@ const TTS_LANG_MAP = {
   te: 'te-IN',
   hi: 'hi-IN',
   ta: 'ta-IN',
+  kn: 'kn-IN',
   en: 'en-IN',
 };
 
+// One clear woman's voice per language (bulbul:v3 speakers). SARVAM_VOICE sets the same one for all.
 const TTS_SPEAKER_MAP = {
   te: 'kavitha',
   hi: 'simran',
-  ta: 'vijay',
-  en: 'aditya',
+  ta: 'shruti',
+  kn: 'kavya',
+  en: 'priya',
 };
+const VOICE = (process.env.SARVAM_VOICE || '').trim().toLowerCase();
+// How fast the voice speaks: 1 is the voice's own pace. A little quicker suits a busy counter.
+const PACE = Math.min(2, Math.max(0.5, Number(process.env.SARVAM_PACE) || 1.2));
 
 export async function synthesizeSarvam(text, lang = 'te') {
   if (!KEY) throw fail(503, 'sarvam_not_set', 'Sarvam is not set up. Add SARVAM_API_KEY to .env.');
   const target_language_code = TTS_LANG_MAP[lang] || 'te-IN';
-  const speaker = TTS_SPEAKER_MAP[lang] || 'kavitha';
+  const speaker = VOICE || TTS_SPEAKER_MAP[lang] || 'kavitha';
   const cleanText = String(text ?? '').trim().slice(0, 500);
   if (!cleanText) return null;
 
@@ -81,6 +87,7 @@ export async function synthesizeSarvam(text, lang = 'te') {
         inputs: [cleanText],
         target_language_code,
         speaker,
+        pace: PACE,
         model: 'bulbul:v3',
       }),
       signal: AbortSignal.timeout(15000),

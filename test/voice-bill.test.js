@@ -68,7 +68,7 @@ test('Mixed spaced phone, garments, custom fields, boat neck note, date and adva
       ['Chest', '38', 'in'],
       ['Front neck deep', '6.5', 'in'],
       ['Collar', '15', 'in'],
-      ['Boat neck', 'Yes', ''],
+      ['Neck', 'boat', ''],
     ],
   );
 });
@@ -222,7 +222,7 @@ test('Multi-dress count and garment category grouping with style notes', () => {
   );
   assert.equal(b.fields.some((f) => f.key.startsWith('item_')), false);
   assert.equal(b.fields.some((f) => f.key === 'motam'), false);
-  const dressItem = b.items.find((it) => it.key === 'churidar');
+  const dressItem = b.items.find((it) => it.key === 'dress');
   assert.ok(dressItem);
   assert.equal(dressItem.qty, 2);
 
@@ -380,7 +380,7 @@ test('Sarita multi-item Telugu speech does not double-count dresses or create ba
   assert.equal(b.customerName, 'Sarita');
   assert.equal(b.isNewOrder, true);
   // 2 dress-లు + "2 dress-లు measurements" must stay qty 2, never 4!
-  const dressItem = b.items.find((i) => i.key === 'churidar');
+  const dressItem = b.items.find((i) => i.key === 'dress');
   assert.ok(dressItem);
   assert.equal(dressItem.qty, 2);
   // Bare garment/meta headers must never become empty field rows

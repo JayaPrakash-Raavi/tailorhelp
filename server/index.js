@@ -1,4 +1,4 @@
-// TailorHelp server: plain Node, no framework, no dependencies.
+// VyapariHelp server: plain Node, no framework, no dependencies.
 import http from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { rmSync } from 'node:fs';
@@ -7,10 +7,23 @@ import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
 import { parseVoiceBill } from './voice-bill.js';
-import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig } from './ai-refiner.js';
+import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
+import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider } from './local-ai.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
+import * as accounts from './accounts.js';
+import { converse, forget as forgetTalk, agentSet } from './agent.js';
+import { BUSINESSES, publicBusiness, examplesFor, businessOf } from './businesses.js';
+import { KEYWORDS, NUMBER_WORDS } from './lexicon.js';
+import { normalize, isNum, findKw, prepare, tokenize, groupNumbers } from './text.js';
+import { sayFractions, isWeightWord, unitSaid } from './quantity.js';
+import { readDetails, mergeDetails, saysMore, isSecret } from './details.js';
+import { unitOf, cleanQty, lineTotal, itemsTotal, baseName } from '../public/units.js';
+
+// SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
+// Otherwise every owner signs in and gets a shop of their own.
+const SINGLE = process.env.SINGLE_SHOP === '1';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -33,7 +46,16 @@ class Problem extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
 
+const features = () => ({ localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable(), agent: agentSet() });
+// The kind of shop, with its own words and example sentences in every language.
+function businessState() {
+  const b = db.currentBusiness();
+  return { ...publicBusiness(b), text: b.text, examples: Object.fromEntries(SHEET_LANGS.map((l) => [l, examplesFor(b, l)])) };
+}
+
 const state = () => ({
+  business: businessState(),
+  shop: SINGLE ? null : { name: db.currentShop().owner?.shopName ?? '', phone: db.currentShop().owner?.phone ?? '' },
   services: db.listServices().map(({ keywords, ...s }) => s),
   customers: db.listCustomers(),
   orders: db.listOrders(),
@@ -42,7 +64,7 @@ const state = () => ({
   tailors: db.listTailors(),
   owner: { pinSet: Boolean(db.getSetting('owner_pin')) },
   collectedToday: db.paymentsOn(db.localToday()),
-  features: { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable() },
+  features: features(),
 });
 
 // The phone's own date is "today", so a phone a few hours ahead of the shop computer still agrees
@@ -55,23 +77,210 @@ const today = (body) => {
   return Math.abs(Date.parse(`${said}T00:00:00Z`) - Date.parse(`${server}T00:00:00Z`)) <= 864e5 ? said : server;
 };
 
+// Words between a number and what is sold that only say how it is counted: "2 kg rice", "ఒక లీటర్ పాలు".
+const UNIT_WORDS = ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms', 'litre', 'litres', 'liter', 'liters', 'ltr', 'packet', 'packets', 'pack', 'packs',
+  'piece', 'pieces', 'pcs', 'bottle', 'bottles', 'plate', 'plates', 'bunch', 'bunches', 'strip', 'strips', 'page', 'pages', 'moora',
+  'किलो', 'लीटर', 'पैकेट', 'पीस', 'प्लेट', 'बोतल', 'गड्डी', 'पेज'].map(normalize);
+const UNIT_STEMS = ['కేజీ', 'కిలో', 'లీటర', 'ప్యాకెట', 'పీస', 'ప్లేట', 'బాటిల', 'మూర', 'కట్ట', 'పేజీ',
+  'கிலோ', 'லிட்டர', 'பாக்கெட', 'பீஸ', 'பிளேட', 'பாட்டில', 'முழ', 'கட்டு', 'பக்க',
+  'ಕೆಜಿ', 'ಕೇಜಿ', 'ಕಿಲೋ', 'ಲೀಟರ', 'ಪ್ಯಾಕೆಟ', 'ಪೀಸ', 'ಪ್ಲೇಟ', 'ಬಾಟಲ', 'ಮೊಳ', 'ಕಟ್ಟು', 'ಪೇಜ', 'ಡಜನ'].map(normalize);
+const isUnitWord = (n) => UNIT_WORDS.includes(n) || UNIT_STEMS.some((u) => n.startsWith(u));
+const isCount = (n) => isNum(n) || NUMBER_WORDS.has(n);
+// "On credit", in the words shops use: the sale is saved with the money still owed.
+const CREDIT = prepare(['on credit', 'credit', 'udhar', 'udhaar', 'udhari', 'khata', 'khate', 'baki', 'baaki', 'appu', 'kadan',
+  'उधार', 'उधारी', 'खाता', 'खाते', 'बाकी', 'అప్పు', 'ఖాతా', 'అరువు', 'கடன', 'கணக்கில', 'ಸಾಲ', 'ಉದ್ರಿ', 'ಖಾತೆ', 'ಲೆಕ್ಕಕ್ಕೆ', 'saala', 'udri']);
+const WALK_IN = 'Walk-in';
+
+// A sentence as the counter's rules should read it, for a shop that sells by the kilo or the litre:
+// counting words after a number are dropped, and "on credit" is noted and taken out.
+function shopWords(text, business) {
+  if (business.measures) return { said: text, credit: false, method: null };
+  const words = sayFractions(text).split(/\s+/).filter(Boolean);
+  const norms = words.map((w) => normalize(w));
+  const sale = business.flow === 'sale';
+  const creditAt = new Set(sale ? findKw(norms, CREDIT).flatMap((h) => Array.from({ length: h.n }, (_, k) => h.i + k)) : []);
+  const kept = words.filter((w, i) => !creditAt.has(i) && !(i > 0 && isUnitWord(norms[i]) && !isWeightWord(norms[i]) && isCount(norms[i - 1])));
+  const method = ['upi', 'card'].find((m) => findKw(norms, prepare(KEYWORDS[m])).length > 0) ?? null;
+  return { said: kept.join(' '), credit: creditAt.size > 0, method };
+}
+
+// A sale at the counter: handed over now and, unless it is on credit, paid in full now. Without a name
+// it is a walk-in customer, so a quick sale never waits for one.
+function asSale(draft, words, ctx, business) {
+  if (business.flow !== 'sale' || draft.intent !== 'new_order') return draft;
+  const d = { ...draft, sale: true };
+  if (!d.customer && !d.candidates?.length && !d.newCustomer?.name) {
+    const walkIn = ctx.customers.find((c) => c.name === WALK_IN);
+    if (walkIn) d.customer = walkIn; else d.newCustomer = { name: WALK_IN, phone: '' };
+    d.missing = (d.missing ?? []).filter((m) => m !== 'customer');
+  }
+  if (words.credit) d.credit = true;
+  if (words.method) d.payMethod = words.method;
+  const priced = (d.items ?? []).every((it) => Number.isFinite(Number(it.price ?? ctx.services.find((s) => s.id === it.serviceId)?.price)));
+  if (!d.credit && (d.advance === null || d.advance === undefined) && d.items?.length && priced) {
+    const sum = d.items.reduce((s, it) => s + lineTotal(it.qty, it.price ?? ctx.services.find((x) => x.id === it.serviceId)?.price), 0);
+    const total = d.finalPrice !== undefined && d.finalPrice !== null ? Number(d.finalPrice) : sum - (Number(d.discount) || 0);
+    if (total > 0) d.advance = total;
+  }
+  return d;
+}
+
+// A counter sale that was paid in full stays paid in full when the card is corrected ("make it 1 kg"):
+// the money follows the new total, unless the money itself was what changed.
+const draftTotal = (d, ctx) => {
+  const sum = itemsTotal((d.items ?? []).map((it) => ({ qty: it.qty, price: it.price ?? ctx.services.find((x) => x.id === it.serviceId)?.price })));
+  return d.finalPrice !== undefined && d.finalPrice !== null ? Number(d.finalPrice) : sum - (Number(d.discount) || 0);
+};
+function paidInFull(before, after, changed, ctx) {
+  if (!before.sale || before.credit || after.intent !== 'new_order' || changed.includes('advance')) return after;
+  if (Number(before.advance) !== draftTotal(before, ctx)) return after;
+  const total = draftTotal(after, ctx);
+  return total > 0 && total !== Number(after.advance) ? { ...after, advance: total } : after;
+}
+
+// ---------------------------------------------------------------- the owner's own items
+// "Add item hair spa 500": a new line on the price list, said in any of the five languages.
+const ADD_ITEM = prepare([
+  'add item', 'add an item', 'add new item', 'add a new item', 'add one item', 'new item', 'add service', 'add a service', 'add new service',
+  'add a new service', 'new service', 'add to price list', 'add to the price list', 'add product', 'new product',
+  'नया आइटम', 'नई आइटम', 'आइटम जोड़ो', 'आइटम जोड़ें', 'आइटम जोड़िए', 'आइटम जोड़', 'नया काम जोड़ो', 'नया काम जोड़ें', 'नई सेवा', 'नया सामान जोड़ो', 'नई चीज़ जोड़ो',
+  'కొత్త ఐటమ్', 'కొత్త ఐటం', 'ఐటమ్ చేర్చ', 'ఐటం చేర్చ', 'ఐటమ్ యాడ్', 'ఐటం యాడ్', 'కొత్త పని చేర్చ', 'కొత్త సేవ', 'కొత్త వస్తువు',
+  'புதிய ஐட்டம்', 'புது ஐட்டம்', 'ஐட்டம் சேர்', 'புதிய பொருள்', 'புது பொருள்', 'பொருள் சேர்', 'புதிய வேலை சேர்', 'புதிய சேவை',
+  'ಹೊಸ ಐಟಂ', 'ಹೊಸ ಐಟಮ್', 'ಐಟಂ ಸೇರಿಸ', 'ಐಟಮ್ ಸೇರಿಸ', 'ಹೊಸ ಕೆಲಸ ಸೇರಿಸ', 'ಹೊಸ ಸೇವೆ', 'ಹೊಸ ವಸ್ತು',
+]);
+// Words around the name and the price that belong to neither.
+const ITEM_FILLERS = new Set(['for', 'at', 'is', 'to', 'of', 'please', 'price', 'rate', 'cost', 'costs', 'named', 'called', 'name', 'with', 'add', 'item',
+  'का', 'की', 'के', 'को', 'में', 'है', 'नाम', 'दाम', 'कीमत', 'रेट', 'रुपये', 'रुपए', 'रुपया', 'जोड़ो', 'जोड़ें', 'जोड़िए', 'करो', 'कीजिए',
+  'కి', 'కు', 'పేరు', 'ధర', 'రేటు', 'రూపాయలు', 'రూపాయిలు', 'రూపాయలకు', 'చేర్చు', 'చేర్చండి', 'చేయి', 'చేయండి',
+  'க்கு', 'பெயர்', 'விலை', 'ரேட்', 'ரூபாய்', 'ரூபாய்க்கு', 'சேர்', 'சேர்க்கவும்', 'சேருங்கள்',
+  'ಗೆ', 'ಹೆಸರು', 'ಬೆಲೆ', 'ರೇಟ್', 'ದರ', 'ರೂಪಾಯಿ', 'ರೂಪಾಯಿಗೆ', 'ಸೇರಿಸು', 'ಸೇರಿಸಿ', 'ಮಾಡಿ']);
+const OWN_MAX = 60;
+// "60 rupees per kg", "a kilo", "ఒక కేజీ": the word before the unit an item is sold by
+const PER = new Set(['per', 'a', 'an', 'each', 'every', 'one', '1', 'प्रति', 'हर', 'एक', 'ఒక', 'ஒரு', 'ಒಂದು', 'ಪ್ರತಿ']);
+const MEASURES = new Set(['kg', 'litre', 'dozen']); // said with a price, these are never part of the name
+
+// The item's name as the owner gave it: a few words with at least one letter, not only a number.
+function ownItemName(raw) {
+  const name = String(raw ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  const toks = tokenize(name);
+  if ([...name].length < 2 || !/\p{L}/u.test(name) || !toks.length) return '';
+  if (toks.every((tk) => isNum(tk) || NUMBER_WORDS.has(tk))) return '';
+  return name;
+}
+
+// The sentence as an "add item" card, or null when it is not one. With that card already open,
+// a bare number ("600", "price 600") changes its price.
+function addItemSaid(text, current) {
+  if (current && current.intent !== 'add_service') return null; // another card is open: the sentence is about that card
+  const tokens = groupNumbers(tokenize(text));
+  const hits = findKw(tokens, ADD_ITEM);
+  const used = new Set();
+  for (const h of hits) for (let j = 0; j < h.n; j++) used.add(h.i + j);
+  const rest = tokens.map((tk, i) => ({ tk, i })).filter(({ i }) => !used.has(i));
+  const lastNum = rest.findLast(({ tk }) => isNum(tk));
+  const price = lastNum ? Math.round(Number(lastNum.tk)) : null;
+  let words = rest.filter((x) => x !== lastNum).map(({ tk }) => tk);
+  // What it is sold by ("ragi 60 rupees per kg", "tomato kg 40") goes in the name's brackets: "Ragi (kg)".
+  // Half a kilo and 100 grams of it are then worked out like any other item sold by weight.
+  const unitAt = hits.length ? words.findIndex((w, i) => unitSaid(w) && (PER.has(words[i - 1]) || MEASURES.has(unitSaid(w)))) : -1;
+  const unit = unitAt >= 0 ? unitSaid(words[unitAt]) : '';
+  if (unit) words = words.filter((w, i) => i !== unitAt && !(i === unitAt - 1 && PER.has(w)));
+  while (words.length && ITEM_FILLERS.has(words[0])) words = words.slice(1);
+  while (words.length && ITEM_FILLERS.has(words.at(-1))) words = words.slice(0, -1);
+  if (!hits.length) {
+    if (!current || !(price > 0) || words.length) return null;
+    return { draft: { ...current, price }, changed: ['price'] };
+  }
+  // The name keeps the capitals it was typed with, when it can be found in the sentence as it was.
+  let name = words.join(' ');
+  const at = name ? text.toLowerCase().indexOf(name) : -1;
+  if (at >= 0) name = text.slice(at, at + name.length);
+  if (/^[a-z]/.test(name)) name = name[0].toUpperCase() + name.slice(1);
+  name = ownItemName(name);
+  if (name && unit) name = `${name.slice(0, 40 - unit.length - 3).trim()} (${unit})`;
+  const missing = [...(name ? [] : ['itemName']), ...(price > 0 ? [] : ['price'])];
+  return { draft: { intent: 'add_service', name, price: price > 0 ? price : null, text: text.trim(), missing } };
+}
+
+// The Counter's own reading of a sentence, when it reads as an order with at least one thing on it
+// (null when it does not): `heard` is what on the price list was heard in it. The assistant uses it to
+// notice an order it was asked for and only talked about, and an item it swapped for another. When
+// nothing in the reading is unsure, `args` is that order as the assistant's new_order takes it, and
+// `sheet` the details said with it: the order can then be prepared as the Counter would.
+function saysAnOrder(text, lang, day) {
+  const business = db.currentBusiness();
+  const services = db.listServices().filter((s) => !s.hidden);
+  const ctx = { lang, customers: db.listCustomers(), services, tailors: [], today: day, measures: business.measures, bareMoney: Boolean(business.bareMoney) };
+  try {
+    if (addItemSaid(text, null)) return null;
+    const det = readDetails(text, business, services, lang);
+    const words = shopWords(det.rest, business);
+    const d = asSale(parser.parse(words.said, ctx), words, ctx, business);
+    if (d.intent !== 'new_order' || !(d.items ?? []).length) return null;
+    const none = (v) => v === undefined || v === null || v === '' || v === false;
+    const sure = !d.missing?.length && !d.unused?.length && !d.candidates?.length && (d.customer?.id || d.newCustomer?.name)
+      && [d.finalPrice, d.trialDate, d.tailorName, d.repeat].every(none);
+    const heard = [...new Set(d.items.map((it) => it.serviceId))]; // the things on the price list that were heard in it
+    if (!sure) return { heard };
+    const who = d.customer?.id ? { customerId: d.customer.id, customerName: d.customer.name }
+      : d.newCustomer.name === WALK_IN ? {} : { newCustomerName: d.newCustomer.name, ...(d.newCustomer.phone ? { newCustomerPhone: d.newCustomer.phone } : {}) };
+    const listed = (it) => services.find((s) => s.id === it.serviceId)?.price;
+    return {
+      heard,
+      args: { ...who, items: d.items.map((it) => ({ itemId: it.serviceId, qty: it.qty, ...(none(it.price) || it.price === listed(it) ? {} : { price: it.price }) })),
+        ...(d.dueDate ? { dueDate: d.dueDate } : {}), ...(d.discount ? { discount: d.discount } : {}), ...(none(d.advance) ? {} : { advance: d.advance }),
+        ...(d.credit ? { onCredit: true } : {}), ...(d.payMethod ? { paidBy: d.payMethod } : {}) },
+      sheet: det.rows.filter((r) => !isSecret(r.key)),
+    };
+  } catch { return null; }
+}
+
 async function understand(body) {
-  const text = String(body?.text ?? '').slice(0, 500);
-  const ctx = { customers: db.listCustomers(), services: db.listServices(), tailors: db.listTailors().map(({ id, name }) => ({ id, name })), today: today(body) };
+  const text = String(body?.text ?? '').slice(0, 1500);
+  const business = db.currentBusiness();
+  // The language the sheet is written in: the one that was spoken, else the screen's.
+  const lang = spokenLang(text, body?.lang);
+  const ctx = { lang, customers: db.listCustomers(), services: db.listServices().filter((s) => !s.hidden), tailors: db.listTailors().map(({ id, name }) => ({ id, name })), today: today(body),
+    measures: business.measures, bareMoney: Boolean(business.bareMoney) };
+  // What this kind of shop notes on an order (the bike's number, "parcel", an address) is taken out
+  // first: the counter's rules then read only the rest, and "AP 09 AB 1234" is never a quantity.
+  const det = readDetails(text, business, ctx.services, lang);
+  let heard = det.rest;
+  let words = shopWords(heard, business);
+  let said = words.said;
   // With a card open, a short sentence like "advance 500" or "Friday" changes just that field.
   const current = body?.current && typeof body.current === 'object' && !Array.isArray(body.current) ? body.current : null;
-  const amended = current ? parser.amend(text, current, ctx) : null;
-  if (amended) return { draft: withTailor(withBalance(amended.draft), ctx), changed: amended.changed };
-  let draft = parser.parse(text, ctx);
+  const own = addItemSaid(text, current);
+  if (own) return own.changed ? own : { ...own, lang };
+  // With an order card open, a detail said by itself ("bike number AP 09 AB 1234", "parcel") goes on that card
+  const onCard = det.rows.length && current && ['new_order', 'edit_order'].includes(current.intent);
+  const withRows = (d) => ({ draft: withTailor(withBalance({ ...d, sheet: db.cleanSheet(mergeDetails(d.sheet, det.rows)) }), ctx), changed: ['sheet'] });
+  if (onCard && !saysMore(heard)) return withRows(current);
+  const amended = current && current.intent !== 'add_service' ? parser.amend(said, current, ctx) : null;
+  if (amended) {
+    const kept = paidInFull(current, amended.draft, amended.changed, ctx);
+    const out = { draft: withTailor(withBalance(kept), ctx), changed: kept === amended.draft ? amended.changed : [...amended.changed, 'advance'] };
+    return onCard ? { draft: withRows(out.draft).draft, changed: [...out.changed, 'sheet'] } : out;
+  }
+  let draft = { ...parser.parse(said, ctx), text: text.trim() };
+  if (det.rows.length && draft.intent !== 'new_order') {
+    // Not an order: the details go on the card that is open, or else the whole sentence is read as it
+    // was said, the way it always was.
+    if (onCard) return withRows(current);
+    heard = text;
+    words = shopWords(heard, business);
+    said = words.said;
+    draft = { ...parser.parse(said, ctx), text: text.trim() };
+  }
   // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
   // order that also carries its measurements and style notes, grouped by dress.
-  const dictated = await dictation(text, draft, ctx);
-  if (dictated) return { draft: withTailor(withRepeat(withBalance(dictated)), ctx) };
+  const dictated = business.measures ? await dictation(text, draft, ctx) : null;
+  if (dictated) return { draft: withTailor(withRepeat(withBalance(dictated)), ctx), lang };
   // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
   // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
   // is kept only when it fills more of the card, so the model can never make a good card worse.
   if (gaps(draft) > 0 && localAiSet()) {
-    const plain = await rephrase(text, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
+    const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
     const second = plain ? parser.parse(plain, ctx) : null;
     if (second && gaps(second) < gaps(draft) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
       // A phone number the rules heard is kept even if the rewrite dropped it
@@ -82,7 +291,8 @@ async function understand(body) {
   if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet()) draft = await askModel(text, draft, ctx);
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
   if (draft.answer && draft.via === 'local-ai') draft.answer.readAs = draft.rephrased; // shown, so a wrong guess is seen
-  return { draft: withTailor(withRepeat(withBalance(draft)), ctx) };
+  if (det.rows.length && heard !== text && draft.intent === 'new_order') draft.sheet = db.cleanSheet(mergeDetails(draft.sheet, det.rows));
+  return { draft: asSale(withTailor(withRepeat(withBalance(draft)), ctx), words, ctx, business), lang };
 }
 
 // The dictation reader (voice-bill.js) catches what the counter's own rules leave out: measurements
@@ -95,12 +305,20 @@ async function dictation(text, rules, ctx) {
   const sizes = bill.fields.filter((f) => !f.isNote && f.value);
   const grouped = bill.fields.some((f) => f.category);
   const notes = bill.fields.some((f) => f.isNote);
-  const use = rules.intent === 'new_order' ? sizes.length > 0 || grouped
-    : rules.intent === 'measurement' ? (rules.missing?.length > 0 || rules.unused?.length > 0 || grouped || notes) && sizes.length > 0
-      : sizes.length > 1;
+  // Numbers read out with no names ("blouse 4, 5, 34"), kept as one note, and style notes ("neck deep")
+  const loose = bill.fields.find((f) => f.kind === 'numbers');
+  const looseCount = bill.fields.filter((f) => f.kind === 'numbers').reduce((n, f) => n + f.value.split(',').length, 0);
+  const styled = bill.fields.some((f) => f.isNote && f.value && f.kind !== 'numbers');
+  // An order the rules read in full ("two blouses, give 50 less") has no number left over, and stays theirs.
+  const leftOver = rules.unused?.length > 0 || rules.missing?.length > 0;
+  const use = rules.intent === 'new_order' ? (sizes.length > 0 && leftOver) || grouped || styled || looseCount > 1
+    : rules.intent === 'measurement' ? ((rules.missing?.length > 0 || rules.unused?.length > 0 || grouped || notes) && sizes.length > 0) || looseCount > 2
+      : sizes.length > 1 || looseCount > 2;
   if (!use) return null;
   // With a model set up, it cleans up the dictation first; the rules' reading is kept if it fails.
+  const ruleBill = bill;
   if (aiRefinerAvailable()) bill = await refineVoiceBill(text, ctx);
+  bill = { ...bill, fields: placeBySpeech(text, bill.fields) };
   // The customer: the counter's own matching (names across scripts, "two people match, which one?")
   // on the whole sentence, or else on the name the dictation reader found.
   let who = rules.customer || rules.candidates?.length || rules.newCustomer?.name ? rules : null;
@@ -108,8 +326,22 @@ async function dictation(text, rules, ctx) {
     const byName = parser.parse(`${bill.customerName} blouse`, ctx);
     if (byName.customer || byName.candidates?.length || byName.newCustomer?.name) who = byName;
   }
+  if (who?.newCustomer?.name && !who.customer && bill.customerName && normalize(bill.customerName).startsWith(`${normalize(who.newCustomer.name)} `)) {
+    who = { ...who, newCustomer: { ...who.newCustomer, name: bill.customerName } };
+  }
+  if (who?.newCustomer?.name && !who.customer) {
+    const first = who.newCustomer.name;
+    const next = text.split(/[\s]+/).map((w) => w.replace(/^[,.!?]+|[,!?]+$/g, '')).find((w, i, all) => i > 0 && normalize(all[i - 1]) === normalize(first) && /\.$/.test(w));
+    // the rules could not place that word: it is no measurement, garment or filler
+    const isStray = (f) => f.isNote && !f.value && !f.category && normalize(f.label) === normalize(next);
+    if (next && ruleBill.fields.some(isStray)) {
+      bill = { ...bill, fields: bill.fields.filter((f) => !isStray(f)) };
+      who = { ...who, newCustomer: { ...who.newCustomer, name: `${first} ${next.replace(/\.$/, '')}` } };
+    }
+  }
   const phone = bill.phone || rules.newCustomer?.phone || '';
-  const items = rules.items?.length ? rules.items : bill.items.map((it) => {
+  // With loose numbers the dictation reader's items are kept: the counter's rules would read "blouse 4, 5, 34" as four blouses.
+  const items = rules.items?.length && !loose ? rules.items : bill.items.map((it) => {
     const s = ctx.services.find((x) => x.id === Number(it.serviceId));
     return s ? { serviceId: s.id, key: s.key, kind: s.kind, price: Number(it.price) || s.price, qty: Number(it.qty) || 1 } : null;
   }).filter(Boolean);
@@ -118,7 +350,7 @@ async function dictation(text, rules, ctx) {
     customer: who?.customer ?? null, candidates: who?.candidates ?? [],
     ...(!who?.customer && who?.newCustomer ? { newCustomer: { ...who.newCustomer, phone: who.newCustomer.phone || phone } } : {}),
     items, dueDate: rules.dueDate ?? bill.dueDate ?? null, advance: rules.advance ?? (bill.advance || null),
-    sheet: db.cleanSheet(bill.fields),
+    sheet: db.cleanSheet(presentSheet(bill.fields, ctx.lang)),
     ...(bill.aiProvider ? { sheetBy: bill.aiProvider } : {}),
   };
   draft.missing = [...(!draft.customer && !draft.candidates.length && !draft.newCustomer?.name ? ['customer'] : []), ...(items.length ? [] : ['items'])];
@@ -331,9 +563,10 @@ function itemsFrom(d, missing) {
   const services = db.listServices();
   const items = (Array.isArray(d.items) ? d.items : []).map((it) => {
     const s = services.find((x) => x.id === int(it?.serviceId));
-    const qty = int(it?.qty);
+    // whole numbers, except what is sold by the kilo, the litre, the dozen or the plate ("Sugar (kg)": 0.25)
+    const qty = s ? cleanQty(Number(it?.qty), unitOf(s.name_en)) : NaN;
     const price = it?.price === undefined || it?.price === null || it?.price === '' ? s?.price : money(it.price);
-    return s && qty > 0 && qty <= MAX_QTY && Number.isFinite(price) ? { serviceId: s.id, qty, price } : null;
+    return s && Number.isFinite(qty) && Number.isFinite(price) ? { serviceId: s.id, qty, price } : null;
   }).filter(Boolean);
   if (!items.length || items.length !== (d.items ?? []).length) missing.push('items');
   return items;
@@ -341,13 +574,13 @@ function itemsFrom(d, missing) {
 
 // Discount ("give 50 less" or "650 final"), trial date and tailor on an order draft.
 function extrasFrom(d, items, missing, order = null) {
-  const itemsTotal = items.reduce((s, it) => s + it.qty * it.price, 0);
+  const sum = itemsTotal(items);
   let discount = 0;
   if (d.finalPrice !== undefined && d.finalPrice !== null && d.finalPrice !== '') {
     const final = money(d.finalPrice);
-    discount = Number.isFinite(final) ? itemsTotal - final : NaN;
+    discount = Number.isFinite(final) ? sum - final : NaN;
   } else if (d.discount) discount = money(d.discount);
-  if (!(discount >= 0 && discount <= itemsTotal)) missing.push('discount');
+  if (!(discount >= 0 && discount <= sum)) missing.push('discount');
   if (d.trialDate && !realDate(d.trialDate)) missing.push('trial');
   const tailors = db.listTailors();
   let tailorId = order ? order.tailorId : null;
@@ -369,13 +602,14 @@ function pinMatches(pin) {
   const got = scryptSync(String(pin ?? ''), salt, 32);
   return timingSafeEqual(got, Buffer.from(hash, 'hex'));
 }
-const OWNER_ONLY = new Set(['set_price', 'edit_order', 'remove_photo', 'set_pin', 'clear_pin']);
+const OWNER_ONLY = new Set(['set_price', 'add_service', 'remove_service', 'restore_service', 'edit_order', 'remove_photo', 'set_pin', 'clear_pin']);
 // Five wrong PINs in a row lock PIN checks for a minute, so a 4-digit PIN cannot simply be guessed.
 const PIN_TRIES = 5;
 const PIN_LOCK_MS = 60_000;
-const pinGuard = { wrong: 0, until: 0 };
 function requireOwner(req) {
   if (!db.getSetting('owner_pin')) return;
+  const shop = db.currentShop();
+  const pinGuard = (shop.pinGuard ??= { wrong: 0, until: 0 }); // each shop's own count
   const wait = pinGuard.until - Date.now();
   if (wait > 0) throw new Problem(429, 'pin_locked', { seconds: Math.ceil(wait / 1000) });
   if (pinMatches(req.headers['x-owner-pin'])) { pinGuard.wrong = 0; return; }
@@ -404,7 +638,7 @@ function commit(body) {
     if (d.dueDate && !realDate(d.dueDate)) missing.push('due');
     const extras = extrasFrom(d, items, missing);
     if (missing.length) throw new Problem(400, 'missing', { fields: [...new Set(missing)] });
-    const total = items.reduce((s, it) => s + it.qty * it.price, 0) - extras.discount;
+    const total = itemsTotal(items) - extras.discount;
     if (advance > total) throw new Problem(409, 'overpaid', { balance: total });
     return db.tx(() => {
       const customerId = customerIdFor(d, customer);
@@ -412,15 +646,17 @@ function commit(body) {
       const id = db.createOrder({ customerId, items, dueDate: d.dueDate || null, spoken, today: day, sheet: d.sheet });
       db.setOrderExtras(id, extras);
       if (extras.tailorId) db.setTailor(id, extras.tailorId);
-      if (advance > 0) db.addPayment(id, advance, 'cash', day);
-      db.log('order.create', { id, customerId, items, advance, spoken, ...extras }, id);
+      const sale = d.sale === true && db.currentBusiness().flow === 'sale';
+      if (advance > 0) db.addPayment(id, advance, sale && ['upi', 'card'].includes(d.payMethod) ? d.payMethod : 'cash', day);
+      if (sale) db.setStatus(id, 'delivered'); // sold over the counter: nothing is waiting to be collected
+      db.log('order.create', { id, customerId, items, advance, spoken, ...extras, ...(sale ? { sale: true } : {}) }, id);
       return { key: 'rOrder', params: { id, name, date: d.dueDate || '' } };
     });
   }
 
   if (d.intent === 'measurement') {
     const customer = customerFor(d, missing);
-    const garments = db.listServices().filter((s) => s.kind === 'garment').map((s) => s.key);
+    const garments = db.listServices().filter((s) => s.kind === 'garment' && !s.hidden).map((s) => s.key);
     if (!garments.includes(d.garment)) missing.push('garment');
     const given = MEASURE_FIELDS.filter((f) => d.values?.[f] !== undefined && d.values[f] !== null && d.values[f] !== '');
     const values = Object.fromEntries(given.map((f) => [f, Number(d.values[f])]));
@@ -473,11 +709,11 @@ function commit(body) {
     if (d.dueDate && !realDate(d.dueDate)) missing.push('due');
     const extras = extrasFrom(d, items, missing, order);
     if (missing.length) throw new Problem(400, 'missing', { fields: [...new Set(missing)] });
-    const total = items.reduce((s, it) => s + it.qty * it.price, 0) - extras.discount;
+    const total = itemsTotal(items) - extras.discount;
     if (total < order.paid) throw new Problem(409, 'below_paid', { paid: order.paid, id: order.id });
     return db.tx(() => {
       const customerId = customerIdFor(d, customer);
-      db.updateOrder(order.id, { customerId, dueDate: d.dueDate || null, items });
+      db.updateOrder(order.id, { customerId, dueDate: d.dueDate || null, items, ...(Array.isArray(d.sheet) ? { sheet: d.sheet } : {}) });
       db.setOrderExtras(order.id, extras);
       db.setTailor(order.id, extras.tailorId);
       db.log('order.edit', {
@@ -532,7 +768,7 @@ function commit(body) {
     if (!p) throw new Problem(400, 'missing', { fields: ['photo'] });
     return db.tx(() => {
       db.deletePhoto(p.id);
-      rmSync(path.join(db.photoDir, path.basename(p.file)), { force: true });
+      rmSync(path.join(db.photoDir(), path.basename(p.file)), { force: true });
       db.log('order.photo', { orderId: p.orderId, removed: p.file }, p.orderId);
       return { key: 'rPhotoRemoved', params: { id: p.orderId } };
     });
@@ -563,6 +799,90 @@ function commit(body) {
       db.setPrice(s.id, price);
       db.log('price.set', { serviceId: s.id, from: s.price, to: price });
       return { key: 'rPrice', params: { name: s.name_en, key: s.key, price } };
+    });
+  }
+
+  // A customer on their own, before any order: name, phone, address, a note.
+  if (d.intent === 'add_customer' || d.intent === 'edit_customer') {
+    const tidy = (v, max) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    const phoneOf = (v) => String(v ?? '').replace(/[^\d+ ]/g, '').trim().slice(0, 15);
+    const old = d.intent === 'edit_customer' ? db.listCustomers().find((c) => c.id === int(d.customerId)) : null;
+    if (d.intent === 'edit_customer' && !old) throw new Problem(400, 'missing', { fields: ['customer'] });
+    const next = {
+      name: d.name === undefined && old ? old.name : tidy(d.name, 80),
+      phone: d.phone === undefined && old ? old.phone : phoneOf(d.phone),
+      address: d.address === undefined && old ? old.address : tidy(d.address, 200),
+      notes: d.notes === undefined && old ? old.notes : tidy(d.notes, 300),
+    };
+    if ([...next.name].length < 2 || !/\p{L}/u.test(next.name)) throw new Problem(400, 'missing', { fields: ['customer'] });
+    return db.tx(() => {
+      if (old) {
+        db.updateCustomer(old.id, next);
+        db.log('customer.edit', { customerId: old.id, before: { name: old.name, phone: old.phone, address: old.address, notes: old.notes }, after: next });
+        return { key: 'rCustomerEdited', params: { name: next.name, id: old.id } };
+      }
+      const id = db.createCustomer(next.name, next.phone, next.address, next.notes);
+      db.log('customer.add', { customerId: id, ...next });
+      return { key: 'rCustomerAdded', params: { name: next.name, id } };
+    });
+  }
+
+  // The owner's own item, at the owner's own price. From then on it is said, sold and billed like any other.
+  if (d.intent === 'add_service') {
+    const name = ownItemName(d.name);
+    const price = money(d.price);
+    if (!name) missing.push('itemName');
+    if (!(price > 0)) missing.push('price');
+    if (missing.length) throw new Problem(400, 'missing', { fields: missing });
+    const services = db.listServices();
+    // The unit in brackets ("Ragi (kg)") says how it is sold; it is not part of what it is called. The item
+    // is asked for, and looked for on the list, by the name alone: "half kg ragi".
+    const toks = tokenize(baseName(name));
+    const same = toks.join(' ');
+    const taken = services.find((s) => [s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn].some((n) => normalize(n) === normalize(name) || normalize(baseName(n)) === same)
+      || findKw(toks, prepare(s.keywords)).some((h) => h.i === 0 && h.n === toks.length));
+    // An item taken off the list earlier comes back, at the price now given
+    if (taken?.hidden) {
+      return db.tx(() => {
+        db.setHidden(taken.id, false);
+        db.setPrice(taken.id, price);
+        db.log('item.restore', { serviceId: taken.id, name: taken.name_en, price });
+        return { key: 'rItemAdded', params: { name: taken.name_en, key: taken.key, price } };
+      });
+    }
+    if (taken) throw new Problem(409, 'item_exists', { name: taken.key.startsWith(db.OWN_ITEM) ? taken.name_en : name });
+    if (services.filter((s) => s.key.startsWith(db.OWN_ITEM)).length >= OWN_MAX) throw new Problem(400, 'too_many_items');
+    return db.tx(() => {
+      const id = db.addService(name, price, [same]);
+      db.log('item.add', { serviceId: id, name, price });
+      return { key: 'rItemAdded', params: { name, price } };
+    });
+  }
+
+  if (d.intent === 'remove_service') {
+    // One item or several chosen together. An own item no order has is deleted; anything else is only
+    // taken off the list, so old orders keep their lines and it can be put back.
+    const ids = new Set((Array.isArray(d.serviceIds) ? d.serviceIds.slice(0, 500) : [d.serviceId]).map(int));
+    const all = db.listServices();
+    const gone = all.filter((s) => ids.has(s.id) && !s.hidden);
+    if (!gone.length) throw new Problem(400, 'missing', { fields: ['items'] });
+    if (all.filter((s) => !s.hidden).length - gone.length < 1) throw new Problem(409, 'last_item');
+    return db.tx(() => {
+      for (const s of gone) {
+        if (s.key.startsWith(db.OWN_ITEM) && !db.serviceInUse(s)) db.removeService(s.id); else db.setHidden(s.id, true);
+        db.log('item.remove', { serviceId: s.id, name: s.name_en, price: s.price });
+      }
+      return gone.length === 1 ? { key: 'rItemRemoved', params: { name: gone[0].name_en, key: gone[0].key } } : { key: 'rItemsRemoved', params: { n: gone.length } };
+    });
+  }
+
+  if (d.intent === 'restore_service') {
+    const s = db.listServices().find((x) => x.id === int(d.serviceId) && x.hidden);
+    if (!s) throw new Problem(400, 'missing', { fields: ['items'] });
+    return db.tx(() => {
+      db.setHidden(s.id, false);
+      db.log('item.restore', { serviceId: s.id, name: s.name_en, price: s.price });
+      return { key: 'rItemRestored', params: { name: s.name_en, key: s.key } };
     });
   }
 
@@ -644,7 +964,7 @@ async function serveStatic(req, res) {
   try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return send(res, 404, { error: 'not_found' }); }
   // Order photos live beside the database, not in public/.
   const photo = rel.startsWith('/photos/');
-  const root = photo ? db.photoDir : PUBLIC;
+  const root = photo ? db.photoDir() : PUBLIC;
   const file = path.normalize(path.join(root, photo ? rel.slice('/photos'.length) : rel));
   if (!file.startsWith(root + path.sep)) return send(res, 404, { error: 'not_found' });
   try {
@@ -658,7 +978,7 @@ async function serveStatic(req, res) {
 
 const routes = {
   'GET /api/state': () => state(),
-  'GET /api/health': () => ({ ok: true, ...state().features }),
+  'GET /api/health': () => ({ ok: true, ...features() }),
   'POST /api/tts': async (req) => {
     const body = await json(req);
     const text = String(body?.text ?? '').trim().slice(0, 500);
@@ -677,6 +997,40 @@ const routes = {
     if (OWNER_ONLY.has(body.draft?.intent)) requireOwner(req);
     return { reply: commit(body), ...state() };
   },
+  // The assistant: one turn of the conversation. What it prepares is saved only after a yes,
+  // through the same commit as every other save, with the owner PIN where a save needs it.
+  'POST /api/agent': async (req, url, res) => {
+    const body = await json(req);
+    const turn = (onStep) => converse({
+      key: talkKey(req), text: body?.text, answer: ['yes', 'no'].includes(body?.answer) ? body.answer : undefined,
+      lang: SHEET_LANGS.includes(body?.lang) ? body.lang : 'en', day: today(body), shopName: SINGLE ? '' : db.currentShop().owner?.shopName ?? '',
+      commit: (draft) => commit({ draft, today: body?.today }),
+      guard: (drafts) => { if (drafts.some((d) => OWNER_ONLY.has(d.intent))) requireOwner(req); },
+      saysAnOrder: (text, lang) => saysAnOrder(text, lang, today(body)),
+      onStep,
+    });
+    const whole = (out) => ({ ...out, ...(out.saved ? { state: state() } : {}) });
+    if (body?.stream !== true) return whole(await turn());
+    // The page asked to be told each step as it happens: one JSON object to a line, the answer last.
+    // Nothing is written until there is a first step, so a turn refused at once is an ordinary error.
+    let begun = false;
+    const line = (o) => {
+      if (!begun) { begun = true; res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', ...SECURITY }); }
+      res.write(`${JSON.stringify(o)}\n`);
+    };
+    try {
+      const out = await turn((step) => line({ step }));
+      line({ done: whole(out) });
+    } catch (e) {
+      if (!begun) throw e;
+      const known = e instanceof Problem || e.expose === true;
+      if (!known) console.error(e);
+      line({ error: { status: known ? e.status : 500, error: known ? e.code : 'server_error', message: known ? e.message : undefined, ...(known ? e.extra : {}) } });
+    }
+    res.end();
+    return undefined;
+  },
+  'POST /api/agent/reset': async (req) => { await json(req); forgetTalk(talkKey(req)); return { ok: true }; },
   'POST /api/reset': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
   'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
@@ -688,7 +1042,7 @@ const routes = {
     const image = await readBody(req, 4e6);
     if (!image.length) throw new Problem(400, 'missing', { fields: ['photo'] });
     const file = `${order.id}-${Date.now()}-${randomBytes(4).toString('hex')}${ext}`;
-    await writeFile(path.join(db.photoDir, file), image);
+    await writeFile(path.join(db.photoDir(), file), image);
     db.tx(() => {
       db.addPhoto(order.id, file, db.localToday());
       db.log('order.photo', { orderId: order.id, added: file }, order.id);
@@ -697,10 +1051,10 @@ const routes = {
   },
   'GET /api/backup': (req, url, res) => {
     requireOwner(req);
-    const body = JSON.stringify({ app: 'TailorHelp', version: 1, savedAt: new Date().toISOString(), data: db.dump() });
+    const body = JSON.stringify({ app: 'VyapariHelp', version: 1, savedAt: new Date().toISOString(), data: db.dump() });
     res.writeHead(200, {
       'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY,
-      'content-disposition': `attachment; filename="tailorhelp-backup-${db.localToday()}.json"`,
+      'content-disposition': `attachment; filename="vyaparihelp-backup-${db.localToday()}.json"`,
     });
     res.end(body);
   },
@@ -714,7 +1068,7 @@ const routes = {
       throw new Problem(400, 'bad_json');
     }
     const data = backup?.data;
-    if (backup?.app !== 'TailorHelp' || !data || !Array.isArray(data.services) || !data.services.length || !Array.isArray(data.customers) || !Array.isArray(data.orders)) throw new Problem(400, 'not_a_backup');
+    if (!['VyapariHelp', 'TailorHelp'].includes(backup?.app) || !data || !Array.isArray(data.services) || !data.services.length || !Array.isArray(data.customers) || !Array.isArray(data.orders)) throw new Problem(400, 'not_a_backup');
     try { db.tx(() => db.load(data)); } catch { throw new Problem(400, 'not_a_backup'); }
     db.prunePhotoFiles();
     db.log('backup.restore', { savedAt: backup.savedAt ?? null });
@@ -726,22 +1080,111 @@ const routes = {
     const audio = await readBody(req, 15e6);
     const lang = url.searchParams.get('lang');
     if (url.searchParams.get('engine') === 'sarvam') {
-      const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().map((s) => s.name_en)];
+      const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)];
       return { text: await transcribeSarvam(audio, type, lang, hints) };
     }
     return { text: await transcribe(audio, type, lang) };
   },
 };
 
+// ---------------------------------------------------------------- owners and sign-in
+const COOKIE = 'th_session';
+// A conversation with the assistant belongs to one signed-in browser in one shop.
+const talkKey = (req) => (SINGLE ? 'single' : `${cookieOf(req)}|${db.currentShop().owner?.shopId ?? db.currentShop().owner?.shopName ?? ''}`);
+const cookieOf = (req) => String(req.headers.cookie ?? '').split(';').map((c) => c.trim().split('='))
+  .find(([k]) => k === COOKIE)?.[1] ?? '';
+// HttpOnly: the page's own scripts cannot read it. SameSite=Lax: another site cannot send it with a POST.
+const setCookie = (req, res, token, seconds) => res.setHeader('set-cookie',
+  `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+// Behind a host's proxy the caller is the last address the proxy added; on its own, the socket's.
+const callerOf = (req) => String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean).at(-1) ?? req.socket.remoteAddress ?? '';
+
+function signedOwner(req) {
+  if (SINGLE) throw new Problem(400, 'single_shop');
+  const owner = accounts.ownerFor(cookieOf(req));
+  if (!owner) throw new Problem(401, 'signin_needed');
+  return owner;
+}
+const shopList = (owner) => accounts.listShops(owner.id).map((s) => {
+  const b = publicBusiness(businessOf(s.business));
+  return { id: s.id, name: s.name, business: s.business, icon: b.icon, kind: b.name, current: s.id === owner.shopId };
+});
+
+// Reached without a shop being open: the list of businesses, signing up, in and out, and the owner's own shops.
+const open = {
+  'GET /api/businesses': () => ({ businesses: BUSINESSES.map(publicBusiness), single: SINGLE }),
+  'GET /api/me': (req) => {
+    const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
+    return {
+      single: SINGLE, signedIn: SINGLE || Boolean(owner), phone: owner?.phone ?? null,
+      shop: owner ? { name: owner.shopName, business: owner.business } : null, shops: owner ? shopList(owner) : [],
+    };
+  },
+  // The businesses under the signed-in owner's mobile number: list them, add one, open another.
+  'GET /api/shops': (req) => ({ shops: shopList(signedOwner(req)) }),
+  'POST /api/shops': async (req) => {
+    signedOwner(req);
+    const body = await json(req);
+    const owner = accounts.addShop(cookieOf(req), { shopName: body.shopName, business: body.business, demo: body.demo !== false });
+    db.shopOf(owner); // its own database, with its price list, is made now
+    return { ok: true, shop: { id: owner.shopId, name: owner.shopName, business: owner.business }, shops: shopList(owner) };
+  },
+  'POST /api/shops/switch': async (req) => {
+    signedOwner(req);
+    const body = await json(req);
+    const owner = accounts.switchShop(cookieOf(req), body.id);
+    return { ok: true, shop: { id: owner.shopId, name: owner.shopName, business: owner.business }, shops: shopList(owner) };
+  },
+  'POST /api/signup': async (req, url, res) => {
+    if (SINGLE) throw new Problem(400, 'single_shop');
+    const body = await json(req);
+    const { owner, token } = accounts.signUp({ phone: body.phone, pin: body.pin, shopName: body.shopName, business: body.business, demo: body.demo !== false }, callerOf(req));
+    db.shopOf(owner); // the shop's own database, with its price list, is made now
+    setCookie(req, res, token, accounts.SESSION_SECONDS);
+    return { ok: true, shop: { name: owner.shopName, business: owner.business } };
+  },
+  'POST /api/signin': async (req, url, res) => {
+    if (SINGLE) throw new Problem(400, 'single_shop');
+    const body = await json(req);
+    const { owner, token } = accounts.signIn({ phone: body.phone, pin: body.pin }, callerOf(req));
+    setCookie(req, res, token, accounts.SESSION_SECONDS);
+    return { ok: true, shop: { name: owner.shopName, business: owner.business } };
+  },
+  'POST /api/signout': async (req, url, res) => {
+    await json(req);
+    accounts.signOut(cookieOf(req));
+    setCookie(req, res, '', 0);
+    return { ok: true };
+  },
+};
+const redirect = (res, to) => { res.writeHead(302, { location: to, 'cache-control': 'no-store', ...SECURITY }); res.end(); };
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
-    const route = routes[`${req.method} ${url.pathname}`];
-    if (!route) return url.pathname.startsWith('/api/') ? send(res, 404, { error: 'not_found' }) : await serveStatic(req, res);
+    const key = `${req.method} ${url.pathname}`;
     // Another website open in the same browser must not be able to change the shop's data.
     if (req.method === 'POST' && req.headers['sec-fetch-site'] === 'cross-site') throw new Problem(403, 'cross_site');
-    const out = await route(req, url, res);
-    if (!res.headersSent) send(res, 200, out); // a download writes its own answer
+    if (open[key]) return send(res, 200, await open[key](req, url, res));
+    if (key === 'GET /api/health') return send(res, 200, routes[key]());
+    const home = url.pathname === '/' || url.pathname === '/index.html';
+    const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
+    if (SINGLE && url.pathname === '/welcome.html') return redirect(res, '/');
+    if (!SINGLE && !owner) {
+      // Nobody is signed in: the shop's data and photos are closed, and the app's door is the welcome page.
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/photos/')) throw new Problem(401, 'signin_needed');
+      if (home) return redirect(res, '/welcome.html');
+      return await serveStatic(req, res);
+    }
+    const work = async () => {
+      const route = routes[key];
+      if (!route) return url.pathname.startsWith('/api/') ? send(res, 404, { error: 'not_found' }) : serveStatic(req, res);
+      const out = await route(req, url, res);
+      if (!res.headersSent) send(res, 200, out); // a download writes its own answer
+      return undefined;
+    };
+    // Everything from here on happens inside this owner's shop, and can reach no other.
+    await (SINGLE ? work() : db.inShop(db.shopOf(owner), work));
   } catch (e) {
     // Only our own errors are shown as they are; anything else is logged and reported plainly.
     const known = e instanceof Problem || e.expose === true;
@@ -754,11 +1197,15 @@ const server = http.createServer(async (req, res) => {
 // OWNER_PIN (4 to 6 digits) sets the owner PIN at start when none is set yet, so on a public demo
 // link the first visitor cannot pick a PIN and lock everyone else out of prices, edits and reset.
 const startPin = String(process.env.OWNER_PIN ?? '').trim();
-if (/^\d{4,6}$/.test(startPin) && !db.getSetting('owner_pin')) db.setSetting('owner_pin', hashPin(startPin));
-else if (startPin && !/^\d{4,6}$/.test(startPin)) console.warn('OWNER_PIN must be 4 to 6 digits; ignored.');
+if (SINGLE) {
+  db.listServices(); // opens the shop now, so a problem with its file shows at start and not at the first visit
+  if (/^\d{4,6}$/.test(startPin) && !db.getSetting('owner_pin')) db.setSetting('owner_pin', hashPin(startPin));
+  else if (startPin && !/^\d{4,6}$/.test(startPin)) console.warn('OWNER_PIN must be 4 to 6 digits; ignored.');
+}
 
 server.listen(PORT, () => {
-  console.log(`TailorHelp is running on http://localhost:${PORT}`);
+  console.log(`VyapariHelp is running on http://localhost:${PORT}`);
+  console.log(`  shops:                  ${SINGLE ? 'one shop, no sign-in (SINGLE_SHOP=1)' : 'each owner signs in to a shop of their own'}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   const counterAi = aiProvider();
   console.log(`  counter AI:             ${counterAi ? `on (${counterAi.kind}: ${counterAi.model})` : 'not set, rules only'}`);

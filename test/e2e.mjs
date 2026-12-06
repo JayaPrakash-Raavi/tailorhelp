@@ -1,4 +1,4 @@
-// End-to-end check of TailorHelp's server, run the way the Docker image runs it:
+// End-to-end check of VyapariHelp's server, run the way the Docker image runs it:
 // a fresh data folder, production mode, India time. Starts the server, calls every API route.
 // Usage: npm run test:e2e   (or: node test/e2e.mjs [appDir] [port])
 import { spawn, execFileSync } from 'node:child_process';
@@ -15,7 +15,7 @@ let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${extra}`); } };
 
 const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-  cwd: appDir, env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '' },
+  cwd: appDir, env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', SARVAM_API_KEY: '' },
 });
 let log = '';
 child.stdout.on('data', (d) => { log += d; });
@@ -52,13 +52,14 @@ try {
   const health = JSON.parse((await get('/api/health')).body);
   ok(health.ok === true && health.localSpeech === false && health.localAi === false && health.sarvam === false, 'health body', JSON.stringify(health));
   const st = JSON.parse((await get('/api/state')).body);
-  ok(st.services.length === 16 && st.services.filter((s) => s.wear === 'men').length === 7 && st.customers.length === 8 && st.orders.length === 6 && st.measurements.length === 2, 'seeded state (with menswear)', JSON.stringify({ s: st.services.length, c: st.customers.length, o: st.orders.length, m: st.measurements.length }));
+  ok(st.services.length === 18 && st.services.filter((s) => s.wear === 'men').length === 7 && st.customers.length === 8 && st.orders.length === 6 && st.measurements.length === 2, 'seeded state (with menswear)', JSON.stringify({ s: st.services.length, c: st.customers.length, o: st.orders.length, m: st.measurements.length }));
   const SEED = { orders: st.orders.length, customers: st.customers.length };
   ok(st.services.every((s) => !('keywords' in s)), 'keywords hidden from state');
 
   // Every on-screen example in every language gives the expected kind of draft
   const { EXAMPLES } = await import(new URL(`file:///${path.resolve(appDir, 'public/i18n.js').replace(/\\/g, '/')}`));
   const expected = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order', 'new_order'];
+  const DRESS = { en: 'Dress', te: 'డ్రెస్', hi: 'ड्रेस', ta: 'டிரஸ்', kn: 'ಡ್ರೆಸ್' };
   for (const [lang, list] of Object.entries(EXAMPLES)) {
     for (const [i, text] of list.entries()) {
       const r = await post('/api/parse', { text, lang });
@@ -70,7 +71,9 @@ try {
         ok(blouse?.qty === 2 && d.items.some((x) => x.key === 'zigzag') && d.advance === 300 && d.dueDate, `example ${lang}#0 fields`, JSON.stringify(d));
       }
       // A long dictation: one order, its measurements and notes grouped by dress
-      if (i === 7) ok(d.items?.[0]?.qty === 2 && d.sheet?.filter((f) => f.category === 'Dress 1').length === 4 && d.sheet?.filter((f) => f.category === 'Dress 2').length === 2 && d.sheet.some((f) => f.isNote), `example ${lang}#7 sheet`, JSON.stringify(d.sheet));
+      if (i === 7) ok(d.items?.[0]?.qty === 2 && d.sheet?.filter((f) => f.category === `${DRESS[lang]} 1`).length === 4 && d.sheet?.filter((f) => f.category === `${DRESS[lang]} 2`).length === 2 && d.sheet.some((f) => f.isNote && f.value)
+        // the whole sheet is in the language of the screen it was said on: no English left in a Telugu, Hindi or Tamil sheet
+        && (lang === 'en' || !d.sheet.some((f) => /[a-z]/i.test(`${f.category}${f.label}${f.value}`))), `example ${lang}#7 sheet`, JSON.stringify(d.sheet));
       if (i === 1) ok(d.customer?.name === 'Priya Reddy' && d.values.chest === 34 && d.values.waist === 30 && d.garment === 'blouse', `example ${lang}#1 fields`, JSON.stringify(d));
       if (i === 2) ok(d.customer?.name === 'Fatima Begum' && d.amount === 500 && d.method === 'upi', `example ${lang}#2 fields`, JSON.stringify(d));
       if (i === 3) ok(d.orderId === 2 && d.status === 'delivered', `example ${lang}#3 fields`, JSON.stringify(d));
@@ -343,7 +346,7 @@ try {
   // Backup and restore bring everything back
   x = await fetch(`${BASE}/api/backup`, { headers: { 'x-owner-pin': '4321' } });
   const backupText = await x.text();
-  ok(x.status === 200 && /attachment; filename="tailorhelp-backup-\d{4}-\d{2}-\d{2}\.json"/.test(x.headers.get('content-disposition')), 'backup downloads as a file');
+  ok(x.status === 200 && /attachment; filename="vyaparihelp-backup-\d{4}-\d{2}-\d{2}\.json"/.test(x.headers.get('content-disposition')), 'backup downloads as a file');
   const before5 = JSON.parse((await get('/api/state')).body);
   await pinPost('/api/reset', {}, '4321');
   ok(JSON.parse((await get('/api/state')).body).orders.length === SEED.orders, 'reset with the PIN works');
@@ -360,7 +363,7 @@ try {
   bk.data.photos = [{ id: 99, order_id: bk.data.orders[0].id, file: '../decoy.txt', taken_on: '2026-01-01' }];
   x = await fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(bk) });
   ok(x.status === 400, 'a backup with a bad photo file name is refused', String(x.status));
-  x = await fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'TailorHelp', data: { services: [], customers: [], orders: [] } }) });
+  x = await fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'VyapariHelp', data: { services: [], customers: [], orders: [] } }) });
   ok(x.status === 400, 'an empty backup is refused', String(x.status));
 
 

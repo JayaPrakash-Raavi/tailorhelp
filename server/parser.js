@@ -1,14 +1,17 @@
 // One spoken sentence in, one draft out. The draft is never saved here: the counter
 // checks it on screen first. Works the same for English, Hindi, Telugu, Tamil and mixes.
 import {
-  KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, ORDER_VERBS, CORRECTIONS, AMEND_FILLERS, ADD_WORDS, REMOVE_BEFORE, REMOVE_AFTER,
+  KEYWORDS, MEASURE_FIELDS, NAME_FILLERS, NOT_NAMES, ORDER_VERBS, CORRECTIONS, AMEND_FILLERS, ADD_WORDS, REMOVE_BEFORE, REMOVE_AFTER, NUMBER_WORDS,
 } from './lexicon.js';
 import {
   tokenize, groupNumbers, findKw, prepare, findDate, canon, similarity, isNum, mark, normalize, addDays, stripNukta,
 } from './text.js';
+import { readQuantities, quantityWords, bareQuantity, isUnitSaid } from './quantity.js';
+import { unitOf, cleanQty, partly } from '../public/units.js';
 
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
 const FILLERS = new Set(NAME_FILLERS.map(normalize));
+const NOT_A_NAME = new Set(NOT_NAMES.map(normalize));
 // Word sequences matched whole (no stems), longest first; seqAt gives the length of the one starting at tokens[i], or 0.
 // Hindi with or without the nukta dot is the same word here.
 const seqs = (words) => words.map((w) => stripNukta(normalize(w)).split(' ')).filter((s) => s[0]).sort((a, b) => b.length - a.length);
@@ -24,12 +27,12 @@ const NAV_GLUE = new Set(['page', 'screen', 'the', 'me', 'my', 'list', 'all', 't
   'वाले', 'lo', 'లో', 'la', 'ல'].map(normalize));
 const ORDER_VERB = new Set(ORDER_VERBS.map(normalize));
 // Words that mark the customer's name: "for Sarita", "named Sarita", "Sarita ke liye", "Sarita kosam", "சரிதாவுக்காக".
-const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు'].map(normalize));
-const NAME_CUE_AFTER = seqs(['ke liye', 'ki liye', 'के लिए', 'kosam', 'kosame', 'కోసం', 'க்காக', 'kaaga', 'ku', 'ki', 'కి', 'కు']);
-const NEW_WORDS = new Set(['new', 'naya', 'nayi', 'नया', 'नई', 'नयी', 'కొత్త', 'kotha', 'kottha', 'புது', 'புதிய', 'pudhu', 'puthu'].map(normalize));
+const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు', 'ಹೆಸರು', 'hesaru'].map(normalize));
+const NAME_CUE_AFTER = seqs(['ke liye', 'ki liye', 'के लिए', 'kosam', 'kosame', 'కోసం', 'க்காக', 'kaaga', 'ku', 'ki', 'కి', 'కు', 'ಗಾಗಿ', 'ಗೆ']);
+const NEW_WORDS = new Set(['new', 'naya', 'nayi', 'नया', 'नई', 'नयी', 'కొత్త', 'kotha', 'kottha', 'புது', 'புதிய', 'pudhu', 'puthu', 'ಹೊಸ', 'hosa'].map(normalize));
 // Cloth a customer hands in. Not on the price list (a saree's work is fall, pico, ...), so its count is not money.
 const CLOTH = prepare(['saree', 'sarees', 'sari', 'saris', 'cheera', 'cheeralu', 'చీర', 'साड़ी', 'साडी', 'साड़ियां', 'சேலை', 'புடவை',
-  'cloth', 'kapda', 'kapde', 'कपड़ा', 'कपड़े', 'బట్ట', 'துணி']);
+  'cloth', 'kapda', 'kapde', 'कपड़ा', 'कपड़े', 'బట్ట', 'துணி', 'ಸೀರೆ', 'ಬಟ್ಟೆ']);
 // Words that may sit between a measurement field and its number: "chest is 34", "लंबाई की 15", "waist inch 30"
 const MEASURE_GLUE = new Set(['inch', 'inches', 'in', 'cm', 'is', 'ka', 'ki', 'ke', 'ku', 'का', 'की', 'के', 'కి', 'size']);
 
@@ -49,7 +52,8 @@ function numberNear(tokens, hit, used, ahead = 3, behind = 2, skip = () => false
 // and people add a respectful "ji" or "garu". Only these known endings are taken off: anything
 // else has to match the name itself, so "Meenakshi" is never read as "Meena".
 const NAME_ENDINGS = ['గారికి', 'గారు', 'కి', 'కు', 'ది', 'ను', 'ని', 'తో',
-  'வுக்கு', 'க்கு', 'வோட', 'வின்', 'கிட்ட', 'டம்', 'जी', 'ji', 'garu'];
+  'வுக்கு', 'க்கு', 'வோட', 'வின்', 'கிட்ட', 'டம்', 'जी', 'ji', 'garu',
+  'ಅವರಿಗೆ', 'ಅವರು', 'ಅವರ', 'ನಿಗೆ', 'ಳಿಗೆ', 'ಗೆ']; // Kannada: ಲಕ್ಷ್ಮಿಗೆ "for Lakshmi", ರಮೇಶನಿಗೆ, ಮೀನಾಳಿಗೆ
 const MATCH = 0.85; // how alike two names must sound, 0 to 1
 const SURE = 0.95; // below this the draft shows what was heard, so staff can check
 
@@ -96,7 +100,7 @@ function matchCustomer(tokens, customers, skip) {
   return { customer: null, candidates: top.map((x) => x.c), at: top[0].at, best: top[0].best };
 }
 
-function findItems(tokens, services, used) {
+function findItems(tokens, services, used, opts = {}) {
   const all = [];
   for (const s of services) for (const hit of findKw(tokens, prepare(s.keywords))) all.push({ s, hit });
   all.sort((a, b) => a.hit.i - b.hit.i || b.hit.n - a.hit.n);
@@ -106,6 +110,8 @@ function findItems(tokens, services, used) {
     mark(used, x.hit);
     found.push(x);
   }
+  // "half kg sugar", "250 grams dal", "petrol for 500 rupees": worked out in the item's own unit
+  readQuantities(tokens, found, used, opts);
   // Hindi and Telugu often put the count after the item: "blouse do, kurta teen". The style is decided
   // once per sentence: if the first item has a number right after it and none before it, every item's
   // count is the number after it. When the last item has no number after it ("blouse 2 kurti"), the
@@ -119,6 +125,7 @@ function findItems(tokens, services, used) {
   const numberBefore = first && first.hit.i > 0 && !used.has(first.hit.i - 1) && isNum(tokens[first.hit.i - 1]);
   if (first && !numberBefore && countAfter(first) >= 0 && countAfter(found.at(-1)) >= 0) {
     for (const x of found) {
+      if (x.fixed) continue;
       const j = countAfter(x);
       if (j >= 0) { x.qty = Number(tokens[j]); used.add(j); }
     }
@@ -126,6 +133,7 @@ function findItems(tokens, services, used) {
   }
   const itemAt = new Set(found.map((x) => x.hit.i));
   for (const x of found) {
+    if (x.fixed) continue;
     const { hit } = x;
     // A number just before the item is its quantity: "two blouses", "రెండు బ్లౌజులు". One or two words
     // further back it has to be small, so a price or an amount is never taken for a quantity.
@@ -212,8 +220,9 @@ const HAND_OVER = ['give it to', 'give this to', 'give that to', 'hand it to', '
 const TAILOR_AFTER = seqs(['will stitch', 'will sew', 'will do it', 'stitches', 'ko do', 'ko de', 'ko dena', 'ko de do', 'ko dedo',
   'को दो', 'को दे', 'को देना', 'को दे दो', 'silega', 'silegi', 'सिलेगा', 'सिलेगी',
   'ఇవ్వండి', 'ఇవ్వు', 'కి ఇవ్వండి', 'కు ఇవ్వండి', 'కుడతాడు', 'కుడుతుంది',
-  'கொடு', 'கொடுங்க', 'க்கு கொடு', 'க்கு கொடுங்க', 'தைப்பார்', 'தைப்பாங்க']);
-const TAILOR_BEFORE = seqs(['tailor', 'darzi', 'karigar', 'दर्जी', 'कारीगर', 'assign to', 'give to', 'టైలర్', 'டெய்லர்', ...HAND_OVER]);
+  'கொடு', 'கொடுங்க', 'க்கு கொடு', 'க்கு கொடுங்க', 'தைப்பார்', 'தைப்பாங்க',
+  'ಕೊಡಿ', 'ಕೊಡು', 'ಗೆ ಕೊಡಿ', 'ಹೊಲಿಯುತ್ತಾರೆ', 'ಹೊಲಿಯುತ್ತಾನೆ', 'ಹೊಲಿಯುತ್ತಾಳೆ']);
+const TAILOR_BEFORE = seqs(['tailor', 'darzi', 'karigar', 'दर्जी', 'कारीगर', 'assign to', 'give to', 'టైలర్', 'டெய்லர்', 'ಟೈಲರ್', ...HAND_OVER]);
 // "give it to Salma": handing the work over. The name after it is never the customer, even when unknown.
 const HAND_OVER_SEQS = seqs(HAND_OVER);
 
@@ -270,10 +279,10 @@ function read(raw, { customers = [], services = [], tailors = [] } = {}) {
 }
 
 // "give 50 less", "50 discount", "50 kam karo", "50 తగ్గించండి", "650 final", "make it 650", "650 mein kar do".
-const PRICE_WORDS = new Set(['price', 'rate', 'amount', 'daam', 'dam', 'keemat', 'kimat', 'दाम', 'कीमत', 'रेट', 'ధర', 'రేటు', 'விலை', 'ரேட்']
+const PRICE_WORDS = new Set(['price', 'rate', 'amount', 'daam', 'dam', 'keemat', 'kimat', 'दाम', 'कीमत', 'रेट', 'ధర', 'రేటు', 'விலை', 'ரேட்', 'ಬೆಲೆ', 'ರೇಟ್', 'ರೇಟು', 'ದರ']
   .map(normalize));
 const FINAL_AFTER = seqs(['mein kar do', 'mein karo', 'me kar do', 'mein kar dijiye', 'में कर दो', 'में करो', 'में कर दीजिए',
-  'కి చేయండి', 'కి చెయ్యండి', 'ki cheyandi', 'க்கு பண்ணுங்க', 'க்கு பண்ணு', 'ku pannunga']);
+  'కి చేయండి', 'కి చెయ్యండి', 'ki cheyandi', 'க்கு பண்ணுங்க', 'க்கு பண்ணு', 'ku pannunga', 'ಕ್ಕೆ ಮಾಡಿ', 'ಗೆ ಮಾಡಿ']);
 function readPrice(tokens, used) {
   let discount = null, finalPrice = null;
   const numAt = (j) => (j >= 0 && j < tokens.length && !used.has(j) && isNum(tokens[j]) && Number(tokens[j]) > 0 ? j : -1);
@@ -303,7 +312,7 @@ function readPrice(tokens, used) {
     }
   }
   for (let i = 0; i < tokens.length && finalPrice === null; i++) {
-    if (tokens[i] === 'make' && tokens[i + 1] === 'it' && numAt(i + 2) >= 0) {
+    if (tokens[i] === 'make' && tokens[i + 1] === 'it' && numAt(i + 2) >= 0 && Number(tokens[i + 2]) > SMALL_QTY && !isUnitSaid(tokens[i + 3])) {
       finalPrice = Number(tokens[i + 2]); used.add(i); used.add(i + 1); used.add(i + 2);
     } else if (numAt(i) >= 0 && seqAt(tokens, i + 1, FINAL_AFTER)) {
       const n = seqAt(tokens, i + 1, FINAL_AFTER);
@@ -365,7 +374,23 @@ function tailorAt(t, tailors, customers) {
   return customers.some((c) => sounds(c.name)) ? null : tailors.find((x) => sounds(x.name)) ?? null;
 }
 
-export function parse(raw, ctx) {
+// "top" is a garment only when it is counted ("a top", "two tops", "top 2"). In "top customers" and
+// "top length 15" it is an ordinary word, so for those sentences the price list is read without it.
+const ONE_OF = new Set(['a', 'an', 'ఒక', 'एक', 'ஒரு', 'ಒಂದು']);
+function countedTop(raw, ctx) {
+  const top = ctx?.services?.find((s) => s.key === 'top');
+  if (!top) return ctx;
+  const toks = normalize(unhyphen(raw)).split(' ');
+  const small = (t) => (isNum(t) ? Number(t) : NUMBER_WORDS.get(t)) >= 1 && (isNum(t) ? Number(t) : NUMBER_WORDS.get(t)) <= SMALL_QTY;
+  const counted = findKw(toks, prepare(top.keywords)).some((h) => {
+    const prev = toks[h.i - 1] ?? '';
+    return isNum(prev) || NUMBER_WORDS.has(prev) || ONE_OF.has(prev) || small(toks[h.i + h.n] ?? '');
+  });
+  return counted ? ctx : { ...ctx, services: ctx.services.filter((s) => s !== top) };
+}
+
+export function parse(raw, context) {
+  const ctx = countedTop(raw, context);
   const { customers, services, today } = ctx;
   const tailors = ctx.tailors ?? [];
   const { tokens, tailorName } = read(raw, ctx);
@@ -384,6 +409,7 @@ export function parse(raw, ctx) {
   // "order 12" names an order. "new order", "नया ऑर्डर", "కొత్త ఆర్డర్", "புது ஆர்டர்" starts one, and a
   // number right before an item ("ఆర్డర్ రమ్య రెండు బ్లౌజులు") is that item's count, never an order number.
   const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
+  for (const i of quantityWords(tokens, itemStarts)) keywordTokens.add(i); // "half", "kg", "grams": never a customer's name
   const orderHit = hits('order')[0];
   // "take / book / write an order", "order likho", "ఆర్డర్ రాయండి": asking for an order is a new one too.
   const newOrder = orderHit && (NEW_WORDS.has(tokens[orderHit.i - 1])
@@ -450,8 +476,8 @@ export function parse(raw, ctx) {
   // "best customers", "orders in hand", "trials today". Never with items or loose numbers, which are instructions.
   const plain = !freeNumber() && !itemStarts.size && !paidWord && !method;
   // A stage word asked as a question: "ready hua", "రెడీనా", "ரெடியா"
-  // Telugu ending నా (U+0C28 U+0C3E), Tamil ending யா (U+0BAF U+0BBE)
-  const stageAsked = statusHit && (has('askEnding') || /(నా|யா)$/.test(tokens[statusHit.h.i + statusHit.h.n - 1]));
+  // Telugu ending నా (U+0C28 U+0C3E), Tamil ending யா (U+0BAF U+0BBE), Kannada ನಾ or ಯಾ ("ರೆಡಿನಾ", "ರೆಡಿಯಾ")
+  const stageAsked = statusHit && (has('askEnding') || /(నా|யா|ನಾ|ಯಾ)$/.test(tokens[statusHit.h.i + statusHit.h.n - 1]));
   const tailorNamed = has('workWord') ? tokens.map((t) => tailorAt(t, tailors, customers)).find(Boolean) : null;
   const asksMore = has('notPicked') || (has('whereWord') && draft.orderId !== undefined && !statusHit)
     || (named && has('order') && stageAsked && draft.orderId === undefined)
@@ -591,7 +617,8 @@ export function parse(raw, ctx) {
   const advanceHit = hits('advance')[0];
   // A number right before an item is its count, not the advance: "five hundred advance two blouses".
   const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
-  const items = findItems(tokens, services, used);
+  // money a known customer paid is a payment, never a quantity: "Ravi ne 100 rupaye sugar ke diye"
+  const items = findItems(tokens, services, used, { bareMoney: ctx.bareMoney, money: !(paidWord && (draft.customer || draft.orderId)) });
   // "2 చీరలు ఇచ్చారు" (gave 2 sarees): a number right before a cloth word counts cloth handed in, never money.
   // It stays unused, so the card still points it out.
   const clothCount = new Set(findKw(tokens, CLOTH).map((h) => h.i - 1).filter((j) => isNum(tokens[j]) && !used.has(j)));
@@ -609,7 +636,10 @@ export function parse(raw, ctx) {
   }
 
   // a stage change names a stage and no new date or money: "Lakshmi's two blouses are ready"
-  if (statusHit && !dueDate && advance === null && !(paidWord && moneySaid)) {
+  // ("2 blouse stitching" names the item on the price list: its "stitching" is no stage, when a count was said)
+  const stageInItemName = statusHit && items.some((i) => { const sv = i.said && services.find((x) => x.id === i.serviceId || x.key === i.key);
+    return sv && [sv.name_en, sv.name_te, sv.name_hi, sv.name_ta, sv.name_kn].some((n) => n && normalize(n).split(' ').includes(tokens[statusHit.h.i])); });
+  if (statusHit && !stageInItemName && !dueDate && advance === null && !(paidWord && moneySaid)) {
     draft.intent = 'status';
     draft.status = statusHit.s;
     if (!draft.customer && !draft.orderId) draft.missing.push('customer');
@@ -623,7 +653,8 @@ export function parse(raw, ctx) {
 
   // a known customer and a garment, nothing else ("Fatima ka churidar", "Fatima churidar naap"): not
   // enough for a new order. Unknown lets the screen ask instead of saving a guess.
-  if (items.length && named && items.every((i) => i.kind === 'garment' && !i.said) && !dueDate && advance === null
+  // (Only where measurements are taken: in any other shop "Ravi puncture" can only be an order.)
+  if (ctx.measures !== false && items.length && named && items.every((i) => i.kind === 'garment' && !i.said) && !dueDate && advance === null
     && amount === null && !paidWord && !repeat && !priced && !trialDate && !tailorName) {
     return draft;
   }
@@ -648,7 +679,7 @@ export function parse(raw, ctx) {
     if (!draft.customer && !draft.candidates.length) {
       // An unknown name at the start of the sentence becomes a new customer.
       // Fillers and respect words ("umm", "new customer", "Mrs", "అంటే") are skipped, not taken for the name.
-      const free = (t, i) => !keywordTokens.has(i) && !isNum(t) && !isPhone(t) && !used.has(i) && !FILLERS.has(t);
+      const free = (t, i) => !keywordTokens.has(i) && !isNum(t) && !isPhone(t) && !used.has(i) && !FILLERS.has(t) && !NOT_A_NAME.has(t);
       // A name said with a cue wins over the first free word: "order for Sarita", "Sarita ke liye", "Sarita kosam".
       const cued = tokens.findIndex((t, i) => free(t, i) && (NAME_CUE_BEFORE.has(tokens[i - 1]) || seqAt(tokens, i + 1, NAME_CUE_AFTER) > 0));
       const first = cued >= 0 ? cued : tokens.findIndex(free);
@@ -731,7 +762,9 @@ function missingFor(d) {
   return [...new Set([...need, ...keep])];
 }
 
-export function amend(text, draft, ctx) {
+export function amend(text, draft, context) {
+  // A card that already has a top on it keeps the whole price list
+  const ctx = draft?.items?.some((i) => i.key === 'top') ? context : countedTop(text, context);
   // An "edit order" card takes the same corrections as a new order; it keeps its order number.
   if (draft?.intent === 'edit_order') {
     const out = amendCard(text, { ...draft, intent: 'new_order', advance: null }, ctx);
@@ -811,18 +844,24 @@ function amendCard(text, draft, ctx) {
   const advanceHit = hits('advance')[0];
   const itemStarts = new Set(services.flatMap((s) => findKw(tokens, prepare(s.keywords)).map((h) => h.i)));
   const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
-  const items = findItems(tokens, services, used);
+  const fuel = Boolean(ctx.bareMoney) && !paidWord && !method; // "500" on a petrol card is the fill, unless it was paid
+  const items = findItems(tokens, services, used, { bareMoney: fuel });
+  // "half kg", "250 grams" said alone: how much of the one item on the card
+  const onlyItem = order && !items.length && (draft.items ?? []).length === 1 ? services.find((s) => s.id === draft.items[0].serviceId) : null;
+  const bare = onlyItem && advance === null ? bareQuantity(tokens, used, onlyItem, { bareMoney: fuel }) : null;
+  if (bare) for (const j of bare.used) used.add(j);
+  for (const i of quantityWords(tokens, itemStarts)) keywordTokens.add(i);
   const phoneAt = tokens.findIndex((t, i) => !used.has(i) && isPhone(t));
   if (phoneAt >= 0) used.add(phoneAt);
   const numberAt = tokens.findIndex((t, i) => isNum(t) && !used.has(i) && Number(t) > 0);
   const number = numberAt >= 0 ? Number(tokens[numberAt]) : null;
   if (numberAt >= 0) used.add(numberAt);
   // Words the sentence has that are none of the above
-  const leftover = tokens.filter((t, i) => !keywordTokens.has(i) && !used.has(i) && !isNum(t) && !isPhone(t) && !FILLERS.has(t));
+  const leftover = tokens.filter((t, i) => !keywordTokens.has(i) && !used.has(i) && !isNum(t) && !isPhone(t) && !FILLERS.has(t) && !NOT_A_NAME.has(t));
 
   const someoneSaid = Boolean(who.customer || who.candidates.length);
   const sameCustomer = who.customer && who.customer.id === draft.customer?.id;
-  const otherContent = dueDate || items.length || fields.length || advance !== null || number !== null || statusHit
+  const otherContent = dueDate || items.length || fields.length || advance !== null || number !== null || bare || statusHit
     || method || phoneAt >= 0 || orderId !== null || allOwed || paidWord || extra;
   // A different customer with anything else is a new instruction: "Meena paid 500".
   if (someoneSaid && !sameCustomer && otherContent) return null;
@@ -865,10 +904,17 @@ function amendCard(text, draft, ctx) {
       if (have) { if (it.said) have.qty = qty; } else list.push({ serviceId: it.serviceId, key: it.key, kind: it.kind, price: it.price, qty });
     }
     const kept = list.filter((x) => !removeKeys.has(x.key));
+    if (bare && kept.length === 1) kept[0].qty = bare.qty;
     if (number !== null) {
       // A bare number: the count when there is one item and it is small, else the advance
-      if (!items.length && kept.length === 1 && Number.isInteger(number) && number <= SMALL_QTY && advance === null) kept[0].qty = number;
-      else if (advance === null && (d.advance != null || paidWord || number >= MIN_AMOUNT)) set('advance', number);
+      // ("one more", "3 extra": that many on top of what is there)
+      if (!items.length && kept.length === 1 && Number.isInteger(number) && number <= SMALL_QTY && advance === null) kept[0].qty = addWord ? Math.min(MAX_QTY, kept[0].qty + number) : number;
+      // "1.5" for something sold by the kilo or the litre
+      else if (!items.length && kept.length === 1 && !Number.isInteger(number) && advance === null && onlyItem && partly(unitOf(onlyItem.name_en))
+        && Number.isFinite(cleanQty(number, unitOf(onlyItem.name_en)))) kept[0].qty = cleanQty(number, unitOf(onlyItem.name_en));
+      // A number by itself is money paid now only where that is plain: a pay word, a real amount, or an advance
+      // the person gave before. A counter sale's "paid in full" is the app's own, so "three" is never 3 rupees paid.
+      else if (advance === null && !addWord && ((d.advance != null && !d.sale) || paidWord || number >= MIN_AMOUNT)) set('advance', number);
       else return null;
     }
     if (kept.length === 0 && (d.items ?? []).length) return null; // nothing would be left to order

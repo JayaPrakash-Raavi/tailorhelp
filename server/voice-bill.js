@@ -11,7 +11,7 @@ import {
 const UNIT_CM = new Set([
   'cm', 'cms', 'centimeter', 'centimeters', 'centimetre', 'centimetres',
   'సెంటీమీటర్', 'సెంటీమీటర్లు', 'సెంటీమీటరు', 'సెంమీ', 'సెం.మీ', 'సెం',
-  'सेंटीमीटर', 'सेमी', 'சென்டிமீட்டர்', 'செ.மீ',
+  'सेंटीमीटर', 'सेमी', 'सेंमी', 'सें.मी', 'சென்டிமீட்டர்', 'சென்டிமீட்டர்கள்', 'செ.மீ', 'செமீ', 'ಸೆಂಮೀ', 'ಸೆಂ.ಮೀ', 'ಸೆಂಟಿಮೀಟರ್',
 ].map(normalize));
 
 const UNIT_IN = new Set([
@@ -121,18 +121,18 @@ const GENITIVE_MARKERS = new Set([
   "'s", 'of',
 ].map(normalize));
 
-const CASE_MARKERS = new Set([
+export const CASE_MARKERS = new Set([
   // Telugu
   'కి', 'కు', 'లో', 'తో', 'యొక్క', 'దాకా', 'కోసం', 'నుంచి', 'వద్ద', 'అనేది',
   // Hindi
   'के', 'की', 'को', 'का', 'में', 'से', 'लिए', 'तक', 'पर',
   // Tamil
-  'க்கு', 'இல்', 'உக்கு', 'இன்', 'வரை', 'இருந்து',
+  'க்கு', 'இல்', 'ல', 'ல்', 'லே', 'உக்கு', 'இன்', 'வரை', 'இருந்து',
   // English
   'for', 'to', 'in', 'of', 'till', 'from', 'with', 'at', 'is', 'a',
 ].map(normalize));
 
-const META_SECTION_WORDS = new Set([
+export const META_SECTION_WORDS = new Set([
   'measurement', 'measurements', 'details', 'size', 'sizes',
   'కొలత', 'కొలతలు', 'వివరాలు', 'సైజు',
   'नाप', 'विवरण', 'माप', 'साइज',
@@ -172,16 +172,16 @@ const ORDINAL_MAP = {
 };
 
 const GARMENT_PLURALS_MAP = {
-  'dresses': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'dress': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'డ్రెస్సులు': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'డ్రెస్సెస్': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'డ్రెస్': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'ड्रेस': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'ड्रेसेस': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'டிரஸ்': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'டிரஸ்கள்': { key: 'churidar', name: 'Dress stitching', price: 450 },
-  'உடைகள்': { key: 'churidar', name: 'Dress stitching', price: 450 },
+  'dresses': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'dress': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'డ్రెస్సులు': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'డ్రెస్సెస్': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'డ్రెస్': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'ड्रेस': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'ड्रेसेस': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'டிரஸ்': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'டிரஸ்கள்': { key: 'dress', name: 'Dress stitching', price: 450 },
+  'உடைகள்': { key: 'dress', name: 'Dress stitching', price: 450 },
   'blouses': { key: 'blouse', name: 'Blouse stitching', price: 350 },
   'blouse': { key: 'blouse', name: 'Blouse stitching', price: 350 },
   'బ్లౌజులు': { key: 'blouse', name: 'Blouse stitching', price: 350 },
@@ -211,9 +211,43 @@ const GARMENT_PLURALS_MAP = {
   'शर्ट': { key: 'shirt', name: 'Shirt stitching', price: 450 },
   'சட்டைகள்': { key: 'shirt', name: 'Shirt stitching', price: 450 },
   'சட்டை': { key: 'shirt', name: 'Shirt stitching', price: 450 },
+  'tops': { key: 'top', name: 'Top stitching', price: 300 },
+  'top': { key: 'top', name: 'Top stitching', price: 300 },
+  'టాప్': { key: 'top', name: 'Top stitching', price: 300 },
+  'టాప్స్': { key: 'top', name: 'Top stitching', price: 300 },
+  'टॉप': { key: 'top', name: 'Top stitching', price: 300 },
+  'டாப்': { key: 'top', name: 'Top stitching', price: 300 },
 };
 
-const GLUE_WORDS = new Set([
+// The heading a garment gets when its measurements are said one garment at a time ("first blouse", "second dress").
+export const GROUP_NAMES = {
+  dress: 'Dress', 'డ్రెస్': 'Dress', 'ड्रेस': 'Dress', 'டிரஸ்': 'Dress',
+  blouse: 'Blouse', 'బ్లౌజ్': 'Blouse', 'ब्लाउज': 'Blouse', 'பிளவுஸ்': 'Blouse',
+  kurti: 'Kurti', 'కుర్తీ': 'Kurti', 'कुर्ती': 'Kurti',
+  shirt: 'Shirt', 'షర్ట్': 'Shirt', 'शर्ट': 'Shirt',
+  pant: 'Pant', 'ప్యాంట్': 'Pant',
+};
+export const TOP_WORDS = new Set(['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'टॉप', 'டாப்'].map(normalize));
+export const PANT_WORDS = new Set(['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్', 'ಪ್ಯಾಂಟ್', 'ಬಾಟಮ್'].map(normalize));
+
+// Words that describe a part rather than name it: "neck deep" is the neck, and it is deep.
+// A style note is shown as "Neck: (deep)", so the part and how it should be are read apart.
+const DESCRIPTORS = new Set([
+  'deep', 'round', 'boat', 'square', 'sweetheart', 'keyhole', 'mandarin', 'chinese', 'puff', 'mega', 'bell', 'cap',
+  'sleeveless', 'backless', 'umbrella', 'straight', 'plain', 'heavy', 'tight', 'loose', 'high', 'wide', 'narrow', 'long', 'short',
+  'డీప్', 'లోతు', 'లోతుగా', 'రౌండ్', 'బోట్', 'పఫ్', 'స్లీవ్‌లెస్', 'అంబ్రెల్లా', 'స్ట్రెయిట్', 'టైట్', 'లూజ్', 'స్క్వేర్',
+  'गहरा', 'गहरी', 'डीप', 'राउंड', 'बोट', 'पफ', 'स्लीवलेस', 'अम्ब्रेला', 'टाइट', 'लूज़', 'लूज', 'चौकोर',
+  'ஆழமான', 'ஆழம்', 'டீப்', 'ரவுண்ட்', 'போட்', 'பப்', 'ஸ்லீவ்லெஸ்', 'டைட்', 'லூஸ்',
+].map(normalize));
+
+// "Back neck deep" -> the part ("Back neck") and how it should be ("deep"). null when it is not that shape.
+export function splitStyle(words) {
+  const desc = words.filter((w) => DESCRIPTORS.has(normalize(w)));
+  const part = words.filter((w) => !DESCRIPTORS.has(normalize(w)));
+  return desc.length && part.length ? { part, desc } : null;
+}
+
+export const GLUE_WORDS = new Set([
   // Telugu
   'వచ్చేసి', 'వచ్చి', 'వచ్చింది', 'అనేది', 'అని', 'అంటే', 'ఏమో', 'కి', 'కు', 'లో', 'ను', 'ని', 'ది', 'గా',
   'కొరకు', 'కోసం', 'ఉంది', 'ఉన్నది', 'ఉంటది', 'అయింది', 'ఒక', 'oka',
@@ -239,6 +273,10 @@ const GLUE_WORDS = new Set([
   // English
   'is', 'was', 'are', 'be', 'should', 'must', 'have', 'has', 'keep', 'put', 'make', 'do', 'set', 'want', 'need',
   'comes', 'come', 'came', 'equals', 'around', 'about', 'roughly', 'nearly', 'at', 'of', 'the', 'a', 'an', 'for', 'to', 'by', 'on', 'with', 'like', 'as',
+  // the small words of someone thinking aloud: "and", "now it's", "okay", "ah"
+  'and', 'now', 'then', 'so', 'it', 'its', 'it s', 's', 'this', 'that', 'ah', 'uh', 'um', 'hmm', 'ok', 'okay', 'yes', 'well', 'next',
+  'లోకి', 'లోకి వచ్చేసరికి', 'వచ్చేసరికి', 'వచ్చేసరికి', 'తీసుకొని', 'తీసుకుని', 'ఇంకా', 'మరి', 'ఇప్పుడు', 'తర్వాత', 'సరే', 'ఆ',
+  'अब', 'और', 'फिर', 'तो', 'ठीक', 'अच्छा', 'இப்போ', 'அப்புறம்', 'சரி', 'மற்றும்', 'ಈಗ', 'ಮತ್ತೆ', 'ಸರಿ', 'ಮತ್ತು',
   ...NAME_FILLERS.map(normalize),
 ]);
 
@@ -264,7 +302,7 @@ const ORDER_PRE_WORDS = new Set([
   'அடுத்த', 'புதிய', 'புது', 'இன்னொரு',
 ].map(normalize));
 
-const CLAUSE_BREAKERS = new Set([
+export const CLAUSE_BREAKERS = new Set([
   // Telugu
   'వచ్చేసి', 'వచ్చింది', 'అంటే', 'అలాగే', 'మరియు', 'ఇంకా', 'కూడా', 'కాదు', 'కాని',
   // Hindi
@@ -301,6 +339,53 @@ const EXTRA_PART_HINTS = new Set([
   'காலர்', 'கப்', 'பாக்கெட்', 'கை', 'முழங்கை', 'முழங்கால்', 'மணிக்கட்டு', 'இடுப்பு', 'மார்பு', 'நீளம்', 'பிளவுஸ்', 'குர்த்தி', 'சட்டை', 'பேண்ட்',
 ]);
 
+// Kannada, for every list above (kept together so the language can be read and corrected in one place).
+{
+  const kannada = (set, words) => { for (const w of words) set.add(normalize(w)); };
+  kannada(UNIT_CM, ['ಸೆಂಟಿಮೀಟರ್', 'ಸೆಂಟಿಮೀಟರ್‌ಗಳು', 'ಸೆಂಟಿಮೀಟರು', 'ಸೆಂಮೀ', 'ಸೆಂ.ಮೀ', 'ಸೆಂ']);
+  kannada(UNIT_IN, ['ಇಂಚು', 'ಇಂಚುಗಳು', 'ಇಂಚ್', 'ಅಂಗುಲ']);
+  kannada(PHONE_CUES, ['ಫೋನ್', 'ಫೋನು', 'ನಂಬರ್', 'ನಂಬರು', 'ಮೊಬೈಲ್', 'ಸೆಲ್', 'ವಾಟ್ಸಾಪ್']);
+  kannada(INTRO_PRE, ['ಕಸ್ಟಮರ್', 'ಗ್ರಾಹಕ', 'ಹೊಸ', 'ನನ್ನ']);
+  kannada(INTRO_KEYS, ['ಹೆಸರು']);
+  kannada(DATE_CUES, ['ಡೆಲಿವರಿ', 'ರೆಡಿ', 'ತಯಾರ', 'ದಿನಾಂಕ']);
+  kannada(STYLE_MODIFIERS, ['ಬೋಟ್', 'ರೌಂಡ್', 'ಪಫ್', 'ಪೈಪಿಂಗ್', 'ಲೈನಿಂಗ್', 'ಜಿಪ್', 'ಪಾಕೆಟ್', 'ಸ್ಲೀವ್‌ಲೆಸ್', 'ಡೀಪ್', 'ಆಳ',
+    'ಬ್ಯಾಕ್', 'ಫ್ರಂಟ್', 'ಸೈಡ್', 'ಡಿಸೈನ್', 'ಅಂಬ್ರೆಲಾ', 'ಸ್ಟ್ರೈಟ್', 'ಕಾಲರ್', 'ಕುಚ್ಚು', 'ಹಿಂದೆ', 'ಮುಂದೆ', 'ಹಿಂದಿನ', 'ಮುಂದಿನ']);
+  kannada(PRONOUN_FILLERS, ['ಅವನ', 'ಅವಳ', 'ಅವರ', 'ನನ್ನ', 'ನಮ್ಮ', 'ಅದಕ್ಕೆ', 'ಇದಕ್ಕೆ', 'ಅದರ', 'ಇದರ']);
+  kannada(FILLER_QUALIFIERS, ['ಸ್ವಲ್ಪ', 'ಏನಾದರೂ', 'ಕೂಡ', 'ಪ್ಲಸ್']);
+  kannada(REQUIREMENT_VERBS, ['ಇರಬೇಕು', 'ಬೇಕು', 'ಇಡಬೇಕು', 'ಹಾಕಬೇಕು', 'ಮಾಡಬೇಕು', 'ಹಾಕಿ', 'ಇಡಿ', 'ಇರಲಿ']);
+  kannada(EXPLANATION_CUES, ['ಅಂದರೆ', 'andre']);
+  kannada(CASE_MARKERS, ['ಗೆ', 'ಅಲ್ಲಿ', 'ವರೆಗೆ', 'ಗಾಗಿ', 'ಇಂದ']);
+  kannada(META_SECTION_WORDS, ['ಅಳತೆ', 'ಅಳತೆಗಳು', 'ವಿವರ', 'ವಿವರಗಳು', 'ಸೈಜ್']);
+  kannada(TOTAL_QTY_WORDS, ['ಒಟ್ಟು', 'ಟೋಟಲ್']);
+  kannada(NUMBER_ONE_WORDS, ['ಒಂದು']);
+  kannada(ORDER_INTRO_FILLERS, ['ಸರಿ', 'ನಮಸ್ಕಾರ', 'ಹಲೋ']);
+  kannada(ORDER_START_VERBS, ['ತಗೊಳ್ಳಿ', 'ತೆಗೆದುಕೊಳ್ಳಿ', 'ಮಾಡಿ', 'ಮಾಡು', 'ಬರೆಯಿರಿ', 'ಬರೆ', 'ಹಾಕಿ', 'ಶುರು']);
+  Object.assign(ORDINAL_MAP, {
+    'ಮೊದಲ': 1, 'ಮೊದಲನೇ': 1, 'ಮೊದಲನೆಯ': 1, 'ಒಂದನೇ': 1, 'ಫಸ್ಟ್': 1,
+    'ಎರಡನೇ': 2, 'ಎರಡನೆಯ': 2, 'ಸೆಕೆಂಡ್': 2, 'ಮೂರನೇ': 3, 'ಮೂರನೆಯ': 3,
+  });
+  const garment = (words, def) => { for (const w of words) GARMENT_PLURALS_MAP[normalize(w)] = def; };
+  garment(['ಡ್ರೆಸ್', 'ಡ್ರೆಸ್‌ಗಳು', 'ಡ್ರೆಸ್ಸು', 'ಡ್ರೆಸ್ಸುಗಳು'], GARMENT_PLURALS_MAP.dress);
+  garment(['ಬ್ಲೌಸ್', 'ಬ್ಲೌಸ್‌ಗಳು', 'ಬ್ಲೌಸು', 'ಬ್ಲೌಸುಗಳು'], GARMENT_PLURALS_MAP.blouse);
+  garment(['ಸೀರೆ', 'ಸೀರೆಗಳು'], GARMENT_PLURALS_MAP.saree);
+  garment(['ಪ್ಯಾಂಟ್', 'ಪ್ಯಾಂಟ್‌ಗಳು', 'ಪ್ಯಾಂಟು', 'ಪ್ಯಾಂಟುಗಳು'], GARMENT_PLURALS_MAP.pant);
+  garment(['ಶರ್ಟ್', 'ಶರ್ಟ್‌ಗಳು', 'ಶರ್ಟು', 'ಶರ್ಟುಗಳು'], GARMENT_PLURALS_MAP.shirt);
+  garment(['ಟಾಪ್', 'ಟಾಪ್‌ಗಳು'], GARMENT_PLURALS_MAP.top);
+  Object.assign(GROUP_NAMES, { 'ಡ್ರೆಸ್': 'Dress', 'ಬ್ಲೌಸ್': 'Blouse', 'ಕುರ್ತಿ': 'Kurti', 'ಶರ್ಟ್': 'Shirt', 'ಪ್ಯಾಂಟ್': 'Pant' });
+  kannada(TOP_WORDS, ['ಟಾಪ್', 'ಕುರ್ತಾ']);
+  kannada(PANT_WORDS, ['ಪ್ಯಾಂಟ್', 'ಬಾಟಮ್']);
+  kannada(DESCRIPTORS, ['ಡೀಪ್', 'ಆಳ', 'ಆಳವಾಗಿ', 'ರೌಂಡ್', 'ಬೋಟ್', 'ಪಫ್', 'ಸ್ಲೀವ್‌ಲೆಸ್', 'ಅಂಬ್ರೆಲಾ', 'ಸ್ಟ್ರೈಟ್', 'ಟೈಟ್', 'ಲೂಸ್',
+    'ಚೌಕ', 'ಬಿಗಿ', 'ಸಡಿಲ']);
+  kannada(GLUE_WORDS, ['ಅಂದರೆ', 'ಅಂತ', 'ಗೆ', 'ಅಲ್ಲಿ', 'ಆಗಿ', 'ಇದೆ', 'ಇರಬೇಕು', 'ಇರಲಿ', 'ಮಾಡಿ', 'ಮಾಡು', 'ಮಾಡಬೇಕು', 'ಇಡಿ', 'ಹಾಕಿ',
+    'ಹಾಕಬೇಕು', 'ಬೇಕು', 'ತಗೊಳ್ಳಿ', 'ಕೊಡಿ', 'ಬರೆಯಿರಿ', 'ಹಾಗೆ', 'ತರಹ', 'ಕೆಳಗೆ', 'ಒಂದು', 'ondu']);
+  kannada(ORDER_START_WORDS, ['ಆರ್ಡರ್', 'ಆರ್ಡರು', 'ಬಿಲ್', 'ಬಿಲ್ಲು']);
+  kannada(ORDER_PRE_WORDS, ['ಹೊಸ', 'ಮುಂದಿನ', 'ಇನ್ನೊಂದು', 'ಮತ್ತೊಂದು']);
+  kannada(CLAUSE_BREAKERS, ['ಅಂದರೆ', 'ಮತ್ತು', 'ಇನ್ನೂ', 'ಕೂಡ', 'ಅಲ್ಲ', 'ಆದರೆ', 'ಹಾಗೆಯೇ']);
+  kannada(UPDATE_WORDS, ['ಅಪ್ಡೇಟ್', 'ಅಪ್‌ಡೇಟ್', 'ಬದಲಾಯಿಸಿ', 'ಬದಲಿಸಿ', 'ಸೇರಿಸಿ', 'ಮಾಡಿ', 'ಹಾಕಿ']);
+  for (const w of ['ಫ್ರಂಟ್', 'ಬ್ಯಾಕ್', 'ಕಾಲರ್', 'ಕಫ್', 'ಪಾಕೆಟ್', 'ಆರ್ಮ್', 'ಮೊಣಕಾಲು', 'ಮೊಣಕೈ', 'ಸೊಂಟ', 'ಎದೆ', 'ಉದ್ದ', 'ಭುಜ', 'ತೋಳು',
+    'ಕುತ್ತಿಗೆ', 'ಕೈ', 'ಮಣಿಕಟ್ಟು', 'ಹಿಂದೆ', 'ಮುಂದೆ', 'ಹಿಂದಿನ', 'ಮುಂದಿನ']) EXTRA_PART_HINTS.add(w);
+}
+
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
 const MEASURE_WORD_PREPARED = MEASURE_FIELDS.map((f) => ({ f, p: K[f] }));
 const ITEM_MEAS_STOP = new Set(MEASURE_FIELDS.flatMap((f) => KEYWORDS[f].map(normalize)));
@@ -309,7 +394,7 @@ const NON_NAME_WORDS = new Set([
   ...Object.values(KEYWORDS).flat().map(normalize),
 ]);
 
-const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6];
+const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6, 0x0ce6];
 const CLEAN_PUNC_TRIM = /^[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+|[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+$/g;
 const NAME_HONORIFICS = [
   // Telugu
@@ -320,6 +405,8 @@ const NAME_HONORIFICS = [
   'அவர்கள்', 'அவர்களே', 'சார்',
   // English
   'sir', 'madam', 'mr', 'mrs', 'ms', 'garu', 'gaaru',
+  // Kannada
+  'ಅವರಿಗೆ', 'ಅವರು', 'ಅವರ', 'ಸರ್', 'ಮೇಡಂ',
 ];
 const TE_ENDINGS = [
   // Telugu
@@ -328,10 +415,12 @@ const TE_ENDINGS = [
   'को', 'का', 'की', 'के',
   // Tamil
   'க்கு', 'ற்கு', 'இடம்', 'உடைய',
+  // Kannada
+  'ನಿಗೆ', 'ಳಿಗೆ', 'ಗೆ',
 ];
 
 function cleanDigitsAndScripts(s) {
-  return String(s ?? '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[०-९౦-౯௦-௯]/g, (c) => {
+  return String(s ?? '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[०-९౦-౯௦-௯೦-೯]/g, (c) => {
     const cp = c.codePointAt(0);
     return String(cp - DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9));
   });
@@ -340,9 +429,10 @@ function cleanDigitsAndScripts(s) {
 function splitRawClauses(raw) {
   let s = cleanDigitsAndScripts(raw);
   // Protect Telugu/Latin abbreviated cm units like "సెం.మీ." or "c.m." before splitting sentence periods.
-  s = s.replace(/సెం\.\s*మీ\.?/g, 'cm').replace(/\bc\.\s*m\.?/gi, 'cm');
+  s = s.replace(/సెం\.\s*మీ\.?/g, 'cm').replace(/ಸೆಂ\.\s*ಮೀ\.?/g, 'cm').replace(/செ\.\s*மீ\.?/g, 'cm').replace(/से[ंं]?\.\s*मी\.?/g, 'cm').replace(/\bc\.\s*m\.?/gi, 'cm');
   // Preserve decimal points inside numbers (34.5) while splitting on sentence periods and dashes.
-  s = s.replace(/(?<!\d)\.(?!\d)/g, '\n');
+  // "length 40. Pant ..." ends a sentence too: only a point between two digits is a decimal point.
+  s = s.replace(/(?<!\d)\.|\.(?!\d)/g, '\n');
   s = s.replace(/(?<![\d])\s*[,;!?—–।॥\r\n]+\s*|\s*[,;!?—–।॥\r\n]+\s*(?![\d])/g, '\n');
   // Split thousands commas only when not valid Indian/Western grouping; single trailing commas inside text become splits.
   s = s.replace(/,(?!\d{2,3}\b)/g, '\n');
@@ -396,7 +486,7 @@ function tokenizeClauses(raw, correctionsPrepared) {
     for (let i = 0; i < items.length; i++) {
       const cur = items[i];
       const next = items[i + 1];
-      if (['ఒక', 'oka', 'ek', 'oru'].includes(cur.norm) && next) {
+      if (['ఒక', 'oka', 'ek', 'oru', 'ಒಂದು', 'ondu'].includes(cur.norm) && next) {
         const nextIsDigit = isNum(next.norm) && Number(next.norm) < 100;
         const nextWord = numberWordValue(next.norm);
         const nextIsSmallWord = nextWord?.type === 'add' && nextWord.v < 100;
@@ -696,7 +786,7 @@ function consumeOrderCues(tokens, used) {
       // Consume forwards within the same clause (e.g., "order తీసుకో", "order create చెయ్", "order కి names వేయాలి")
       for (let f = startIdx + 1; f < tokens.length && tokens[f].clause === cl; f++) {
         const fn = tokens[f].norm;
-        if (ORDER_START_VERBS.has(fn) || GLUE_WORDS.has(fn) || ['name', 'names', 'పేర్లు', 'పేరు', 'नाम', 'பெயர்'].includes(fn)) {
+        if (ORDER_START_VERBS.has(fn) || GLUE_WORDS.has(fn) || ['name', 'names', 'పేర్లు', 'పేరు', 'नाम', 'பெயர்', 'ಹೆಸರು'].includes(fn)) {
           used.add(f);
         } else break;
       }
@@ -740,10 +830,12 @@ export function resolveServiceItem({ key = '', name = '', qty = 1 }, services = 
   const tokens = nNorm.split(' ').filter(Boolean);
 
   // 1) Explicit key match against shop catalog
-  const byKey = kNorm && services.find((sv) => sv.key === kNorm);
+  // "Dress" under an older key: the shop's own Dress row, when it has one
+  const asDress = name && /dress|డ్రెస్|ड्रेस|டிரஸ்|ಡ್ರೆಸ್/i.test(name) && kNorm === 'churidar' ? services.find((sv) => sv.key === 'dress') : null;
+  const byKey = asDress || (kNorm && services.find((sv) => sv.key === kNorm));
   if (byKey) {
     // Preserve clear user/AI display name when specific ("Dress stitching" vs "Churidar stitching")
-    const outName = (name && /dress|డ్రెస్|ड्रेस|டிரஸ்/i.test(name)) ? 'Dress stitching' : (byKey.name_en || name || byKey.key);
+    const outName = (name && /dress|డ్రెస్|ड्रेस|டிரஸ்|ಡ್ರೆಸ್/i.test(name)) ? 'Dress stitching' : (byKey.name_en || name || byKey.key);
     return { serviceId: byKey.id, key: byKey.key, name: outName, price: byKey.price, qty: cleanQty };
   }
 
@@ -799,6 +891,28 @@ function extractAdvance(tokens, used) {
     }
   }
   return advance;
+}
+
+// Three or more numbers said one after another from tokens[idx], with nothing but units between them
+// (in this clause, or carrying on into the next): a tailor reading out measurements without naming them.
+function bareNumberRun(tokens, idx, used) {
+  const cl = tokens[idx].clause;
+  const plain = (list) => list.every((t) => isNum(t.norm) || parseUnitToken(t.norm) || GLUE_WORDS.has(t.norm) || TELUGU_PLURAL.has(t.norm));
+  const count = (list) => list.filter((t) => isNum(t.norm)).length;
+  const rest = [];
+  let j = idx;
+  for (; j < tokens.length && tokens[j].clause === cl; j++) if (!used.has(j)) rest.push(tokens[j]);
+  if (!plain(rest)) return false;
+  let n = count(rest);
+  while (j < tokens.length && n < 3) {
+    const next = [];
+    const nextCl = tokens[j].clause;
+    for (; j < tokens.length && tokens[j].clause === nextCl; j++) if (!used.has(j)) next.push(tokens[j]);
+    if (!next.length) continue;
+    if (!plain(next) || !count(next)) break;
+    n += count(next);
+  }
+  return n >= 3;
 }
 
 function extractItems(tokens, services, used) {
@@ -862,7 +976,12 @@ function extractItems(tokens, services, used) {
     const hasNumInClause = clIdx.some((j) => isNum(norms[j]) || ITEM_MEAS_STOP.has(norms[j]));
     if (!hasNumInClause && GARMENT_PLURALS_MAP[norms[i]]) {
       const nextMeaningful = clIdx.filter((j) => !GLUE_WORDS.has(norms[j]) && !FILLER_QUALIFIERS.has(norms[j]) && !CLAUSE_BREAKERS.has(norms[j]) && !CASE_MARKERS.has(norms[j]));
-      if (nextMeaningful.every((j) => Boolean(GARMENT_PLURALS_MAP[norms[j]]))) {
+      // "Top." and then its measurements is a heading for them; "a top" is one more garment
+      const whole = tokens.map((t, j) => j).filter((j) => tokens[j].clause === cl);
+      const heading = nextMeaningful.length === 1 && (TOP_WORDS.has(norms[i]) || PANT_WORDS.has(norms[i]))
+        && !whole.some((j) => NUMBER_ONE_WORDS.has(norms[j]))
+        && tokens.some((t, j) => t.clause === cl + 1 && !used.has(j) && isNum(t.norm));
+      if (!heading && nextMeaningful.every((j) => Boolean(GARMENT_PLURALS_MAP[norms[j]]))) {
         for (const j of nextMeaningful) {
           const gDef = GARMENT_PLURALS_MAP[norms[j]];
           used.add(j);
@@ -888,9 +1007,14 @@ function extractItems(tokens, services, used) {
     const afterNum = h.i + h.n < tokens.length && !used.has(h.i + h.n) && tokens[h.i + h.n].clause === cl && isNum(norms[h.i + h.n]) ? h.i + h.n : -1;
     const nextIsMeas = h.i + h.n < tokens.length && tokens[h.i + h.n].clause === cl && (ITEM_MEAS_STOP.has(norms[h.i + h.n]) || EXTRA_PART_HINTS.has(norms[h.i + h.n]));
     // Only treat as billed item if qty spoken, addon kind, or followed by stitching keyword (not compound "blouse length 14").
-    const hasQty = before >= 0 || (afterNum >= 0 && Number(norms[afterNum]) >= 1 && Number(norms[afterNum]) <= 20 && !ITEM_MEAS_STOP.has(norms[afterNum + 1] ?? ''));
+    // "blouse 4, 5, 34": numbers said one after another are the tailor's own measurements, not four blouses.
+    const run = afterNum >= 0 && bareNumberRun(tokens, afterNum, used);
+    // "a dress", "an umbrella top": one of them
+    const article = h.i > 0 && !used.has(h.i - 1) && tokens[h.i - 1].clause === cl && ['a', 'an'].includes(norms[h.i - 1]) ? h.i - 1 : -1;
+    const hasQty = before >= 0 || article >= 0 || run
+      || (afterNum >= 0 && Number(norms[afterNum]) >= 1 && Number(norms[afterNum]) <= 20 && !ITEM_MEAS_STOP.has(norms[afterNum + 1] ?? ''));
     const nextTok = norms[h.i + h.n] ?? '';
-    const explicitStitch = ['stitching', 'stitch', 'కుట్టు', 'సందడి', 'సెలాయి', 'कुट्टु', 'सिलाई', 'தையல்'].some((w) => nextTok.includes(w) || (tokens[h.i + h.n]?.raw ?? '').includes(w));
+    const explicitStitch = ['stitching', 'stitch', 'కుట్టు', 'సందడి', 'సెలాయి', 'कुट्टु', 'सिलाई', 'தையல்', 'ಹೊಲಿಗೆ'].some((w) => nextTok.includes(w) || (tokens[h.i + h.n]?.raw ?? '').includes(w));
     if (!hasQty && s.kind !== 'addon' && !explicitStitch) continue;
     if (nextIsMeas && !hasQty) continue;
 
@@ -898,13 +1022,15 @@ function extractItems(tokens, services, used) {
     if (before >= 0 && Number.isInteger(Number(norms[before])) && Number(norms[before]) <= 100) {
       qty = Number(norms[before]);
       used.add(before);
-    } else if (afterNum >= 0 && Number.isInteger(Number(norms[afterNum])) && Number(norms[afterNum]) <= 20) {
+    } else if (article >= 0) {
+      used.add(article);
+    } else if (!run && afterNum >= 0 && Number.isInteger(Number(norms[afterNum])) && Number(norms[afterNum]) <= 20) {
       qty = Number(norms[afterNum]);
       used.add(afterNum);
     }
     for (let k = h.i; k < h.i + h.n; k++) { used.add(k); consumed.add(k); }
     if (explicitStitch) used.add(h.i + h.n);
-    if (h.i > 0 && ['saree', 'చీర', 'साड़ी', 'சேலை'].includes(norms[h.i - 1])) {
+    if (h.i > 0 && ['saree', 'చీర', 'साड़ी', 'சேலை', 'ಸೀರೆ'].includes(norms[h.i - 1])) {
       used.add(h.i - 1);
     }
     const prev = items.find((x) => x.serviceId === s.id);
@@ -921,7 +1047,7 @@ export function upsertField(fields, next) {
   const item = { ...next, key };
 
   // Don't add stutters or duplicates of already captured landmark / note values (e.g. "అరిచేయి" when "అరిచేయి దాకా" exists)
-  if (item.isNote && fields.some((f) => f.value && typeof f.value === 'string' && (f.value === item.label || f.value.includes(item.label)))) {
+  if (item.isNote && (!item.value || item.value === 'Yes') && fields.some((f) => f.value && typeof f.value === 'string' && (f.value === item.label || f.value.includes(item.label)))) {
     return;
   }
 
@@ -951,13 +1077,13 @@ function matchCategoryAndSubcategory(words, usedIdx = [], used = null, { allowEm
     const w0 = normalize(words[0]);
     const w1 = normalize(words[1]);
     const ord0 = ORDINAL_MAP[w0];
-    const isGarment1 = ['dress', 'blouse', 'kurti', 'pant', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ప్యాంట్', 'ड्रेस', 'ब्लाउज', 'டிரஸ்'].includes(w1);
+    const isGarment1 = ['dress', 'blouse', 'kurti', 'pant', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ప్యాంట్', 'ड्रेस', 'ब्लाउज', 'டிரஸ்', 'ಡ್ರೆಸ್', 'ಬ್ಲೌಸ್', 'ಕುರ್ತಿ', 'ಪ್ಯಾಂಟ್'].includes(w1);
     if (ord0 && isGarment1) {
-      category = `Dress ${ord0}`;
+      category = `${GROUP_NAMES[w1] ?? 'Dress'} ${ord0}`;
       if (used && usedIdx.length >= 2) { used.add(usedIdx.shift()); used.add(usedIdx.shift()); }
       words.splice(0, 2);
-    } else if (['dress', 'blouse', 'kurti', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ'].includes(w0) && isNum(w1)) {
-      category = `Dress ${w1}`;
+    } else if (['dress', 'blouse', 'kurti', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ಡ್ರೆಸ್', 'ಬ್ಲೌಸ್', 'ಕುರ್ತಿ'].includes(w0) && isNum(w1)) {
+      category = `${GROUP_NAMES[w0] ?? 'Dress'} ${w1}`;
       if (used && usedIdx.length >= 2) { used.add(usedIdx.shift()); used.add(usedIdx.shift()); }
       words.splice(0, 2);
     }
@@ -965,14 +1091,16 @@ function matchCategoryAndSubcategory(words, usedIdx = [], used = null, { allowEm
 
   if (words.length >= 1) {
     const s0 = normalize(words[0]);
-    const isCompoundMeasure = words.length > 1 && ITEM_MEAS_STOP.has(normalize(words[1]));
-    if (!isCompoundMeasure && ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்'].includes(s0)) {
+    // "top length 15" is one measurement, in any language (Tamil and Telugu keywords are stems, so they are matched as keywords)
+    const w1n = words.length > 1 ? normalize(words[1]) : '';
+    const isCompoundMeasure = Boolean(w1n) && (ITEM_MEAS_STOP.has(w1n) || MEASURE_WORD_PREPARED.some(({ p }) => findKw([w1n], p).length > 0));
+    if (!isCompoundMeasure && ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்', 'ಟಾಪ್', 'ಕುರ್ತಾ'].includes(s0)) {
       subCategory = 'Top';
       if (words.length > 1 || allowEmptyAfterSub) {
         if (used && usedIdx.length >= 1) used.add(usedIdx.shift());
         words.shift();
       }
-    } else if (!isCompoundMeasure && ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్'].includes(s0)) {
+    } else if (!isCompoundMeasure && ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్', 'ಪ್ಯಾಂಟ್', 'ಬಾಟಮ್'].includes(s0)) {
       subCategory = 'Pant';
       if (words.length > 1 || allowEmptyAfterSub) {
         if (used && usedIdx.length >= 1) used.add(usedIdx.shift());
@@ -1016,9 +1144,9 @@ function extractFields(tokens, used) {
     // 1) Explicit category/subcategory declaration: "pant అనేది ఒక sub category", "top is a sub category"
     const hasCategoryWord = clNorms.some((n) => ['category', 'subcategory', 'విభాగం', 'వర్గం'].some((w) => n.includes(w)));
     if (hasCategoryWord) {
-      if (clNorms.some((n) => ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్'].includes(n))) {
+      if (clNorms.some((n) => ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'bottom', 'బాటమ్', 'ಪ್ಯಾಂಟ್', 'ಬಾಟಮ್'].includes(n))) {
         clauseSubCategory.set(cl, 'Pant');
-      } else if (clNorms.some((n) => ['top', 'టాప్', 'కుర్తా', 'कुर्ता'].includes(n))) {
+      } else if (clNorms.some((n) => ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'ಟಾಪ್', 'ಕುರ್ತಾ'].includes(n))) {
         clauseSubCategory.set(cl, 'Top');
       }
       for (const idx of unUsedIndices) used.add(idx);
@@ -1026,8 +1154,8 @@ function extractFields(tokens, used) {
     }
 
     // 2) Heading-only container clause like "Pant కింద", "Under pant", "Top కింద"
-    if (clNorms.length <= 3 && clNorms.some((n) => ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்'].includes(n))
-      && clNorms.some((n) => ['కింద', 'లో', 'under', 'in', 'के नीचे'].includes(n))) {
+    if (clNorms.length <= 3 && clNorms.some((n) => ['pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்', 'ಪ್ಯಾಂಟ್'].includes(n))
+      && clNorms.some((n) => ['కింద', 'లో', 'under', 'in', 'के नीचे', 'ಕೆಳಗೆ'].includes(n))) {
       clauseSubCategory.set(cl, 'Pant');
       for (const idx of unUsedIndices) used.add(idx);
       continue;
@@ -1035,18 +1163,38 @@ function extractFields(tokens, used) {
 
     // 3) Leading garment/category intro before measurements in same clause ("First dress-కి top వచ్చేసి నడుము 4 cm")
     const ord = ORDINAL_MAP[clNorms[0]];
-    const isG = clNorms[1] && ['dress', 'blouse', 'kurti', 'pant', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ప్యాంట్', 'ड्रेस', 'ब्लाउज', 'டிரஸ்'].includes(clNorms[1]);
+    const isG = clNorms[1] && ['dress', 'blouse', 'kurti', 'pant', 'డ్రెస్', 'బ్లౌజ్', 'కుర్తీ', 'ప్యాంట్', 'ड्रेस', 'ब्लाउज', 'டிரஸ்', 'ಡ್ರೆಸ್', 'ಬ್ಲೌಸ್', 'ಕುರ್ತಿ', 'ಪ್ಯಾಂಟ್'].includes(clNorms[1]);
     if (ord && isG) {
-      clauseCategory.set(cl, `Dress ${ord}`);
+      clauseCategory.set(cl, `${GROUP_NAMES[clNorms[1]] ?? 'Dress'} ${ord}`);
       let k = 2;
       while (k < unUsedIndices.length && (GLUE_WORDS.has(clNorms[k]) || CASE_MARKERS.has(clNorms[k]) || GENITIVE_MARKERS.has(clNorms[k]))) k++;
-      if (k < unUsedIndices.length && ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்', 'pant', 'ప్యాంట్', 'पैंट', 'பேண்ட்'].includes(clNorms[k])
-        && (k + 1 >= unUsedIndices.length || CLAUSE_BREAKERS.has(clNorms[k + 1]))) {
-        clauseSubCategory.set(cl, ['top', 'టాప్', 'కుర్తా', 'कुर्ता', 'டாப்'].includes(clNorms[k]) ? 'Top' : 'Pant');
-        for (let m = 0; m <= k; m++) used.add(unUsedIndices[m]);
+      const meta = k + 1 < unUsedIndices.length && META_SECTION_WORDS.has(clNorms[k + 1]);
+      if (k < unUsedIndices.length && (TOP_WORDS.has(clNorms[k]) || PANT_WORDS.has(clNorms[k]))
+        && (k + 1 >= unUsedIndices.length || CLAUSE_BREAKERS.has(clNorms[k + 1]) || meta)) {
+        clauseSubCategory.set(cl, TOP_WORDS.has(clNorms[k]) ? 'Top' : 'Pant');
+        for (let m = 0; m <= k + (meta ? 1 : 0); m++) used.add(unUsedIndices[m]);
       } else {
         used.add(unUsedIndices[0]);
         used.add(unUsedIndices[1]);
+      }
+      continue;
+    }
+
+    // 4) A part named as a heading for what follows: "Top measurements వచ్చేసి నడుము 5 cm", "Top వచ్చేసి ...", "Pant."
+    //    ("top length 15" is one measurement, and is left alone)
+    let p = 0;
+    // a sentence may open with "and" / "then": that word is not the heading
+    while (p < clNorms.length && (GLUE_WORDS.has(clNorms[p]) || PRONOUN_FILLERS.has(clNorms[p])) && (p === 0 || !CLAUSE_BREAKERS.has(clNorms[p]))) p++;
+    if (p < clNorms.length && (TOP_WORDS.has(clNorms[p]) || PANT_WORDS.has(clNorms[p]))) {
+      const nx = clNorms[p + 1];
+      const meta = nx !== undefined && META_SECTION_WORDS.has(nx);
+      const breaker = nx !== undefined && CLAUSE_BREAKERS.has(nx) && !isNum(clNorms[p + 2] ?? '');
+      // "pant లో వచ్చేసి height 5": "in the pant" opens that part, whatever is measured next
+      const inside = nx !== undefined && ['లో', 'కింద', 'में', 'ல்', 'ನಲ್ಲಿ'].map(normalize).includes(nx)
+        && !isNum(clNorms.slice(p + 2).find((w) => !GLUE_WORDS.has(w) && !CLAUSE_BREAKERS.has(w)) ?? ''); // "top లో 15" is a bare number, left as it is
+      if (nx === undefined || meta || breaker || inside) {
+        clauseSubCategory.set(cl, TOP_WORDS.has(clNorms[p]) ? 'Top' : 'Pant');
+        for (let m = 0; m <= p + (meta || inside ? 1 : 0); m++) used.add(unUsedIndices[m]);
       }
     }
   }
@@ -1060,8 +1208,10 @@ function extractFields(tokens, used) {
   };
 
   const getSubCategoryForClause = (cl) => {
+    // "Top" or "Pant" belongs to the garment it was said under: a new garment starts without one
     let sub = null;
     for (let c = 0; c <= cl; c++) {
+      if (clauseCategory.has(c)) sub = null;
       if (clauseSubCategory.has(c)) sub = clauseSubCategory.get(c);
     }
     return sub;
@@ -1138,12 +1288,36 @@ function extractFields(tokens, used) {
     if (catInfo.category) clauseCategory.set(cl, catInfo.category);
     if (catInfo.subCategory) clauseSubCategory.set(cl, catInfo.subCategory);
 
-    // Never keep empty or meaningless "Item 1" if tokens[k] was a stray 1 from order cues
-    if (!labelRaw.length && Number(tokens[k].norm) === 1) {
+    // "Measurements వచ్చి top ఏమో 5 cm": only the part is named, not a measurement, so the number is
+    // a bare one under that part.
+    if (labelRaw.length && labelRaw.every((w) => { const n = normalize(w); return META_SECTION_WORDS.has(n) || GLUE_WORDS.has(n) || TOP_WORDS.has(n) || PANT_WORDS.has(n); })) {
+      labelRaw.length = 0;
+    }
+
+    // Numbers said with no name ("4, 5, 34"): a tailor reading the tape aloud. They are kept together,
+    // in the order said, as one note under the garment they were said for; nothing is guessed about which is which.
+    if (!labelRaw.length) {
+      const category = getCategoryForClause(cl);
+      const subCategory = getSubCategoryForClause(cl);
+      const note = fields.find((f) => f.kind === 'numbers' && f.category === category && f.subCategory === subCategory);
+      // a lone "1" is a stray from "one order", never a measurement
+      const nextIsNum = tokens.slice(k + 1).find((t, off) => !used.has(k + 1 + off));
+      if (Number(tokens[k].norm) === 1 && !note && !(nextIsNum && isNum(nextIsNum.norm))) continue;
+      if (note) {
+        note.value += `, ${tokens[k].norm}`;
+        if (unit) note.units.add(unit);
+      } else {
+        const catKey = category ? `_${fieldKeyFor(category)}` : '';
+        const subKey = subCategory ? `_${fieldKeyFor(subCategory)}` : '';
+        fields.push({
+          key: `numbers${catKey}${subKey}`, label: 'Numbers', value: tokens[k].norm, unit: '', category, subCategory,
+          isNote: true, kind: 'numbers', units: new Set(unit ? [unit] : []), pos: k,
+        });
+      }
       continue;
     }
 
-    const label = labelRaw.length ? formatLabel(labelRaw) : `Item ${fields.length + 1}`;
+    const label = formatLabel(labelRaw);
     const key = fieldKeyFor(label);
     upsertField(fields, {
       key,
@@ -1159,7 +1333,7 @@ function extractFields(tokens, used) {
   // Pass 1.5: Qualitative / descriptive landmark measurements across all 4 languages
   // 1) English prepositions: "up to", "upto", "till", "until", "down to" (landmark comes AFTER preposition)
   // 2) Indian postpositions: "దాకా", "వరకు", "तक", "तलक", "வரை", "வரையிலும்" (landmark comes BEFORE postposition)
-  const POST_DESCRIPTIVE_CUES = new Set(['దాకా', 'వరకు', 'तक', 'तलक', 'வரை', 'வரையிலும்', 'மட்டும்'].map(normalize));
+  const POST_DESCRIPTIVE_CUES = new Set(['దాకా', 'వరకు', 'तक', 'तलक', 'வரை', 'வரையிலும்', 'மட்டும்', 'ವರೆಗೆ', 'ತನಕ'].map(normalize));
   const PRE_DESCRIPTIVE_CUES = new Set(['till', 'until', 'upto'].map(normalize));
 
   for (let k = 0; k < tokens.length; k++) {
@@ -1390,11 +1564,15 @@ function extractFields(tokens, used) {
     if (remainingNorms.every((n) => META_SECTION_WORDS.has(n))) continue;
     if (!explanationVal && remainingNorms.every((n) => Boolean(GARMENT_PLURALS_MAP[n]) || CASE_MARKERS.has(n))) continue;
 
-    const label = formatLabel(rawWords);
-    const key = fieldKeyFor(label);
+    // "neck deep", "back neck round": the part, and how it should be. Shown as "Neck: (deep)".
+    // "blouse neck deep": the garment is not part of the part's name
+    if (rawWords.length > 2 && GARMENT_PLURALS_MAP[normalize(rawWords[0])] && splitStyle(rawWords.slice(1))) rawWords.shift();
+    const style = splitStyle(rawWords);
+    const label = formatLabel(style ? style.part : rawWords);
+    const key = fieldKeyFor(formatLabel(rawWords));
     // Avoid duplicate or prefix matches (e.g. "Full hands" and "Full hands 5 cm")
-    if (fields.some((f) => f.key === key || (f.value !== '' && f.key.startsWith(key)) || (f.value !== '' && key.startsWith(f.key)))) continue;
-    const isStyleNote = cleanedSpan.some((x) => STYLE_MODIFIERS.has(x.norm));
+    if (fields.some((f) => f.key === key || (!style && f.value !== '' && (f.key.startsWith(key) || key.startsWith(f.key))))) continue;
+    const isStyleNote = Boolean(style) || cleanedSpan.some((x) => STYLE_MODIFIERS.has(x.norm) || DESCRIPTORS.has(x.norm));
     const looksLikeMeasureLabel = !isStyleNote
       && cleanedSpan.some((x) => MEASURE_WORD_PREPARED.some(({ p }) => findKw([x.norm], p).length > 0) || EXTRA_PART_HINTS.has(x.norm));
     const isUnrecognizedNote = !isStyleNote && !looksLikeMeasureLabel;
@@ -1411,7 +1589,8 @@ function extractFields(tokens, used) {
     upsertField(fields, {
       key,
       label,
-      value: explanationVal || (looksLikeMeasureLabel || isUnrecognizedNote ? '' : 'Yes'),
+      value: style ? [style.desc.join(' ').toLowerCase(), explanationVal].filter(Boolean).join(', ')
+        : explanationVal || (looksLikeMeasureLabel || isUnrecognizedNote ? '' : 'Yes'),
       unit: looksLikeMeasureLabel ? 'cm' : '',
       category: getCategoryForClause(cl),
       subCategory: getSubCategoryForClause(cl),
@@ -1428,9 +1607,10 @@ function extractFields(tokens, used) {
   const distinctUnits = [...new Set(usedUnits)];
   if (distinctUnits.length === 1) {
     for (const f of fields) {
-      if (!f.unit && !f.isNote) f.unit = distinctUnits[0];
+      if (!f.unit && (!f.isNote || f.kind === 'numbers')) f.unit = distinctUnits[0];
     }
   }
+  for (const f of fields) delete f.units;
   return fields;
 }
 
@@ -1456,9 +1636,24 @@ export function buildFallbackRefinedText({ customerName, phone, items = [], fiel
 
 const PREPARED_CORRECTIONS = prepare(CORRECTIONS);
 
+// Speech as it comes, made a little plainer before it is read:
+const CLOSING_CHATTER = /(?:^|[\s.,!?])(?:okay|ok|and then|then|and|ah|uh|stop it|stop|i(?:'| wi)?ll take the order|take the order|that'?s it|that'?s all|that is all|done|అంతే|సరే|बस|அவ்வளவுதான்|ಅಷ್ಟೇ)[\s.,!?]*$/i;
+export function tidySpeech(raw) {
+  let s = String(raw ?? '').trim();
+  // the words that end a dictation ("Okay. And then, ah, stop it. I'll take the order.") are not part of the order
+  for (let i = 0; i < 10 && CLOSING_CHATTER.test(s); i++) s = s.replace(CLOSING_CHATTER, '').trim();
+  // "pant-లోకి వచ్చేసరికి" (coming to the pant) opens the pant's part, the same as "pant-లో"
+  s = s.replace(/[-\s]లోకి(?:\s+వచ్చేసరికి)?(?=[\s,.]|$)/g, ' లో');
+  // a name said twice while thinking: "pant లో, pant లో"
+  s = s.replace(/(\S+ లో)[,.]?\s+\1(?=[\s,.]|$)/g, '$1');
+  // a sentence that stops on a measurement's name and gives its number in the next: "height. 5 centimeter"
+  s = s.replace(/([^\d\s.,]+)\.\s+(?=\d+(?:\.\d+)?\s*(?:cm|centi|inch|in\b|సెం|అంగు|सेमी|इंच|செ|ಸೆಂ))/gi, '$1 ');
+  return s;
+}
+
 export function parseVoiceBill(raw, ctx = {}) {
   const { customers = [], services = [], today } = ctx;
-  const text = String(raw ?? '').trim();
+  const text = tidySpeech(raw);
   const tokens = tokenizeClauses(text, PREPARED_CORRECTIONS);
   const used = new Set();
   const isNewOrder = consumeOrderCues(tokens, used);
@@ -1619,7 +1814,7 @@ export function parseVoicePricing(text, targetItems = []) {
   let advance = 0;
   for (let i = 0; i < tokens.length; i++) {
     if (used.has(i)) continue;
-    const isAdvCue = ['advance', 'అడ్వాన్స్', 'एडवांस', 'அட்வான்ஸ்', 'ముందస్తు', 'முன்பணம்', 'अग्रिम'].some((w) => norms[i].includes(w) || (tokens[i].raw ?? '').includes(w));
+    const isAdvCue = ['advance', 'అడ్వాన్స్', 'एडवांस', 'அட்வான்ஸ்', 'ముందస్తు', 'முன்பணம்', 'अग्रिम', 'ಅಡ್ವಾನ್ಸ್', 'ಮುಂಗಡ'].some((w) => norms[i].includes(w) || (tokens[i].raw ?? '').includes(w));
     if (isAdvCue) {
       let numIdx = -1;
       for (let j = i + 1; j < Math.min(tokens.length, i + 4); j++) {

@@ -1,5 +1,7 @@
-// TailorHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
-import { LANGS, EXAMPLES, VOICE, t as translate } from './i18n.js';
+// VyapariHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
+import { LANGS, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
+import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
+import { plainAnswer } from './answers.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -56,12 +58,84 @@ const fmtDate = (iso) => (iso
 const longToday = () => new Intl.DateTimeFormat(LANGS[S.lang].locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 const serviceName = (s) => (s ? s[`name_${S.lang}`] || s.name_en : '');
 // The garment itself ("Pant", "ప్యాంటు") where measurements are meant, not the stitching job ("Pant stitching").
-const STITCH_WORD = { en: /\s*\bstitching\b/i, te: /\s*కుట్టు/u, hi: /\s*सिलाई/u, ta: /\s*தையல்/u };
+const STITCH_WORD = { en: /\s*\bstitching\b/i, te: /\s*కుట్టు/u, hi: /\s*सिलाई/u, ta: /\s*தையல்/u, kn: /\s*ಹೊಲಿಗೆ/u };
 const garmentName = (s) => { const full = serviceName(s); const short = full.replace(STITCH_WORD[S.lang] ?? STITCH_WORD.en, '').trim(); return short || full; };
 const serviceById = (id) => S.data.services.find((s) => s.id === Number(id));
 const serviceByKey = (key) => S.data.services.find((s) => s.key === key);
+// What is on the price list now. Items the owner took off stay known, for the old orders that have them.
+const liveServices = () => S.data.services.filter((s) => !s.hidden);
 const customerById = (id) => S.data.customers.find((c) => c.id === Number(id));
 const orderById = (id) => S.data.orders.find((o) => o.id === Number(id));
+
+// How much of something: rice by the kilo can be a quarter (0.25), soap is counted whole. One line of
+// an order as it is written ("2× Soap", "250 g Sugar", "4.762 litre Petrol") and as it is said.
+const unitOfItem = (id) => unitOf(serviceById(id)?.name_en);
+const lineOf = (i) => { const s = serviceById(i.serviceId); return lineLabel(i.qty, serviceName(s), s?.name_en ?? '', S.lang); };
+const lineWords = (i) => { const s = serviceById(i.serviceId); return lineSaid(i.qty, serviceName(s), s?.name_en ?? '', S.lang); };
+const lineQty = (i) => { const s = serviceById(i.serviceId); const u = unitOf(s?.name_en); return u ? qtyText(i.qty, u, unitWord(serviceName(s)), S.lang) : String(i.qty); };
+// What was typed in a quantity box, as an amount the item can be sold in
+function qtyFor(value, serviceId) {
+  const unit = unitOfItem(serviceId);
+  const n = Number(value);
+  if (Number.isFinite(cleanQty(n, unit))) return cleanQty(n, unit);
+  const step = stepOf(unit);
+  const near = Number.isFinite(n) && n > 0 ? round3(Math.min(maxQty(unit), Math.max(step, Math.round(n / step) * step))) : 1;
+  return Number.isFinite(cleanQty(near, unit)) ? near : 1;
+}
+// One tap for the amounts asked for most
+const QUICK_QTY = { kg: [0.25, 0.5, 1, 2], litre: [0.25, 0.5, 1, 2], metre: [0.5, 1, 2], dozen: [0.5, 1, 2], plate: [0.5, 1, 2], moora: [0.5, 1, 2] };
+const QUICK_MONEY = [100, 200, 500, 1000]; // rupees, where things are asked for by money (fuel)
+
+// What this kind of shop notes on an order besides the items: a mechanic the bike's number, a tiffin
+// centre "parcel", a xerox shop "both sides". The server sends the list (S.data.business.details);
+// on an order they are rows of its sheet that carry a key.
+const detailDefs = () => S.data?.business?.details ?? [];
+const detailDef = (key) => detailDefs().find((x) => x.key === key);
+const inLang = (label) => label?.[S.lang] ?? label?.en ?? '';
+const optionsOf = (def) => def.options ?? [{ key: 'on', label: def.label }];
+const sameWords = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+// The option a ticked row stands for: its label, in whichever of the five languages it was saved
+const optionOf = (def, row) => (row ? optionsOf(def).find((o) => Object.values(o.label).some((l) => sameWords(l, row.label))) : undefined);
+const detailRow = (d, key) => (d.sheet ?? []).find((f) => f.key === key);
+const isDetail = (f) => Boolean(f?.key && detailDef(f.key));
+// A row as it is shown now: a shop's own details read in the language on screen
+function shownRow(f) {
+  const def = isDetail(f) ? detailDef(f.key) : null;
+  if (!def) return f;
+  return { ...f, label: (def.kind === 'text' ? inLang(def.label) : inLang(optionOf(def, f)?.label)) || f.label };
+}
+// value: the words for something written, an option's key for something ticked, '' to take it off
+function setDetail(d, key, value) {
+  const def = detailDef(key);
+  if (!def) return;
+  const rest = (d.sheet ?? []).filter((f) => f.key !== key);
+  let row = null;
+  if (def.kind === 'text') {
+    const v = String(value ?? '').trim().slice(0, 80);
+    if (v) row = { key, category: '', label: inLang(def.label), value: v, unit: '' };
+  } else {
+    const o = optionsOf(def).find((x) => x.key === value);
+    if (o) row = { key, category: '', label: inLang(o.label), value: '', unit: '', isNote: true };
+  }
+  const order = detailDefs().map((x) => x.key);
+  const mine = [...rest.filter(isDetail), ...(row ? [row] : [])].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  d.sheet = [...mine, ...rest.filter((f) => !isDetail(f))];
+}
+// said: for the voice, where a vehicle number goes letter by letter and a lock code is never spoken.
+// secrets false: for anything that leaves the shop (the bill, a message to the customer).
+const detailsOf = (sheet, { said = false, secrets = true } = {}) => (sheet ?? []).filter((f) => isDetail(f) && !((said || !secrets) && detailDef(f.key).secret));
+function detailWords(f, said = false) {
+  const r = shownRow(f);
+  if (r.isNote || !r.value) return r.label;
+  return `${r.label} ${said && f.key === 'vehicle' ? [...r.value.replace(/\s+/g, '')].join(' ') : r.value}`;
+}
+const detailsText = (sheet, opts = {}) => detailsOf(sheet, opts).map((f) => detailWords(f, opts.said)).join(', ');
+const detailLines = (sheet) => detailsOf(sheet, { secrets: false }).map((f) => { const r = shownRow(f); return r.isNote || !r.value ? r.label : `${r.label}: ${r.value}`; });
+// On a list: the bike or the phone an order is for
+const orderTag = (o) => (o.sheet ?? []).filter((f) => ['vehicle', 'model', 'device'].includes(f.key) && f.value).map((f) => f.value).join(' · ');
+const squash = (s) => String(s ?? '').toLowerCase().replace(/[\s-]+/g, '');
+// Searching orders also looks in their details, so "1234" or "ap09" finds the bike
+const detailsMatch = (o, q) => Boolean(squash(q)) && (o.sheet ?? []).some((f) => isDetail(f) && !detailDef(f.key).secret && squash(`${f.label} ${f.value}`).includes(squash(q)));
 const isOpen = (o) => !['delivered', 'cancelled'].includes(o.status);
 // Money still to come in: an order handed over unpaid still owes it.
 const owes = (o) => o.status !== 'cancelled' && o.balance > 0;
@@ -75,24 +149,35 @@ const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck'
 // The boxes a measurement card shows: the chosen garment's own fields, in its order, then any other
 // value already said. A garment that names no fields shows them all.
 function measureFieldsFor(d) {
-  const garment = serviceByKey(d.garment ?? S.data.services.find((s) => s.kind === 'garment')?.key);
+  const garment = serviceByKey(d.garment ?? liveServices().find((s) => s.kind === 'garment')?.key);
   const own = garment?.fields?.length ? garment.fields.filter((f) => MEASURE_FIELDS.includes(f)) : MEASURE_FIELDS;
   const said = MEASURE_FIELDS.filter((f) => d.values?.[f] !== undefined && d.values[f] !== null && d.values[f] !== '' && !own.includes(f));
   return [...own, ...said];
 }
 const STAGES = ['received', 'cutting', 'stitching', 'ready', 'delivered'];
-const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor'];
+// A shop that sells over the counter has no workshop: its sale is taken, ready, or handed over
+const stagesFor = (current) => (S.data?.business?.flow === 'sale' ? STAGES.filter((s) => !['cutting', 'stitching'].includes(s) || s === current) : STAGES);
+const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service'];
 const HAS_ITEMS = ['new_order', 'edit_order'];
 
 // "save" / "సేవ్" / "रद्द" said on its own while a draft is open. Anything longer is a new sentence.
 function voiceCommand(text) {
-  const n = text.toLowerCase().replace(/[.,!?।|]/g, ' ').replace(/\s+/g, ' ').trim();
-  return VOICE.save.includes(n) ? 'save' : VOICE.cancel.includes(n) ? 'cancel' : null;
+  const n = text.toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (VOICE.readback.includes(n)) return 'readback';
+  if (VOICE.save.includes(n)) return 'save';
+  if (VOICE.cancel.includes(n)) return 'cancel';
+  // "yes yes", "అవును అవును": the same answer said twice is still that answer
+  const words = n.split(' ');
+  if (words.length === 2 && words[0] === words[1]) return VOICE.save.includes(words[0]) ? 'save' : VOICE.cancel.includes(words[0]) ? 'cancel' : null;
+  // A yes or a no in the person's own words ("yes, save it", "go ahead and save the order", "ऑर्डर सेव
+  // कर दीजिए"), with nothing else said: never a change to the card, and never a customer's name
+  return { yes: 'save', no: 'cancel' }[plainAnswer(text)] ?? null;
 }
 
 // ---------------------------------------------------------------- icons
 // Line icons on a 24-unit grid, after Lucide (ISC licence). Inline, so nothing is downloaded.
 const ICONS = {
+  signout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
   orders: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -129,13 +214,15 @@ const ICONS = {
   upload: '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/>',
+  spark: '<path d="M12 3l1.8 5.2a2 2 0 0 0 1.2 1.2L20.2 11.2 15 13a2 2 0 0 0-1.2 1.2L12 19.4l-1.8-5.2A2 2 0 0 0 9 13l-5.2-1.8L9 9.4a2 2 0 0 0 1.2-1.2z"/><path d="M19 3v4M17 5h4"/>',
 };
 const icon = (name, cls = '') => `<span class="ico ${cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg></span>`;
 const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) => {
   el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.icon] ?? ''}</svg>`;
 });
 
-const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', question: 'speaker', unknown: 'help' };
+const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', add_service: 'tag', question: 'speaker', unknown: 'help' };
 
 // ---------------------------------------------------------------- talking to the server
 // fetch() only throws when the server could not be reached at all (stopped, or the network is down).
@@ -149,18 +236,26 @@ const PIN_MS = 10 * 60 * 1000;
 const pinHeader = () => (S.pin && Date.now() < S.pinUntil ? { 'x-owner-pin': S.pin } : {});
 async function request(path, init = {}, tries = 0) {
   const res = await reach(path, { ...init, headers: { ...(init.headers ?? {}), ...pinHeader() } });
+  // Signed out (here or on another tab), or the sign-in has run out: back to the door
+  if (res.status === 401 && path.startsWith('/api/')) { location.replace('/welcome.html'); return new Promise(() => {}); }
   if (![403, 429].includes(res.status) || tries >= 3) return res;
   const body = await res.clone().json().catch(() => ({}));
+  if (!(await pinAsked(res.status, body))) return res;
+  return request(path, init, tries + 1);
+}
+// The server wants the owner PIN (or the one sent was wrong, or there were too many wrong tries):
+// asks for it. True when a PIN was given, so the request can go again.
+async function pinAsked(status, body) {
   // Too many wrong tries: the server waits a while; the dialog says how long
-  const locked = res.status === 429 && body.error === 'pin_locked';
-  if (body.error !== 'pin_needed' && !locked) return res;
+  const locked = status === 429 && body?.error === 'pin_locked';
+  if (body?.error !== 'pin_needed' && !locked) return false;
   const wrong = Boolean(pinHeader()['x-owner-pin']);
   S.pin = null;
   const pin = await askPin(locked ? t('err_pin_locked', { seconds: body.seconds ?? '' }) : t(wrong ? 'pinWrong' : 'pinPrompt'));
-  if (!pin) return res;
+  if (!pin) return false;
   S.pin = pin;
   S.pinUntil = Date.now() + PIN_MS;
-  return request(path, init, tries + 1);
+  return true;
 }
 
 // Owner-only actions that open a card first (Edit order) ask for the PIN before, not at Save.
@@ -258,8 +353,10 @@ function problemText(e) {
 }
 
 let currentTtsAudio = null;
+let speakSeq = 0; // goes up whenever speech is started or stopped, so older words know they were cut short
 // Stops anything being said: the screen moved on, so the words would be about something else.
 const hush = () => {
+  speakSeq++;
   try {
     if (currentTtsAudio) {
       currentTtsAudio.pause();
@@ -270,38 +367,106 @@ const hush = () => {
   } catch { /* no speech here */ }
 };
 
+// A browser loads its voices a moment after the page: asked too early the list is empty, and the first
+// reply in Telugu, Hindi or Tamil would be lost. So the list is waited for, briefly.
+const browserVoices = () => new Promise((resolve) => {
+  const have = speechSynthesis.getVoices();
+  if (have.length) { resolve(have); return; }
+  let done = false;
+  const finish = () => { if (!done) { done = true; resolve(speechSynthesis.getVoices()); } };
+  speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
+  setTimeout(finish, 1200);
+});
+// The clearest voice this device has for a language: an Indian one, and a natural-sounding one, first.
+function bestVoice(voices, lang) {
+  const mine = voices.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
+  const score = (v) => (/-in$/i.test(v.lang.replace('_', '-')) ? 4 : 0) + (/natural|neural|online/i.test(v.name) ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
+  return mine.sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+// Says the words in the language in use. Resolves when they have been said (or could not be), with
+// false when they were cut short, so the mic can open after them and never hears the app's own voice.
+// A reply cut into sentences for the voice; short ones are kept together. Each part knows where it
+// sits in the text (start, end), so the screen can light up the words while they are being said.
+function voiceSpans(text) {
+  const str = String(text);
+  const found = [...str.matchAll(/[^.!?।]+[.!?।]+["')\]]*\s*|[^.!?।]+$/g)].map((m) => ({ say: m[0].trim(), end: m.index + m[0].length })).filter((p) => p.say);
+  const out = [];
+  for (const p of (found.length ? found : [{ say: str.trim(), end: str.length }])) {
+    const last = out.at(-1);
+    if (last && (last.say.length < 40 || p.say.length < 25)) { last.say += ` ${p.say}`; last.end = p.end; } else out.push({ ...p });
+  }
+  const parts = out.slice(0, 6);
+  parts.forEach((p, i) => { p.start = i ? parts[i - 1].end : 0; });
+  if (parts.length) parts.at(-1).end = str.length;
+  return parts;
+}
+// The language a sentence is in, by its letters, so the right voice says it.
+function langOfText(text, fallback = S.lang) {
+  const counts = [['te', /[ఀ-౿]/g], ['hi', /[ऀ-ॿ]/g], ['ta', /[஀-௿]/g], ['kn', /[ಀ-೿]/g]].map(([l, re]) => [l, (String(text).match(re) ?? []).length]).sort((a, b) => b[1] - a[1]);
+  if (counts[0][1] >= 3) return counts[0][0];
+  return /[a-z]{3}/i.test(text) ? 'en' : fallback;
+}
 async function speak(text, opts = {}) {
   hush();
-  if (!text) return;
+  if (!text) return true;
+  const seq = ++speakSeq;
   const lang = opts.lang || S.lang || 'en';
   // Use natural human AI voice (Sarvam bulbul:v3) when available
   if (S.data?.features?.sarvam) {
     try {
-      const res = await api('/api/tts', { text, lang });
-      if (res?.audio) {
-        const audio = new Audio(`data:audio/wav;base64,${res.audio}`);
-        currentTtsAudio = audio;
-        await audio.play();
-        return;
+      // Sentence by sentence, all asked for at once: the first is heard while the others are still coming
+      const parts = voiceSpans(text);
+      const clips = parts.map((p) => api('/api/tts', { text: p.say, lang }).catch((e) => ({ failed: e })));
+      const first = await clips[0];
+      if (first.failed) throw first.failed;
+      if (seq !== speakSeq) return false;
+      if (first?.audio) {
+        for (const [i, clip] of clips.entries()) {
+          const res = await clip;
+          if (seq !== speakSeq) return false;
+          if (!res?.audio) continue;
+          const audio = new Audio(`data:audio/wav;base64,${res.audio}`);
+          currentTtsAudio = audio;
+          opts.onPart?.(i, parts); // the sentence now being said, for the words on the screen
+          const ok = await new Promise((resolve) => {
+            const end = (fine) => { if (currentTtsAudio === audio) currentTtsAudio = null; resolve(fine && seq === speakSeq); };
+            audio.onended = () => end(true);
+            audio.onerror = () => end(true);
+            audio.onpause = () => { if (!audio.ended) end(false); };
+            audio.play().catch(() => end(true));
+          });
+          if (!ok) return false;
+        }
+        return true;
       }
     } catch (err) {
       console.warn('Sarvam TTS failed, checking fallback:', err);
+      if (seq !== speakSeq) return false;
     }
   }
-  if (!('speechSynthesis' in window)) return;
+  if (!('speechSynthesis' in window)) return true;
   // Guard against American voice butchering non-English Indian languages:
   // Only speak via browser speechSynthesis if an actual voice matching the language exists,
   // or if the language is English.
-  const voices = speechSynthesis.getVoices();
-  const voice = voices.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
+  const voice = bestVoice(await browserVoices(), lang);
+  if (seq !== speakSeq) return false;
   if (!voice && lang !== 'en') {
     console.warn(`No native browser voice found for ${lang}; suppressing American accent fallback.`);
-    return;
+    return true;
   }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = LANGS[lang]?.speech || 'en-IN';
   if (voice) u.voice = voice;
-  speechSynthesis.speak(u);
+  u.rate = 1.08; // brisk, like someone at a counter
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (ok) => { if (!done) { done = true; resolve(ok && seq === speakSeq); } };
+    u.onend = () => end(true);
+    u.onerror = (e) => end(!['interrupted', 'canceled'].includes(e.error));
+    setTimeout(() => end(true), 30000); // some browsers never say when they have finished
+    speechSynthesis.speak(u);
+  });
 }
 
 // A stage named inside a sentence: "Order 2 is now delivered". Only English has capitals to drop.
@@ -310,7 +475,7 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
 // Where the mic's words go: the Ask thread, or the Counter's card.
-const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true }));
+const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true, mic: true }));
 
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
@@ -327,7 +492,7 @@ function replyText({ key, params = {} }) {
   else if (Number(params.n) === 0 && hasText(`${key}0`)) key = `${key}0`;
   else if (key === 'rGarmentCount' && Number(params.n) > 1 && Number(params.orders) === 1) key = 'rGarmentCountOne';
   else if (SINGULAR.includes(key) && Number(params.n) === 1) key = `${key}1`;
-  if (key === 'rPrice' && params.key) p.name = serviceName(serviceByKey(params.key)) || p.name;
+  if (['rPrice', 'rItemAdded', 'rItemRemoved', 'rItemRestored'].includes(key) && params.key) p.name = serviceName(serviceByKey(params.key)) || p.name;
   if (key === 'rTailor' && !params.tailor) key = 'tlUntailor';
   return t(key, p);
 }
@@ -385,7 +550,9 @@ function confirmed(btn, label, askKey, restoreKey) {
 }
 
 // ---------------------------------------------------------------- lists
-const itemsText = (o) => o.items.map((i) => `${i.qty}× ${serviceName(serviceById(i.serviceId))}`).join(', ');
+const itemsText = (o) => o.items.map(lineOf).join(', ');
+// The same with what the order is for: "1× General service · AP 09 AB 1234"
+const itemsLine = (o) => [itemsText(o), orderTag(o)].filter(Boolean).join(' · ');
 // Work in hand carries no colour, only how far along it is; colour is kept for ready, owed and late.
 const PIPS = { received: 1, cutting: 2, stitching: 3 };
 const badge = (status) => `<span class="badge st-${esc(status)}">${PIPS[status]
@@ -396,7 +563,7 @@ const dateText = (o) => (o.dueDate ? `<span class="${isLate(o) ? 'late' : ''}">$
 function orderLi(o) {
   return `<li><button type="button" class="row-btn" data-open-order="${o.id}">
     <span class="row-main"><span class="oid">#${o.id}</span><span class="who">${esc(o.customer)}</span>${isOpen(o) ? badge(o.status) : ''}</span>
-    <span class="row-sub">${esc(itemsText(o))}</span>
+    <span class="row-sub">${esc(itemsLine(o))}</span>
     <span class="row-meta">${isOpen(o) ? dateText(o) : `<span class="${o.status === 'cancelled' ? 'owed' : ''}">${esc(t(`st_${o.status}`))}</span>`}${owes(o) ? `<span class="owed">${esc(t('dueAmount', { amount: num(o.balance) }))}</span>` : ''}</span>
   </button></li>`;
 }
@@ -493,7 +660,7 @@ function renderOrders() {
   tf.innerHTML = [['', t('allTailors')], ...tailors().map((x) => [String(x.id), x.name]), ['none', t('notAssigned')]]
     .map(([v, l]) => `<option value="${esc(v)}"${v === S.tailorFilter ? ' selected' : ''}>${esc(l)}</option>`).join('');
   const orders = S.data.orders.filter(ORDER_FILTERS[S.orderFilter]).filter(byTailor).filter((o) => !q
-    || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || String(o.id) === q.replace(/^#/, ''));
+    || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || String(o.id) === q.replace(/^#/, '') || detailsMatch(o, q));
   $$('#order-filter [data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === S.orderFilter)));
   const chip = $('#order-chip');
   chip.hidden = !CHIP_FILTERS[S.orderFilter];
@@ -503,7 +670,7 @@ function renderOrders() {
     [[t('order'), 'lead'], [t('items'), 'items-col'], [t('readyOn'), 'date'], [t('stage'), 'stage'], [t('total'), 'num total-col'], [t('due'), 'num due']],
     orders.map((o) => [
       [`<span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong>`, 'lead'],
-      [esc(itemsText(o)), 'items-col'],
+      [esc(itemsLine(o)), 'items-col'],
       [`<span class="${isLate(o) ? 'late' : ''}">${esc(fmtDate(o.dueDate))}</span>${isLate(o) ? ` <span class="late-tag">${esc(t('late'))}</span>` : ''}`, 'date'],
       [badge(o.status), 'stage'],
       [money(o.total), 'num total-col'], [dueCell(owes(o) ? o.balance : 0), 'num due'],
@@ -520,15 +687,17 @@ function renderCustomers() {
   $$('#customer-filter [data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === S.customerFilter)));
   const totalOwed = withOwed.reduce((s, c) => s + c.owed, 0);
   $('#owed-total').textContent = S.customerFilter === 'owes' ? t('owedTotal', { amount: num(totalOwed) }) : '';
+  // Only a shop that measures its customers (a tailor's) has that column
+  const measured = S.data.business?.measures !== false;
   $('#customers-table').innerHTML = customers.length ? table(
-    [[t('name'), 'lead'], [t('measured'), 'meas'], [t('openOrders'), 'num'], [t('due'), 'num due']],
+    [[t('name'), 'lead'], ...(measured ? [[t('measured'), 'meas']] : []), [t('openOrders'), 'num'], [t('due'), 'num due']],
     customers.map((c) => {
       const m = S.data.measurements.filter((x) => x.customerId === c.id)
         .map((x) => `<span class="mchip">${esc(garmentName(serviceByKey(x.garment)))}</span>`).join('');
       const open = S.data.orders.filter((o) => o.customerId === c.id && isOpen(o));
       return [
         [`<strong>${esc(c.name)}</strong><div class="sub">${esc(fmtPhone(c.phone))}</div>`, 'lead'],
-        [m ? `<div class="mchips">${m}</div>` : '<span class="muted none">—</span>', 'meas'],
+        ...(measured ? [[m ? `<div class="mchips">${m}</div>` : '<span class="muted none">—</span>', 'meas']] : []),
         [String(open.length), 'num'], [dueCell(c.owed), 'num due'],
       ];
     }),
@@ -538,19 +707,72 @@ function renderCustomers() {
 
 // The rate list: women's garments, men's garments, extra work; a name and its price.
 // Tapping a price lets it be changed. A garment for anyone ('all') sits with the women's.
+// The owner's own items come first: they were added here, and here is where they are taken off.
+const isOwnItem = (s) => String(s.key).startsWith('own_');
 const PRICE_GROUPS = [
-  ['wearWomen', (s) => s.kind === 'garment' && s.wear !== 'men'],
-  ['wearMen', (s) => s.kind === 'garment' && s.wear === 'men'],
-  ['kind_addon', (s) => s.kind !== 'garment'],
+  ['ownItems', isOwnItem],
+  ['wearWomen', (s) => !isOwnItem(s) && s.kind === 'garment' && s.wear !== 'men'],
+  ['wearMen', (s) => !isOwnItem(s) && s.kind === 'garment' && s.wear === 'men'],
+  ['kind_addon', (s) => !isOwnItem(s) && s.kind !== 'garment'],
 ];
 function renderPrices() {
-  $('#prices-table').innerHTML = PRICE_GROUPS.filter(([, has]) => S.data.services.some(has)).map(([title, has]) => `<section class="rate-group">
-    <h2>${esc(t(title))}</h2>
-    <ul>${S.data.services.filter(has).map((s) => `<li class="rate">
+  $('#add-item-title').textContent = t('addOwnItem');
+  $('#add-item-name-label').textContent = t('itemName');
+  $('#add-item-price-label').textContent = t('itemPrice');
+  $('#add-item-btn').innerHTML = `${icon('plus')}${esc(t('addItemBtn'))}`;
+  $('#add-item-hint').textContent = t('addItemHint');
+  const live = liveServices();
+  const gone = S.data.services.filter((s) => s.hidden);
+  // Choosing items to delete: press and hold one (or tap Select), tick more or all, then Delete.
+  const pick = S.pick;
+  if (pick) for (const id of [...pick]) if (!live.some((s) => s.id === id)) pick.delete(id);
+  const bar = pick
+    ? `<div class="rate-bar picking">
+        <span class="rate-bar-count" aria-live="polite">${esc(t('pickedCount', { n: pick.size }))}</span>
+        <button type="button" class="btn small" data-pick-all>${esc(t(pick.size === live.length ? 'selectNone' : 'selectAllItems'))}</button>
+        <button type="button" class="btn small primary" data-pick-delete ${pick.size ? '' : 'disabled'}>${esc(t('deletePicked', { n: pick.size }))}</button>
+        <button type="button" class="btn small" data-pick-cancel>${esc(t('cancel'))}</button>
+      </div>`
+    : `<div class="rate-bar"><span class="rate-bar-hint">${esc(t('holdToSelect'))}</span><button type="button" class="btn small" data-pick-start>${esc(t('selectItems'))}</button></div>`;
+  const row = (s) => (pick
+    ? `<li class="rate pick${pick.has(s.id) ? ' on' : ''}" data-row="${s.id}"><input type="checkbox" data-pick="${s.id}" ${pick.has(s.id) ? 'checked' : ''} aria-label="${esc(serviceName(s))}">
+      <span class="rate-name">${esc(serviceName(s))}</span><span class="rate-plain">${money(s.price)}</span></li>`
+    : `<li class="rate" data-row="${s.id}">
       <span class="rate-name">${esc(serviceName(s))}</span>
-      <button type="button" class="rate-price" data-price-of="${s.id}" aria-label="${esc(t('priceOf', { name: serviceName(s) }))}">${money(s.price)}${icon('pencil')}</button>
+      <span class="rate-own"><button type="button" class="rate-price" data-price-of="${s.id}" aria-label="${esc(t('priceOf', { name: serviceName(s) }))}">${money(s.price)}${icon('pencil')}</button></span>
+    </li>`);
+  $('#prices-table').innerHTML = bar + PRICE_GROUPS.filter(([, has]) => live.some(has)).map(([title, has]) => `<section class="rate-group">
+    <h2>${esc(t(title))}</h2>
+    <ul>${live.filter(has).map(row).join('')}</ul>
+  </section>`).join('') + (gone.length && !pick ? `<section class="rate-group rate-gone">
+    <h2>${esc(t('removedItems'))}</h2>
+    <ul>${gone.map((s) => `<li class="rate">
+      <span class="rate-name">${esc(serviceName(s))}</span>
+      <button type="button" class="btn small" data-restore-item="${s.id}" aria-label="${esc(t('putBackItem', { name: serviceName(s) }))}">${esc(t('putBack'))}</button>
     </li>`).join('')}</ul>
-  </section>`).join('');
+  </section>` : '');
+}
+
+function startPicking(id) {
+  S.pick = new Set(id ? [Number(id)] : []);
+  renderPrices();
+}
+async function deletePicked(btn) {
+  const ids = [...(S.pick ?? [])];
+  if (!ids.length) return;
+  const reply = await commitTap({ intent: 'remove_service', serviceIds: ids }, btn);
+  if (reply) { S.pick = null; renderPrices(); }
+}
+
+// The form above the list: a name and a price, and the item is on the list.
+async function addOwnItem(form) {
+  const name = $('#add-item-name').value.trim();
+  const price = Math.round(Number($('#add-item-price').value));
+  const reply = await commitTap({ intent: 'add_service', name, price }, $('#add-item-btn'));
+  if (!reply) return;
+  form.reset();
+  speak(replyText(reply));
+  $('#add-item-name').focus();
 }
 
 function editPrice(btn) {
@@ -595,14 +817,18 @@ function ordersSub() {
 function renderHeader() {
   const counter = S.tab === 'counter';
   $('#page-title').textContent = S.tab === 'home' ? greeting() : t(S.tab);
-  $('#page-sub').textContent = S.tab === 'home' || counter ? longToday() : S.data && S.tab === 'orders' ? ordersSub() : '';
+  const shop = S.data?.shop?.name;
+  $('#page-sub').textContent = S.tab === 'home' ? [shop, longToday()].filter(Boolean).join(' · ') : counter ? longToday() : S.data && S.tab === 'orders' ? ordersSub() : '';
+  $('#shop-name').hidden = !shop;
+  $('#shop-name').textContent = shop ?? '';
+  $('#side-account').hidden = !shop;
   $('#money-today').hidden = !counter || !S.data;
   // On the Counter the mic's own language button is the one to use
   $('#lang-wrap').hidden = counter;
 }
 
 // Each tab has its own address (#orders), so Back and Forward move between tabs and a refresh stays put.
-const TABS = ['home', 'counter', 'orders', 'customers', 'prices', 'settings'];
+const TABS = ['home', 'counter', 'assistant', 'orders', 'customers', 'prices', 'settings'];
 const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
 
 function showTab(tab, { history: how = 'push' } = {}) {
@@ -617,19 +843,380 @@ function showTab(tab, { history: how = 'push' } = {}) {
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
   $('.app').dataset.tab = tab;
+  if (tab === 'assistant') renderAgent(); else agentStop(); // the assistant listens only while its page is open
+  if (tab !== 'counter') counterStop();
   renderHeader();
   renderDraftBar();
   window.scrollTo({ top: 0 });
+}
+
+// ---------------------------------------------------------------- the assistant
+// A conversation: speak, it answers aloud and listens again, until "stop". It looks things up, and
+// what it is asked to add or change it reads back first; a yes (said, or tapped) saves it.
+// state: idle, listening (the mic is open), hearing (a voice has begun), writing (its words are being
+// written down), thinking (the assistant is working: steps holds what it has done so far), speaking, paused.
+const AG = { log: [], pending: null, busy: false, on: false, state: 'idle', rec: null, silent: 0, steps: [], stops: 0 };
+const AGENT_STOP = ['stop', 'stop listening', 'stop it', 'please stop', 'that is all', 'thats all', 'bye', 'bas', 'ruko', 'बस', 'रुको', 'रुक जाओ', 'बंद करो', 'ఆపు', 'ఆపేయ్', 'ఆపండి', 'చాలు',
+  'நிறுத்து', 'நிறுத்துங்கள்', 'போதும்', 'ನಿಲ್ಲಿಸು', 'ನಿಲ್ಲಿಸಿ', 'ಸಾಕು'];
+const agentStopSaid = (text) => AGENT_STOP.includes(text.toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim());
+
+// What a turn saved, as something to tap: the order or the customer opens, so it can be seen.
+function agentRefs(refs) {
+  const made = (refs ?? []).map((r) => (r.orderId ? `<button type="button" class="chip" data-open-order="${Number(r.orderId)}">${icon('check')}${esc(t('openOrder'))} #${Number(r.orderId)}</button>`
+    : r.customerId ? `<button type="button" class="chip" data-open-customer="${Number(r.customerId)}">${icon('check')}${esc(customerById(r.customerId)?.name ?? t('customer'))}</button>`
+      : `<span class="chip saved-line">${icon('check')}${esc(r.line ?? '')}</span>`));
+  return made.length ? `<span class="agent-refs">${made.join('')}</span>` : '';
+}
+// What the assistant did on the way to its answer, one short line each: the person's own words and
+// the shop's own names, so it can be seen that the answer came from the shop's books.
+const AGENT_STEP_ICON = { search_customers: 'search', customer_details: 'users', list_orders: 'orders', order_details: 'orders', shop_summary: 'wallet', price_of: 'wallet', confirm_save: 'check', cancel_pending: 'x' };
+function agentStepText(s) {
+  const n = s.count ?? 0;
+  if (s.tool === 'search_customers') return s.query ? t('agentDidFind', { q: s.query, n }) : t('agentDidCustomers', { n });
+  if (s.tool === 'list_orders') return s.query ? t('agentDidOrdersFor', { q: s.query, n }) : t('agentDidOrders', { n });
+  if (s.tool === 'shop_summary') return t('agentDidSummary');
+  if (s.tool === 'price_of' && !s.failed) return t('agentDidPrice');
+  if (s.tool === 'confirm_save') return t(s.saved ? 'agentDidSave' : 'agentDidNotSave');
+  if (s.tool === 'cancel_pending') return t('agentDidCancel');
+  if (s.failed) return t('agentDidAsk');
+  if (s.tool === 'customer_details') return t('agentDidCustomer', { name: s.name });
+  if (s.tool === 'order_details') return t('agentDidOrder', { id: s.orderId });
+  return t('agentDidPrepare');
+}
+const agentSteps = (steps) => (steps ?? []).map((s) => `<span class="agent-step${s.failed ? ' failed' : ''}">${icon(AGENT_STEP_ICON[s.tool] ?? 'pencil')}${esc(agentStepText(s))}</span>`).join('');
+// The reply as it is being said: the sentence in the voice's mouth is lit, what is still to come is faint
+function agentWords(m) {
+  if (m.who !== 'bot' || m.part == null || !m.parts?.length) return esc(m.text);
+  return m.parts.map((p, i) => `<span class="${i < m.part ? 'said' : i === m.part ? 'saying' : 'to-say'}">${esc(m.text.slice(p.start, p.end))}</span>`).join('');
+}
+// "Heard in Telugu + English": the language the voice was heard in, under what was said
+const heardIn = (h) => (h?.lang && LANGS[h.lang] ? t('agentHeardIn', { lang: h.mixed && h.lang !== 'en' ? `${LANGS[h.lang].label} + English` : LANGS[h.lang].label }) : '');
+const AGENT_FLOW = [['agentFlowHear', 'mic'], ['agentFlowKnow', 'spark'], ['agentFlowSay', 'speaker']];
+const AGENT_AT = { listening: 0, hearing: 0, writing: 0, thinking: 1, speaking: 2 };
+function agentLine(m) {
+  if (m.who === 'me') {
+    return `<p class="agent-msg me">${esc(m.text)}</p>${m.spoken && heardIn(m.heard) ? `<div class="agent-note me">${icon('mic')}${esc(heardIn(m.heard))}</div>` : ''}`;
+  }
+  return `${m.steps?.length ? `<div class="agent-note bot">${agentSteps(m.steps)}</div>` : ''}
+    <p class="agent-msg bot${m.problem ? ' problem' : ''}"${m.lang ? ` lang="${m.lang}"` : ''}>${agentWords(m)}${agentRefs(m.refs)}</p>`;
+}
+function renderAgent() {
+  const ready = Boolean(S.data?.features?.agent);
+  $('#agent-lede').textContent = t(ready ? 'agentHello' : 'agentNotSet');
+  $('#agent-new').textContent = t('agentNew');
+  $('#agent-new').hidden = !AG.log.length;
+  $('#agent-input').placeholder = t('agentType');
+  $('#agent-send').textContent = t('agentSend');
+  const log = $('#agent-log');
+  // While it works, what it has done so far shows under what was said, with a row of dots for the answer to come
+  const working = AG.busy ? `${AG.steps.length ? `<div class="agent-note bot">${agentSteps(AG.steps)}</div>` : ''}<div class="agent-wait" aria-hidden="true"><i></i><i></i><i></i></div>` : '';
+  log.innerHTML = AG.log.length
+    ? AG.log.map(agentLine).join('') + working
+    : `<div class="agent-tries">${['agentTry1', 'agentTry2', 'agentTry3', 'agentTry4'].map((k) => `<button type="button" class="chip" data-agent-try>${esc(t(k))}</button>`).join('')}</div>`;
+  log.scrollTop = log.scrollHeight;
+  // The stage: where it is between hearing and answering
+  $('#tab-assistant .agent').classList.toggle('talking', AG.log.length > 0);
+  const stage = $('#agent-stage');
+  stage.dataset.state = AG.state;
+  if (!['listening', 'hearing'].includes(AG.state)) stage.style.setProperty('--level', '0');
+  const at = AGENT_AT[AG.state] ?? -1;
+  $('#agent-flow').innerHTML = AGENT_FLOW.map(([label, ic], i) => `<li class="${i === at ? 'on' : i < at ? 'done' : ''}"${i === at ? ' aria-current="step"' : ''}>${icon(i < at ? 'check' : ic)}<span>${esc(t(label))}</span></li>`).join('');
+  const pend = $('#agent-pending');
+  pend.hidden = !AG.pending?.length;
+  pend.innerHTML = AG.pending?.length ? `<h3>${esc(t('agentToSave'))}</h3><ul>${AG.pending.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <div class="actions"><button type="button" class="btn primary small" data-agent-answer="yes" ${AG.busy ? 'disabled' : ''}>${icon('check')}${esc(t('agentYes'))}</button>
+    <button type="button" class="btn small" data-agent-answer="no" ${AG.busy ? 'disabled' : ''}>${esc(t('agentNo'))}</button></div>` : '';
+  const mic = $('#agent-mic');
+  mic.disabled = !ready;
+  mic.setAttribute('aria-pressed', String(AG.on));
+  mic.classList.toggle('hearing', ['listening', 'hearing'].includes(AG.state));
+  $('#agent-mic-label').textContent = t(AG.on ? 'agentStop' : 'agentStart');
+  // While it talks with the microphone open, it says so: a voice cuts it short
+  const cutIn = AG.on && Boolean(S.data?.features?.sarvam);
+  $('#agent-status').textContent = t({ listening: 'agentListening', hearing: 'agentHearing', writing: 'agentWriting', thinking: 'agentThinking',
+    speaking: cutIn ? 'agentSpeakingCut' : 'agentSpeaking', paused: 'agentPaused' }[AG.state] ?? 'agentIdle');
+  $('#agent-send').disabled = !ready || AG.busy;
+}
+const agentState = (state) => { AG.state = state; if (S.tab === 'assistant') renderAgent(); };
+// The ring around the mic moves with the voice it hears: the proof, on the screen, that it is listening
+function agentLevel(level, voiced) {
+  $('#agent-stage')?.style.setProperty('--level', Math.min(1, level * 2.4).toFixed(3));
+  if (voiced && AG.state === 'listening') agentState('hearing');
+}
+
+// One turn of the conversation, sent to the server. It answers a line at a time, each one a JSON
+// object: every step the assistant takes as it takes it, then the answer. onStep is told each step.
+async function agentTurn(payload, onStep, tries = 0) {
+  const res = await request('/api/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, stream: true }) });
+  if (!res.ok || !res.body || !/ndjson/.test(res.headers.get('content-type') ?? '')) {
+    const whole = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(whole.error || String(res.status)), { body: whole, status: res.status });
+    return whole; // the whole answer at once
+  }
+  let done = null, problem = null, rest = '';
+  const take = (line) => {
+    if (!line.trim()) return;
+    let o;
+    try { o = JSON.parse(line); } catch { return; }
+    if (o.step) onStep?.(o.step); else if (o.done) done = o.done; else if (o.error) problem = o.error;
+  };
+  try {
+    const reader = res.body.getReader();
+    const utf8 = new TextDecoder();
+    for (;;) {
+      const { value, done: ended } = await reader.read();
+      if (value) {
+        rest += utf8.decode(value, { stream: true });
+        const lines = rest.split('\n');
+        rest = lines.pop();
+        lines.forEach(take);
+      }
+      if (ended) break;
+    }
+    take(rest);
+  } catch (e) { throw Object.assign(e, { offline: true }); } // the line dropped in the middle of the answer
+  if (problem) {
+    // A save that needs the owner PIN stops the turn: the PIN is asked for, and the turn is said again
+    if (tries < 3 && await pinAsked(problem.status, problem)) return agentTurn(payload, onStep, tries + 1);
+    throw Object.assign(new Error(problem.error || 'server_error'), { body: problem, status: problem.status });
+  }
+  if (!done) throw Object.assign(new Error('cut_short'), { offline: true });
+  return done;
+}
+
+// One turn: what was said goes to the assistant; its answer is shown and spoken.
+// spoken: it came in by the microphone (the page then says which language it was heard in).
+async function agentSay(text, answer, { wait = true, spoken = false } = {}) {
+  text = String(text ?? '').trim();
+  if (!text || AG.busy) return;
+  AG.busy = true;
+  const mine = { who: 'me', text, spoken };
+  const stops = AG.stops;
+  AG.log.push(mine);
+  AG.steps = [];
+  agentState('thinking');
+  const heardAs = answer ?? (AG.pending?.length ? { save: 'yes', cancel: 'no' }[voiceCommand(text)] : undefined);
+  let reply = '', lang = S.lang, problem = false, refs = [], steps = [];
+  try {
+    const out = await agentTurn({ text, lang: S.lang, today: todayISO(), ...(heardAs ? { answer: heardAs } : {}) },
+      (step) => { AG.steps.push(step); if (S.tab === 'assistant') renderAgent(); });
+    if (out.state) { S.data = out.state; renderData(); }
+    AG.pending = out.pending;
+    refs = out.refs ?? [];
+    steps = out.steps ?? AG.steps;
+    reply = out.reply;
+    lang = out.lang || S.lang;
+    mine.heard = out.heard ?? null;
+  } catch (e) {
+    reply = problemText(e);
+    problem = true;
+    steps = AG.steps;
+  }
+  const bot = { who: 'bot', text: reply, lang, problem, refs, steps };
+  AG.steps = [];
+  AG.busy = false;
+  // "New conversation" was tapped while it was working: this answer belongs to the one that was cleared
+  if (!AG.log.includes(mine)) { if (S.tab === 'assistant') renderAgent(); return { done: Promise.resolve() }; }
+  AG.log.push(bot);
+  announce(reply);
+  // Stopped, or the page was left, while it was working: the answer is shown, and not said
+  if (stops !== AG.stops) { agentState(AG.state === 'thinking' ? 'idle' : AG.state); return { done: Promise.resolve() }; }
+  agentState('speaking');
+  const show = () => { if (S.tab === 'assistant') renderAgent(); };
+  const done = speak(reply, { lang, onPart: (i, parts) => { bot.parts = parts; bot.part = i; show(); } }).then(() => {
+    bot.part = null;
+    if (AG.state === 'speaking') agentState(AG.on ? 'listening' : 'idle'); else show();
+  });
+  if (wait) await done;
+  return { done };
+}
+
+// Hears one thing said: records until the voice stops, and gives the words. '' when nobody spoke,
+// null when there is no microphone to use.
+// speaking: the promise of the voice that is talking right now. The microphone is open while it
+// talks, the way a person listens while speaking: a voice that keeps going for a third of a second
+// cuts the talking off at once and is heard from its first word.
+// onLevel(level, voiced): how loud the microphone is right now (0 to 1) and whether a voice has
+// begun, many times a second, so the screen can show that it hears. onHeard(): the voice has stopped
+// and its words are being written down.
+async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {}) {
+  const viaSarvam = Boolean(S.data?.features?.sarvam);
+  if (!viaSarvam) {
+    if (!Recognition) return null;
+    if (speaking) await speaking;
+    return new Promise((resolve) => {
+      const rec = new Recognition();
+      Object.assign(rec, { continuous: false, interimResults: false, lang: LANGS[S.lang].speech });
+      let text = '', done = false;
+      const finish = (v) => { if (done) return; done = true; clearTimeout(timer); AG.rec = null; resolve(v); };
+      rec.onspeechstart = () => onLevel?.(0.5, true);
+      rec.onspeechend = () => { onLevel?.(0, true); onHeard?.(); };
+      rec.onresult = (e) => { text = [...e.results].map((r) => r[0]?.transcript ?? '').join(' ').trim(); };
+      rec.onerror = (e) => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) finish(null); };
+      rec.onend = () => finish(text);
+      const timer = setTimeout(() => { try { rec.stop(); } catch { finish(text); } }, 15000);
+      AG.rec = { stop: () => { try { rec.abort(); } catch { /* already stopped */ } finish(''); } };
+      try { rec.start(); } catch { finish(null); }
+    });
+  }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { return null; }
+  return new Promise((resolve) => {
+    let rec = null, chunks = [];
+    let guard = Boolean(speaking); // the voice is still talking: only a clear, lasting voice counts
+    let started = performance.now();
+    let spokeAt = 0, lastLoud = 0, dropped = false, finished = false, meter = null, ctx = null;
+    let cand = 0, candLoud = 0; // a sound that may be the person cutting in
+    const newRec = () => {
+      const mine = [];
+      const r = new MediaRecorder(stream);
+      r.ondataavailable = (e) => { if (e.data.size) mine.push(e.data); };
+      r.start();
+      rec = r;
+      chunks = mine;
+    };
+    const dropRec = () => {
+      if (!rec) return;
+      rec.ondataavailable = null;
+      rec.onstop = null;
+      try { rec.stop(); } catch { /* never started */ }
+      rec = null;
+    };
+    const cleanup = () => {
+      clearInterval(meter); clearTimeout(meter);
+      stream.getTracks().forEach((tr) => tr.stop());
+      ctx?.close().catch(() => {});
+      AG.rec = null;
+    };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      const r = rec, mine = chunks;
+      if (dropped || !spokeAt || !r) { dropRec(); cleanup(); return resolve(''); }
+      r.onstop = async () => {
+        cleanup();
+        onLevel?.(0, true);
+        onHeard?.();
+        try {
+          const blob = new Blob(mine, { type: r.mimeType || 'audio/webm' });
+          const res = await reach('/api/transcribe?lang=auto&engine=sarvam', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+          resolve(res.ok ? String((await res.json().catch(() => ({}))).text ?? '').trim() : '');
+        } catch { resolve(''); }
+      };
+      try { r.stop(); } catch { cleanup(); resolve(''); }
+    };
+    // The voice finished by itself: from here it is plain listening
+    speaking?.then(() => {
+      if (!guard || finished) return;
+      guard = false;
+      started = performance.now();
+      if (cand) { spokeAt = cand; lastLoud = performance.now(); } else dropRec();
+      if (!rec) newRec();
+    });
+    if (!guard) newRec();
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      meter = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+        const now = performance.now();
+        if (guard) {
+          // louder than what is left of the app's own voice after echo cancelling
+          if (peak > 30) { if (!cand) { cand = now; candLoud = 1; newRec(); } else candLoud++; }
+          if (cand && now - cand > 320) {
+            if (candLoud >= 3) { guard = false; hush(); spokeAt = cand; lastLoud = now; started = cand; } // cut in: stop talking, keep hearing
+            else { dropRec(); cand = 0; candLoud = 0; } // a knock or a cough
+          }
+          return;
+        }
+        if (peak > 12) { if (!spokeAt) spokeAt = now; lastLoud = now; }
+        onLevel?.(peak / 128, Boolean(spokeAt));
+        // a little after the voice stops; give up on silence; never longer than Sarvam takes in one clip
+        if ((spokeAt && now - lastLoud > 850) || (!spokeAt && now - started > 8000) || now - started > 25000) finish();
+      }, 80);
+    } catch {
+      spokeAt = 1;
+      (speaking ?? Promise.resolve()).then(() => { if (!rec) newRec(); meter = setTimeout(finish, 6000); });
+    }
+    AG.rec = { stop: () => { dropped = true; finish(); } };
+  });
+}
+
+// Hands-free: listen, answer, listen again. Ends on "stop", a tap, leaving the page, or three silences.
+async function agentLoop() {
+  if (AG.on || AG.busy) return;
+  AG.on = true;
+  AG.silent = 0;
+  hush();
+  let speaking = null; // its own voice, still talking: it can be cut in on
+  while (AG.on && S.tab === 'assistant' && !document.hidden) {
+    if (!speaking) agentState('listening');
+    const text = await agentHear({ speaking, onLevel: agentLevel, onHeard: () => { if (AG.on) agentState('writing'); } });
+    speaking = null;
+    if (!AG.on) break;
+    if (text === null) { AG.on = false; agentState('idle'); toast(t('agentNoMic'), 7000); return; }
+    if (!text) { if (++AG.silent >= 3) { AG.on = false; agentState('paused'); return; } continue; }
+    AG.silent = 0;
+    if (agentStopSaid(text)) {
+      AG.on = false;
+      AG.log.push({ who: 'me', text }, { who: 'bot', text: t('agentBye') });
+      agentState('idle');
+      speak(t('agentBye'));
+      return;
+    }
+    speaking = (await agentSay(text, undefined, { wait: false, spoken: true }))?.done ?? null;
+  }
+  AG.on = false;
+  agentState('idle');
+}
+function agentStop() {
+  if (!AG.on && AG.state === 'idle') return;
+  AG.on = false;
+  AG.stops++;
+  AG.rec?.stop();
+  hush();
+  AG.state = 'idle';
+  if (S.tab === 'assistant') renderAgent();
+}
+async function agentNew() {
+  agentStop();
+  AG.log = [];
+  AG.pending = null;
+  renderAgent();
+  try { await api('/api/agent/reset', {}); } catch { /* it forgets by itself in half an hour */ }
+}
+function wireAgent() {
+  $('#agent-mic').addEventListener('click', () => (AG.on ? agentStop() : agentLoop()));
+  $('#agent-new').addEventListener('click', agentNew);
+  $('#agent-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#agent-input').value;
+    $('#agent-input').value = '';
+    agentSay(text);
+  });
+  $('#tab-assistant').addEventListener('click', (e) => {
+    const tryIt = e.target.closest('[data-agent-try]');
+    if (tryIt) return agentSay(tryIt.textContent);
+    const ans = e.target.closest('[data-agent-answer]');
+    if (ans) agentSay(t(ans.dataset.agentAnswer === 'yes' ? 'agentYes' : 'agentNo'), ans.dataset.agentAnswer);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { agentStop(); counterStop(); } });
 }
 
 // ---------------------------------------------------------------- what can I say
 // EXAMPLES come in the same order in every language: order, measurements, payment, stage, two questions, order,
 // and a long dictation of two dresses (an order with its measurements and notes).
 const EXAMPLE_KINDS = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order', 'new_order'];
+// A shop that is not a tailor's has its own, made from its price list: [kind, sentence] pairs.
+const examples = () => S.data?.business?.examples?.[S.lang] ?? EXAMPLES[S.lang].map((ex, i) => [EXAMPLE_KINDS[i], ex]);
 function renderExamples() {
   const groups = [];
-  EXAMPLES[S.lang].forEach((ex, i) => {
-    const kind = EXAMPLE_KINDS[i];
+  examples().forEach(([kind, ex]) => {
     const g = groups.find((x) => x.kind === kind) ?? (groups.push({ kind, list: [] }), groups.at(-1));
     g.list.push(ex);
   });
@@ -655,7 +1242,8 @@ function contactButtons(c, message) {
 
 function orderSheet(o, owedAsk) {
   const c = customerById(o.customerId);
-  const at = STAGES.indexOf(o.status);
+  const steps = stagesFor(o.status);
+  const at = steps.indexOf(o.status);
   const message = o.status === 'ready' ? t('readyMsg', { name: o.customer, id: o.id }) : t('waGeneric', { name: o.customer, id: o.id });
   return `${sheetHead(`${esc(t('order'))} #${o.id} ${badge(o.status)}`,
     `<button type="button" class="link-btn" data-open-customer="${o.customerId}">${esc(o.customer)}</button><span>${esc(fmtPhone(o.phone))}</span>`,
@@ -663,7 +1251,7 @@ function orderSheet(o, owedAsk) {
     <div class="sheet-section">
       <h3>${esc(t('stage'))}</h3>
       ${o.status === 'cancelled' ? `<p class="cancelled-note">${esc(t('cancelledNote'))}</p>` : ''}
-      <div class="stepper">${STAGES.map((s, i) => `<button type="button" data-set-stage="${s}" class="${s === o.status ? 'current' : i < at ? 'done' : ''}"${s === o.status ? ' aria-current="step"' : ''}><span class="pip"></span><span class="step-label">${esc(t(`st_${s}`))}</span></button>`).join('')}</div>
+      <div class="stepper">${steps.map((s, i) => `<button type="button" data-set-stage="${s}" class="${s === o.status ? 'current' : i < at ? 'done' : ''}"${s === o.status ? ' aria-current="step"' : ''}><span class="pip"></span><span class="step-label">${esc(t(`st_${s}`))}</span></button>`).join('')}</div>
       ${owedAsk !== undefined ? `<div class="confirm" role="alert">
         <p>${esc(t('err_still_owed', { balance: num(owedAsk) }))}</p>
         <div class="confirm-actions">
@@ -674,7 +1262,7 @@ function orderSheet(o, owedAsk) {
     <div class="sheet-section">
       <h3>${esc(t('items'))}</h3>
       <div class="lines">
-        ${o.items.map((i) => `<div class="line"><span>${i.qty}× ${esc(serviceName(serviceById(i.serviceId)))}</span><span class="num">${money(i.qty * i.price)}</span></div>`).join('')}
+        ${o.items.map((i) => `<div class="line"><span>${esc(lineOf(i))}</span><span class="num">${money(lineTotal(i.qty, i.price))}</span></div>`).join('')}
         ${o.discount > 0 ? `<div class="line"><span>${esc(t('discount'))}</span><span class="num">−${money(o.discount)}</span></div>` : ''}
         <div class="line sum"><span>${esc(t('total'))}</span><span class="num">${money(o.total)}</span></div>
         <div class="line"><span>${esc(t('paid'))}</span><span class="num">${money(o.paid)}</span></div>
@@ -720,19 +1308,23 @@ function customerSheet(c) {
   const owed = owedBy(c.id);
   const measures = S.data.measurements.filter((m) => m.customerId === c.id);
   return `${sheetHead(esc(c.name), `<span>${esc(fmtPhone(c.phone))}</span>`, contactButtons(c, t('waHello', { name: c.name })))}
+    ${c.address || c.notes ? `<div class="sheet-section"><dl class="kv">
+      ${c.address ? `<div><dt>${esc(t('custAddress'))}</dt><dd>${esc(c.address)}</dd></div>` : ''}
+      ${c.notes ? `<div><dt>${esc(t('custNotes'))}</dt><dd>${esc(c.notes)}</dd></div>` : ''}
+    </dl></div>` : ''}
     <div class="sheet-section">
       <dl class="kv summary">
         <div><dt>${esc(t('openOrders'))}</dt><dd>${orders.filter(isOpen).length}</dd></div>
         <div><dt>${esc(t('due'))}</dt><dd class="${owed > 0 ? 'owed' : ''}">${money(owed)}</dd></div>
       </dl>
     </div>
-    <div class="sheet-section" id="sheet-measures">
+    ${S.data.business?.measures === false ? '' : `<div class="sheet-section" id="sheet-measures">
       <h3>${esc(t('measured'))}</h3>
       ${measures.length ? measures.map((m) => `<div class="measure-card">
         <div class="line"><strong>${esc(garmentName(serviceByKey(m.garment)))}</strong><span class="meta">${esc(t('measTaken', { date: fmtDate(m.takenOn), unit: t(`unit_${m.unit}`) }))}</span></div>
         <dl class="kv">${Object.entries(m.values).map(([k, v]) => `<div><dt>${esc(t(`f_${k}`))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       </div>`).join('') : `<p class="muted">${esc(t('noMeasurements'))}</p>`}
-    </div>
+    </div>`}
     <div class="sheet-section">
       <h3>${esc(t('orders'))}</h3>
       ${orders.length ? `<ul class="order-list">${orders.map(orderLi).join('')}</ul>` : `<p class="muted">${esc(t('noOrders'))}</p>`}
@@ -856,7 +1448,9 @@ const select = (k, values, current, label) => `<select data-k="${k}">${values.ma
 
 // An item keeps the price it was taken at (an order being changed); a new one takes today's price.
 const itemPrice = (it) => it.price ?? serviceById(it.serviceId)?.price ?? 0;
-const itemsSum = (d) => (d.items ?? []).reduce((sum, it) => sum + itemPrice(it) * it.qty, 0);
+const itemsSum = (d) => (d.items ?? []).reduce((sum, it) => sum + lineTotal(it.qty, itemPrice(it)), 0); // each line to the nearest rupee, as the server does
+// A counter sale paid in full stays paid in full when a line changes: the money follows the total
+const paidInFull = (d) => d?.intent === 'new_order' && d.sale === true && !d.credit && draftTotal(d) > 0 && Number(d.advance) === draftTotal(d);
 const draftTotal = (d) => Math.max(0, itemsSum(d) - (Number(d.discount) || 0));
 // A final price said aloud ("650 final") becomes the discount that gets there; a tailor's name, the tailor.
 function settleDraft(d) {
@@ -868,12 +1462,25 @@ function settleDraft(d) {
 }
 
 function itemsField() {
-  const rows = (S.draft.items ?? []).map((it, i) => `<tr data-row="${i}" data-sid="${esc(it.serviceId)}" data-price="${it.price ?? ''}">
-      <td>${select('serviceId', S.data.services.map((x) => String(x.id)), String(it.serviceId), (id) => `${serviceName(serviceById(id))} — ${money(serviceById(id).price)}`)}</td>
-      <td class="qty-cell"><input data-k="qty" type="number" min="1" max="100" value="${esc(it.qty)}" class="qty" aria-label="${esc(t('qty'))}"></td>
-      <td class="num">${money(itemPrice(it) * it.qty)}</td>
+  const rows = (S.draft.items ?? []).map((it, i) => {
+    const s = serviceById(it.serviceId);
+    const unit = unitOf(s?.name_en);
+    const part = partly(unit); // sold by the kilo, the litre, the dozen, the plate: a part of one can be asked for
+    const step = stepOf(unit);
+    const word = unitWord(serviceName(s)) || unit;
+    // The amounts asked for most, one tap each. At a fuel pump that is money: "petrol for 500".
+    const price = itemPrice(it);
+    const amounts = !part ? []
+      : S.data.business?.byMoney && price > 0 ? QUICK_MONEY.map((m) => ({ q: cleanQty(m / price, unit), label: money(m), on: lineTotal(it.qty, price) === m })).filter((x) => Number.isFinite(x.q))
+        : (QUICK_QTY[unit] ?? []).map((q) => ({ q, label: qtyText(q, unit, word, S.lang), on: Number(it.qty) === q }));
+    const quick = amounts.length ? `<tr class="qty-quick"><td colspan="4"><span class="pills">${amounts.map((a) => `<button type="button" class="pill${a.on ? ' on' : ''}" data-action="set-qty" data-i="${i}" data-q="${a.q}" aria-pressed="${a.on}">${esc(a.label)}</button>`).join('')}</span></td></tr>` : '';
+    return `<tr data-row="${i}" data-sid="${esc(it.serviceId)}" data-price="${it.price ?? ''}"${quick ? ' class="has-quick"' : ''}>
+      <td>${select('serviceId', S.data.services.filter((x) => !x.hidden || x.id === Number(it.serviceId)).map((x) => String(x.id)), String(it.serviceId), (id) => `${serviceName(serviceById(id))} — ${money(serviceById(id).price)}`)}</td>
+      <td class="qty-cell"><input data-k="qty" type="number" min="${part ? step : 1}" max="${maxQty(unit)}" step="${part ? (step <= 0.001 ? 'any' : step) : 1}" inputmode="${part ? 'decimal' : 'numeric'}" value="${esc(it.qty)}" class="qty" aria-label="${esc(unit ? `${t('qty')} (${word})` : t('qty'))}">${unit ? `<span class="qty-unit">${esc(word)}</span>` : ''}</td>
+      <td class="num">${money(lineTotal(it.qty, itemPrice(it)))}</td>
       <td><button type="button" class="x-btn" data-action="remove-item" data-i="${i}" aria-label="${esc(t('remove'))}">${icon('x')}</button></td>
-    </tr>`).join('');
+    </tr>${quick}`;
+  }).join('');
   return `<div class="field"><span>${esc(t('items'))}</span>
     <table class="items"><tbody>${rows}</tbody>
       <tfoot><tr><td colspan="2"><button type="button" class="link-btn" data-action="add-item">${icon('plus')}${esc(t('addItem'))}</button></td><td class="num total" data-total>${totalText(S.draft)}</td><td></td></tr></tfoot>
@@ -891,7 +1498,9 @@ const totalText = (d) => (Number(d.discount) > 0 ? `${money(itemsSum(d))} − ${
 // so a plain order stays a short card.
 function orderExtras(d) {
   const showDiscount = Number(d.discount) > 0 || d.showDiscount;
-  const showTrial = Boolean(d.trialDate) || d.showTrial;
+  // A trial is a fitting: only a shop that takes measurements is offered one
+  const fitted = S.data.business?.measures !== false;
+  const showTrial = Boolean(d.trialDate) || (fitted && d.showTrial);
   const fields = [
     showDiscount ? fieldWrap(t('discount'), `<input data-k="discount" type="number" min="0" inputmode="numeric" value="${esc(d.discount || '')}">`) : '',
     showTrial ? fieldWrap(d.trialDate ? t('trialOn', { date: fmtDate(d.trialDate) }) : t('trialDate'), `<input data-k="trialDate" type="date" value="${esc(d.trialDate)}">`) : '',
@@ -900,7 +1509,7 @@ function orderExtras(d) {
   ].filter(Boolean);
   const links = [
     showDiscount ? '' : `<button type="button" class="link-btn" data-action="add-discount">${icon('plus')}${esc(t('addDiscount'))}</button>`,
-    showTrial ? '' : `<button type="button" class="link-btn" data-action="add-trial">${icon('plus')}${esc(t('addTrial'))}</button>`,
+    showTrial || !fitted ? '' : `<button type="button" class="link-btn" data-action="add-trial">${icon('plus')}${esc(t('addTrial'))}</button>`,
   ].filter(Boolean);
   return `${fields.length ? `<div class="grid-2">${fields.join('')}</div>` : ''}${links.length ? `<div class="add-links">${links.join('')}</div>` : ''}`;
 }
@@ -909,27 +1518,36 @@ function orderExtras(d) {
 const repeatNote = (d) => (d.repeatOf ? `<p class="note">${icon('refresh')}<span>${esc(t('sameAs', { id: d.repeatOf }))}</span></p>` : '');
 
 // A long dictation's measurements and style notes, grouped by dress ("Dress 1", "Dress 2", "Top").
-function sheetGroups(sheet) {
+function sheetGroups(sheet, keep = () => true) {
   const groups = new Map();
   sheet.forEach((f, i) => {
+    if (!keep(f)) return; // a row left out keeps its place, so the others keep their numbers
     const k = f.category || '';
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push([f, i]);
   });
   return [...groups];
 }
-// A note's value is often just "Yes" ("back neck deep"); then the label says it all.
-const noteText = (f) => (f.value && !/^yes$/i.test(f.value) ? `${f.label}: ${f.value}` : f.label);
+// A note is the part and, in brackets, how it should be: "Neck: (deep)", "Numbers: (4, 5, 34 cm)".
+// A value of just "Yes" (older orders) says nothing more than the label.
+const unitText = (u) => (u === 'in' || u === 'cm' ? t(`unit_${u}`) : '');
+const noteText = (f) => (f.value && !/^yes$/i.test(f.value) ? `${f.label}: (${f.value}${f.unit ? ` ${unitText(f.unit)}` : ''})` : f.label);
+// The whole sheet in a line or two, for the "understood as" story above the form.
+// The shop's own details come first; said: as the voice says them (see detailsOf).
+const sheetText = (sheet, { said = false } = {}) => [detailsText(sheet, { said }),
+  sheetGroups(sheet ?? [], (f) => !isDetail(f)).map(([cat, rows]) => `${cat ? `${cat}: ` : ''}${rows.map(([f]) => (f.isNote ? noteText(f)
+    : `${f.label} ${f.value}${f.value && f.unit ? ` ${unitText(f.unit)}` : ''}`.trim())).join(', ')}`).join('; ')].filter(Boolean).join('; ');
 
 // On the card: each measurement can be corrected or removed before Save.
 function sheetField(d) {
-  if (!d.sheet?.length) return '';
+  const plain = (f) => !isDetail(f); // the shop's own details have their own boxes (detailsField)
+  if (!d.sheet?.some(plain)) return '';
   return `<div class="sheet-fields">
     <h3>${esc(t('sheetTitle'))}${d.sheetBy ? ` <span class="vb-refined-tag">✨ ${esc(t('vbRefinedLabel'))}</span>` : ''}</h3>
-    ${sheetGroups(d.sheet).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
+    ${sheetGroups(d.sheet, plain).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
       ${rows.map(([f, i]) => `<div class="sheet-row${f.isNote ? ' note' : ''}">
         ${f.isNote ? `<span class="sheet-note">${esc(noteText(f))}</span>`
-          : `<span class="sheet-label">${esc(f.label)}</span><input data-k="sheet_${i}" value="${esc(f.value)}" aria-label="${esc(f.label)}"><span class="unit">${esc(f.unit)}</span>`}
+          : `<span class="sheet-label">${esc(f.label)}</span><input data-k="sheet_${i}" value="${esc(f.value)}" aria-label="${esc(f.label)}"><span class="unit">${esc(unitText(f.unit))}</span>`}
         <button type="button" class="x-btn" data-action="remove-sheet" data-i="${i}" aria-label="${esc(t('remove'))}">${icon('x')}</button>
       </div>`).join('')}</div>`).join('')}
   </div>`;
@@ -937,10 +1555,34 @@ function sheetField(d) {
 
 // On the order: the same, to read.
 function sheetView(sheet) {
-  return sheetGroups(sheet).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
-    <dl class="kv">${rows.filter(([f]) => !f.isNote).map(([f]) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}${f.unit ? ` ${esc(f.unit)}` : ''}</dd></div>`).join('')}</dl>
+  return sheetGroups(sheet.map(shownRow)).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
+    <dl class="kv">${rows.filter(([f]) => !f.isNote).map(([f]) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}${f.unit ? ` ${esc(unitText(f.unit))}` : ''}</dd></div>`).join('')}</dl>
     ${rows.some(([f]) => f.isNote) ? `<ul class="sheet-notes">${rows.filter(([f]) => f.isNote).map(([f]) => `<li>${esc(noteText(f))}</li>`).join('')}</ul>` : ''}
   </div>`).join('');
+}
+
+// The shop's own details on the card: a box for what is written, a button for what is ticked. Each
+// can be said ("bike number AP 09 AB 1234", "parcel") or typed; an empty one is simply not kept.
+function detailsField(d) {
+  const defs = detailDefs();
+  if (!defs.length) return '';
+  const box = (x) => fieldWrap(inLang(x.label), `<input data-k="detail_${x.key}" value="${esc(detailRow(d, x.key)?.value ?? '')}" maxlength="80" autocomplete="off"${x.key === 'vehicle' ? ' autocapitalize="characters" spellcheck="false"' : ''}>`, x.wide ? ' wide' : '');
+  const tick = (x) => {
+    const on = optionOf(x, detailRow(d, x.key))?.key;
+    return optionsOf(x).map((o) => `<button type="button" class="pill${on === o.key ? ' on' : ''}" data-action="tick-detail" data-key="${x.key}" data-opt="${o.key}" aria-pressed="${on === o.key}">${on === o.key ? icon('check') : ''}${esc(inLang(o.label))}</button>`).join('');
+  };
+  // Yes-or-no ticks share a row; each either-or ("both sides / one side") keeps a row of its own
+  const flags = defs.filter((x) => x.kind === 'flag');
+  const ticks = [
+    flags.length ? `<div class="pills">${flags.map(tick).join('')}</div>` : '',
+    ...defs.filter((x) => x.kind === 'choice').map((x) => `<div class="pills" role="group" aria-label="${esc(inLang(x.label))}">${tick(x)}</div>`),
+  ].filter(Boolean);
+  const texts = defs.filter((x) => x.kind === 'text');
+  return `<div class="details-box">
+    <h3>${esc(t('sheetTitle'))}</h3>
+    ${ticks.join('')}
+    ${texts.length ? `<div class="grid-2">${texts.map(box).join('')}</div>` : ''}
+  </div>`;
 }
 
 function bodyFor(d) {
@@ -949,11 +1591,11 @@ function bodyFor(d) {
       <div class="grid-2">
         ${dueField(d)}
         ${fieldWrap(t('advance'), `<input data-k="advance" type="number" min="0" inputmode="numeric" value="${esc(d.advance)}">`)}
-      </div>${orderExtras(d)}${sheetField(d)}`;
+      </div>${orderExtras(d)}${detailsField(d)}${sheetField(d)}`;
   }
-  if (d.intent === 'edit_order') return `${customerField()}${itemsField()}<div class="grid-2">${dueField(d)}</div>${orderExtras(d)}`;
+  if (d.intent === 'edit_order') return `${customerField()}${itemsField()}<div class="grid-2">${dueField(d)}</div>${orderExtras(d)}${detailsField(d)}`;
   if (d.intent === 'measurement') {
-    const garments = S.data.services.filter((s) => s.kind === 'garment');
+    const garments = liveServices().filter((s) => s.kind === 'garment');
     return `${customerField()}
       <div class="grid-2">
         ${fieldWrap(t('garment'), select('garment', garments.map((g) => g.key), d.garment ?? garments[0].key, (k) => garmentName(serviceByKey(k))))}
@@ -969,6 +1611,12 @@ function bodyFor(d) {
         ${fieldWrap(t('method'), select('method', ['cash', 'upi', 'card'], d.method ?? 'cash', (m) => t(`m_${m}`)))}
       </div>`;
   }
+  if (d.intent === 'add_service') {
+    return `<div class="grid-2">
+        ${fieldWrap(t('itemName'), `<input data-k="itemName" type="text" maxlength="40" value="${esc(d.name)}">`)}
+        ${fieldWrap(t('itemPrice'), `<input data-k="price" type="number" min="1" inputmode="numeric" value="${esc(d.price)}">`)}
+      </div>`;
+  }
   if (d.intent === 'assign_tailor') {
     return `${d.orderId ? whoField(d) : customerField()}${orderField(false)}
       ${fieldWrap(t('tailor'), select('tailorId', ['', ...tailors().map((x) => String(x.id))], String(d.tailorId ?? ''),
@@ -976,7 +1624,7 @@ function bodyFor(d) {
   }
   if (d.intent === 'status') {
     return `${d.orderId ? whoField(d) : customerField()}${orderField(false)}
-      ${fieldWrap(t('stage'), select('status', ['received', 'cutting', 'stitching', 'ready', 'delivered', 'cancelled'], d.status, (s) => t(`st_${s}`)))}`;
+      ${fieldWrap(t('stage'), select('status', [...stagesFor(d.status), 'cancelled'], d.status, (s) => t(`st_${s}`)))}`;
   }
   if (d.intent === 'question') {
     const orders = (d.answer?.orderIds ?? []).map(orderById).filter(Boolean);
@@ -999,12 +1647,14 @@ function draftSummary(d) {
   const who = d.customer?.name ?? d.newCustomer?.name ?? (d.orderId ? orderById(d.orderId)?.customer : '');
   const parts = [who];
   if (HAS_ITEMS.includes(d.intent)) {
-    const n = (d.items ?? []).reduce((s, it) => s + Number(it.qty || 0), 0);
+    // half a kilo of sugar is one thing bought, not half of one
+    const measured = (u) => partly(u) || u === 'page'; // and 60 pages of photocopy are one job
+    const n = (d.items ?? []).reduce((s, it) => s + (measured(unitOfItem(it.serviceId)) ? 1 : Number(it.qty || 0)), 0);
     parts.push(n === 1 ? t('itemsCount1') : t('itemsCount', { n }), money(draftTotal(d)));
     if (Number(d.discount) > 0) parts.push(t('discountAmt', { amount: num(d.discount) }));
     if (d.advance) parts.push(t('advanceAmt', { amount: num(d.advance) }));
     if (d.dueDate) parts.push(fmtDate(d.dueDate));
-    const sizes = (d.sheet ?? []).filter((f) => !f.isNote).length;
+    const sizes = (d.sheet ?? []).filter((f) => !f.isNote && !isDetail(f)).length;
     if (sizes) parts.push(t('measCount', { n: sizes }));
   }
   if (d.intent === 'measurement') {
@@ -1013,6 +1663,7 @@ function draftSummary(d) {
   if (d.intent === 'payment') parts.push(d.amount ? money(d.amount) : '', d.method ? t(`m_${d.method}`) : '', d.orderId ? `#${d.orderId}` : '');
   if (d.intent === 'status') parts.push(d.orderId ? `#${d.orderId}` : '', d.status ? t(`st_${d.status}`) : '');
   if (d.intent === 'assign_tailor') parts.push(d.orderId ? `#${d.orderId}` : '', d.tailorName ?? '');
+  if (d.intent === 'add_service') parts.push(d.name ?? '', d.price ? money(d.price) : '');
   return parts.filter(Boolean);
 }
 
@@ -1063,6 +1714,18 @@ function startOrder() {
   if (!S.listening) toggleMic();
 }
 
+// The voice story, above every card: the words as they were spoken, then what was understood from
+// them (marked as AI's when a model cleaned them up), and under it the form itself.
+function storyHtml(d) {
+  if (!d.text) return '';
+  const read = [cardWords(d), d.intent === 'new_order' ? sheetText(d.sheet) : ''].filter(Boolean).join('. ');
+  const byAi = Boolean(d.sheetBy) || d.via === 'local-ai';
+  return `<div class="story">
+    <p class="heard story-line"><span class="story-tag">${icon('mic')}${esc(t('heard'))}</span><q>${esc(d.text)}</q></p>
+    ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${byAi ? '✨ ' : icon('check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
+  </div>`;
+}
+
 function renderDraft() {
   const d = S.draft;
   const el = $('#draft');
@@ -1073,8 +1736,9 @@ function renderDraft() {
   el.innerHTML = `
     <div class="draft-head">
       <span class="intent-tile">${icon(INTENT_ICON[d.intent] ?? 'help')}</span>
-      <div class="titles"><h2>${esc(draftTitle(d))}</h2>${d.text ? `<p class="heard">${esc(t('heard'))}: <q>${esc(d.text)}</q></p>` : ''}${d.via === 'local-ai' && d.rephrased ? `<p class="heard read-as">${esc(t('readAs', { q: d.rephrased }))}</p>` : ''}${stepsHtml(d)}</div>
+      <div class="titles"><h2>${esc(draftTitle(d))}</h2>${canSave ? '' : (d.text ? `<p class="heard">${esc(t('heard'))}: <q>${esc(d.text)}</q></p>` : '')}${d.via === 'local-ai' && d.rephrased ? `<p class="heard read-as">${esc(t('readAs', { q: d.rephrased }))}</p>` : ''}${stepsHtml(d)}</div>
     </div>
+    ${canSave ? storyHtml(d) : ''}
     <form id="draft-form">
       <div class="draft-body">
         ${d.unused?.length ? callout(t('unusedNums', { nums: d.unused.join(', ') })) : ''}
@@ -1090,6 +1754,7 @@ function renderDraft() {
         ${canSave ? `<p class="draft-sum">${draftSummaryHtml(d)}</p>
         <p class="hint"><button type="button" class="icon-btn${S.listening ? ' listening' : ''}" data-action="listen" aria-label="${esc(t('speakNow'))}">${icon('mic')}</button><span>${esc(t('sayToSave'))}</span></p>` : ''}
         <div class="actions">
+          ${canSave ? `<button type="button" class="btn" data-action="read-card">${icon('speaker')}${esc(t('readToMe'))}</button>` : ''}
           <button type="button" class="btn" data-action="close">${esc(canSave ? t('cancel') : t('close'))}</button>
           ${canSave ? `<button type="submit" class="btn primary">${icon('check')}${esc(t('save'))}</button>` : ''}
         </div>
@@ -1113,7 +1778,7 @@ function readDraft() {
       const serviceId = Number(val('serviceId', row));
       const keep = row.dataset.price !== '' && Number(row.dataset.sid) === serviceId;
       const s = serviceById(serviceId); // key and kind let a spoken correction find this line again
-      return { serviceId, key: s?.key, kind: s?.kind, qty: Number(val('qty', row)) || 1, ...(keep ? { price: Number(row.dataset.price) } : {}) };
+      return { serviceId, key: s?.key, kind: s?.kind, qty: qtyFor(val('qty', row), serviceId), ...(keep ? { price: Number(row.dataset.price) } : {}) };
     });
     d.dueDate = val('dueDate') || null;
     if (val('discount') !== undefined) d.discount = Math.max(0, Number(val('discount')) || 0);
@@ -1125,6 +1790,13 @@ function readDraft() {
   }
   if (d.intent === 'new_order') d.advance = val('advance') ? Number(val('advance')) : null;
   if (d.intent === 'new_order' && d.sheet?.length) d.sheet = d.sheet.map((f, i) => (f.isNote ? f : { ...f, value: val(`sheet_${i}`) ?? f.value }));
+  // The shop's own details, as typed: a box that was emptied takes its row away
+  if (HAS_ITEMS.includes(d.intent)) {
+    for (const x of detailDefs().filter((y) => y.kind === 'text')) {
+      const v = val(`detail_${x.key}`);
+      if (v !== undefined && v.trim() !== (detailRow(d, x.key)?.value ?? '')) setDetail(d, x.key, v);
+    }
+  }
   if (d.intent === 'measurement') {
     d.garment = val('garment');
     d.unit = val('unit');
@@ -1132,6 +1804,7 @@ function readDraft() {
   }
   if (d.intent === 'payment') { d.amount = Number(val('amount')) || null; d.method = val('method'); }
   if (d.intent === 'status') d.status = val('status');
+  if (d.intent === 'add_service' && val('itemName') !== undefined) { d.name = val('itemName').trim(); d.price = Math.round(Number(val('price'))) || null; }
   if (d.intent === 'assign_tailor' && val('tailorId') !== undefined) {
     d.tailorId = val('tailorId') ? Number(val('tailorId')) : null;
     d.tailorName = tailors().find((x) => x.id === d.tailorId)?.name ?? null;
@@ -1141,7 +1814,7 @@ function readDraft() {
 
 // The server names what is missing; these are the boxes on the card that hold it.
 const FIELD_CONTROLS = {
-  customer: ['newName', 'customer'], items: ['serviceId', 'qty'], order: ['orderId'], amount: ['amount'],
+  customer: ['newName', 'customer'], items: ['serviceId', 'qty'], order: ['orderId'], amount: ['amount'], itemName: ['itemName'], price: ['price'],
   garment: ['garment'], values: MEASURE_FIELDS.map((f) => `m_${f}`), status: ['status'], due: ['dueDate'], advance: ['advance'],
   discount: ['discount'], trial: ['trialDate'], tailor: ['tailorId'],
 };
@@ -1172,6 +1845,7 @@ async function save({ spoken = false } = {}) {
     const { reply, ...data } = await api('/api/commit', { draft, today: todayISO() });
     S.data = data;
     const text = replyText(reply);
+    S.lastSaved = { text, orderId: ['rOrder', 'rOrderDue', 'rEdited', 'rPayment', 'rStatus'].includes(reply.key) ? Number(reply.params?.id) || null : null };
     speak(text);
     renderAfterSave(reply, text);
     renderData();
@@ -1200,9 +1874,10 @@ async function save({ spoken = false } = {}) {
 function slipLink(o) {
   if (!o || !phone10(o.phone)) return null;
   const lines = [
-    `TailorHelp — ${t('orderNo')} ${o.id}`,
+    `VyapariHelp — ${t('orderNo')} ${o.id}`,
     o.customer,
-    ...o.items.map((i) => `${i.qty}× ${serviceName(serviceById(i.serviceId))}`),
+    ...o.items.map(lineOf),
+    ...detailLines(o.sheet),
     o.dueDate ? t('readyOnDate', { date: fmtDate(o.dueDate) }) : '',
     t('slipMoney', { total: num(o.total), paid: num(o.paid), due: num(o.balance) }),
   ];
@@ -1214,8 +1889,8 @@ function invoiceText(o) {
   const line = '------------------------';
   return [
     `🧾 ${t('vbInvoiceTitle')} #${o.id}`, `${t('customer')}: ${o.customer}`, o.phone ? `${t('phone')}: ${fmtPhone(o.phone)}` : '',
-    o.dueDate ? t('readyOnDate', { date: fmtDate(o.dueDate) }) : '', line,
-    ...o.items.map((i) => `${i.qty}× ${serviceName(serviceById(i.serviceId))} — ₹${num(i.qty * i.price)}`),
+    o.dueDate ? t('readyOnDate', { date: fmtDate(o.dueDate) }) : '', ...detailLines(o.sheet), line,
+    ...o.items.map((i) => `${lineOf(i)} — ₹${num(lineTotal(i.qty, i.price))}`),
     o.discount > 0 ? `${t('discount')}: −₹${num(o.discount)}` : '', line,
     `${t('vbSubtotal')}: ₹${num(o.total)}`, o.paid > 0 ? `${t('vbAdvance')}: ₹${num(o.paid)}` : '', `${t('vbBalanceDue')}: ₹${num(o.balance)}`,
   ].filter(Boolean).join('\n');
@@ -1234,9 +1909,10 @@ function openInvoice(o) {
       <span>👤 <strong>${esc(o.customer)}</strong></span>${o.phone ? `<span>📞 ${esc(fmtPhone(o.phone))}</span>` : ''}
       <span>📅 ${esc(fmtDate(o.createdOn))}</span>${o.dueDate ? `<span>${esc(t('readyOnDate', { date: fmtDate(o.dueDate) }))}</span>` : ''}
     </div>
+    ${detailLines(o.sheet).length ? `<ul class="vb-invoice-details">${detailLines(o.sheet).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
     <table class="vb-invoice-table">
       <thead><tr><th>${esc(t('vbItemName'))}</th><th class="vb-col-qty">${esc(t('vbQty'))}</th><th class="vb-col-price">${esc(t('vbCost'))}</th></tr></thead>
-      <tbody>${o.items.map((i) => `<tr><td>${esc(serviceName(serviceById(i.serviceId)))}</td><td>${i.qty}</td><td class="num">${money(i.qty * i.price)}</td></tr>`).join('')}</tbody>
+      <tbody>${o.items.map((i) => `<tr><td>${esc(serviceName(serviceById(i.serviceId)))}</td><td>${esc(lineQty(i))}</td><td class="num">${money(lineTotal(i.qty, i.price))}</td></tr>`).join('')}</tbody>
     </table>
     <div class="vb-invoice-totals">
       ${o.discount > 0 ? `<div class="vb-tot-row"><span>${esc(t('discount'))}</span><span>−${money(o.discount)}</span></div>` : ''}
@@ -1270,10 +1946,12 @@ function renderAfterSave(reply, text) {
     <p class="answer">${esc(text)}</p>
     <div class="actions">
       <button type="button" class="btn primary" data-action="close">${icon('mic')}${esc(t('newEntry'))}</button>
+      <button type="button" class="btn" data-action="read-saved">${icon('speaker')}${esc(t('readToMe'))}</button>
       ${p.id ? `<button type="button" class="btn" data-open-order="${Number(p.id)}">${icon('orders')}${esc(t('openOrder'))}</button>` : ''}
       ${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">${icon('chat')}${esc(waLabel)}</a>` : ''}
     </div>
     ${undo}
+    <p class="saved-hint">${esc(t('sayAgainHint'))}</p>
   </div>`;
   el.hidden = false;
   el.removeAttribute('aria-busy');
@@ -1320,6 +1998,8 @@ function editOrder(o) {
     customer: { id: o.customerId, name: o.customer, phone: o.phone },
     items: o.items.map((i) => ({ serviceId: i.serviceId, qty: i.qty, price: i.price })),
     dueDate: o.dueDate, discount: o.discount || 0, trialDate: o.trialDate ?? null, tailorId: o.tailorId ?? null,
+    // its details can be changed with it (the km reading, what was wrong); anything else on the sheet stays as it is
+    ...(detailDefs().length ? { sheet: structuredClone(o.sheet ?? []) } : {}),
   };
   $('#sheet').close();
   showTab('counter');
@@ -1331,15 +2011,23 @@ function editOrder(o) {
 
 // The card said back in a few words, so it can be checked without looking: "Lakshmi, 2 Blouse,
 // ready Fri, 4 Dec, advance ₹300. Say save." After a correction, only what changed is said.
-const AMENDABLE = ['new_order', 'edit_order', 'payment', 'measurement', 'status'];
+const AMENDABLE = ['new_order', 'edit_order', 'payment', 'measurement', 'status', 'add_service'];
 function readBack(d, changed, prev) {
+  const sizes = changed ? 0 : (d.sheet ?? []).filter((f) => !f.isNote && !isDetail(f)).length;
+  // the shop's own details are said in full: there are only a few, and a wrong bike number matters
+  const said = [cardWords(d, changed, prev), changed ? '' : detailsText(d.sheet, { said: true }), sizes ? t('measCount', { n: sizes }) : ''].filter(Boolean).join(', ');
+  return said ? `${said}. ${t('saySave')}` : '';
+}
+// The card in words, without the question at the end.
+function cardWords(d, changed, prev) {
   const name = d.customer?.name ?? d.newCustomer?.name ?? '';
   const valuesSaid = (only) => Object.entries(d.values ?? {}).filter(([k, v]) => !only || prev?.values?.[k] !== v)
     .map(([k, v]) => `${t(`f_${k}`)} ${v}`).join(', ');
   const part = {
     customer: name,
     phone: d.newCustomer?.phone ? `${t('phone')} ${d.newCustomer.phone}` : '',
-    items: (d.items ?? []).map((it) => `${it.qty} ${serviceName(serviceById(it.serviceId))}`).join(', '),
+    items: (d.items ?? []).map(lineWords).join(', '),
+    sheet: detailsText(d.sheet, { said: true }),
     dueDate: d.dueDate ? t('rbReady', { date: fmtDate(d.dueDate) }) : '',
     advance: d.advance ? t('advanceAmt', { amount: num(d.advance) }) : '',
     amount: d.amount ? money(d.amount) : '',
@@ -1353,19 +2041,127 @@ function readBack(d, changed, prev) {
     trialDate: d.trialDate ? t('trialOn', { date: fmtDate(d.trialDate) }) : '',
     tailorId: tailors().find((x) => x.id === d.tailorId)?.name ?? '',
   };
+  part.itemName = d.intent === 'add_service' ? (d.name ?? '') : '';
+  part.price = d.intent === 'add_service' && d.price ? money(d.price) : '';
   part.fullBalance = part.amount;
   part.finalPrice = part.discount;
   part.tailorName = part.tailorId;
   let parts;
   if (changed) parts = [...new Set(changed)].map((c) => part[c]);
-  else if (d.intent === 'new_order') parts = [name, part.items, part.dueDate, part.discount, part.advance];
+  else if (d.intent === 'new_order' || d.intent === 'edit_order') parts = [name, part.items, part.dueDate, part.discount, part.advance];
   else if (d.intent === 'payment') parts = [name, part.amount, part.method];
   else if (d.intent === 'measurement') parts = [`${name} ${part.garment}`.trim(), valuesSaid(false)];
   else if (d.intent === 'status') parts = [d.orderId ? t('rbStatus', { id: d.orderId, status: part.status }) : `${name} ${part.status}`];
   else if (d.intent === 'assign_tailor') parts = [draftTitle(d)];
+  else if (d.intent === 'add_service') parts = [t('add_service'), part.itemName, part.price];
   else return '';
-  const said = [...new Set(parts.filter(Boolean))].join(', ');
-  return said ? `${said}. ${t('saySave')}` : '';
+  return [...new Set(parts.filter(Boolean))].join(', ');
+}
+
+// ---------------------------------------------------------------- the spoken answer
+// Nothing is saved by a button alone: after the card is read back, the app asks "Shall I save it?
+// Please say yes", and listens for the answer by itself. "Yes" saves, "no" cancels, and anything else
+// is taken as a correction ("advance 500"), read back, and asked again. It listens twice at most, then
+// waits for a tap on the mic, so a silent shop is never recorded for long.
+const ANSWER_TRIES = 2;
+let answerTries = 0;
+function listenForAnswer(d) {
+  if (S.draft !== d || !SAVABLE.includes(d.intent) || S.listening || S.busy || S.saving || S.tab !== 'counter' || document.hidden) return;
+  if (answerTries >= ANSWER_TRIES) return;
+  answerTries++;
+  S.listenFor = 'counter';
+  if (RECORDED[S.mode]?.ready()) answerRecorded(RECORDED[S.mode]);
+  else if (Recognition) answerInBrowser();
+}
+
+function answerInBrowser() {
+  const rec = new Recognition();
+  rec.continuous = false;
+  rec.interimResults = false;
+  rec.lang = LANGS[S.lang].speech;
+  let text = '';
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    S.rec = null;
+    setListening(false);
+    if (text) heard(text);
+  };
+  rec.onresult = (e) => { text = [...e.results].map((r) => r[0]?.transcript ?? '').join(' ').trim(); };
+  rec.onerror = () => { /* silence, or no mic: the card simply stays, with its buttons */ };
+  rec.onend = finish;
+  const timer = setTimeout(() => { try { rec.stop(); } catch { finish(); } }, 8000);
+  S.rec = { stop: () => { try { rec.stop(); } catch { /* already stopped */ } setTimeout(finish, 400); } };
+  setListening(true);
+  $('#mic-label').textContent = t('answerListening');
+  try { rec.start(); } catch { finish(); }
+}
+
+// For Sarvam and local Whisper: records until the speaker stops (or says nothing), then sends it.
+async function answerRecorded(engine) {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch { return; }
+  const chunks = [];
+  const rec = new MediaRecorder(stream);
+  let spokeAt = 0;
+  let lastLoud = 0;
+  let done = false;
+  let meter = null;
+  let audioCtx = null;
+  const started = performance.now();
+  const stop = () => { if (rec.state === 'recording') rec.stop(); };
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    meter = setInterval(() => {
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      const now = performance.now();
+      if (peak > 10) { if (!spokeAt) spokeAt = now; lastLoud = now; }
+      // stop a moment after the voice does; give up when nobody speaks; never run long
+      if ((spokeAt && now - lastLoud > 1000) || (!spokeAt && now - started > 6000) || now - started > 10000) stop();
+    }, 80);
+  } catch {
+    spokeAt = started; // no meter on this device: record a short answer and send it
+    meter = setTimeout(stop, 4000);
+  }
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    if (done) return;
+    done = true;
+    clearInterval(meter);
+    clearTimeout(meter);
+    stream.getTracks().forEach((tr) => tr.stop());
+    audioCtx?.close().catch(() => {});
+    S.rec = null;
+    setListening(false);
+    if (!spokeAt) return;
+    setConsole('working');
+    $('#mic-label').textContent = t('micWorking');
+    let text = '';
+    try {
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, {
+        method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob,
+      });
+      if (res.ok) text = String((await res.json().catch(() => ({}))).text ?? '').trim();
+    } catch { /* the card stays as it is */ }
+    setConsole('idle');
+    $('#mic-label').textContent = t('micIdle');
+    if (text) heard(text);
+  };
+  S.rec = { stop };
+  setListening(true);
+  $('#mic-label').textContent = t('answerListening');
+  rec.start();
 }
 
 // The boxes a correction changed light up for a moment, so the eye goes to them.
@@ -1378,16 +2174,47 @@ const CHANGED_KEYS = {
 function flashChanged(changed) {
   const boxes = new Set(changed.flatMap((c) => CHANGED_KEYS[c] ?? []).flatMap((k) => $$(`#draft [data-k="${k}"]`))
     .map((el) => el.closest('.field, tr[data-row]') ?? el));
+  if (changed.includes('sheet') && $('#draft .details-box')) boxes.add($('#draft .details-box'));
   boxes.forEach((b) => { b.classList.add('changed'); setTimeout(() => b.classList.remove('changed'), 2500); });
+}
+
+// "Read it back": the card that is open is read again and the answer listened for; with no card
+// open, the order just saved is read in full (who, what, total, paid, ready date, measurements).
+// Nothing changes, so the next thing said is simply the next order.
+function savedOrderWords(o) {
+  return [orderSpeech(o).replace(/\.$/, ''), `${t('total')} ${money(o.total)}`, o.paid > 0 ? t('advanceAmt', { amount: num(o.paid) }) : '', sheetText(o.sheet, { said: true })]
+    .filter(Boolean).join(', ').concat('.');
+}
+async function readItBack({ mic = false } = {}) {
+  $('#type-input').value = '';
+  const d = S.draft && SAVABLE.includes(S.draft.intent) ? S.draft : null;
+  if (d) {
+    readDraft();
+    // asked for in full: every measurement is said, not just how many there are
+    const words = [[cardWords(d), sheetText(d.sheet, { said: true })].filter(Boolean).join(', '), t('saySave')].filter(Boolean).join('. ');
+    announce(words);
+    answerTries = 0;
+    const ok = await speak(words);
+    if (ok && mic) listenForAnswer(d);
+    return;
+  }
+  const o = S.lastSaved?.orderId ? orderById(S.lastSaved.orderId) : null;
+  const words = o ? `${t('orderNo')} ${o.id}. ${savedOrderWords(o)}` : S.lastSaved?.text || t('nothingToRead');
+  announce(words);
+  toast(words, { ms: 9000 });
+  speak(words);
 }
 
 // spoken: the sentence came from the mic, so problems are said out loud too.
 // typed: it came from the typing box, so the cursor goes on to Save.
-async function understand(text, { spoken = false, typed = false } = {}) {
+// mic: it came from the real microphone, so after the card is read back the answer is listened for.
+async function understand(text, { spoken = false, typed = false, mic = false } = {}) {
   if (S.busy || S.saving) return; // the card is being replaced or saved: a "save" now would read the wrong card
-  const command = S.draft && SAVABLE.includes(S.draft.intent) ? voiceCommand(text) : null;
+  const asked = voiceCommand(text);
+  if (asked === 'readback') return readItBack({ mic });
+  const command = S.draft && SAVABLE.includes(S.draft.intent) ? asked : null;
   if (command === 'save') { $('#type-input').value = ''; return save({ spoken }); }
-  if (command === 'cancel') { closeDraft(); return; }
+  if (command === 'cancel') { closeDraft(); if (spoken) speak(t('cancelledSaid')); announce(t('cancelledSaid')); return; }
   $('#transcript').textContent = text;
   setConsole('working');
   $('#mic-label').textContent = t('micWorking');
@@ -1400,9 +2227,9 @@ async function understand(text, { spoken = false, typed = false } = {}) {
     current = card;
   }
   setBusy(true);
-  let draft = null, changed = null;
+  let draft = null, changed = null, lang = null;
   try {
-    ({ draft, changed } = await api('/api/parse', { text, lang: S.lang, today: todayISO(), ...(current ? { current } : {}) }));
+    ({ draft, changed, lang } = await api('/api/parse', { text, lang: S.lang, today: todayISO(), ...(current ? { current } : {}) }));
   } catch (e) {
     const msg = problemText(e);
     toast(msg);
@@ -1414,6 +2241,9 @@ async function understand(text, { spoken = false, typed = false } = {}) {
   }
   if (!draft) { renderDraft(); return; } // put back whatever was on the card before
   $('#type-input').value = '';
+  // The reply is in the language that was spoken: a Telugu sentence on an English screen turns the screen,
+  // the sheet and the voice to Telugu. (A sentence in English letters says nothing, and changes nothing.)
+  if (lang && lang !== S.lang && LANGS[lang] && SAVABLE.includes(draft.intent)) setLang(lang);
   settleDraft(draft);
   // Asked to go somewhere ("show late orders"): go there, say so, and leave the card as it was
   if (draft.intent === 'navigate') { S.draft = prev ?? null; renderDraft(); navigate(draft, spoken); return; }
@@ -1425,7 +2255,8 @@ async function understand(text, { spoken = false, typed = false } = {}) {
     const said = draft.intent === 'question' && draft.answer ? replyText(draft.answer) : t('notCaughtKept');
     if (draft.intent === 'question' && draft.answer) carryToAsk({ ...draft, text });
     else toast(said, 6000);
-    if (spoken) speak(said);
+    const told = spoken ? speak(said) : null;
+    if (mic && draft.intent === 'unknown') told?.then((ok) => { if (ok) listenForAnswer(prev); });
     announce(said);
     return;
   }
@@ -1435,7 +2266,10 @@ async function understand(text, { spoken = false, typed = false } = {}) {
     renderDraft();
     flashChanged(changed);
     const said = readBack(S.draft, changed, prev);
-    if (spoken) speak(said);
+    answerTries = 0;
+    const card = S.draft;
+    const told = spoken ? speak(said) : null;
+    if (mic) told?.then((ok) => { if (ok) listenForAnswer(card); });
     announce(said || draftTitle(S.draft));
     if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
     return;
@@ -1451,7 +2285,9 @@ async function understand(text, { spoken = false, typed = false } = {}) {
   else if (draft.intent === 'unknown') said = t('rUnknown');
   else if (draft.candidates?.length && !draft.customer) said = t('whichOne');
   else if (spoken) said = readBack(draft);
-  speak(said);
+  answerTries = 0;
+  const told = speak(said);
+  if (mic && SAVABLE.includes(draft.intent) && !(draft.candidates?.length && !draft.customer)) told.then((ok) => { if (ok) listenForAnswer(draft); });
   announce([`${draftTitle(draft)}.`, `${t('heard')}: ${text}.`, said].filter(Boolean).join(' '));
   if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
 }
@@ -1750,6 +2586,84 @@ async function listenRecorded(engine) {
   startSegment();
 }
 
+// ---------------------------------------------------------------- the counter, as a conversation
+// Tap the mic once and talk: each thing heard is said back in the same words, and it listens again.
+// "Stop" (or "stop hearing me", "that is all", "ఆపు", "बस", ...) ends the listening, and everything
+// said is made into one form, read back, with "say yes to save". A tap on the mic does the same.
+const CT = { on: false, said: [], silent: 0 };
+const CT_STOP = ['stop', 'enough', 'done', 'finished', 'bas', 'ruko', 'ఆపు', 'ఆపేయ్', 'ఆపేయి', 'ఆపండి', 'ఆపేయండి', 'చాలు', 'అంతే', 'అయిపోయింది', 'बस', 'रुको', 'रुकिए', 'बंद', 'हो गया', 'खत्म',
+  'நிறுத்து', 'நிறுத்துங்கள்', 'போதும்', 'அவ்வளவுதான்', 'முடிந்தது', 'ನಿಲ್ಲಿಸು', 'ನಿಲ್ಲಿಸಿ', 'ಸಾಕು', 'ಅಷ್ಟೇ', 'ಮುಗಿಯಿತು'];
+const CT_STOP_PHRASES = ['that is all', 'thats all', 'that s all', 'हो गया'];
+// What was said before "stop", and whether stop was said: "stop hearing me, stop taking them" is only
+// a stop; "... thigh 12. Okay, stop it." is the end of an order.
+function counterStopIn(text) {
+  const words = text.toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+  const joined = words.join(' ');
+  let at = words.findIndex((w, i) => i >= words.length - 8 && CT_STOP.includes(w));
+  for (const p of CT_STOP_PHRASES) { const i = joined.lastIndexOf(p); if (i >= 0 && joined.length - i < 60) { const n = joined.slice(0, i).split(' ').filter(Boolean).length; at = at < 0 ? n : Math.min(at, n); } }
+  if (at < 0) return { stop: false, before: text };
+  // the order's own words, as they were said, up to the stop
+  const kept = text.trim().split(/\s+/).slice(0, at).join(' ').replace(/[\s,]*(okay|ok|and then|and|ah|uh|సరే|ठीक है|சரி|ಸರಿ)[\s,.]*$/i, '').trim();
+  return { stop: true, before: at <= 1 ? '' : kept };
+}
+const counterCanTalk = () => Boolean(window.__hear || S.data?.features?.sarvam || Recognition);
+function counterShow() {
+  $('#mic').setAttribute('aria-pressed', String(CT.on));
+  if (CT.said.length) $('#transcript').textContent = CT.said.join(' ');
+}
+async function counterLoop() {
+  if (CT.on) return;
+  CT.on = true;
+  CT.said = [];
+  CT.silent = 0;
+  S.listenFor = 'counter';
+  const card = S.draft && SAVABLE.includes(S.draft.intent) ? S.draft : null; // with a card open, one sentence corrects or answers it
+  if (!card) { $('#transcript').textContent = t('ctHint'); await speak(t('ctStart')); }
+  else hush();
+  let speaking = null;
+  while (CT.on && S.tab === 'counter' && !document.hidden) {
+    setListening(true);
+    // the mic glows as wide as the voice is loud: it can be seen to be hearing
+    const text = await (window.__hear ?? agentHear)({ speaking, onLevel: (level) => $('#mic').style.setProperty('--level', Math.min(1, level * 2.4).toFixed(3)) });
+    $('#mic').style.setProperty('--level', '0');
+    speaking = null;
+    setListening(false);
+    if (!CT.on) return; // stopped by a tap: counterFinish has taken over
+    if (text === null) { CT.on = false; counterShow(); toast(t('agentNoMic'), 7000); return; }
+    if (!text) { if (++CT.silent >= 3) break; continue; }
+    CT.silent = 0;
+    if (card) { CT.on = false; counterShow(); return understand(text, { spoken: true, mic: true }); }
+    // "yes" / "read it back" with nothing being dictated are answers, not an order
+    if (!CT.said.length && voiceCommand(text)) { CT.on = false; counterShow(); return understand(text, { spoken: true, mic: true }); }
+    const { stop, before } = counterStopIn(text);
+    if (before) { CT.said.push(before); counterShow(); }
+    if (stop) break;
+    speaking = speak(before, { lang: langOfText(before) }); // said back, word for word, in the language it was said in
+  }
+  return counterFinish();
+}
+// Listening ends: what was said becomes the form.
+async function counterFinish() {
+  if (!CT.on && !CT.said.length) return;
+  CT.on = false;
+  AG.rec?.stop();
+  setListening(false);
+  counterShow();
+  const all = CT.said.join(' ').trim();
+  CT.said = [];
+  if (!all) { $('#transcript').textContent = ''; announce(t('ctNothing')); return speak(t('ctNothing')); }
+  announce(t('ctMaking'));
+  return understand(all, { spoken: true, mic: true });
+}
+function counterStop() {
+  if (!CT.on) return;
+  CT.on = false;
+  CT.said = [];
+  AG.rec?.stop();
+  setListening(false);
+  counterShow();
+}
+
 function toggleMic() {
   if (S.listening) { S.rec?.stop(); return; }
   hush();
@@ -1794,8 +2708,8 @@ function renderMicLang() {
 function askLanguage() {
   const dlg = $('#lang-pick');
   $('#lang-pick-title').textContent = translate(browserLang(), 'whichLang');
-  $('#lang-pick-q').innerHTML = ['te', 'hi', 'ta', 'en'].map((k) => `<p lang="${k}">${esc(translate(k, 'whichLang'))}</p>`).join('');
-  $('#lang-pick-buttons').innerHTML = ['te', 'hi', 'ta', 'en'].map((k) => `<button type="button" class="lang-big" data-pick-lang="${k}" lang="${k}">${esc(LANGS[k].label)}</button>`).join('');
+  $('#lang-pick-q').innerHTML = ['te', 'hi', 'ta', 'kn', 'en'].map((k) => `<p lang="${k}">${esc(translate(k, 'whichLang'))}</p>`).join('');
+  $('#lang-pick-buttons').innerHTML = ['te', 'hi', 'ta', 'kn', 'en'].map((k) => `<button type="button" class="lang-big" data-pick-lang="${k}" lang="${k}">${esc(LANGS[k].label)}</button>`).join('');
   dlg.addEventListener('cancel', (e) => e.preventDefault()); // a choice is needed; Escape does not skip it
   dlg.showModal();
   $(`#lang-pick [data-pick-lang="${browserLang()}"]`)?.focus();
@@ -1804,7 +2718,7 @@ function askLanguage() {
 // Welcome, once: what it does, three steps, two sentences to try.
 function showWelcome() {
   remember('welcomed', '1');
-  $('#welcome-examples').innerHTML = [EXAMPLES[S.lang][0], EXAMPLES[S.lang][4]].map((ex) => `<button type="button" class="chip">${esc(ex)}</button>`).join('')
+  $('#welcome-examples').innerHTML = [examples()[0][1], examples().find(([k]) => k === 'question')[1]].map((ex) => `<button type="button" class="chip">${esc(ex)}</button>`).join('')
     + `<button type="button" class="chip ask-chip" data-welcome-ask>${icon('chat')}${esc(t('askQ_money'))}</button>`;
   $('#welcome').showModal();
   $('#welcome [data-welcome="start"]').focus();
@@ -2096,7 +3010,7 @@ async function loadHistory(details) {
 function orderSpeech(o) {
   return [
     o.customer,
-    o.items.map((i) => `${i.qty} ${serviceName(serviceById(i.serviceId))}`).join(', '),
+    o.items.map(lineWords).join(', '),
     t(`st_${o.status}`),
     o.dueDate ? t('rbReady', { date: fmtDate(o.dueDate) }) : '',
     o.trialDate ? t('trialOn', { date: fmtDate(o.trialDate) }) : '',
@@ -2113,9 +3027,47 @@ function setTextSize(size) {
   $('#text-size').value = S.textSize;
 }
 
+// Nothing of one shop may show in the next one opened on this tab: the card not yet saved, the questions asked.
+function forgetShop() {
+  hush();
+  try { sessionStorage.removeItem('draft'); sessionStorage.removeItem('askThread'); } catch { /* nothing kept */ }
+}
+const postJson = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+async function signOut() {
+  const res = await postJson('/api/signout');
+  if (!res?.ok) { toast(t('offline')); return; } // still signed in: say so instead of pretending
+  forgetShop();
+  location.replace('/welcome.html');
+}
+// The businesses under this owner's mobile number. The open one is marked; a tap on another opens it.
+async function openShops() {
+  const res = await fetch('/api/shops').catch(() => null);
+  if (res?.status === 401) { location.replace('/welcome.html'); return; }
+  const shops = res?.ok ? (await res.json()).shops ?? [] : null;
+  if (!shops) { toast(t('offline')); return; }
+  $('#shops-lede').textContent = t('shopsLede', { phone: fmtPhone(S.data?.shop?.phone) });
+  $('#shops-list').innerHTML = shops.map((s) => `<button type="button" data-shop="${s.id}" aria-current="${s.current ? 'true' : 'false'}">
+    <span class="shop-icon" aria-hidden="true">${esc(s.icon)}</span><strong>${esc(s.name)}</strong>
+    <small>${esc(s.kind?.[S.lang] ?? s.kind?.en ?? '')}</small>
+    <span class="shop-state">${s.current ? `${icon('check')}<span>${esc(t('shopOpenNow'))}</span>` : icon('arrow')}</span></button>`).join('');
+  if (!$('#shops-dialog').open) $('#shops-dialog').showModal();
+}
+async function switchShop(id) {
+  const res = await postJson('/api/shops/switch', { id });
+  if (!res?.ok) { toast(t('offline')); return; }
+  forgetShop();
+  location.href = '/'; // the whole page again, in the other business's words and price list
+}
+
 function renderSettings() {
   $('#text-size').value = S.textSize;
   $('#tailor-list').innerHTML = tailors().length ? tailors().map((x) => `<li><span>${esc(x.name)}</span><span class="muted">${esc(t('tailorOpen', { n: x.open ?? 0 }))}</span></li>`).join('') : '';
+  const shop = S.data?.shop;
+  $('#shop-row').hidden = !shop;
+  if (shop) {
+    $('#shop-title').textContent = shop.name;
+    $('#shop-desc').textContent = t('signedInAs', { business: S.data.business?.name?.[S.lang] ?? '', phone: fmtPhone(shop.phone) });
+  }
   const pinSet = Boolean(S.data?.owner?.pinSet);
   $('#pin-save').textContent = t(pinSet ? 'changePin' : 'setPin');
   $('#pin-remove').hidden = !pinSet;
@@ -2132,7 +3084,7 @@ async function downloadBackup(btn) {
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `tailorhelp-backup-${todayISO()}.json`;
+    a.download = `vyaparihelp-backup-${todayISO()}.json`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -2153,7 +3105,7 @@ async function pickRestore(file) {
   const text = await file.text();
   try {
     const json = JSON.parse(text);
-    if (json?.app !== 'TailorHelp' || typeof json.data !== 'object') throw new Error('not a backup');
+    if (!['VyapariHelp', 'TailorHelp'].includes(json?.app) || typeof json.data !== 'object') throw new Error('not a backup');
     restoreText = text;
     $('#restore-go').hidden = false;
     $('#restore-go').classList.add('armed');
@@ -2219,7 +3171,7 @@ function applyText() {
 }
 
 // The header's language menu: each language in its own script, with its English name beside it
-const LANG_EN = { te: 'Telugu', hi: 'Hindi', ta: 'Tamil', en: 'English' };
+const LANG_EN = { te: 'Telugu', hi: 'Hindi', ta: 'Tamil', kn: 'Kannada', en: 'English' };
 const langItemHtml = (k, v, attr) => `<button type="button" ${attr}="${k}" lang="${k}" aria-checked="${k === S.lang}" role="menuitemradio">
   <span class="lang-native">${esc(v.label)}</span>${k === 'en' ? '' : `<span class="lang-en" lang="en">${LANG_EN[k]}</span>`}${icon('check', 'lang-tick')}</button>`;
 function renderLangMenu() {
@@ -2261,6 +3213,7 @@ function wireLangMenu() {
 function renderMore() {
   $('#more-langs').innerHTML = Object.entries(LANGS).map(([k, v]) => langItemHtml(k, v, 'data-more-lang')).join('');
   $$('#more-theme [data-theme-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === S.theme)));
+  $('#more-shops').hidden = $('#more-signout').hidden = !S.data?.shop;
 }
 
 function renderData() {
@@ -2372,6 +3325,13 @@ function wire() {
     S.pin = pin; S.pinUntil = Date.now() + PIN_MS;
     if (await commitTap({ intent: 'clear_pin', pin }, e.currentTarget)) S.pin = null;
   });
+  // Sign out and My businesses are in the sidebar, in Settings, and under More on a phone
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-signout]')) { signOut(); return; }
+    if (e.target.closest('[data-shops-open]')) { if ($('#more-sheet').open) $('#more-sheet').close(); openShops(); return; }
+    const shop = e.target.closest('#shops-list [data-shop]');
+    if (shop && shop.getAttribute('aria-current') !== 'true') switchShop(Number(shop.dataset.shop));
+  });
   $('#text-size').addEventListener('change', (e) => setTextSize(e.target.value));
   $('#backup-download').addEventListener('click', (e) => downloadBackup(e.currentTarget));
   $('#restore-file').addEventListener('change', (e) => pickRestore(e.target.files?.[0]));
@@ -2390,7 +3350,11 @@ function wire() {
     const engine = RECORDED[S.mode];
     if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); setMode('browser'); }
   });
-  $('#mic').addEventListener('click', () => { S.listenFor = 'counter'; toggleMic(); });
+  $('#mic').addEventListener('click', () => {
+    if (CT.on) return counterFinish();
+    S.listenFor = 'counter';
+    if (counterCanTalk() && !S.listening) counterLoop(); else toggleMic();
+  });
   // Ask: open from Home or the Counter; chips, typing and the mic all ask
   // Ask about your shop: Home's bar and chips ask; the panel shows the answers and takes more questions
   $('#tab-home').addEventListener('click', (e) => {
@@ -2551,8 +3515,46 @@ function wire() {
   $('#customer-search').addEventListener('input', (e) => { S.customerQuery = e.target.value; renderCustomers(); });
   $('#prices-table').addEventListener('click', (e) => {
     const b = e.target.closest('[data-price-of]');
-    if (b) editPrice(b);
+    if (b) return editPrice(b);
+    if (e.target.closest('[data-pick-start]')) return startPicking();
+    if (e.target.closest('[data-pick-cancel]')) { S.pick = null; return renderPrices(); }
+    if (e.target.closest('[data-pick-all]')) {
+      const live = liveServices();
+      S.pick = new Set(S.pick.size === live.length ? [] : live.map((s) => s.id));
+      return renderPrices();
+    }
+    const del = e.target.closest('[data-pick-delete]');
+    if (del) return deletePicked(del);
+    const back = e.target.closest('[data-restore-item]');
+    if (back) return commitTap({ intent: 'restore_service', serviceId: Number(back.dataset.restoreItem) }, back);
+    const picked = S.pick && e.target.closest('.rate.pick');
+    if (picked) {
+      e.preventDefault(); // the row is the switch; the box inside it only shows the choice
+      const id = Number(picked.dataset.row);
+      if (S.pick.has(id)) S.pick.delete(id); else S.pick.add(id);
+      renderPrices();
+    }
   });
+  // Press and hold a row to begin choosing (a right-click does the same with a mouse).
+  let hold = null;
+  const dropHold = () => { clearTimeout(hold?.timer); hold = null; };
+  $('#prices-table').addEventListener('pointerdown', (e) => {
+    const li = e.target.closest('.rate[data-row]');
+    dropHold();
+    if (!li || S.pick || e.target.closest('input') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { hold = null; startPicking(li.dataset.row); }, 550) };
+  });
+  $('#prices-table').addEventListener('pointermove', (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) dropHold(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#prices-table').addEventListener(ev, dropHold);
+  $('#prices-table').addEventListener('contextmenu', (e) => {
+    const li = e.target.closest('.rate[data-row]');
+    if (!li || e.target.closest('input')) return;
+    e.preventDefault();
+    dropHold();
+    if (!S.pick) startPicking(li.dataset.row);
+  });
+  $('#add-item-form').addEventListener('submit', (e) => { e.preventDefault(); addOwnItem(e.currentTarget); });
+  wireAgent();
 
   const draft = $('#draft');
   draft.addEventListener('submit', (e) => { e.preventDefault(); save(); });
@@ -2560,7 +3562,9 @@ function wire() {
   draft.addEventListener('change', (e) => {
     if (!S.draft) return;
     e.target.removeAttribute('aria-invalid');
+    const full = paidInFull(S.draft) && !e.target.matches('[data-k="advance"]');
     readDraft();
+    if (full) S.draft.advance = draftTotal(S.draft) || null;
     if (e.target.matches('[data-rerender], [data-k="serviceId"], [data-k="qty"], [data-k="newPhone"], [data-k="discount"], [data-k="trialDate"], [data-k="garment"], [data-k="tailorId"]')) renderDraft();
     else {
       if (e.target.matches('[data-k="dueDate"]')) $('span', e.target.closest('.field')).textContent = dueLabel(S.draft.dueDate);
@@ -2580,6 +3584,7 @@ function wire() {
     // Said in another language than the one set: switch to it and listen again straight away
     if (action === 'retry-lang') { setLang(btn.dataset.lang); toggleMic(); return; }
     if (action === 'examples') { examples.showModal(); return; }
+    if (action === 'read-card' || action === 'read-saved') { readItBack(); return; }
     if (action === 'close') { closeDraft(); return; }
     // Undo a new order just saved by mistake: it is removed with its advance, as if never taken.
     if (action === 'undo') {
@@ -2599,13 +3604,26 @@ function wire() {
       return;
     }
     if (!S.draft) return;
+    const full = paidInFull(S.draft);
     readDraft();
-    if (action === 'add-item') S.draft.items.push({ serviceId: S.data.services[0].id, qty: 1 });
+    if (action === 'add-item') S.draft.items.push({ serviceId: liveServices()[0].id, qty: 1 });
     if (action === 'add-discount') S.draft.showDiscount = true;
     if (action === 'add-trial') S.draft.showTrial = true;
     if (action === 'remove-item') S.draft.items.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
     if (action === 'remove-sheet') S.draft.sheet.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
+    // "250 g", "½ kg": one tap sets how much
+    if (action === 'set-qty' && S.draft.items?.[Number(btn.dataset.i)]) S.draft.items[Number(btn.dataset.i)].qty = Number(btn.dataset.q);
+    // "Parcel", "Both sides": a tap ticks it, a second tap takes it off
+    if (action === 'tick-detail') {
+      const def = detailDef(btn.dataset.key);
+      const on = def ? optionOf(def, detailRow(S.draft, def.key))?.key : undefined;
+      setDetail(S.draft, btn.dataset.key, on === btn.dataset.opt ? '' : btn.dataset.opt);
+    }
+    if (full) S.draft.advance = draftTotal(S.draft) || null;
     renderDraft();
+    keepDraft();
+    if (action === 'set-qty') $(`#draft [data-action="set-qty"][data-i="${btn.dataset.i}"][data-q="${btn.dataset.q}"]`)?.focus({ preventScroll: true });
+    if (action === 'tick-detail') $(`#draft [data-action="tick-detail"][data-key="${btn.dataset.key}"][data-opt="${btn.dataset.opt}"]`)?.focus({ preventScroll: true });
     if (action === 'add-discount') $('#draft [data-k="discount"]')?.focus();
     if (action === 'add-trial') $('#draft [data-k="trialDate"]')?.focus();
   });
@@ -2645,6 +3663,7 @@ try {
   toast(problemText(e), 600000);
   throw e;
 }
+setOverrides(S.data.business?.text); // this kind of shop's own words, before anything is drawn
 // With a Sarvam key on this computer and no choice made yet, Sarvam listens (it hears every language).
 // The choice is not remembered, so it follows the key; a choice made in Settings is kept as it is.
 if (!remember('mode') && S.data.features?.sarvam) { S.mode = 'sarvam'; $('#speech-mode').value = 'sarvam'; }

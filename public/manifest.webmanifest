@@ -1,7 +1,7 @@
 {
-  "name": "TailorHelp",
-  "short_name": "TailorHelp",
-  "description": "Orders, measurements and payments for a tailoring shop, by voice.",
+  "name": "VyapariHelp",
+  "short_name": "VyapariHelp",
+  "description": "Orders, sales, customers and payments for any small business, by voice.",
   "start_url": "/#home",
   "scope": "/",
   "display": "standalone",

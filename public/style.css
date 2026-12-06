@@ -78,6 +78,8 @@ button { cursor: pointer; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
 .brand img { border-radius: 8px; }
 .wordmark { font-size: 19px; font-weight: 700; white-space: nowrap; line-height: 1.2; }
+.brand-text { display: grid; min-width: 0; }
+.shop-name { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 .wm-a { color: var(--wine-ink); }
 .wm-b { font-weight: 400; color: var(--muted); }
 
@@ -202,6 +204,8 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
   background: var(--wine); color: var(--on-wine); box-shadow: var(--shadow-float); transition: transform .12s ease, background .12s;
 }
 .mic:hover { background: var(--wine-hover); }
+/* while it listens hands-free, a glow as wide as the voice is loud (--level, 0 to 1) */
+[data-state="listening"] .mic { box-shadow: var(--shadow-float), 0 0 0 calc(var(--level, 0) * 26px) var(--wine-soft); transition: box-shadow .09s linear, transform .12s ease, background .12s; }
 .mic:active { transform: scale(.97); }
 .mic .ico { position: relative; z-index: 1; }
 .ring { position: absolute; inset: 0; border-radius: 999px; border: 2px solid var(--wine); opacity: 0; pointer-events: none; }
@@ -371,6 +375,23 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
 .items tbody tr:last-child td { border-bottom: 0; }
 .items tfoot td { border-top: 1px solid var(--line); border-bottom: 0; }
 .items .qty { width: 72px; text-align: center; }
+/* Sold by the kilo, the litre, the plate: the unit beside the box, and the usual amounts one tap away */
+.items .qty-cell { white-space: nowrap; }
+.items .qty-unit { margin-left: 6px; font-size: 13px; color: var(--muted); }
+.items tr.has-quick td { border-bottom: 0; padding-bottom: 4px; }
+.items tr.qty-quick td { padding-top: 0; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600;
+}
+.pill:hover { border-color: var(--wine-ink); background: var(--wine-soft); }
+.pill.on { border-color: var(--wine-ink); background: var(--wine-soft); color: var(--wine-ink); }
+.pill .ico { width: 14px; height: 14px; }
+/* What this kind of shop notes on an order: the bike's number, "parcel", an address */
+.details-box { display: grid; gap: 10px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--hover); }
+.details-box h3 { margin: 0; font-size: 15px; }
+.details-box .field.wide { grid-column: 1 / -1; }
 .num { text-align: right; white-space: nowrap; }
 .total { font-size: 16px; font-weight: 700; }
 .x-btn { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); flex: none; }
@@ -457,6 +478,134 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 
 /* ---------------------------------------------------------------- price list: a rate list */
 .rate-list { padding: 8px 24px 16px; max-width: 760px; }
+.saved-hint { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.agent { max-width: 760px; padding: 16px 24px 20px; display: grid; gap: 16px; }
+.agent-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.agent-lede { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.agent-head .link-btn { flex: 0 0 auto; }
+.agent-log { display: grid; gap: 10px; align-content: start; min-height: 120px; max-height: 46vh; overflow-y: auto; padding: 4px 2px; }
+.agent-log:empty { display: none; }
+.agent-msg { max-width: 86%; padding: 10px 14px; border-radius: 16px; line-height: 1.5; font-size: 16px; overflow-wrap: anywhere; }
+.agent-msg.me { justify-self: end; background: var(--wine); color: var(--on-wine); border-bottom-right-radius: 4px; }
+.agent-msg.bot { justify-self: start; background: var(--hover); color: var(--ink); border-bottom-left-radius: 4px; }
+.agent-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.agent-refs .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.agent-msg.bot.problem { box-shadow: inset 0 0 0 1px var(--owed); }
+/* The reply while it is being said: the sentence in the voice's mouth is marked, the rest still faint */
+.agent-msg.bot .saying { color: var(--wine-ink); background: linear-gradient(transparent 58%, var(--wine-soft) 58%); background: linear-gradient(transparent 58%, color-mix(in srgb, var(--wine) 20%, transparent) 58%); }
+.agent-msg.bot .to-say { color: var(--muted); }
+/* Small print under what was said (the language it was heard in) and over the answer (what was looked up) */
+.agent-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-width: 94%; margin-top: -4px; font-size: 13px; color: var(--muted); }
+.agent-note.me { justify-self: end; justify-content: flex-end; }
+.agent-note.bot { justify-self: start; margin-top: 0; }
+.agent-note .ico { width: 13px; height: 13px; flex: none; }
+.agent-step { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); overflow-wrap: anywhere; }
+.agent-step.failed { border-style: dashed; }
+/* The answer is on its way */
+.agent-wait { justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 14px; border-radius: 16px; border-bottom-left-radius: 4px; background: var(--hover); }
+.agent-wait i { width: 7px; height: 7px; border-radius: 999px; background: var(--muted); animation: wait-dot 1s ease-in-out infinite; }
+.agent-wait i:nth-child(2) { animation-delay: .15s; }
+.agent-wait i:nth-child(3) { animation-delay: .3s; }
+@keyframes wait-dot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+.agent-tries { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-pending { padding: 12px 14px; border: 1px solid var(--wine-ink); border-radius: var(--r-ctl); background: var(--wine-soft); }
+.agent-pending h3 { margin: 0 0 6px; font-size: 14px; color: var(--wine-ink); }
+.agent-pending ul { margin: 0 0 10px; padding-left: 18px; }
+.agent-pending li { line-height: 1.5; overflow-wrap: anywhere; }
+.agent-pending .actions { display: flex; gap: 8px; }
+/* The stage. The mic sits in a halo that moves with the voice it hears (--level, 0 to 1, set by the
+   page many times a second); beside it, the three steps of a turn and what it is doing now. */
+.agent-stage { --level: 0; display: flex; align-items: center; gap: 12px 20px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-surface); background: var(--hover); }
+.agent-mic { flex: none; display: grid; justify-items: center; gap: 2px; min-width: 116px; padding: 4px 6px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.agent-mic:disabled { opacity: .5; cursor: default; }
+.orb { position: relative; display: grid; place-items: center; width: 100px; height: 100px; }
+.orb-core { position: relative; z-index: 1; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 999px; background: var(--wine); color: var(--on-wine); box-shadow: var(--shadow-float); transition: background .15s, transform .12s; }
+.agent-mic:hover:not(:disabled) .orb-core { background: var(--wine-hover); }
+.agent-mic:active:not(:disabled) .orb-core { transform: scale(.96); }
+.orb-core .ico { width: 26px; height: 26px; }
+.agent-mic[aria-pressed="true"] .when-off, .agent-mic[aria-pressed="false"] .when-on { display: none; }
+.orb-halo { position: absolute; inset: 18px; border-radius: 999px; background: var(--wine); opacity: 0; pointer-events: none; }
+.orb-halo::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; border: 2px solid var(--wine); opacity: 0; }
+/* the mic is open and waiting: the halo breathes */
+[data-state="listening"] .orb-halo { opacity: .2; animation: orb-wait 1.8s ease-in-out infinite; }
+/* a voice: the halo swells with how loud it is */
+[data-state="hearing"] .orb-halo { opacity: .3; transform: scale(calc(1.12 + var(--level) * .38)); transition: transform .09s linear; }
+[data-state="hearing"] .orb-halo::after { opacity: .5; transform: scale(calc(1 + var(--level) * .06)); transition: transform .3s ease-out; }
+/* writing the words down, and working on the answer: an arc goes round */
+[data-state="writing"] .orb-halo, [data-state="thinking"] .orb-halo { inset: 12px; opacity: 1; background: conic-gradient(from 0deg, transparent 0 55%, var(--wine)); animation: orb-spin .9s linear infinite; }
+[data-state="writing"] .orb-core, [data-state="thinking"] .orb-core { box-shadow: 0 0 0 3px var(--hover); }
+/* answering: the halo moves like speech */
+[data-state="speaking"] .orb-halo { opacity: .26; animation: orb-talk .7s ease-in-out infinite alternate; }
+@keyframes orb-wait { 0%, 100% { transform: scale(1.06); } 50% { transform: scale(1.24); } }
+@keyframes orb-spin { to { transform: rotate(360deg); } }
+@keyframes orb-talk { 0% { transform: scale(1.08); } 35% { transform: scale(1.3); } 70% { transform: scale(1.16); } 100% { transform: scale(1.4); } }
+.agent-live { flex: 1 1 auto; min-width: 0; display: grid; gap: 8px; }
+.agent-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.agent-flow li { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); white-space: nowrap; }
+.agent-flow li + li::before { content: ""; position: absolute; left: -11px; top: 50%; width: 8px; height: 2px; border-radius: 2px; background: var(--line); }
+.agent-flow li.on { border-color: var(--wine-ink); background: var(--wine-soft); color: var(--wine-ink); }
+.agent-flow li.done { color: var(--ready); }
+.agent-flow .ico { width: 14px; height: 14px; }
+.agent-status { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.45; }
+[data-state="idle"] .agent-status, [data-state="paused"] .agent-status { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .orb-halo, .agent-wait i { animation: none !important; }
+  [data-state="listening"] .orb-halo, [data-state="speaking"] .orb-halo { transform: scale(1.2); }
+  [data-state="writing"] .orb-halo, [data-state="thinking"] .orb-halo { background: var(--wine); opacity: .3; inset: 18px; transform: scale(1.2); }
+}
+.agent-form { display: flex; gap: 8px; }
+.agent-form input { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; }
+.agent-form input:focus { outline: none; border-color: var(--wine-ink); box-shadow: 0 0 0 3px var(--wine-soft); }
+@media (max-width: 700px) {
+  .agent { padding: 12px 16px 16px; } .agent-msg { max-width: 94%; } .agent-log { max-height: 42vh; }
+}
+@media (max-width: 860px) {
+  /* On a phone the mic stays in reach, just above the bar, however long the conversation is; the box
+     to type in comes before it. Once talking, the words of welcome make room for the conversation. */
+  .agent-form { order: 3; }
+  .agent-stage { order: 4; position: sticky; bottom: calc(var(--tabbar-h, calc(60px + env(safe-area-inset-bottom))) + 8px); z-index: 2; gap: 4px 10px; padding: 8px 12px 8px 4px; box-shadow: 0 -8px 18px -12px rgb(0 0 0 / .4); }
+  .agent.talking .agent-lede { display: none; }
+  .agent.talking .agent-head { justify-content: flex-end; }
+  .agent-mic { width: 124px; min-width: 0; font-size: 13px; line-height: 1.25; text-align: center; overflow-wrap: break-word; }
+  /* the conversation takes what the screen has left, so the mic, the box to type in and a change
+     waiting for its yes are all in view at once */
+  .agent-log { max-height: max(150px, calc(100vh - 480px)); max-height: max(150px, calc(100dvh - 480px)); }
+  .agent:has(.agent-pending:not([hidden])) .agent-log { max-height: max(110px, calc(100vh - 640px)); max-height: max(110px, calc(100dvh - 640px)); }
+  .agent-status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+  .orb { width: 78px; height: 78px; }
+  .orb-halo { inset: 12px; }
+  .orb-core { width: 54px; height: 54px; }
+  .orb-core .ico { width: 22px; height: 22px; }
+  [data-state="writing"] .orb-halo, [data-state="thinking"] .orb-halo { inset: 7px; }
+  /* the three steps: only the one it is at is spelled out */
+  .agent-flow { gap: 6px 12px; }
+  .agent-flow li:not(.on) span:not(.ico) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .agent-flow li:not(.on) { padding: 3px 7px; }
+  .agent-flow li + li::before { left: -10px; width: 8px; }
+  .agent-status { font-size: 14px; }
+}
+.add-item { max-width: 760px; padding: 16px 24px; margin-bottom: 16px; }
+.add-item h2 { padding: 0 0 12px; }
+.add-item-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.add-item-row .field { flex: 2 1 200px; }
+.add-item-row .field.add-item-price { flex: 1 1 110px; }
+.add-item-row .btn { flex: 0 0 auto; }
+.add-item-hint { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.rate-own { display: flex; align-items: center; gap: 4px; }
+.rate-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 4px; }
+.rate-bar .rate-bar-hint { flex: 1 1 200px; font-size: 14px; color: var(--muted); }
+.rate-bar.picking { position: sticky; top: 0; z-index: 2; background: var(--surface); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.rate-bar.picking .rate-bar-count { flex: 1 1 auto; font-weight: 600; }
+.rate { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rate.pick { cursor: pointer; justify-content: flex-start; }
+.rate.pick input[type=checkbox] { width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--wine); }
+.rate.pick .rate-name { flex: 1 1 auto; }
+.rate.pick.on { background: var(--wine-soft); }
+.rate-gone .rate-name { color: var(--muted); }
+.rate-remove { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); cursor: pointer; }
+.rate-remove:hover { background: var(--hover); color: var(--owed); }
+.rate-remove .ico { width: 16px; height: 16px; }
+@media (max-width: 700px) { .add-item { padding: 12px 16px; } .add-item-row .btn { flex: 1 1 100%; } }
 .rate-group h2 { padding: 16px 0 8px; }
 .rate-group ul { list-style: none; margin: 0; padding: 0; }
 .rate { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 52px; border-top: 1px solid var(--line); }
@@ -776,7 +925,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   :root { --side-w: 96px; }
   .side { padding: 16px 8px; gap: 16px; }
   .brand { justify-content: center; padding: 0; }
-  .brand .wordmark { display: none; }
+  .brand .wordmark, .brand .shop-name { display: none; }
   .side-mic { width: 56px; height: 56px; min-height: 0; padding: 0; margin: 0 auto; border-radius: 999px; }
   .side-mic .ico { width: 24px; height: 24px; }
   .side-mic-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -787,7 +936,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .tabs .tab-settings { margin-top: 8px; }
 }
 @media (max-width: 430px) {
-  /* On a narrow phone the mark alone stands for TailorHelp, so the Ask button keeps its word */
+  /* On a narrow phone the mark alone stands for VyapariHelp, so the Ask button keeps its word */
   .mobile-brand .wordmark { display: none; }
 }
 /* ---------------------------------------------------------------- welcome */
@@ -820,7 +969,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .side .brand { display: none; }
   .tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
   /* Five in the bar (Home, Orders, Counter, Customers, Price list); Sriram Changes & Settings live under More in the header */
-  .tabs .tab-settings, .tabs .tab-sriram { display: none; }
+  .tabs .tab-settings, .tabs .tab-sriram, .tabs [data-tab="prices"] { display: none; } /* on a phone these are under More */
   .phone-only { display: grid; }
   .tabs button { flex-direction: column; justify-content: flex-start; gap: 2px; padding: 6px 2px; font-size: 12px; text-align: center; position: relative; min-height: 52px; }
   /* A long Tamil or Telugu label takes a second line rather than losing its end */
@@ -835,10 +984,10 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .tabs button[aria-selected="true"] .ico { background: var(--wine-soft); }
   /* Voice first: the Counter sits in the middle as a raised mic; tapped again on the Counter, it listens */
   .tabs [data-tab="home"] { order: 1; }
-  .tabs [data-tab="orders"] { order: 2; }
+  .tabs [data-tab="assistant"] { order: 2; }
   .tabs [data-tab="counter"] { order: 3; }
-  .tabs [data-tab="customers"] { order: 4; }
-  .tabs [data-tab="prices"] { order: 5; }
+  .tabs [data-tab="orders"] { order: 4; }
+  .tabs [data-tab="customers"] { order: 5; }
   .tabs [data-tab="counter"] .ico, .tabs [data-tab="counter"][aria-selected="true"] .ico {
     width: 54px; height: 54px; padding: 15px; margin: -28px 0 0; background: var(--wine); color: var(--on-wine);
     box-shadow: 0 0 0 4px var(--surface), var(--shadow-float);
@@ -901,6 +1050,8 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .items td { display: block; padding: 0; border: 0; }
   .items tr[data-row] td:first-child { grid-column: 1 / -1; }
   .items tr[data-row] .qty-cell { justify-self: start; }
+  .items tr.has-quick { border-bottom: 0; padding-bottom: 0; }
+  .items tr.qty-quick td { grid-column: 1 / -1; }
   .items tfoot tr { grid-template-columns: 1fr auto; border-top: 1px solid var(--line); border-bottom: 0; }
   .items tfoot td { border: 0; }
   .items tfoot td:last-child { display: none; }
@@ -964,6 +1115,9 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   display: grid;
   gap: 16px;
 }
+.vb-invoice-customer-summary { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+/* What the shop noted on the order (the bike's number, "parcel"): one to a line */
+.vb-invoice-details { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; color: var(--muted); }
 /* The button keeps its size; on a phone the prompt wraps under it. */
 /* A real table: item, quantity, price, remove. Fixed columns so long names wrap instead of pushing prices out. */
 .vb-invoice-table {
@@ -1038,3 +1192,43 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   color: var(--wine-ink);
 }
 
+
+/* The voice story on a card: what was said, what was understood from it, and then the form */
+.story { display: grid; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--hover); }
+.story-line { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; font-size: 15px; line-height: 1.45; color: var(--ink); max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
+.story .heard { display: grid; -webkit-line-clamp: unset; line-clamp: unset; font-size: 15px; }
+.story-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--muted); padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); white-space: nowrap; }
+.story-tag .ico svg { width: 13px; height: 13px; }
+.story-tag.ai { color: var(--wine-ink); border-color: var(--wine-soft); background: var(--wine-soft); }
+.story-read { color: var(--ink); font-weight: 600; }
+.sheet-note, .sheet-notes { font-style: normal; }
+@media (max-width: 860px) { .story { padding-left: 16px; padding-right: 16px; } .story-line { grid-template-columns: 1fr; } }
+
+/* The owner's account in the sidebar: their businesses, and Sign out */
+.side-account { margin-top: auto; display: grid; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.side-account button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: var(--r-ctl);
+  background: none; color: var(--muted); text-align: left; font-size: 15px; font-weight: 600; line-height: 1.35; cursor: pointer;
+}
+.side-account button:hover, .side-account button:focus-visible { background: var(--hover); color: var(--ink); }
+.side-account .tab-label { flex: 1; }
+.shop-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.shops-body { padding-bottom: 20px; }
+.shops-list { display: grid; gap: 8px; }
+.shops-list button {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 12px; min-height: 56px; padding: 8px 12px; text-align: left;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer;
+}
+.shops-list button:hover, .shops-list button:focus-visible { border-color: var(--wine-ink); }
+.shops-list button[aria-current="true"] { border-color: var(--wine-ink); background: var(--wine-soft); cursor: default; }
+.shops-list .shop-icon { grid-row: span 2; font-size: 24px; line-height: 1; }
+.shops-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shops-list small { grid-column: 2; color: var(--muted); }
+.shops-list .shop-state { grid-row: 1 / span 2; grid-column: 3; display: inline-flex; align-items: center; gap: 4px; color: var(--wine-ink); font-size: 13px; font-weight: 600; }
+#shops-add { justify-content: center; text-decoration: none; }
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .side-account button { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: 12px; text-align: center; min-height: 58px; }
+  .side-account .tab-label { flex: none; max-width: 100%; line-height: 1.25; overflow-wrap: anywhere; }
+}
+/* On a phone the sidebar is the tab bar along the bottom: the account is under More and in Settings */
+@media (max-width: 1099px) { .side-account { display: none; } }

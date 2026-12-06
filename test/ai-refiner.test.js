@@ -3,7 +3,8 @@
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { refineVoiceBill, aiRefinerAvailable } from '../server/ai-refiner.js';
+import { refineVoiceBill, aiRefinerAvailable, reconcileAiBill, placeBySpeech } from '../server/ai-refiner.js';
+import { parseVoiceBill } from '../server/voice-bill.js';
 import { SERVICES, CUSTOMERS } from '../server/seed-data.js';
 
 const services = SERVICES.map(([key, kind, price, name_en, , , , keywords], i) => ({
@@ -98,7 +99,7 @@ test('Sarvam AI two-stage refiner turns noisy Telugu/code-mixed STT into clean r
   assert.equal(out.advance, 300);
   // Catalog pricing applied accurately: 2x Churidar/Dress (450*2=900) + 1x Saree work (150) + 1x Blouse (350) = 1400
   assert.equal(out.total, 1400);
-  assert.equal(out.items.find((i) => i.key === 'churidar')?.qty, 2);
+  assert.equal(out.items.find((i) => i.key === 'dress')?.qty, 2);
   assert.equal(out.fields.some((f) => f.label === 'Measurements'), false);
   assert.deepEqual(
     out.fields.map((f) => [f.label, f.value, f.unit, f.category, f.subCategory, Boolean(f.isNote)]),
@@ -194,4 +195,78 @@ test('Ollama refiner handles Hindi & Tamil and falls back safely to rules on bad
   assert.equal(fbOut.customerName, 'శ్రీరామ్');
   assert.equal(fbOut.fields[0].key, 'shoulder');
   assert.equal(fbOut.fields[0].value, '5');
+});
+
+// Two dictations taken at a real counter, where the card came out wrong: sizes given names nobody
+// said, numbers moved between top and pant, closing chatter kept as an item.
+const COUNTER_A = "కొత్త order add చేయి. పేరు వచ్చేసి శ్రీరామ్. Measurements వచ్చి top ఏమో 5 cm. Top-లో నడుము వచ్చేసి 5 cm. Hip వచ్చేసి 2 cm. And pant-లోకి, pant-లోకి వచ్చేసి height. 5 centimeter, 15 centimeters and. Now, it's 2 centimeters.";
+const COUNTER_B = "Order తీసుకొని name వచ్చేసి శ్రీరామ్ నెహ్రూ. Mobile number 9000012345. మొత్తం 3 dresses. 3 dresses కి same measurements ఇవ్వాలి. And first dress యొక్క measurements వచ్చేసి top, top లో 15 centimeters neck deep ఉండాలి. భుజం నుంచి నడుము దాకా 15 centimeters and 18 centimeters. And pant-లోకి వచ్చేసరికి, total length వచ్చేసి 15 centimeters and నడుము 18 centimeters, తొడ 12 centimeters. Okay. And then, ah, stop it. I'll take the order.";
+const rows = (b) => b.fields.map((f) => [[f.category, f.subCategory].filter(Boolean).join(' · '), f.label, f.value, f.isNote ? 'note' : 'size'].join('|'));
+
+test('counter dictation A: the rules name only what was named, and keep each number under the part it was said in', () => {
+  const b = parseVoiceBill(COUNTER_A, ctx);
+  assert.equal(b.customerName, 'శ్రీరామ్');
+  assert.deepEqual(rows(b), ['|Numbers|5|note', 'Top|నడుము|5|size', 'Top|Hip|2|size', 'Pant|Height|5|size', 'Pant|Numbers|15, 2|note']);
+});
+
+test('counter dictation A: a model that makes up names for bare numbers is corrected from the words said', () => {
+  const guessed = { customerName: 'Sriram', fields: [
+    { label: 'Top length', value: '5', unit: 'cm', category: 'Top' }, { label: 'నడుము', value: '5', unit: 'cm', category: 'Top' }, { label: 'Hip', value: '2', unit: 'cm', category: 'Top' },
+    { label: 'Pant height', value: '5', unit: 'cm', category: 'Pant' }, { label: 'Waist', value: '15', unit: 'cm', category: 'Pant' }, { label: 'Bottom', value: '2', unit: 'cm', category: 'Pant' }] };
+  const b = reconcileAiBill(COUNTER_A, guessed, ctx, parseVoiceBill(COUNTER_A, ctx));
+  assert.equal(b.aiFields, true);
+  assert.equal(b.customerName, 'శ్రీరామ్'); // in the script it was said in
+  assert.deepEqual(rows(b), ['Top|Numbers|5|note', 'Top|నడుము|5|size', 'Top|Hip|2|size', 'Pant|Height|5|size', 'Pant|Numbers|15, 2|note']);
+});
+
+test('counter dictation A: a model that changes a number is not believed at all', () => {
+  const rules = parseVoiceBill(COUNTER_A, ctx);
+  const b = reconcileAiBill(COUNTER_A, { customerName: 'శ్రీరామ్', fields: [{ label: 'నడుము', value: '50', unit: 'cm', category: 'Top' }] }, ctx, rules);
+  assert.equal(b.aiFields, false);
+  assert.deepEqual(rows(b), rows(rules));
+});
+
+test('counter dictation B: full name, the dress said, neck deep as a note, and no closing chatter', () => {
+  const rules = parseVoiceBill(COUNTER_B, ctx);
+  assert.equal(rules.phone, '9000012345');
+  assert.ok(!rules.fields.some((f) => /stop|okay|take the order/i.test(f.label + ' ' + f.value)), JSON.stringify(rows(rules)));
+  assert.ok(rows(rules).includes('Pant|Total length|15|size') && rows(rules).includes('Pant|నడుము|18|size') && rows(rules).includes('Pant|తొడ|12|size'));
+  // the model spreads the sizes over "Dress 2" and "Dress 3", which nobody said
+  const guessed = { customerName: 'శ్రీరామ్ నెహ్రూ', phone: '9000012345', fields: [
+    { label: 'Neck', value: '15 deep', unit: 'cm', category: 'Dress 1', subCategory: 'Top' }, { label: 'భుజం నుంచి నడుము', value: '15, 18', unit: 'cm', category: 'Dress 2', subCategory: 'Top' },
+    { label: 'Total length', value: '15', unit: 'cm', category: 'Dress 1', subCategory: 'Pant' }, { label: 'నడుము', value: '18', unit: 'cm', category: 'Dress 3', subCategory: 'Pant' }, { label: 'తొడ', value: '12', unit: 'cm', category: 'Pant' }] };
+  const b = reconcileAiBill(COUNTER_B, guessed, ctx, rules);
+  assert.equal(b.customerName, 'శ్రీరామ్ నెహ్రూ');
+  // "3 dresses కి same measurements": the first dress's sizes are the sizes of all three
+  assert.deepEqual(rows(b), ['All 3 Dresses · Top|Neck|15|size', 'All 3 Dresses · Top|Neck|deep|note', 'All 3 Dresses · Top|భుజం నుంచి నడుము|15|size', 'All 3 Dresses · Top|Numbers|18|note',
+    'All 3 Dresses · Pant|Total length|15|size', 'All 3 Dresses · Pant|నడుము|18|size', 'All 3 Dresses · Pant|తొడ|12|size']);
+});
+
+// "4 dresses, the same measurements for all": one heading for all four, the sizes under the part
+// they were said in, and "maximum" kept as a note beside the waist.
+const COUNTER_C = 'ఒక కొత్త order తీసుకో. Name వచ్చేసి శ్రీరామ్. మొత్తం 4 dress-లు. అన్ని dress-లకు same measurements. Dress-లో top వచ్చేసి maximum నడుము 5 cm, hip 2 cm and pant-లో తొడ. 5 centimeters మొత్తం total length 15 centimeters.';
+const ALL_FOUR = ['All 4 Dresses · Top|నడుము|5|size', 'All 4 Dresses · Top|నడుము|Maximum|note', 'All 4 Dresses · Top|Hip|2|size', 'All 4 Dresses · Pant|తొడ|5|size'];
+
+test('counter dictation C: the rules reading puts all four dresses under one heading, split by top and pant', () => {
+  const rules = parseVoiceBill(COUNTER_C, ctx);
+  const got = rows({ fields: placeBySpeech(COUNTER_C, rules.fields) });
+  assert.deepEqual(got.slice(0, 4), ALL_FOUR);
+  assert.equal(got.length, 5);
+  assert.match(got[4], /^All 4 Dresses · Pant\|.*length\|15\|size$/i);
+  // said twice over, the reading does not change
+  assert.deepEqual(rows({ fields: placeBySpeech(COUNTER_C, placeBySpeech(COUNTER_C, rules.fields)) }), got);
+});
+
+test('counter dictation C: a model that files everything under "Dress 1" is put right from the words said', () => {
+  const guessed = { customerName: 'శ్రీరామ్', fields: [
+    { label: 'నడుము', value: '5', unit: 'cm', category: 'Dress 1' }, { label: 'Hip', value: '2', unit: 'cm', category: 'Dress 1' },
+    { label: 'తొడ', value: '5', unit: 'cm', category: 'Dress 1', subCategory: 'Pant' }, { label: 'Total length', value: '15', unit: 'cm', category: 'Dress 1' }] };
+  const b = reconcileAiBill(COUNTER_C, guessed, ctx, parseVoiceBill(COUNTER_C, ctx));
+  assert.deepEqual(rows(b), [...ALL_FOUR, 'All 4 Dresses · Pant|Total length|15|size']);
+});
+
+test('a part word inside a measurement name is not a heading: "top length 15" stays under its dress', () => {
+  const said = 'స్వాతి, మొత్తం రెండు dresses. First dress top length 15, నడుము 30. Second dress top length 40, భుజం 14';
+  const b = parseVoiceBill(said, ctx);
+  assert.deepEqual(rows({ fields: placeBySpeech(said, b.fields) }), rows(b));
 });

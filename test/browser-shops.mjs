@@ -1,0 +1,457 @@
+// Drives headless Chrome (or Edge) through the front door: the page of businesses, opening a shop,
+// a sale said in the shop's own words, signing out, and signing back in.
+// Usage: npm run test:browser   (or: node test/browser-shops.mjs [appDir] [port])
+// Set CHROME_PATH if Chrome or Edge is not in a usual place.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
+const PORT = Number(process.argv[3] || 3459);
+const DEBUG_PORT = 9334;
+const CHROME = [process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+].find((p) => p && existsSync(p));
+if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
+const BASE = `http://localhost:${PORT}`;
+const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-shops-ui-'));
+const profile = mkdtempSync(path.join(tmpdir(), 'tailorhelp-chrome-'));
+let pass = 0, fail = 0;
+const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '' },
+});
+const chrome = spawn(CHROME, [
+  '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
+  ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank',
+]);
+
+let ws, id = 0;
+const pending = new Map();
+const events = [];
+const send = (method, params = {}, sessionId) => new Promise((res) => {
+  const i = ++id; pending.set(i, res);
+  ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+});
+
+try {
+  await sleep(1500);
+  let wsUrl;
+  for (let i = 0; i < 60 && !wsUrl; i++) {
+    try { wsUrl = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
+  }
+  if (!wsUrl) throw new Error(`Chrome did not start (${CHROME})`);
+  ws = new WebSocket(wsUrl);
+  await new Promise((r) => ws.addEventListener('open', r));
+  ws.addEventListener('message', (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg.result ?? msg); pending.delete(msg.id); } else events.push(msg);
+  });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await send('Runtime.enable', {}, s);
+  await send('Page.enable', {}, s);
+  await send('Log.enable', {}, s);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' }, s);
+  const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, s)).result?.value;
+  // A 401 from /api/me on the front door is how it learns nobody is signed in: that one is expected.
+  const errorsSince = (n) => events.slice(n).filter((e) => e.method === 'Runtime.exceptionThrown'
+    || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')
+    || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/\b401\b/.test(e.params.entry.text)
+      && !(/\b400\b/.test(e.params.entry.text) && e.params.entry.url?.endsWith('/api/signup'))
+      && !(/\b409\b/.test(e.params.entry.text) && e.params.entry.url?.endsWith('/api/shops')))); // the bad details tried below
+  const open = async (url) => { const n = events.length; await send('Page.navigate', { url }, s); await sleep(1500); return n; };
+  const fill = (form, values) => evalJs(`(() => { const f = document.querySelector(${JSON.stringify(form)});
+    for (const [k, v] of Object.entries(${JSON.stringify(values)})) f.elements[k].value = v;
+    f.requestSubmit(); })()`);
+
+  // 1. Nobody is signed in: the app's address leads to the front door, with every business on it
+  let n = await open(`${BASE}/`);
+  ok((await evalJs('location.pathname')) === '/welcome.html', 'unsigned visit lands on the front door', await evalJs('location.href'));
+  const cards = await evalJs(`[...document.querySelectorAll('.w-card')].map(c => c.dataset.business)`);
+  ok(cards?.length >= 15 && cards.includes('kirana') && cards.includes('petrol') && cards.includes('mechanic'), 'the businesses are listed', JSON.stringify(cards));
+  for (const lang of ['te', 'hi', 'ta', 'kn', 'en']) {
+    await evalJs(`document.querySelector('[data-lang="${lang}"]').click()`);
+    const empty = await evalJs(`[...document.querySelectorAll('[data-w]')].filter(e => !e.textContent.trim()).map(e => e.dataset.w)`);
+    ok(!empty.length, `${lang} front door fully worded`, JSON.stringify(empty));
+    ok((await evalJs(`document.querySelector('#hero-title').textContent.trim().length`)) > 5, `${lang} front door has its heading`);
+    ok((await evalJs('document.documentElement.scrollWidth <= window.innerWidth')), `${lang} front door does not scroll sideways`);
+  }
+
+  // 2. Open a kirana shop: wrong details are refused with a message, right ones open the shop
+  await evalJs(`document.querySelector('.w-card[data-business="kirana"]').click()`);
+  ok(await evalJs(`document.querySelector('#signup').open`), 'choosing a business opens the form');
+  await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '12345', pin: '12' });
+  await sleep(600);
+  ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3, 'a bad phone or PIN is explained');
+  ok((await evalJs('location.pathname')) === '/welcome.html', 'and the shop is not opened');
+  await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '9876500011', pin: '4321' });
+  await sleep(2500);
+  ok((await evalJs('location.pathname')) === '/', 'a new owner lands in their shop', await evalJs('location.href'));
+  ok(!errorsSince(n).length, 'no page errors on the way in', JSON.stringify(errorsSince(n)).slice(0, 400));
+  const home = await evalJs(`({ shop: document.querySelector('#shop-name').textContent, sub: document.querySelector('#page-sub').textContent,
+    untranslated: [...document.querySelectorAll('[data-t]')].filter(e => !e.textContent.trim()).map(e => e.dataset.t) })`);
+  ok(home.shop === 'Sri Lakshmi Stores' && home.sub.includes('Sri Lakshmi Stores'), 'the shop is named on the page', JSON.stringify(home));
+  ok(!home.untranslated.length, 'all labels have words', JSON.stringify(home.untranslated));
+
+  // 3. A sale by voice, in the shop's own words, in each language: card, voice story, save
+  const state = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok(state.business?.key === 'kirana' && state.shop?.name === 'Sri Lakshmi Stores', 'the page is given its shop and business');
+  for (const lang of ['en', 'te', 'hi', 'ta', 'kn']) {
+    const sale = state.business.examples[lang].find(([kind]) => kind === 'new_order')[1];
+    n = await open(`${BASE}/?lang=${lang}&say=${encodeURIComponent(sale)}`);
+    const card = await evalJs(`({ shown: !document.querySelector('#draft').hidden, title: document.querySelector('#draft h2')?.textContent,
+      story: document.querySelector('#draft .story')?.textContent ?? '', save: !!document.querySelector('#draft button[type=submit]'),
+      untranslated: [...document.querySelectorAll('[data-t]')].filter(e => !e.textContent.trim()).map(e => e.dataset.t) })`);
+    ok(card.shown && card.save, `${lang} sale card shown`, JSON.stringify(card));
+    ok(card.story.includes(sale), `${lang} sale card starts with what was said`, card.story.slice(0, 200));
+    ok(!card.untranslated.length, `${lang} shop labels have words`, JSON.stringify(card.untranslated));
+    ok(!errorsSince(n).length, `${lang} no page errors`, JSON.stringify(errorsSince(n)).slice(0, 400));
+    const before = (await evalJs(`fetch('/api/state').then(r => r.json())`)).orders.length;
+    await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+    await sleep(900);
+    const after = (await evalJs(`fetch('/api/state').then(r => r.json())`)).orders;
+    ok(after.length === before + 1, `${lang} sale saved`, `${before} -> ${after.length}`);
+    ok((await evalJs(`document.querySelector('#draft .saved .answer')?.textContent?.trim().length ?? 0`)) > 5, `${lang} sale answered`);
+  }
+
+  // 3b. Parts of a kilo on the card, priced to the rupee; and the read-back answered in the person's own words
+  const cardNow = () => evalJs(`(() => { const d = document.querySelector('#draft'); return {
+    open: !d.hidden && !!d.querySelector('button[type=submit]'), name: d.querySelector('[data-k="newName"]')?.value ?? '',
+    rows: [...d.querySelectorAll('table.items tr[data-row]')].map(r => [r.querySelector('[data-k=serviceId]').selectedOptions[0].textContent.split(' — ')[0], r.querySelector('[data-k=qty]').value,
+      r.querySelector('.qty-unit')?.textContent ?? '', r.querySelector('td.num').textContent].filter(Boolean).join(' ')),
+    pills: [...d.querySelectorAll('tr.qty-quick .pill')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join(' | '),
+    total: d.querySelector('[data-total]')?.textContent ?? '', paid: d.querySelector('[data-k=advance]')?.value ?? '', saved: !!d.querySelector('.saved'),
+    toast: document.querySelector('.toast')?.textContent ?? '' }; })()`);
+  const typeSay = async (text) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(text)}; document.querySelector('#type-form').requestSubmit()`); await sleep(1000); };
+  const shopState = () => evalJs(`fetch('/api/state').then(r => r.json())`);
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Gopal two soaps and half kg sugar')}`);
+  let card = await cardNow();
+  ok(card.open && card.name === 'Gopal' && JSON.stringify(card.rows) === JSON.stringify(['Soap 2 ₹80', 'Sugar (kg) 0.5 kg ₹23']) && card.total === '₹103' && card.paid === '103',
+    'half a kilo is half a kilo on the card, priced to the rupee and paid in full', JSON.stringify(card));
+  ok(card.pills === '250 g | 500 g* | 1 kg | 2 kg', 'the amounts asked for most are one tap away, the one said lit', card.pills);
+  await evalJs(`[...document.querySelectorAll('#draft tr.qty-quick .pill')].find(b => b.textContent === '250 g').click()`);
+  await sleep(300);
+  card = await cardNow();
+  ok(card.rows[1] === 'Sugar (kg) 0.25 kg ₹11' && card.total === '₹91' && card.paid === '91' && card.pills.startsWith('250 g*'), 'a tap on 250 g changes the line, the total and the money taken', JSON.stringify(card));
+  // What closes a sentence is never the customer's name, and never a change to the card
+  for (const words of ['thank you', 'done', 'that is all']) {
+    await typeSay(words);
+    card = await cardNow();
+    ok(card.open && !card.saved && card.name === 'Gopal' && card.total === '₹91', `"${words}" leaves the card as it was`, JSON.stringify(card));
+  }
+  ok(card.toast.includes('Your order is still here'), 'and says the order is still there', card.toast);
+  // A yes in the person's own words saves the card as it stands
+  let sold = (await shopState()).orders.length;
+  await typeSay('go ahead and save the order');
+  let shopAfter = await shopState();
+  const gopal = shopAfter.orders.find((o) => o.customer === 'Gopal');
+  ok(shopAfter.orders.length === sold + 1 && gopal?.total === 91 && gopal?.paid === 91 && gopal?.items.map((i) => i.qty).join() === '2,0.25', '"go ahead and save the order" saves it',
+    JSON.stringify(gopal ?? shopAfter.orders.length));
+  ok(shopAfter.customers.filter((c) => /^(gopal|ahead|save|thank|done|order)/i.test(c.name)).map((c) => c.name).join() === 'Gopal', 'and no customer was made out of those words',
+    JSON.stringify(shopAfter.customers.map((c) => c.name)));
+  ok((await cardNow()).saved, 'the card says it is saved');
+  // The saved sale reads the same way, and a shop that sells has no cutting or stitching stage
+  await evalJs(`location.hash = '#orders'`);
+  await sleep(500);
+  await evalJs(`document.querySelector('[data-open-order="${gopal?.id}"]')?.click()`);
+  await sleep(500);
+  const sale = await evalJs(`({ stages: [...document.querySelectorAll('#sheet .stepper [data-set-stage]')].map(b => b.dataset.setStage).join(' '),
+    lines: [...document.querySelectorAll('#sheet .lines .line')].slice(0, 3).map(l => [...l.children].map(c => c.textContent.trim()).join(' ')).join(' | ') })`);
+  ok(sale?.stages === 'received ready delivered', 'a sale has no workshop stages', JSON.stringify(sale));
+  ok(sale?.lines.startsWith('2× Soap ₹80 | 250 g Sugar ₹11'), 'and its lines say 250 g, not 0.25', JSON.stringify(sale));
+  await evalJs(`document.querySelector('#sheet [data-close]')?.click()`);
+  // A no in the person's own words closes the card and saves nothing
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('Gopal one soap')}`);
+  sold = (await shopState()).orders.length;
+  await typeSay('no, leave it');
+  ok(await evalJs(`document.querySelector('#draft').hidden`) && (await shopState()).orders.length === sold, '"no, leave it" closes the card and saves nothing');
+  // "One more" adds one to the only thing on the card; a bare number is never money on a sale
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('two soaps')}`);
+  await typeSay('one more');
+  card = await cardNow();
+  ok(card.open && card.rows.join() === 'Soap 3 ₹120' && card.total === '₹120' && card.paid === '120', '"one more" makes two soaps three, still paid in full', JSON.stringify(card));
+  await typeSay('cancel');
+  ok(!errorsSince(n).length, 'the counter in a kirana shop: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // 4. A shop that does not measure has no measurement column, and its own examples
+  await open(`${BASE}/?lang=en#customers`);
+  const heads = await evalJs(`[...document.querySelectorAll('#customers-table th')].map(h => h.className)`);
+  ok(heads.length >= 3 && !heads.includes('meas'), 'no measurement column in a kirana shop', JSON.stringify(heads));
+
+  // 5. Settings names the shop; signing out closes it; signing in opens it again
+  await open(`${BASE}/?lang=en#settings`);
+  const row = await evalJs(`({ hidden: document.querySelector('#shop-row').hidden, title: document.querySelector('#shop-title').textContent,
+    desc: document.querySelector('#shop-desc').textContent, btn: document.querySelector('#signout-btn').textContent })`);
+  ok(!row.hidden && row.title === 'Sri Lakshmi Stores' && row.desc.includes('98765 00011') && row.btn.trim(), 'Settings shows the shop and Sign out', JSON.stringify(row));
+  await evalJs(`document.querySelector('#signout-btn').click()`);
+  await sleep(1500);
+  ok((await evalJs('location.pathname')) === '/welcome.html', 'signing out leads to the front door');
+  ok((await evalJs(`fetch('/api/state').then(r => r.status)`)) === 401, 'and the shop is closed again');
+  await fill('#signin-form', { phone: '9876500011', pin: '0000' });
+  await sleep(700);
+  ok((await evalJs(`document.querySelector('#signin-error').textContent.trim().length`)) > 3, 'a wrong PIN is explained');
+  await fill('#signin-form', { phone: '9876500011', pin: '4321' });
+  await sleep(2500);
+  ok((await evalJs('location.pathname')) === '/', 'the right PIN opens the shop again');
+  ok((await evalJs(`document.querySelector('#shop-name').textContent`)) === 'Sri Lakshmi Stores', 'and it is the same shop');
+
+  // 6. A second owner, in another kind of shop, sees none of the first shop's customers
+  await evalJs(`fetch('/api/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
+  await open(`${BASE}/welcome.html`);
+  await evalJs(`document.querySelector('.w-card[data-business="mechanic"]').click()`);
+  await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);
+  await fill('#signup-form', { shopName: 'Ravi Bike Works', phone: '9876500022', pin: '8765' });
+  await sleep(2500);
+  const other = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok(other.business?.key === 'mechanic' && other.shop?.name === 'Ravi Bike Works', 'a second owner gets their own shop', JSON.stringify(other.shop));
+  ok(other.orders.length === 0 && other.customers.length === 0, 'which starts empty, with none of the first shop in it', `${other.orders.length} orders`);
+  ok(other.services.length > 5, 'and has its own price list');
+
+  // 6b. The owner's own item at the owner's own price: typed on the price list, or said at the counter
+  n = await open(`${BASE}/?lang=en#prices`);
+  const itemForm = await evalJs(`({ shown: !document.querySelector('#tab-prices').hidden && document.querySelector('#add-item-form').offsetHeight > 0,
+    title: document.querySelector('#add-item-title').textContent, labels: [...document.querySelectorAll('#add-item-form .field > span')].map(e => e.textContent).join('|'),
+    btn: document.querySelector('#add-item-btn').textContent.trim(), hint: document.querySelector('#add-item-hint').textContent })`);
+  ok(itemForm.shown && itemForm.title === 'Add your own item' && itemForm.labels === 'Item or work|Price (₹)' && itemForm.btn === 'Add', 'the price list has an Add your own item form', JSON.stringify(itemForm));
+  ok(itemForm.hint.includes('Add item'), 'which says it can be spoken too', itemForm.hint);
+  await evalJs(`(() => { document.querySelector('#add-item-name').value = 'Chain cleaning'; document.querySelector('#add-item-price').value = '150';
+    document.querySelector('#add-item-form').requestSubmit(); })()`);
+  await sleep(900);
+  let rates = await evalJs(`({ group: document.querySelector('#prices-table .rate-group h2')?.textContent,
+    first: document.querySelector('#prices-table .rate-group .rate')?.textContent.replace(/\\s+/g, ' ').trim(),
+    bar: document.querySelector('#prices-table .rate-bar')?.textContent.replace(/\\s+/g, ' ').trim(), boxes: document.querySelectorAll('#prices-table input[type=checkbox]').length,
+    cleared: document.querySelector('#add-item-name').value === '' && document.querySelector('#add-item-price').value === '',
+    toast: document.querySelector('.toast')?.textContent ?? '' })`);
+  ok(rates.group === 'Your own items' && rates.first?.includes('Chain cleaning') && rates.first?.includes('150'), 'the new item is on the list, under Your own items', JSON.stringify(rates));
+  ok(rates.bar?.includes('Press and hold') && rates.bar?.endsWith('Select') && rates.boxes === 0, 'the list says how to select items, and shows no boxes until then', JSON.stringify(rates));
+  ok(rates.cleared, 'and the form is ready for the next one');
+  ok(!errorsSince(n).length, 'adding an item: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // Said at the counter: a card with the name and the price, what was said first, then saved
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Add item engine wash 250')}`);
+  const itemCard = await evalJs(`({ shown: !document.querySelector('#draft').hidden, title: document.querySelector('#draft h2')?.textContent,
+    name: document.querySelector('#draft [data-k="itemName"]')?.value, price: document.querySelector('#draft [data-k="price"]')?.value,
+    story: document.querySelector('#draft .story')?.textContent ?? '', sum: document.querySelector('#draft .draft-sum')?.textContent ?? '',
+    save: !!document.querySelector('#draft button[type=submit]') })`);
+  ok(itemCard.shown && itemCard.title === 'New item' && itemCard.name === 'Engine wash' && itemCard.price === '250' && itemCard.save, 'a spoken "add item" opens a New item card', JSON.stringify(itemCard));
+  ok(itemCard.story.includes('Add item engine wash 250') && itemCard.story.includes('Engine wash') && itemCard.sum.includes('250'), 'with what was said, and what was understood', JSON.stringify(itemCard));
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  let shopNow = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok(shopNow.services.filter((x) => x.key.startsWith('own_')).map((x) => `${x.name_en} ${x.price}`).join('|') === 'Chain cleaning 150|Engine wash 250', 'and saving it puts it on the price list',
+    JSON.stringify(shopNow.services.filter((x) => x.key.startsWith('own_'))));
+  ok((await evalJs(`document.querySelector('#draft .saved .answer')?.textContent ?? ''`)).includes('Engine wash'), 'the answer names the item');
+  ok(!errorsSince(n).length, 'the spoken item: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // The new item is then heard in an order like any other
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Suresh two chain cleaning and one engine wash')}`);
+  ok((await evalJs(`document.querySelector('#draft .draft-sum')?.textContent ?? ''`)).includes('550'), 'an order with the new items adds up at the owner\'s prices',
+    await evalJs(`document.querySelector('#draft .draft-sum')?.textContent ?? ''`));
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  shopNow = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok(shopNow.orders.length === 1 && shopNow.orders[0].total === 550, 'and is saved', JSON.stringify(shopNow.orders.map((o) => o.total)));
+  ok(!errorsSince(n).length, 'the order with own items: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // In another language the item keeps the owner's name for it; an unused item can be taken off
+  n = await open(`${BASE}/?lang=te#prices`);
+  await evalJs(`(() => { document.querySelector('#add-item-name').value = 'Seat cover'; document.querySelector('#add-item-price').value = '300';
+    document.querySelector('#add-item-form').requestSubmit(); })()`);
+  await sleep(900);
+  rates = await evalJs(`({ group: document.querySelector('#prices-table .rate-group h2')?.textContent,
+    names: [...document.querySelectorAll('#prices-table .rate-group:first-of-type .rate-name')].map(e => e.textContent).join('|'),
+    title: document.querySelector('#add-item-title').textContent })`);
+  ok(rates.group === 'మీ సొంత ఐటమ్స్' && rates.names === 'Chain cleaning|Engine wash|Seat cover' && rates.title === 'మీ సొంత ఐటమ్ చేర్చండి', 'the Telugu price list keeps the owner\'s names', JSON.stringify(rates));
+  ok(!errorsSince(n).length, 'the Telugu price list: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // Press and hold an item to start selecting; tick more, or all; delete the selected ones together
+  n = await open(`${BASE}/?lang=en#prices`);
+  const rowBox = (name) => evalJs(`(() => { const li = [...document.querySelectorAll('#prices-table .rate[data-row]')].find(l => l.querySelector('.rate-name').textContent === ${JSON.stringify(name)});
+    const r = li.getBoundingClientRect(); li.scrollIntoView({ block: 'center' }); const q = li.getBoundingClientRect(); return { x: q.left + 40, y: q.top + q.height / 2 }; })()`);
+  const pickState = () => evalJs(`({ picking: !!document.querySelector('#prices-table .rate-bar.picking'), count: document.querySelector('.rate-bar-count')?.textContent ?? '',
+    on: [...document.querySelectorAll('#prices-table .rate.pick.on .rate-name')].map(e => e.textContent).join('|'), boxes: document.querySelectorAll('#prices-table input[type=checkbox]').length,
+    rows: document.querySelectorAll('#prices-table .rate[data-row]').length, del: document.querySelector('[data-pick-delete]')?.textContent ?? '', delOff: document.querySelector('[data-pick-delete]')?.disabled,
+    all: document.querySelector('[data-pick-all]')?.textContent ?? '', pencils: document.querySelectorAll('#prices-table [data-price-of]').length })`);
+  let at = await rowBox('Seat cover');
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 }, s);
+  await sleep(200);
+  ok(!(await pickState()).picking, 'a short press does not start selecting');
+  await sleep(600);
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 }, s);
+  await sleep(200);
+  let pk = await pickState();
+  ok(pk.picking && pk.on === 'Seat cover' && pk.count === '1 selected' && pk.boxes === pk.rows && pk.pencils === 0, 'press and hold selects that item and shows a box on every row', JSON.stringify(pk));
+  ok(pk.del === 'Delete (1)' && pk.delOff === false && pk.all === 'Select all', 'with Select all, Delete and Cancel', JSON.stringify(pk));
+  at = await rowBox('Engine wash');
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 }, s);
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 }, s);
+  await sleep(200);
+  pk = await pickState();
+  ok(pk.on === 'Engine wash|Seat cover' && pk.del === 'Delete (2)', 'a tap adds another item to the selection', JSON.stringify(pk));
+  await evalJs(`document.querySelector('#prices-table .rate.pick.on input').click()`);
+  await sleep(200);
+  ok((await pickState()).on === 'Seat cover', 'a tap on its box takes it out again');
+  await evalJs(`document.querySelector('[data-pick-all]').click()`);
+  pk = await pickState();
+  ok(pk.count === `${pk.rows} selected` && pk.all === 'Select none', 'Select all selects every item', JSON.stringify(pk));
+  await evalJs(`document.querySelector('[data-pick-all]').click()`);
+  pk = await pickState();
+  ok(pk.count === '0 selected' && pk.delOff === true, 'Select none clears it, and nothing can be deleted', JSON.stringify(pk));
+  await evalJs(`document.querySelector('[data-pick-cancel]').click()`);
+  pk = await pickState();
+  ok(!pk.picking && pk.boxes === 0 && pk.pencils === pk.rows, 'Cancel goes back to the plain list', JSON.stringify(pk));
+  // The Select button does the same as a long press; delete an unused own item, a used one and a ready-made one
+  const readyName = await evalJs(`document.querySelector('#prices-table .rate-group:nth-of-type(2) .rate-name').textContent`);
+  await evalJs(`document.querySelector('[data-pick-start]').click()`);
+  for (const name of ['Seat cover', 'Chain cleaning', readyName]) {
+    await evalJs(`[...document.querySelectorAll('#prices-table .rate.pick')].find(l => l.querySelector('.rate-name').textContent === ${JSON.stringify(name)}).click()`);
+  }
+  ok((await pickState()).del === 'Delete (3)', 'three items selected after tapping Select', JSON.stringify(await pickState()));
+  await evalJs(`document.querySelector('[data-pick-delete]').click()`);
+  await sleep(900);
+  const afterDel = await evalJs(`({ picking: !!document.querySelector('#prices-table .rate-bar.picking'),
+    own: [...document.querySelectorAll('#prices-table .rate-group:first-of-type .rate-name')].map(e => e.textContent).join('|'),
+    gone: [...document.querySelectorAll('#prices-table .rate-gone .rate-name')].map(e => e.textContent).join('|'),
+    live: [...document.querySelectorAll('#prices-table .rate[data-row] .rate-name')].map(e => e.textContent), toast: document.querySelector('.toast')?.textContent ?? '' })`);
+  ok(!afterDel.picking && afterDel.own === 'Engine wash' && !afterDel.live.includes(readyName), 'Delete takes all three off the list', JSON.stringify(afterDel).slice(0, 400));
+  ok(afterDel.gone === `${readyName}|Chain cleaning` || afterDel.gone === `Chain cleaning|${readyName}`, 'the used and the ready-made item wait under Removed items; the unused own item is gone', afterDel.gone);
+  ok(afterDel.toast.includes('3 items removed'), 'and it says so', afterDel.toast);
+  shopNow = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok(shopNow.orders[0].total === 550 && shopNow.orders[0].items.length === 2, 'the old order still has its lines', JSON.stringify(shopNow.orders[0].items));
+  await evalJs(`[...document.querySelectorAll('#prices-table .rate-gone .rate')].find(l => l.textContent.includes('Chain cleaning')).querySelector('[data-restore-item]').click()`);
+  await sleep(900);
+  ok((await evalJs(`[...document.querySelectorAll('#prices-table .rate-group:first-of-type .rate-name')].map(e => e.textContent).join('|')`)) === 'Chain cleaning|Engine wash', 'Put back returns an item to the list');
+  ok(!errorsSince(n).length, 'selecting and deleting: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // 6c. What a mechanic notes on a job: said with it, shown in its own boxes on the card, and kept on the order
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Kiran puncture bike number AP 09 AB 1234 urgent')}`);
+  const noted = () => evalJs(`(() => { const d = document.querySelector('#draft'); return {
+    boxes: [...d.querySelectorAll('.details-box input')].map(i => i.dataset.k.replace('detail_', '') + '=' + i.value).join(' | '),
+    labels: [...d.querySelectorAll('.details-box .field > span')].map(e => e.textContent).join(' | '),
+    ticks: [...d.querySelectorAll('.details-box [data-action="tick-detail"]')].map(b => b.dataset.key + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' '),
+    items: [...d.querySelectorAll('table.items tr[data-row]')].map(r => r.querySelector('[data-k=serviceId]').selectedOptions[0].textContent.split(' — ')[0] + ' ' + r.querySelector('[data-k=qty]').value).join(),
+    name: d.querySelector('[data-k="newName"]')?.value ?? '' }; })()`);
+  let det = await noted();
+  ok(det.name === 'Kiran' && det.items === 'Puncture 1', 'the job is read without the number plate in it', JSON.stringify(det));
+  ok(det.boxes === 'vehicle=AP 09 AB 1234 | model= | km= | problem=' && det.ticks === 'urgent*', 'the number plate and the "urgent" that were said are in their own boxes', JSON.stringify(det));
+  ok(det.labels === 'Vehicle number | Vehicle | Km reading | Problem', 'each box says what it is for', det.labels);
+  await evalJs(`(() => { const i = document.querySelector('#draft [data-k="detail_problem"]'); i.value = 'rear brake weak';
+    i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#draft [data-action="tick-detail"][data-key="urgent"]').click(); })()`);
+  await sleep(300);
+  det = await noted();
+  ok(det.ticks === 'urgent' && det.boxes === 'vehicle=AP 09 AB 1234 | model= | km= | problem=rear brake weak', 'a box can be typed in, and a tick taken off with a tap', JSON.stringify(det));
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  shopNow = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  const job = shopNow.orders.find((o) => o.customer === 'Kiran');
+  const jobSheet = (job?.sheet ?? []).map((r) => (r.isNote ? `[${r.label}]` : `${r.label} = ${r.value}`)).join(' | ');
+  ok(job?.total === 100 && jobSheet === 'Vehicle number = AP 09 AB 1234 | Problem = rear brake weak', 'the order keeps what was noted, and nothing that was taken off', JSON.stringify([job?.total, jobSheet]));
+  // In Telugu the boxes are worded in Telugu, and a Telugu sentence fills them
+  await open(`${BASE}/?lang=te&say=${encodeURIComponent('రవి బైక్ TS 08 EF 4321 కి puncture')}`);
+  det = await noted();
+  ok(det.boxes.startsWith('vehicle=TS 08 EF 4321') && det.labels.startsWith('బండి నంబర్') && det.items.endsWith(' 1'), 'the same in Telugu', JSON.stringify(det));
+  await typeSay('వద్దు');
+  ok(await evalJs(`document.querySelector('#draft').hidden`), 'and a Telugu "no" closes the card');
+  ok(!errorsSince(n).length, 'what a mechanic notes: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // 7. The same owner adds a second business from inside the app, and moves between the two
+  n = await open(`${BASE}/?lang=en`);
+  ok(await evalJs(`!document.querySelector('#side-account').hidden && getComputedStyle(document.querySelector('#side-account')).display !== 'none'`), 'the sidebar shows the account on every page');
+  ok((await evalJs(`[...document.querySelectorAll('#side-account button')].map(b => b.textContent.trim()).join('|')`)) === 'My businesses|Sign out', 'with My businesses and Sign out');
+  await evalJs(`document.querySelector('#side-account [data-shops-open]').click()`);
+  await sleep(700);
+  let listed = await evalJs(`({ open: document.querySelector('#shops-dialog').open, lede: document.querySelector('#shops-lede').textContent,
+    rows: [...document.querySelectorAll('#shops-list [data-shop]')].map(b => [b.querySelector('strong').textContent, b.getAttribute('aria-current')]) })`);
+  ok(listed.open && listed.lede.includes('98765 00022') && JSON.stringify(listed.rows) === JSON.stringify([['Ravi Bike Works', 'true']]), 'My businesses lists the shop under the mobile number', JSON.stringify(listed));
+  await evalJs(`document.querySelector('#shops-add').click()`);
+  await sleep(1500);
+  ok((await evalJs('location.pathname + location.search')) === '/welcome.html?add=1', 'Add a business leads to the list of businesses');
+  const adding = await evalJs(`({ title: document.querySelector('#pick-title').textContent, signin: document.querySelector('#signin-section').hidden,
+    sub: document.querySelector('#pick-sub').textContent })`);
+  ok(adding.title === 'Add another business' && adding.signin && adding.sub.includes('98765 00022'), 'which now offers to add one under the same number', JSON.stringify(adding));
+  await evalJs(`document.querySelector('.w-card[data-business="salon"]').click()`);
+  const form = await evalJs(`(() => { const f = document.querySelector('#signup-form').elements; return { open: document.querySelector('#signup').open,
+    phoneHidden: f.phone.closest('label').hidden, pinHidden: f.pin.closest('label').hidden, button: document.querySelector('#signup-form button[type=submit]').textContent }; })()`);
+  ok(form.open && form.phoneHidden && form.pinHidden && form.button === 'Add this business', 'the form asks only for the new shop, not the number or PIN again', JSON.stringify(form));
+  await fill('#signup-form', { shopName: 'Ravi Bike Works' });
+  await sleep(700);
+  ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3 && (await evalJs('location.pathname')) === '/welcome.html', 'a name already used is explained');
+  await fill('#signup-form', { shopName: 'Ravi Hair Studio' });
+  await sleep(2500);
+  let now = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok((await evalJs('location.pathname')) === '/' && now.business?.key === 'salon' && now.shop?.name === 'Ravi Hair Studio', 'the new business opens', JSON.stringify(now.shop));
+  ok((await evalJs(`document.querySelector('#shop-name').textContent`)) === 'Ravi Hair Studio', 'and is named on the page');
+  ok(!errorsSince(n).length, 'no page errors while adding a business', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // A card left unsaved in one business must not appear in the other
+  await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi one haircut')}`);
+  ok(await evalJs(`!document.querySelector('#draft').hidden`), 'a card is open in the salon');
+  await open(`${BASE}/?lang=en#settings`);
+  await evalJs(`document.querySelector('#shops-btn').click()`);
+  await sleep(700);
+  listed = await evalJs(`[...document.querySelectorAll('#shops-list [data-shop]')].map(b => [b.querySelector('strong').textContent, b.querySelector('small').textContent, b.getAttribute('aria-current')])`);
+  ok(JSON.stringify(listed) === JSON.stringify([['Ravi Bike Works', 'Bike mechanic', 'false'], ['Ravi Hair Studio', 'Salon / barber', 'true']]), 'both businesses are listed, the open one marked', JSON.stringify(listed));
+  await evalJs(`document.querySelector('#shops-list [data-shop][aria-current="false"]').click()`);
+  await sleep(2500);
+  now = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  ok(now.business?.key === 'mechanic' && (await evalJs(`document.querySelector('#shop-name').textContent`)) === 'Ravi Bike Works', 'a tap opens the other business', JSON.stringify(now.shop));
+  ok(await evalJs(`document.querySelector('#draft').hidden && sessionStorage.getItem('draft') === null`), 'and the salon card did not follow');
+
+  // 8. Sign out from the sidebar; signing in again returns to the business used last, with the other one tap away
+  await evalJs(`document.querySelector('#side-account [data-signout]').click()`);
+  await sleep(1500);
+  ok((await evalJs('location.pathname')) === '/welcome.html' && (await evalJs(`fetch('/api/state').then(r => r.status)`)) === 401, 'Sign out in the sidebar closes the shop');
+  await fill('#signin-form', { phone: '9876500022', pin: '8765' });
+  await sleep(2500);
+  ok((await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.business.key)`)) === 'mechanic', 'signing in returns to the business used last');
+  await open(`${BASE}/welcome.html`);
+  const chips = await evalJs(`[...document.querySelectorAll('#continue-shops [data-open-shop]')].map(b => b.textContent.trim())`);
+  ok(chips.length === 1 && chips[0].includes('Ravi Hair Studio'), 'the front door offers the other business', JSON.stringify(chips));
+  await evalJs(`document.querySelector('#continue-shops [data-open-shop]').click()`);
+  await sleep(2500);
+  ok((await evalJs('location.pathname')) === '/' && (await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.business.key)`)) === 'salon', 'and a tap opens it');
+
+  // 9. At a petrol bunk things are asked for by money: "petrol 500" is 500 rupees of petrol
+  ok((await evalJs(`fetch('/api/shops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ shopName: 'Ravi Fuels', business: 'petrol', demo: false }) }).then(r => r.status)`)) === 200,
+    'the owner adds a petrol bunk');
+  n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('petrol 500')}`);
+  card = await cardNow();
+  ok(card.open && card.rows.join() === 'Petrol (litre) 4.762 litre ₹500' && card.total === '₹500' && card.paid === '500', '"petrol 500" is 500 rupees of petrol, in litres to the millilitre', JSON.stringify(card));
+  ok(card.pills.split(' | ').length === 4 && card.pills.includes('₹500*') && card.pills.startsWith('₹100 | ₹200'), 'and the amounts on offer are in rupees, the one said lit', card.pills);
+  await evalJs(`[...document.querySelectorAll('#draft tr.qty-quick .pill')].find(b => b.textContent === '₹200').click()`);
+  await sleep(300);
+  card = await cardNow();
+  ok(card.rows.join() === 'Petrol (litre) 1.905 litre ₹200' && card.total === '₹200' && card.paid === '200' && card.pills.includes('₹200*'), 'a tap on ₹200 makes it 200 rupees of petrol', JSON.stringify(card));
+  await typeSay('yes, save it');
+  const fuel = (await shopState()).orders;
+  ok(fuel.length === 1 && fuel[0].total === 200 && fuel[0].paid === 200 && fuel[0].items[0].qty === 1.905 && fuel[0].status === 'delivered', 'and a spoken yes saves the sale, paid and handed over', JSON.stringify(fuel).slice(0, 300));
+  ok(!errorsSince(n).length, 'the petrol bunk: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // On a phone the account is under More
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, s);
+  await open(`${BASE}/?lang=en`);
+  await evalJs(`document.querySelector('#more-btn').click()`);
+  const more = await evalJs(`({ shops: !document.querySelector('#more-shops').hidden, out: !document.querySelector('#more-signout').hidden,
+    side: getComputedStyle(document.querySelector('#side-account')).display, wide: document.documentElement.scrollWidth <= window.innerWidth })`);
+  ok(more.shops && more.out && more.side === 'none' && more.wide, 'on a phone, My businesses and Sign out are under More', JSON.stringify(more));
+  await evalJs(`document.querySelector('#more-signout').click()`);
+  await sleep(1500);
+  ok((await evalJs('location.pathname')) === '/welcome.html', 'and Sign out there works too');
+} catch (e) {
+  fail++;
+  console.log('FAIL browser run:', e.stack ?? e);
+} finally {
+  try { ws?.close(); } catch { /* already closed */ }
+  chrome.kill(); server.kill();
+  await sleep(700);
+  for (const dir of [dataDir, profile]) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held by the browser */ } }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

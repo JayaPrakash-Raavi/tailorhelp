@@ -15,7 +15,7 @@ services:
         value: Asia/Kolkata
       - key: DATA_DIR
         value: /data
-      # The owner PIN, set at start so visitors cannot set their own. Render asks for it on first deploy.
+      # Only used with SINGLE_SHOP=1 (one shop, no sign-in). Otherwise each owner signs up with their own PIN; leave it empty.
       - key: OWNER_PIN
         sync: false
       # Optional. Leave empty to use only the browser's speech and the built-in rules (no cost).

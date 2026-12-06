@@ -57,7 +57,7 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 
   }
 }
 
-const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta' };
+const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn' };
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 

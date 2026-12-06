@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>TailorHelp</title>
+  <title>VyapariHelp</title>
   <meta name="description" content="Orders, measurements and payments for a tailoring shop, by voice.">
   <meta name="theme-color" content="#F5F3F4" id="theme-color">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -19,7 +19,7 @@
     <aside class="side">
       <div class="brand">
         <img src="icon.svg" alt="" width="32" height="32">
-        <span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span>
+        <span class="brand-text"><span class="wordmark"><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span><span class="shop-name" id="shop-name" hidden></span></span>
       </div>
       <!-- Voice first: one tap from any page starts a new order by voice -->
       <button type="button" class="side-mic" id="side-mic"><span class="ico" data-icon="mic"></span><span class="side-mic-label" data-t="takeOrder"></span></button>
@@ -27,17 +27,23 @@
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="home" aria-selected="true"><span class="ico" data-icon="home"></span><span class="tab-label" data-t="home"></span></button>
         <button role="tab" data-tab="counter" aria-selected="false"><span class="ico" data-icon="mic"></span><span class="tab-label" data-t="counter"></span></button>
+        <button role="tab" data-tab="assistant" aria-selected="false"><span class="ico" data-icon="chat"></span><span class="tab-label" data-t="assistant"></span></button>
         <button role="tab" data-tab="orders" aria-selected="false"><span class="ico" data-icon="orders"></span><span class="tab-label" data-t="orders"></span><span class="count" id="count-orders"></span></button>
         <button role="tab" data-tab="customers" aria-selected="false"><span class="ico" data-icon="users"></span><span class="tab-label" data-t="customers"></span></button>
         <button role="tab" data-tab="prices" aria-selected="false"><span class="ico" data-icon="tag"></span><span class="tab-label" data-t="prices"></span></button>
         <button role="tab" data-tab="settings" aria-selected="false" class="tab-settings"><span class="ico" data-icon="settings"></span><span class="tab-label" data-t="settings"></span></button>
       </nav>
+      <!-- The owner's account, on every page: their businesses (open another, add one) and the way out -->
+      <div class="side-account" id="side-account" hidden>
+        <button type="button" data-shops-open><span class="ico" data-icon="bag"></span><span class="tab-label" data-t="myBusinesses"></span></button>
+        <button type="button" data-signout><span class="ico" data-icon="signout"></span><span class="tab-label" data-t="signOut"></span></button>
+      </div>
     </aside>
 
     <div class="main-col">
       <header class="top">
         <div class="top-inner">
-          <div class="mobile-brand"><img src="icon.svg" alt="" width="28" height="28"><span class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></span></div>
+          <div class="mobile-brand"><img src="icon.svg" alt="" width="28" height="28"><span class="wordmark"><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></div>
           <div class="page-title">
             <h1 id="page-title"></h1>
             <p id="page-sub"></p>
@@ -153,6 +159,33 @@
           </div>
         </section>
 
+        <section id="tab-assistant" class="tab-panel" hidden>
+          <div class="surface agent">
+            <div class="agent-head">
+              <p class="agent-lede" id="agent-lede"></p>
+              <button type="button" class="link-btn" id="agent-new"></button>
+            </div>
+            <div id="agent-log" class="agent-log" role="log" aria-live="polite"></div>
+            <div id="agent-pending" class="agent-pending" hidden></div>
+            <!-- The stage: the ring round the mic moves with the voice it hears, and the three steps
+                 show where it is between hearing and answering -->
+            <div class="agent-stage" id="agent-stage" data-state="idle">
+              <button type="button" class="agent-mic" id="agent-mic" aria-pressed="false">
+                <span class="orb" aria-hidden="true"><span class="orb-halo"></span><span class="orb-core"><span class="ico when-off" data-icon="mic"></span><span class="ico when-on" data-icon="stop"></span></span></span>
+                <span id="agent-mic-label"></span>
+              </button>
+              <div class="agent-live">
+                <ol class="agent-flow" id="agent-flow"></ol>
+                <p class="agent-status" id="agent-status" role="status"></p>
+              </div>
+            </div>
+            <form id="agent-form" class="agent-form" autocomplete="off">
+              <input id="agent-input" type="text" maxlength="500" enterkeyhint="send">
+              <button type="submit" class="btn primary" id="agent-send"></button>
+            </form>
+          </div>
+        </section>
+
         <section id="tab-orders" class="tab-panel" hidden>
           <div class="surface">
             <div class="toolbar">
@@ -191,11 +224,31 @@
         </section>
 
         <section id="tab-prices" class="tab-panel" hidden>
+          <form id="add-item-form" class="surface add-item" autocomplete="off">
+            <h2 id="add-item-title"></h2>
+            <div class="add-item-row">
+              <label class="field"><span id="add-item-name-label"></span><input id="add-item-name" type="text" maxlength="40" required></label>
+              <label class="field add-item-price"><span id="add-item-price-label"></span><input id="add-item-price" type="number" min="1" inputmode="numeric" required></label>
+              <button type="submit" class="btn primary" id="add-item-btn"></button>
+            </div>
+            <p class="add-item-hint" id="add-item-hint"></p>
+          </form>
           <div id="prices-table" class="surface rate-list"></div>
         </section>
 
         <section id="tab-settings" class="tab-panel settings" hidden>
           <div class="surface">
+            <!-- The shop that is signed in, and the way out (not shown when the app runs as one shop without sign-in) -->
+            <div class="setting" id="shop-row" hidden>
+              <div class="setting-text">
+                <h2 id="shop-title"></h2>
+                <p class="muted" id="shop-desc"></p>
+              </div>
+              <div class="shop-actions">
+                <button type="button" class="btn" id="shops-btn" data-shops-open data-t="myBusinesses"></button>
+                <button type="button" class="btn" id="signout-btn" data-signout data-t="signOut"></button>
+              </div>
+            </div>
             <div class="setting">
               <div class="setting-text">
                 <h2 data-t="speechTitle"></h2>
@@ -328,7 +381,7 @@
   <dialog id="welcome" class="lang-pick" aria-labelledby="welcome-title">
     <div class="lang-pick-inner welcome">
       <img src="icon.svg" alt="" width="48" height="48">
-      <h2 id="welcome-title" class="wordmark"><span class="wm-a">Tailor</span><span class="wm-b">Help</span></h2>
+      <h2 id="welcome-title" class="wordmark"><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></h2>
       <p class="welcome-line" data-t="welcomeLine"></p>
       <ol class="steps">
         <li data-t="step1"></li>
@@ -365,7 +418,23 @@
         <button type="button" data-theme-pick="light"><span class="ico" data-icon="sun"></span><span data-t="themeLight"></span></button>
         <button type="button" data-theme-pick="dark"><span class="ico" data-icon="moon"></span><span data-t="themeDark"></span></button>
       </div>
+      <button type="button" class="more-link" data-more-tab="prices"><span class="ico" data-icon="tag"></span><span data-t="prices"></span><span class="ico" data-icon="arrow"></span></button>
       <button type="button" class="more-link" data-more-tab="settings"><span class="ico" data-icon="settings"></span><span data-t="settings"></span><span class="ico" data-icon="arrow"></span></button>
+      <button type="button" class="more-link" id="more-shops" data-shops-open hidden><span class="ico" data-icon="bag"></span><span data-t="myBusinesses"></span><span class="ico" data-icon="arrow"></span></button>
+      <button type="button" class="more-link" id="more-signout" data-signout hidden><span class="ico" data-icon="signout"></span><span data-t="signOut"></span><span></span></button>
+    </div>
+  </dialog>
+
+  <!-- The businesses under the owner's mobile number: open another, or add one -->
+  <dialog id="shops-dialog" class="sheet center small-dialog" aria-labelledby="shops-title">
+    <div class="sheet-head">
+      <h2 id="shops-title" data-t="myBusinesses" tabindex="-1" autofocus></h2>
+      <button type="button" class="x-btn" data-close><span class="ico" data-icon="x"></span><span class="sr-only" data-t="close"></span></button>
+    </div>
+    <div class="more-body shops-body">
+      <p class="muted" id="shops-lede"></p>
+      <div class="shops-list" id="shops-list"></div>
+      <a class="btn primary" id="shops-add" href="/welcome.html?add=1"><span class="ico" data-icon="plus"></span><span data-t="addBusiness"></span></a>
     </div>
   </dialog>
 
