@@ -49,11 +49,16 @@ const SCRIPT = {
   'change soap to 45': [['call', 'change_price', { itemId: '@Soap', price: 45 }]],
   'find Ravi then save it': [['call', 'search_customers', { query: 'Ravi' }], ['call', 'confirm_save', {}]],
   'yes and add one more soap': [['say', 'Okay.']],
+  'दो साबुन': [['call', 'new_order', { items: [{ itemId: '@Soap', qty: 2 }] }], ['say', 'दो साबुन, कुल ₹80। Shall I save it?']],
+  'yes please': [['say', 'One egg for 7 rupees. Shall I save it?']],
+  sure: [['say', 'Shall I save it?']],
   // ---- a tiffin centre
   'two dosa': [['call', 'new_order', { items: [{ itemId: '@Dosa', qty: 2 }], details: { parcel: true } }]],
   'two dosa parcel': [['call', 'new_order', { items: [{ itemId: '@Dosa', qty: 2 }] }]],
   'two dosa one coffee': [['call', 'new_order', { items: [{ itemId: '@Dosa', qty: 2 }, { itemId: '@Tea', qty: 1 }] }], ['call', 'new_order', { items: [{ itemId: '@Dosa', qty: 2 }, { itemId: '@Coffee', qty: 1 }] }]],
   'டேபிள் நாலுக்கு ரெண்டு தோசை ஒரு காபி': [['say', 'சரி, சேமிக்கட்டுமா?']],
+  'table 4 two dosa': [['call', 'new_order', { items: [{ itemId: '@Dosa', qty: 2 }] }]],
+  'table 4 two dosa for table 6': [['call', 'new_order', { items: [{ itemId: '@Dosa', qty: 2 }], details: { table: '6' } }]],
   // ---- a phone repairer
   'Ravi Redmi Note 10 screen replacement…': [['call', 'search_customers', { query: 'Ravi' }],
     ['call', 'new_order', { newCustomerName: 'Ravi', items: [{ itemId: '@Screen replacement', qty: 1 }], advance: 500, details: { device: 'Redmi Note 10' } }]],
@@ -62,6 +67,9 @@ const SCRIPT = {
   'it is urgent': [['call', 'edit_order', { orderId: '$O', details: { urgent: true } }]],
   'note the problem as brake noise': [['call', 'edit_order', { orderId: '$O', details: { problem: 'brake noise', urgent: false } }]],
   'it is not urgent any more': [['call', 'edit_order', { orderId: '$O', details: { urgent: false } }]],
+  'add a note that the chain is loose': [['call', 'edit_order', { orderId: '$O', details: { problem: 'chain loose' } }], ['say', 'I have added chain loose to order 1. Shall I save it?']],
+  'and the horn too': [['say', 'I have added the horn to the order. Shall I save it?'], ['say', 'I have added the horn too. Shall I save it?']],
+  'Kiran puncture bike number TS 08 EF 4321 urgent': [['call', 'search_customers', { query: 'Kiran' }], ['call', 'new_order', { newCustomerName: 'Kiran', items: [{ itemId: '@Puncture', qty: 1 }] }]],
 };
 const asked = []; // every request the app made to the model
 const turns = new Map(); // how many times the model has been asked in the turn that began with these words
@@ -294,6 +302,11 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       assert.deepEqual([r.json.reply, r.json.lang, r.json.heard], ['चीनी 45 रुपये किलो है।', 'hi', { lang: 'hi', mixed: false }]);
       assert.ok(since(mark, 'user').some((c) => c.startsWith(NOTE) && /The person spoke in Hindi, and your answer was not in that/.test(c)));
       assert.match(asked.at(-1).messages[0].content, /THE PERSON JUST SPOKE IN: Hindi\./);
+      // A Hindi read-back that ends on an English "Shall I save it?": the question is asked in Hindi
+      r = await k.say('दो साबुन');
+      assert.deepEqual([r.json.reply, r.json.pending], ['दो साबुन, कुल 80 रुपये। सेव कर दूँ?', ['Walk-in: 2 × Soap = ₹80, paid in full']]);
+      assert.match(asked.at(-1).messages[0].content, /"Shall I save it\?" is "सेव कर दूँ\?"/);
+      await k.say('नहीं');
 
       // A save is always said, even when the model's words leave it out
       await k.reset();
@@ -301,6 +314,13 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       assert.deepEqual(r.json.pending, ['Walk-in: 1 × Egg = ₹7, paid in full']);
       r = await k.say('okay');
       assert.deepEqual([r.json.saved, r.json.reply], [true, 'Saved. One egg for 7 rupees, for the walk-in customer.']);
+      // ...and once it is saved, the model's "Shall I save it?" is left unsaid: a yes to it would have nothing to save
+      await k.say('one egg');
+      r = await k.say('yes please');
+      assert.deepEqual([r.json.saved, r.json.reply, r.json.pending], [true, 'Saved. One egg for 7 rupees.', null]);
+      await k.say('one egg');
+      r = await k.say('sure');
+      assert.deepEqual([r.json.saved, r.json.reply, r.json.pending], [true, 'Saved.', null]);
 
       // A new sale said while an older one is still waiting, and only talked about: the older one is let go,
       // so a "yes" to "Shall I save it?" can never save something else
@@ -383,6 +403,13 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       assert.deepEqual(r.json.pending, ['Walk-in: 2 × Dosa = ₹100, paid in full · Parcel']);
       r = await f.say('yes');
       assert.equal(sheetOf(r.json.state.orders.find((o) => o.id === r.json.refs[0].orderId)), '[Parcel]');
+      // The table was said and the model left it out: noted all the same; a table the model gives is the model's
+      r = await f.say('table 4 two dosa');
+      assert.deepEqual(r.json.pending, ['Walk-in: 2 × Dosa = ₹100, paid in full · Table 4']);
+      await f.say('no', { answer: 'no' });
+      r = await f.say('table 4 two dosa for table 6');
+      assert.deepEqual(r.json.pending, ['Walk-in: 2 × Dosa = ₹100, paid in full · Table 6']);
+      await f.say('no', { answer: 'no' });
       // Tea put in place of the coffee that was said: sent back once, without a word to the person
       let mark = asked.length;
       r = await f.say('two dosa one coffee');
@@ -450,6 +477,22 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       assert.match(r.json.pending[0], /Vehicle number AP 09 AB 1234; Problem brake noise$/);
       r = await g.say('yes');
       assert.equal(sheetOf(r.json.state.orders[0]), 'Vehicle number = AP 09 AB 1234 | Problem = brake noise');
+      // "I have added … Shall I save it?" about what was prepared in this turn is its read-back, said as it is
+      mark = asked.length;
+      r = await g.say('add a note that the chain is loose');
+      assert.equal(r.json.reply, 'I have added chain loose to order 1. Shall I save it?');
+      assert.match(r.json.pending[0], /Problem chain loose$/);
+      assert.ok(!since(mark, 'user').some((c) => c.startsWith(NOTE)), 'not sent back to be said again');
+      // ...but the same words about something that was never prepared are not let through: a yes would save the older change without it
+      mark = asked.length;
+      r = await g.say('and the horn too');
+      assert.equal(r.json.reply, 'It is ready, but not saved yet. Say yes and I will save it.');
+      assert.ok(since(mark, 'user').some((c) => c.startsWith(NOTE) && /Nothing has been saved in this turn/.test(c)));
+      await g.say('no', { answer: 'no' });
+      // A new job said with its number plate, and the model takes down only the work: the plate and "urgent" are noted
+      r = await g.say('Kiran puncture bike number TS 08 EF 4321 urgent');
+      assert.deepEqual(r.json.pending, ['Kiran (new): 1 × Puncture = ₹100 · Vehicle number TS 08 EF 4321; Urgent']);
+      await g.say('no', { answer: 'no' });
       assert.ok(!/server_error|TypeError|ReferenceError/.test(app.out()), app.out());
     });
   } finally {

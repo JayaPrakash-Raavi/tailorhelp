@@ -212,13 +212,15 @@ const UNITS = ['kg', 'litre', 'metre', 'dozen', 'plate', 'packet', 'page', 'bunc
 // ("parcel", "full tank", "both sides") is taken only when its words were heard, and as they were heard:
 // the model may not tick one by itself. What is written (a number plate, an address) is the model's to give.
 // heardNow: the same from the sentence just said. On a new order (addHeard) a tick heard in it is put on
-// even when the model left it out, as the Counter would.
+// even when the model left it out, as the Counter would; and so is what was written in it (the table, a
+// number plate) when the model gave nothing for it. A lock code is never among them.
 function detailRows(details, existing, { business, lang, heardRows, heardNow }, { addHeard = false } = {}) {
   const given = details && typeof details === 'object' && !Array.isArray(details) ? details : {};
   const keys = detailKeys(business);
   const ticks = (rows) => (rows ?? []).filter((r) => detailKind(r.key) !== 'text' && !isSecret(r.key));
-  const own = addHeard ? ticks(heardNow) : [];
-  if (!keys.some((k) => given[k] !== undefined && given[k] !== null) && !own.length) return null;
+  const blank = (k) => given[k] === undefined || given[k] === null;
+  const own = addHeard ? [...ticks(heardNow), ...(heardNow ?? []).filter((r) => detailKind(r.key) === 'text' && !isSecret(r.key) && (blank(r.key) || given[r.key] === ''))] : [];
+  if (!keys.some((k) => !blank(k)) && !own.length) return null;
   // A tick is taken off, too, only when its word was heard ("not urgent", "no parcel"): never by the model alone
   const heardKeys = new Set((heardRows ?? []).map((r) => r.key));
   const dropped = keys.filter((k) => (given[k] === false || given[k] === '') && (!heardRows || detailKind(k) === 'text' || heardKeys.has(k)));
@@ -405,7 +407,7 @@ function toolList(business) {
   ];
 }
 
-function systemPrompt({ shopName, lang, day, data, business, spokenIn = LANG_NAME[lang] ?? 'English' }) {
+function systemPrompt({ shopName, lang, day, data, business, spokenIn = LANG_NAME[lang] ?? 'English', spoke = 'en' }) {
   const weekday = new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
   const prices = data.live.map((s) => `${s.id}|${s.name_en}${lang !== 'en' && s[`name_${lang}`] && s[`name_${lang}`] !== s.name_en ? ` (${s[`name_${lang}`]})` : ''}|${s.price}`).join('\n');
   // What this kind of shop notes on an order, and how its things are counted
@@ -422,7 +424,7 @@ HOW YOU SPEAK
 - Shape every reply like this, in two or three short sentences and about 40 words at most:
   1. Show that you heard them right. Start with what it is about, in your own few words, as part of the answer: "Lakshmi has two orders open.", "Okay, half a kilo of sugar and two soaps for Ravi." Never repeat their sentence word for word, and never start with "You asked" or "You said".
   2. Then the answer or the result, with the name or the number that matters.
-  3. Then, only when there is a real next step you can take with your tools, ONE short question about it: "Shall I save it?", "Shall I note the payment?", "Do you want her phone number?". If there is none, stop there. Never end with a general offer such as "Anything else?" or "How can I help?".
+  3. Then, only when there is a real next step you can take with your tools, ONE short question about it: "Shall I save it?", "Shall I note the payment?", "Do you want her phone number?".${ASK_SAVE[spoke] ? ` Ask it in the language they spoke: "Shall I save it?" is "${ASK_SAVE[spoke]}".` : ''} If there is none, stop there. Never end with a general offer such as "Anything else?" or "How can I help?".
 - If you could not make out a name, a number or an item, say what you did hear and ask one short question. Do not guess.
 - A greeting or a thank-you gets one short friendly line.
 - Do not say what tools you used, and never say a customerId or an itemId aloud; those are only for the tools. Order numbers may be said.
@@ -531,8 +533,11 @@ export function mixOf(text, fallback = 'en') {
 }
 // Words that say a save has happened. Said when nothing was saved, they are not let through.
 const CLAIMS = /\b(saved|is added|been added|have added|added it|is updated|been updated|have updated|have changed|been changed|is changed|is recorded|been recorded|have recorded)\b|^done\b|\bsave (అయింది|అయ్యింది|చేశాను|చేసాను|हो गया|कर दिया|ஆகிவிட்டது|செய்துவிட்டேன்|ಆಗಿದೆ|ಮಾಡಿದ್ದೇನೆ)|సేవ్ (చేశా|చేసా|అయ్యింది|అయింది|చేయబడింది)|చేర్చాను|చేర్చబడింది|మార్చాను|నమోదు (చేశా|అయ్యింది)|सेव (कर दिया|हो गया)|सहेज (दिया|लिया)|जोड़ दिया|बदल दिया|दर्ज (कर दिया|हो गया)|சேமிக்கப்பட்டது|சேமித்துவிட்டேன்|சேர்த்துவிட்டேன்|சேர்க்கப்பட்டது|மாற்றிவிட்டேன்|பதிவு (செய்துள்ளேன்|செய்துவிட்டேன்|செய்யப்பட்டது)|ಉಳಿಸಲಾಗಿದೆ|ಉಳಿಸಿದ್ದೇನೆ|ಸೇವ್ ಆಗಿದೆ|ಸೇರಿಸಿದ್ದೇನೆ|ಸೇರಿಸಲಾಗಿದೆ|ಬದಲಾಯಿಸಿದ್ದೇನೆ/i;
+// The softer ones say what was prepared when the reply goes on to ask for a yes: "I have added the note
+// to order 6. Shall I save it?" is the read-back of what is waiting (asking), not a claim. "Saved" always is.
+const SOFT_CLAIMS = /\b(is added|been added|have added|added it|is updated|been updated|have updated|have changed|been changed|is changed)\b|చేర్చాను|చేర్చబడింది|మార్చాను|जोड़ दिया|बदल दिया|சேர்த்துவிட்டேன்|சேர்க்கப்பட்டது|மாற்றிவிட்டேன்|ಸೇರಿಸಿದ್ದೇನೆ|ಸೇರಿಸಲಾಗಿದೆ|ಬದಲಾಯಿಸಿದ್ದೇನೆ/gi;
 // "not saved yet", "will be saved", "say yes to save" claim nothing
-const claims = (text) => CLAIMS.test(String(text)
+const claims = (text, { asking = false } = {}) => CLAIMS.test((asking ? String(text).replace(SOFT_CLAIMS, ' ') : String(text))
   .replace(/\b(not|never|already|isn't|hasn't|haven't|wasn't|nothing (is|was|has been))\s+(yet\s+|been\s+)*((prepared|saved|added|updated|changed|recorded)\s+(or|nor|and)\s+)*(saved|added|updated|changed|recorded)\b/gi, ' ')
   .replace(/\b(will|shall|would|to|can|should|could) be (saved|added|updated|changed|recorded)\b/gi, ' '));
 // Talk of saving when nothing is prepared ("Shall I save it?" with nothing to save): it is asked to do the work first
@@ -557,9 +562,20 @@ export function trimOffer(text) {
   const m = /^([\s\S]*[.?!।])\s+([^.?!।]+[.?!।]?)$/.exec(t);
   return m && OFFER.test(m[2].trim()) ? m[1].trim() : t;
 }
+// The question a reply ends on, apart from what comes before it; null when it does not end on one
+const lastQuestion = (text) => {
+  const t = String(text ?? '').trim();
+  if (!/[?？]$/.test(t)) return null;
+  const m = /^([\s\S]*[.?!।])\s+([^.?!।]+[?？])$/.exec(t);
+  return m ? { rest: m[1].trim(), question: m[2] } : { rest: '', question: t };
+};
+// Whether a reply ends by asking to save: "…Shall I save it?", "…Save చేయమంటారా?"
+const asksToSave = (text) => SAVE_TALK.test(lastQuestion(text)?.question ?? '');
 const NOTE = '[Note from the app, not said by the person]'; // how the app's own words to the model begin
+// "Shall I save it?" in the language being spoken (the word "save" stays as people say it)
+const ASK_SAVE = { te: 'Save చేయమంటారా?', hi: 'सेव कर दूँ?', ta: 'Save பண்ணட்டுமா?', kn: 'Save ಮಾಡಲಾ?' };
 // Said first when a save happened and the reply did not say so
-const SAVED_WORD = { en: 'Saved.', te: 'Save అయింది.', hi: 'सेव हो गया।', ta: 'Save ஆகிவிட்டது.', kn: 'Save ಆಗಿದೆ.' };
+const SAVED_WORD ={ en: 'Saved.', te: 'Save అయింది.', hi: 'सेव हो गया।', ta: 'Save ஆகிவிட்டது.', kn: 'Save ಆಗಿದೆ.' };
 // Rupee amounts in a reply ("55 rupees", "25 రూపాయలు"), and every number the app itself knows of
 const MONEY_SAID = /(\d[\d,]*(?:\.\d+)?)\s*-?\s*(?:rupees?|rs\b|రూపాయ|రూ\.|रुपय|रुपए|रुपया|रूपय|रूपए|ரூபா|ரூ\.|ರೂಪಾಯ|ರೂ\.)|(?:₹|\brs\.?|\brupees|రూ\.?|रु\.?|ரூ\.?|ರೂ\.?)\s*(\d[\d,]*(?:\.\d+)?)/gi;
 const numbersIn = (text) => (String(text ?? '').match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => String(Number(n.replace(/,/g, ''))));
@@ -729,7 +745,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   let rounds = 0;
   const think = async () => {
     for (; rounds < MAX_ROUNDS; rounds++) {
-      const system = { role: 'system', content: systemPrompt({ shopName, lang, day, data, business, spokenIn: mixOf(said, lang) }) };
+      const system = { role: 'system', content: systemPrompt({ shopName, lang, day, data, business, spokenIn: mixOf(said, lang), spoke: spokenLang }) };
       const m = await chat([system, ...messages], tools);
       const calls = Array.isArray(m.tool_calls) ? m.tool_calls.filter((c) => c?.function?.name) : [];
       if (DEBUG) console.log(`[agent] ${calls.length ? calls.map((c) => `${c.function.name}(${c.function.arguments})`).join(' ; ') : `says: ${m.content}`}`);
@@ -761,7 +777,10 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
       ...numbersIn(groupNumbers(tokenize(said)).join(' ')), ...data.live.map((s) => String(s.price))]);
     return [...String(text).matchAll(MONEY_SAID)].map((m) => String(Number((m[1] ?? m[2]).replace(/,/g, '')))).filter((n) => !known.has(n));
   };
-  const faults = (text) => ({ claimed: !saved && claims(text), idle: !saved && !pending && SAVE_TALK.test(text), made: madeUp(text) });
+  // "Saved" (or "added", "changed") said when nothing was saved. What was prepared in this very turn and is
+  // read back with "Shall I save it?" may be called added or changed: the question says it is not saved yet.
+  const falselyClaims = (text) => !saved && claims(text, { asking: pending?.turn === turn && asksToSave(text) });
+  const faults = (text) => ({ claimed: falselyClaims(text), idle: !saved && !pending && SAVE_TALK.test(text), made: madeUp(text) });
 
   // The Counter's reading can stand in for the model's only where the sentence stands by itself: nothing
   // was waiting, it does not answer a question, and it is for the one the model looked up (a new name the
@@ -789,7 +808,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: 'new_order', arguments: JSON.stringify(asked.args) } }] });
     messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(out) });
     const readBack = await think().catch(() => '');
-    if (readBack && !claims(readBack)) reply = readBack;
+    if (readBack && !falselyClaims(readBack)) reply = readBack;
     else {
       if (readBack) messages.pop();
       reply = NOT_SAVED.waiting[spokenLang] ?? NOT_SAVED.waiting.en;
@@ -832,7 +851,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     messages.push(note);
     const again = await think().catch(() => '');
     messages.splice(messages.indexOf(note), 1);
-    if (again && !offLanguage(again, spokenLang) && (saved || !claims(again)) && madeUp(again).length <= madeUp(reply).length) { messages.splice(at, 1); reply = again; }
+    if (again && !offLanguage(again, spokenLang) && !falselyClaims(again) && madeUp(again).length <= madeUp(reply).length) { messages.splice(at, 1); reply = again; }
     else if (again) messages.pop();
   }
   // What is said last of all, as the conversation will remember it
@@ -844,9 +863,17 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   // "Anything else you need?" at the end is left unsaid
   const ending = trimOffer(reply);
   if (ending && ending !== reply) sayInstead(ending);
+  // A reply in Telugu, Hindi, Tamil or Kannada does not end on an English "Shall I save it?": that
+  // question is put in the language that was spoken
+  const closing = pending && ASK_SAVE[spokenLang] ? lastQuestion(reply) : null;
+  if (closing?.rest && SAVE_TALK.test(closing.question) && !SCRIPTS.some(([, re]) => (closing.question.match(re) ?? []).length)) sayInstead(`${closing.rest} ${ASK_SAVE[spokenLang]}`);
+  // Saved in this turn with nothing new waiting, and the reply still ends by asking whether to save:
+  // that question is left unsaid (a "yes" to it would have nothing to save)
+  const asks = saved && !pending ? lastQuestion(reply) : null;
+  if (asks && SAVE_TALK.test(asks.question)) sayInstead(asks.rest);
   // A save is always said, so nobody is left wondering whether it happened
   // (talk of saving with nothing new waiting is that save being told, however it is worded)
-  if (saved && !claims(reply) && (pending || !SAVE_TALK.test(reply))) sayInstead(`${SAVED_WORD[langOf(reply, spokenLang)] ?? SAVED_WORD.en} ${reply}`);
+  if (saved && !claims(reply) && (pending || !SAVE_TALK.test(reply))) sayInstead([SAVED_WORD[langOf(reply, spokenLang)] ?? SAVED_WORD.en, reply].filter(Boolean).join(' '));
 
   // Only now is the conversation moved on: a turn that failed (or stopped for the owner PIN) can be said again.
   let keep = messages.slice(-KEEP_MESSAGES);
