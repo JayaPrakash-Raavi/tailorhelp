@@ -33,6 +33,17 @@ test('anything more than an answer is not an answer: a correction, a question, a
   for (const said of OTHER) assert.equal(plainAnswer(said), undefined, said);
 });
 
+test('an answer word doing other work is not an answer: "correct it", "close the bill", "the sari"', () => {
+  // "correct it" asks for a change; "close the bill" may mean finish it or drop it, so neither is done
+  const NOT = ['correct it', 'correct this', 'correct the order', 'please correct it', 'close the order', 'close the bill', 'close this sale', 'close order',
+    // a saree handed in, and a door mat: said with "the" or "and", it is the thing, not "okay" or "don't"
+    'the sari', 'and sari', 'for the sari', 'one sari', 'sari and', 'the mat', 'and a mat'];
+  for (const said of NOT) assert.equal(plainAnswer(said), undefined, said);
+  // ...while the same words as an answer still are one
+  for (const said of ['correct', "that's correct", 'yes correct', 'correct, save it', 'sari', 'sari save', 'ok sari']) assert.equal(plainAnswer(said), 'yes', said);
+  for (const said of ['close', 'close it', 'mat karo', 'ise mat karo', 'save mat karo']) assert.equal(plainAnswer(said), 'no', said);
+});
+
 // With a card open, what is said after the read-back must never become the customer's name.
 test('closing words said to an open card are never taken for a new customer', () => {
   const kirana = BUSINESSES.find((b) => b.key === 'kirana');
@@ -41,7 +52,7 @@ test('closing words said to an open card are never taken for a new customer', ()
   const card = parser.parse('Ravi 2 kg rice 1 soap', ctx);
   assert.deepEqual([card.intent, card.newCustomer.name, card.items.map((i) => `${i.qty} ${i.key}`)], ['new_order', 'Ravi', ['2 rice', '1 soap']]);
   const CLOSING = ['save the order', 'yes save it', 'please save', 'go ahead', 'thats it', "that's it", 'that is all', 'done', 'thank you', 'thanks', 'correct', 'right', 'fine', 'stop', 'wait', 'hello',
-    'bill it', 'make the bill', 'finish', 'enough', 'sorry', 'next', 'one more',
+    'bill it', 'make the bill', 'finish', 'enough', 'sorry', 'next', 'one more', 'correct it', 'close the bill', 'close the order', 'the sari', 'and sari', 'the mat',
     'అంతే', 'చాలు', 'ధన్యవాదాలు', 'సేవ్ చేసేయ్', 'ఆర్డర్ సేవ్ చేయి', 'बस', 'धन्यवाद', 'सेव कर दीजिए', 'ऑर्डर सेव करो', 'போதும்', 'நன்றி', 'சேவ் பண்ணுங்க', 'ஆர்டர் சேமி',
     'ಸಾಕು', 'ಅಷ್ಟೇ', 'ಧನ್ಯವಾದ', 'ಸೇವ್ ಮಾಡಿ', 'ಆರ್ಡರ್ ಸೇವ್ ಮಾಡಿ'];
   for (const said of CLOSING) assert.equal(parser.amend(said, card, ctx), null, `"${said}" changes nothing on the card`);

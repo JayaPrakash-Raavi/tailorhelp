@@ -22,6 +22,10 @@ const SMALL = ['it', 'this', 'that', 'thats', 'the', 'order', 'sale', 'bill', 'p
   'है', 'हैं', 'इसे', 'इसको', 'यह', 'ये', 'ऑर्डर', 'बिल', 'अब', 'तो', 'ही', 'कृपया',
   'இதை', 'அதை', 'ஆர்டர்', 'பில்', 'இப்போ', 'தயவுசெய்து',
   'ಇದನ್ನು', 'ಅದನ್ನು', 'ಆರ್ಡರ್', 'ಬಿಲ್', 'ಈಗ', 'ದಯವಿಟ್ಟು'];
+// Said like this, an answer word is doing other work, and it is no answer at all: "correct it" asks
+// for a change, "close the bill" may mean finish it, "the sari" is a saree and "the mat" a mat.
+const OTHER_USE = [/ correct (it|this|that|the|my|order|sale|bill) /, / close (the|this|that|my|order|sale|bill) /,
+  / (the|a|an|and|for|with|my|this|that|one) (sari|mat) /, / (sari|mat) (is|and|for|with) /];
 const longestFirst = (list) => [...list].sort((a, b) => b.length - a.length);
 const [YES_WORDS, NO_WORDS, SMALL_WORDS] = [YES, NO, SMALL].map(longestFirst);
 const MAX_WORDS = 8;
@@ -29,6 +33,7 @@ const MAX_WORDS = 8;
 export function plainAnswer(text) {
   let n = ` ${String(text ?? '').toLowerCase().replace(/['’‘]/g, '').replace(/[.,!?।|"“”;:()]/g, ' ').replace(/\s+/g, ' ').trim()} `;
   if (/\d/.test(n) || n.trim().split(' ').length > MAX_WORDS) return undefined;
+  if (OTHER_USE.some((re) => re.test(n))) return undefined;
   const take = (list) => {
     let any = false;
     for (const w of list) while (n.includes(` ${w} `)) { n = n.replace(` ${w} `, ' '); any = true; }

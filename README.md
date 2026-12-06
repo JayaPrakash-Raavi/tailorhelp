@@ -83,7 +83,7 @@ In a shop that sells over the counter (kirana, petrol, pharmacy, vegetables and 
 
 **What each shop notes.** Besides the items, every kind of shop keeps the few things it needs, said in the same sentence and shown in their own boxes on the card: a mechanic the number plate, the bike, the km reading and the problem (*Ravi puncture, bike number AP 09 AB 1234, urgent*); a petrol bunk the vehicle number and *full tank*; a phone repairer the model, the problem and the lock code (kept on the card only: never read aloud, and never sent to a model); an electrician or carpenter the address and the work; a laundry the count of clothes; a tiffin centre *parcel* and the table; a pharmacy the doctor; a xerox shop *both sides*, colour and paper size; a kirana, vegetable, flower or dairy shop *home delivery* and the address.
 
-**Answering the read-back.** *yes, save it*, *go ahead*, *हाँ कर दो*, *అవును save చేయి* save the card; *no, leave it* closes it. Words that only close a sentence (*thank you*, *done*, *that's all*) never change the card and never become the customer's name. *one more* adds one to the only item on the card.
+**Answering the read-back.** *yes, save it*, *go ahead*, *हाँ कर दो*, *అవును save చేయి* save the card; *no, leave it* closes it. Words that only close a sentence (*thank you*, *done*, *that's all*) never change the card and never become the customer's name. An answer word doing other work is not an answer: *correct it* asks for a change and *close the bill* may mean finish it, so neither saves nor drops the card. *one more* adds one to the only item on the card.
 
 A long dictation is written down as it was said. *A dress and a top* is one dress and one top. Numbers said with no name (*4, 5, 34*) are not guessed into measurements: they are kept together as a note. *Neck deep* is written as **Neck: (deep)**. The whole sheet is shown in one language, the one that was spoken, even when Telugu and English were mixed.
 
@@ -185,9 +185,9 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ## Tests
 
 ```bash
-npm test               # 183 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, Sarvam, Ollama
+npm test               # 184 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
-npm run test:browser   # drives headless Chrome or Edge through the app in five languages (255 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, selecting and deleting items, a second business and sign-out (145 checks), and through a conversation with the Assistant (31 checks)
+npm run test:browser   # drives headless Chrome or Edge through the app in five languages (255 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, selecting and deleting items, a second business and sign-out (147 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three
 ```
 

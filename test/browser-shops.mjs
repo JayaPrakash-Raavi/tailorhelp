@@ -140,7 +140,8 @@ try {
   card = await cardNow();
   ok(card.rows[1] === 'Sugar (kg) 0.25 kg ₹11' && card.total === '₹91' && card.paid === '91' && card.pills.startsWith('250 g*'), 'a tap on 250 g changes the line, the total and the money taken', JSON.stringify(card));
   // What closes a sentence is never the customer's name, and never a change to the card
-  for (const words of ['thank you', 'done', 'that is all']) {
+  // ("correct it" asks for a change and "close the bill" may mean finish it: neither saves nor drops the card)
+  for (const words of ['thank you', 'done', 'that is all', 'correct it', 'close the bill']) {
     await typeSay(words);
     card = await cardNow();
     ok(card.open && !card.saved && card.name === 'Gopal' && card.total === '₹91', `"${words}" leaves the card as it was`, JSON.stringify(card));

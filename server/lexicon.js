@@ -198,6 +198,8 @@ export const NOT_NAMES = ['of', 'and', 'or', 'no', 'not', 'more', 'also', 'too',
   // with a card open, such a word must never replace the customer's name
   'save', 'saved', 'done', 'thanks', 'thank', 'sorry', 'next', 'correct', 'right', 'wrong', 'fine', 'sure', 'stop', 'wait', 'ahead', 'go', 'finish', 'finished', 'enough',
   'bill', 'confirm', 'cancel', 'close', 'thats', 'bye', 'welcome', 'quick', 'quickly', 'fast', 'alright', 'nothing', 'else', 'over',
+  // "sari" is okay in Kannada and Tamil, and a saree everywhere: said alone it is never somebody's name
+  'sari', 'saris', 'saree', 'sarees', 'mat',
   'అంతే', 'చాలు', 'ధన్యవాదాలు', 'థాంక్స్', 'సేవ్', 'కరెక్ట్', 'సరే', 'ఓకే', 'ఆగు', 'ఆగండి', 'సారీ', 'చెయ్', 'చెయ్యి', 'చేసేయ్', 'చేసెయ్', 'చేసేయండి',
   'धन्यवाद', 'शुक्रिया', 'थैंक्स', 'सेव', 'सही', 'ठीक', 'ओके', 'रुको', 'रुकिए', 'सॉरी', 'इतना', 'ही', 'करो', 'कीजिए', 'करिए', 'दीजिये',
   'போதும்', 'நன்றி', 'தேங்க்ஸ்', 'சேவ்', 'சேமி', 'சரி', 'ஓகே', 'அவ்வளவுதான்', 'சாரி', 'செய்', 'பண்ணு', 'பண்ணுங்க', 'செய்யுங்க', 'செய்யுங்கள்', 'சேமிக்கவும்',
