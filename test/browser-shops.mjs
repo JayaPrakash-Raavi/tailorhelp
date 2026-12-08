@@ -413,6 +413,39 @@ try {
   ok(await evalJs(`document.querySelector('#draft').hidden`), 'and a Telugu "no" closes the card');
   ok(!errorsSince(n).length, 'what a mechanic notes: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
 
+  // 6e. An order with no sentence at all: the same card, opened blank and filled by hand
+  n = await open(`${BASE}/?lang=en#counter`);
+  const newBtn = await evalJs(`({ label: document.querySelector('.type-open-label').textContent,
+    size: document.querySelector('#new-order-btn').getBoundingClientRect().height,
+    besideMic: Math.abs(document.querySelector('#new-order-btn').getBoundingClientRect().top - document.querySelector('#mic').getBoundingClientRect().top) < 60 })`);
+  ok(newBtn.label === 'Fill by typing' && newBtn.size >= 80 && newBtn.besideMic, 'a big Fill by typing button sits beside the mic', JSON.stringify(newBtn));
+  await evalJs(`document.querySelector('#new-order-btn').click()`);
+  await sleep(400);
+  card = await cardNow();
+  ok(card.open && !card.saved && (await evalJs(`document.querySelector('#draft h2').textContent`)).trim().length > 2, 'a tap opens a blank order card', JSON.stringify(card).slice(0, 200));
+  ok(await evalJs(`document.querySelector('.way-type').offsetHeight === 0`), 'and the button steps back while the card is open');
+  ok((await evalJs(`!!document.querySelector('#draft .story')`)) === false, 'with no voice story, since nothing was said');
+  ok(await evalJs(`!!document.querySelector('#draft .steps-strip')`), 'the four steps guide a hand-filled card too');
+  ok(await evalJs(`document.querySelector('#draft [data-k="newName"]') === document.activeElement`), 'and the cursor waits in the name box');
+  const handSid = Number(await evalJs(`document.querySelector('#draft [data-k="serviceId"]').value`));
+  await evalJs(`(() => { document.querySelector('#draft [data-k="newName"]').value = 'Manual Mani';
+    document.querySelector('#draft [data-k="qty"]').value = '2'; })()`);
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  shopNow = await shopState();
+  const mani = shopNow.orders.find((o) => o.customer === 'Manual Mani');
+  const handPrice = shopNow.services.find((s) => s.id === handSid)?.price ?? 0;
+  ok(mani && mani.total === 2 * handPrice && mani.items.length === 1, 'filled by hand, it saves like any order', JSON.stringify(mani ?? shopNow.orders.length).slice(0, 200));
+  // The Orders page has the same door, in the shop's language
+  await open(`${BASE}/?lang=te#orders`);
+  ok((await evalJs(`document.querySelector('#orders-new span[data-t]').textContent`)).trim().length > 2, 'Orders offers it too, worded in Telugu');
+  await evalJs(`document.querySelector('#orders-new').click()`);
+  await sleep(400);
+  ok(await evalJs(`!document.querySelector('#draft').hidden && !!document.querySelector('#draft [data-k="newName"]')`), 'and it opens the blank card at the Counter');
+  await evalJs(`document.querySelector('#draft [data-action="close"]').click()`);
+  await sleep(300);
+  ok(!errorsSince(n).length, 'an order by hand: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
   // 7. The same owner adds a second business from inside the app, and moves between the two
   n = await open(`${BASE}/?lang=en`);
   ok(await evalJs(`!document.querySelector('#side-account').hidden && getComputedStyle(document.querySelector('#side-account')).display !== 'none'`), 'the sidebar shows the account on every page');
@@ -484,6 +517,20 @@ try {
   await typeSay('yes, save it');
   const fuel = (await shopState()).orders;
   ok(fuel.length === 1 && fuel[0].total === 200 && fuel[0].paid === 200 && fuel[0].items[0].qty === 1.905 && fuel[0].status === 'delivered', 'and a spoken yes saves the sale, paid and handed over', JSON.stringify(fuel).slice(0, 300));
+  // A sale by hand: the blank card opens as a walk-in sale, paid in full, the money following the lines
+  await evalJs(`document.querySelector('#new-order-btn').click()`);
+  await sleep(400);
+  const pickedWho = await evalJs(`document.querySelector('#draft [data-k="customer"]').selectedOptions[0].textContent`);
+  card = await cardNow();
+  ok(card.open && pickedWho.startsWith('Walk-in') && card.paid !== '0' && card.total === '₹' + card.paid, 'the blank card is a walk-in sale, paid in full', `${pickedWho} | ${JSON.stringify(card).slice(0, 200)}`);
+  await evalJs(`(() => { const q = document.querySelector('#draft [data-k="qty"]'); q.value = '2'; q.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(300);
+  card = await cardNow();
+  ok(card.paid !== '0' && card.total === '₹' + card.paid, 'the money follows the lines, still paid in full', JSON.stringify(card).slice(0, 200));
+  sold = (await shopState()).orders.length;
+  await typeSay('yes, save it');
+  const handSale = (await shopState()).orders.find((o) => o.customer === 'Walk-in');
+  ok((await shopState()).orders.length === sold + 1 && handSale?.status === 'delivered' && handSale?.paid === handSale?.total, 'a typed yes saves the hand-opened sale, sold and paid', JSON.stringify(handSale ?? '').slice(0, 200));
   ok(!errorsSince(n).length, 'the petrol bunk: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
 
   // On a phone the account is under More

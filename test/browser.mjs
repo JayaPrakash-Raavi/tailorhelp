@@ -438,10 +438,13 @@ try {
   // ---- For staff who are not looking at the screen. What is "said" is caught instead of played.
   await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__said = []; speechSynthesis.speak = (u) => window.__said.push(u.text);' }, s);
 
-  // A spoken card is read back with the name, ending with "say save"
+  // A spoken sentence makes the card quietly; the speaker button reads it back, asking for a yes
   n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Fatima paid 500 on UPI')}`);
+  ok((await evalJs(`window.__said.join(' | ')`)) === '', 'a spoken sentence makes the card without reading it back', await evalJs(`window.__said.join(' | ')`));
+  await evalJs(`document.querySelector('#draft [data-action="read-card"]').click()`);
+  await sleep(400);
   const readBackSaid = await evalJs(`window.__said.join(' | ')`);
-  ok(/Fatima/.test(readBackSaid) && /save/i.test(readBackSaid) && readBackSaid.includes('500'), 'card is read back after a spoken sentence', readBackSaid);
+  ok(/Fatima/.test(readBackSaid) && /save/i.test(readBackSaid) && readBackSaid.includes('500'), 'the speaker button reads the card back, asking for a yes', readBackSaid);
 
   // "Read it back": the open card is said again in full and nothing changes; after the save, the
   // saved order is said; the sentence after that is simply the next order.
@@ -471,9 +474,9 @@ try {
   await typeIt('మళ్ళీ చెప్పు');
   ok(await evalJs(`!document.querySelector('#draft h2') || document.querySelector('#draft').hidden`), 'asked with nothing to read, no card is made');
 
-  // The Counter as a conversation: each thing heard is said back in the same words and it listens
-  // again; "stop hearing me" ends it and everything said becomes one form. (What the mic "hears" is
-  // given here; the voice is caught, and finishes at once.)
+  // The Counter as a conversation: each thing heard lands on the screen in writing — not said back —
+  // and it listens again; "stop hearing me" ends it and everything said becomes one form, quietly.
+  // (What the mic "hears" is given here; the voice is caught, and finishes at once.)
   const talk = async (heard) => {
     await open(`${BASE}/?lang=en#counter`);
     await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`); // no card left open from the talk before
@@ -486,16 +489,16 @@ try {
       pressed: document.querySelector('#mic').getAttribute('aria-pressed'), heard: document.querySelector('#draft .story .heard q')?.textContent ?? '', left: window.__q.length })`);
   };
   const conv = await talk(['Lakshmi, two blouses, ready Friday', 'advance 300', 'Stop hearing me, stop taking them.', 'this is never heard']);
-  ok(/listening/i.test(conv.said[0] ?? '') && conv.said[1] === 'Lakshmi, two blouses, ready Friday' && conv.said[2] === 'advance 300', 'the counter says back each thing it hears, word for word', JSON.stringify(conv));
+  ok(/listening/i.test(conv.said[0] ?? '') && !conv.said.some((s) => /Lakshmi|advance/i.test(s)), 'the counter listens without saying back what it hears', JSON.stringify(conv.said));
   ok(conv.title === 'New order' && conv.qty === '2' && conv.advance === '300' && /Lakshmi/.test(conv.who) && conv.heard === 'Lakshmi, two blouses, ready Friday advance 300' && conv.pressed === 'false' && conv.left === 1,
     '"stop hearing me" ends the listening and makes one form of all that was said', JSON.stringify(conv));
-  ok(/Lakshmi/.test(conv.said.at(-1) ?? '') && /save|yes/i.test(conv.said.at(-1) ?? ''), 'the form is read back and a yes asked for', JSON.stringify(conv.said));
+  ok(!conv.said.some((s) => /save|yes/i.test(s)), 'the form appears in writing, read aloud only when the speaker button asks', JSON.stringify(conv.said));
   const tail = await talk(['Meena, one blouse, advance 200. Okay, stop it.']);
   ok(tail.title === 'New order' && tail.advance === '200' && tail.heard === 'Meena, one blouse, advance 200.', 'an order that ends in "stop" is taken without the stop', JSON.stringify(tail));
   const none = await talk(['stop']);
   ok(none.title === '' && /did not hear/i.test(none.said.at(-1) ?? '') && none.pressed === 'false', 'stop with nothing said makes no form and says so', JSON.stringify(none));
   const quiet = await talk(['Fatima paid 500 on UPI']);
-  ok(quiet.title !== '' && /Fatima/.test(quiet.said.at(-1) ?? '') && quiet.pressed === 'false', 'silence after speaking ends the listening and makes the form', JSON.stringify(quiet));
+  ok(quiet.title !== '' && !quiet.said.some((s) => /Fatima/.test(s)) && quiet.pressed === 'false', 'silence after speaking ends the listening and makes the form, quietly', JSON.stringify(quiet));
 
   // A short sentence with a card open corrects that card instead of starting a new one
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi, two blouses, one with zig zag, ready Friday, advance 300')}`);

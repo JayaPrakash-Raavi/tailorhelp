@@ -14,7 +14,7 @@ The **Assistant** page is a conversation, not one sentence at a time. Tap **Star
 
 - **Ask anything about the shop:** who owes the most, what was collected today or this month, a customer's phone, address, measurements and orders, which orders are ready or late, any price.
 - **Tell her to add or change:** a customer (name, phone, address, notes), items on the price list and their prices, an order for a customer, a payment, an order's stage, measurements.
-- **Nothing is saved without a yes.** Every change is read back and shown on the page; "yes" (said, typed or tapped) saves it, "no" drops it. The model cannot save in the same turn it prepared a change, and with an owner PIN set, price-list changes and order edits still ask for the PIN.
+- **Nothing is saved without a yes.** Every change is shown on the page, and read aloud by the speaker button when asked; "yes" (said, typed or tapped) saves it, "no" drops it. The model cannot save in the same turn it prepared a change, and with an owner PIN set, price-list changes and order edits still ask for the PIN.
 - **She only says "saved" when it is saved.** A yes in your own words counts ("okay, go ahead", "అవును save చేయి", "हाँ कर दो"). If the model claims a save that did not happen, the app asks it again, and failing that tells you plainly that nothing is saved yet. What a turn saved shows under her reply as a chip that opens the order or the customer.
 - **Cut in whenever you like.** While she is speaking the microphone stays open; start talking and she stops at once and listens. (Needs Sarvam speech; with the browser's own speech she finishes first.)
 - **She speaks the way you spoke.** English gets English; Telugu with English words mixed in gets the same mix. The voice starts on the first sentence while the rest is prepared, and speaks a little briskly (`SARVAM_PACE`, default 1.2).
@@ -54,7 +54,7 @@ npm start
 
 ## Try it
 
-Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type a sentence, or open **What can I say?** under the microphone and tap an example. The examples there are made from the shop's own price list, so a kirana store sees sales of rice and oil, and a mechanic sees services and repairs. The table below is a tailor's.
+Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type the same sentence in the box under it, or open **What can I say?** and tap an example. And for no sentence at all, the **Fill by typing** button beside the microphone (and **New order** on the Orders page) opens the same card blank, to fill in by hand: in a shop that sells over the counter it starts as a walk-in sale, paid in full. Spoken, typed or tapped, it is one card, checked and saved the same way. The examples there are made from the shop's own price list, so a kirana store sees sales of rice and oil, and a mechanic sees services and repairs. The table below is a tailor's.
 
 | Say | What happens |
 | --- | --- |
@@ -70,10 +70,10 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 | *Lakshmi same as last time* | A new order with the items of Lakshmi's last order, at today's prices |
 | *ऑर्डर 3 रद्द करो* | Order 3 is cancelled |
 | *show late orders* / *open order 3* / *settings* | Goes to that page or order |
-| *yes* / *అవును* / *हाँ* / *ஆமாம்* (or *save*) | After the card is read back, VyapariHelp listens for the answer by itself: *yes* saves it. *no* / *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
+| *yes* / *అవును* / *हाँ* / *ஆமாம்* (or *save*) | Once the card is on the screen, VyapariHelp listens for the answer by itself: *yes* saves it. *no* / *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
 | *read it back* / *మళ్ళీ చెప్పు* / *ऑर्डर बताओ* / *ஆர்டர் சொல்* / *ಆರ್ಡರ್ ಹೇಳಿ* | The open card is said again in full, measurements included, and the answer is listened for. After a save, the order just saved is told back. Nothing changes, so the next sentence is simply the next order. The card and the saved panel also have a **Read to me** button |
 
-The Counter listens like a conversation. Tap the microphone once and talk: each thing it hears is said back in the same words, and it listens again, so an order can be given in several breaths. Say *stop* (*stop hearing me*, *that is all*, *ఆపు*, *बस*, *நிறுத்து*, *ನಿಲ್ಲಿಸಿ*), or tap the microphone, and everything said becomes one form, read back, with *say yes to save*. Three silences in a row end the listening the same way.
+The Counter listens like a conversation. Tap the microphone once and talk: each thing it hears lands on the screen in writing, in the same words, and it listens again, so an order can be given in several breaths. Say *stop* (*stop hearing me*, *that is all*, *ఆపు*, *बस*, *நிறுத்து*, *ನಿಲ್ಲಿಸಿ*), or tap the microphone, and everything said becomes one form, quietly — the speaker button (*Read this to me*) or *read it back* says it aloud when asked. Three silences in a row end the listening the same way.
 
 While a card is open, a short sentence changes only what it names: *no, advance 600*, *make it 700*, *fall vaddu* (take the saree fall off), *chest 36*, *రేపు* (tomorrow). An order sentence can also carry a discount (*give 50 less*, *650 final*), a trial date (*trial Wednesday*) and a tailor (*Ravi will stitch*).
 
@@ -83,7 +83,7 @@ In a shop that sells over the counter (kirana, petrol, pharmacy, vegetables and 
 
 **What each shop notes.** Besides the items, every kind of shop keeps the few things it needs, said in the same sentence and shown in their own boxes on the card: a mechanic the number plate, the bike, the km reading and the problem (*Ravi puncture, bike number AP 09 AB 1234, urgent*); a petrol bunk the vehicle number and *full tank*; a phone repairer the model, the problem and the lock code (kept on the card only: never read aloud, and never sent to a model); an electrician or carpenter the address and the work; a laundry the count of clothes; a tiffin centre *parcel* and the table; a pharmacy the doctor; a xerox shop *both sides*, colour and paper size; a kirana, vegetable, flower or dairy shop *home delivery* and the address.
 
-**Answering the read-back.** *yes, save it*, *go ahead*, *हाँ कर दो*, *అవును save చేయి* save the card; *no, leave it* closes it. Words that only close a sentence (*thank you*, *done*, *that's all*) never change the card and never become the customer's name. An answer word doing other work is not an answer: *correct it* asks for a change and *close the bill* may mean finish it, so neither saves nor drops the card. *one more* adds one to the only item on the card.
+**Answering the card.** *yes, save it*, *go ahead*, *हाँ कर दो*, *అవును save చేయి* save the card; *no, leave it* closes it. Words that only close a sentence (*thank you*, *done*, *that's all*) never change the card and never become the customer's name. An answer word doing other work is not an answer: *correct it* asks for a change and *close the bill* may mean finish it, so neither saves nor drops the card. *one more* adds one to the only item on the card.
 
 A long dictation is written down as it was said. *A dress and a top* is one dress and one top. Numbers said with no name (*4, 5, 34*) are not guessed into measurements: they are kept together as a note. *Neck deep* is written as **Neck: (deep)**. The whole sheet is shown in one language, the one that was spoken, even when Telugu and English were mixed.
 
@@ -188,7 +188,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ```bash
 npm test               # 191 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
-npm run test:browser   # drives headless Chrome or Edge through the app in five languages (260 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, selecting and deleting items, a second business and sign-out (156 checks), and through a conversation with the Assistant (31 checks)
+npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three
 ```
 

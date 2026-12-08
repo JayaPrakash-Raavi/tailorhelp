@@ -107,13 +107,22 @@
             <div class="counter-main">
               <div class="console" id="console" data-state="idle">
                 <div class="mic-area">
-                  <button id="mic" class="mic" type="button">
-                    <span class="ring r1"></span><span class="ring r2"></span>
-                    <span class="ico ico-xl" data-icon="mic"></span>
-                  </button>
+                  <div class="ways">
+                    <div class="way way-speak">
+                      <button id="mic" class="mic" type="button">
+                        <span class="ring r1"></span><span class="ring r2"></span>
+                        <span class="ico ico-xl" data-icon="mic"></span>
+                      </button>
+                      <p id="mic-label" class="mic-label" data-t="micIdle"></p>
+                    </div>
+                    <p class="ways-or" data-t="orWord"></p>
+                    <div class="way way-type">
+                      <button type="button" class="type-open" id="new-order-btn"><span class="ico ico-xl" data-icon="keyboard"></span></button>
+                      <p class="type-open-label" data-t="fillByTyping"></p>
+                    </div>
+                  </div>
                   <div class="mic-text">
                     <div class="mic-label-row">
-                      <p id="mic-label" class="mic-label" data-t="micIdle"></p>
                       <button type="button" class="lang-pill" id="lang-pill" aria-expanded="false" aria-controls="lang-menu"><span class="ico" data-icon="globe"></span><span id="lang-pill-text"></span></button>
                     </div>
                     <div class="lang-menu" id="lang-menu" role="group" hidden></div>
@@ -202,6 +211,7 @@
                 <button type="button" data-filter="delivered" data-t="st_delivered"></button>
                 <button type="button" data-filter="cancelled" data-t="st_cancelled"></button>
               </div>
+              <button type="button" class="group-toggle" id="orders-new"><span class="ico" data-icon="plus"></span><span data-t="new_order"></span></button>
               <button type="button" class="group-toggle" id="group-orders" aria-pressed="false"><span class="ico" data-icon="users"></span><span data-t="groupByCustomer"></span></button>
               <!-- A filter from Home (Late, Due today…) gets its own row, so the search box keeps its width -->
               <div class="chip-row"><button type="button" class="filter-chip" id="order-chip" hidden></button></div>

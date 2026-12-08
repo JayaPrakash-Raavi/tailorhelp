@@ -219,7 +219,7 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
   [data-state="listening"] .r1 { opacity: .6; transform: scale(1.15); }
 }
 .mic-text { display: grid; gap: 4px; max-width: 560px; }
-.mic-label { font-weight: 700; font-size: 19px; }
+.mic-label { font-weight: 700; font-size: 17px; }
 [data-state="listening"] .mic-label { color: var(--wine-ink); }
 .mic-hint { color: var(--muted); font-size: 15px; }
 .mic-label-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; }
@@ -288,6 +288,22 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
 .link-btn:hover { text-decoration: underline; }
 .link-btn.quiet { color: var(--muted); }
 .link-btn.quiet:hover { color: var(--ink); }
+
+/* Two doors to the same card, side by side: speak into one, type into the other. The circles'
+   centers sit on one line (each in a 112px row), and the captions share a baseline below. */
+.ways { display: flex; align-items: flex-start; justify-content: center; gap: 28px; }
+.way { display: grid; justify-items: center; align-items: center; grid-template-rows: 112px auto; row-gap: 10px; }
+.ways-or { height: 112px; display: grid; place-items: center; color: var(--muted); font-size: 15px; }
+.type-open {
+  display: grid; place-items: center; width: 96px; height: 96px; border-radius: 999px;
+  border: 2px solid var(--wine); background: none; color: var(--wine); cursor: pointer; transition: transform .12s ease, background .12s;
+}
+.type-open:hover { background: var(--wine-soft); }
+.type-open:active { transform: scale(.97); }
+.type-open .ico-xl { width: 32px; height: 32px; }
+.type-open-label { font-weight: 700; font-size: 17px; margin: 0; white-space: nowrap; }
+.console.compact .way-type, .console.compact .ways-or { display: none; }
+.console.compact .way-speak { display: flex; align-items: center; gap: 16px; }
 
 /* Once a draft is open, the console steps back to one line */
 .console.compact { padding: 8px 0 0; gap: 12px; justify-items: stretch; text-align: left; }

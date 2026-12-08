@@ -1816,6 +1816,28 @@ function startOrder() {
   if (!S.listening) toggleMic();
 }
 
+// The third way in, beside speaking and typing a sentence: an empty card to fill by hand.
+// It is the same card a spoken order opens, so everything on it works the same; there is
+// just nothing heard. A sale shop starts it as a walk-in sale, paid in full, like a spoken one.
+function blankOrder() {
+  if (openDraft()) { backToDraft(); return; }
+  const sale = S.data?.business?.flow === 'sale';
+  const walkIn = sale ? S.data.customers.find((c) => c.name === 'Walk-in') : null;
+  const first = liveServices()[0];
+  const d = {
+    intent: 'new_order', text: '',
+    customer: walkIn ? { id: walkIn.id, name: walkIn.name, phone: walkIn.phone } : null,
+    newCustomer: walkIn ? null : { name: '', phone: '' },
+    items: [{ serviceId: first.id, qty: 1 }],
+  };
+  if (sale) { d.sale = true; d.advance = draftTotal(d); }
+  S.draft = d;
+  showTab('counter');
+  renderDraft();
+  showDraft();
+  ($('#draft [data-k="newName"]') ?? $('#draft [data-k="serviceId"]'))?.focus({ preventScroll: true });
+}
+
 // The voice story, above every card: the words as they were spoken, then what was understood from
 // them (marked as AI's when a model cleaned them up), and under it the form itself.
 function storyHtml(d) {
@@ -2359,7 +2381,8 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
     const said = draft.intent === 'question' && draft.answer ? replyText(draft.answer) : t('notCaughtKept');
     if (draft.intent === 'question' && draft.answer) carryToAsk({ ...draft, text });
     else toast(said, 6000);
-    const told = spoken ? speak(said) : null;
+    // Only a question is answered out loud; a half-heard pause is a quiet toast, not a speech
+    const told = spoken ? speak(draft.intent === 'question' ? said : '') : null;
     if (mic && draft.intent === 'unknown') told?.then((ok) => { if (ok) listenForAnswer(prev); });
     announce(said);
     return;
@@ -2372,7 +2395,9 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
     const said = readBack(S.draft, changed, prev);
     answerTries = 0;
     const card = S.draft;
-    const told = spoken ? speak(said) : null;
+    // The change lands on the card and flashes; it is not spoken. speak('') still cuts short
+    // any read-out running, and the mic reopens for the next words or the yes.
+    const told = spoken ? speak('') : null;
     if (mic) told?.then((ok) => { if (ok) listenForAnswer(card); });
     announce(said || draftTitle(S.draft));
     if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
@@ -2384,15 +2409,13 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
   // A new card in place of one not saved (the next customer spoke too soon): the old one is one tap back
   const putAside = prev && SAVABLE.includes(prev.intent) && SAVABLE.includes(draft.intent);
   if (putAside) toast(t('cardPutAside'), { ms: 8000, action: { label: t('undo'), run: () => { S.draft = prev; renderDraft(); showDraft(); } } });
-  let said = '';
-  if (draft.intent === 'question') said = replyText(draft.answer);
-  else if (draft.intent === 'unknown') said = t('rUnknown');
-  else if (draft.candidates?.length && !draft.customer) said = t('whichOne');
-  else if (spoken) said = readBack(draft);
+  // What was said lands on the card in writing; the app only speaks to answer a question.
+  // The speaker button on the card ("Read this to me") says the card out loud when asked.
+  const said = draft.intent === 'question' ? replyText(draft.answer) : '';
   answerTries = 0;
   const told = speak(said);
   if (mic && SAVABLE.includes(draft.intent) && !(draft.candidates?.length && !draft.customer)) told.then((ok) => { if (ok) listenForAnswer(draft); });
-  announce([`${draftTitle(draft)}.`, `${t('heard')}: ${text}.`, said].filter(Boolean).join(' '));
+  announce([`${draftTitle(draft)}.`, `${t('heard')}: ${text}.`, said || (SAVABLE.includes(draft.intent) ? readBack(draft) : '')].filter(Boolean).join(' '));
   if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
 }
 
@@ -2745,9 +2768,9 @@ async function counterLoop() {
     // "yes" / "read it back" with nothing being dictated are answers, not an order
     if (!CT.said.length && voiceCommand(text)) { CT.on = false; counterShow(); return understand(text, { spoken: true, mic: true }); }
     const { stop, before } = counterStopIn(text);
-    if (before) { CT.said.push(before); counterShow(); }
+    if (before) { CT.said.push(before); counterShow(); } // the words land on the screen as they are heard, in writing
     if (stop) break;
-    speaking = speak(before, { lang: langOfText(before) }); // said back, word for word, in the language it was said in
+    // Not said back: a pause is for breathing, not for being read to. The speaker button reads the card when asked.
   }
   return counterFinish();
 }
@@ -3531,6 +3554,10 @@ function wire() {
     const text = $('#type-input').value.trim();
     if (text) understand(text, { typed: true });
   });
+
+  // An order by hand, with no sentence at all
+  $('#new-order-btn').addEventListener('click', blankOrder);
+  $('#orders-new').addEventListener('click', blankOrder);
 
   // What can I say
   const examples = $('#examples-dialog');
