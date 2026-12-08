@@ -1,12 +1,14 @@
 // VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'vyaparihelp-shell-v19';
+const CACHE = 'vyaparihelp-shell-v20';
 const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n.js', '/units.js', '/answers.js', '/welcome.html', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
-  // One missing file must not stop the rest from being kept
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
+  // One missing file must not stop the rest from being kept. A page that was sent on elsewhere ("/" goes to
+  // the welcome page when nobody is signed in) is not kept under its own name: offline it would not open.
+  const keep = (c, u) => fetch(u).then((res) => (res.ok && !res.redirected ? c.put(u, res) : undefined));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => keep(c, u)))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

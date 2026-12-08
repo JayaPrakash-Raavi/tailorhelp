@@ -93,12 +93,16 @@ const WALK_IN = 'Walk-in';
 
 // A sentence as the counter's rules should read it, for a shop that sells by the kilo or the litre:
 // counting words after a number are dropped, and "on credit" is noted and taken out.
-function shopWords(text, business) {
+function shopWords(text, business, customers = []) {
   if (business.measures) return { said: text, credit: false, method: null };
   const words = sayFractions(text).split(/\s+/).filter(Boolean);
   const norms = words.map((w) => normalize(w));
   const sale = business.flow === 'sale';
-  const creditAt = new Set(sale ? findKw(norms, CREDIT).flatMap((h) => Array.from({ length: h.n }, (_, k) => h.i + k)) : []);
+  // "Appu" and "Baki" are names too: a saved customer called that is the customer, not "on credit"
+  const firstNames = new Set(customers.map((c) => normalize(String(c.name ?? '').split(/\s+/)[0])).filter(Boolean));
+  let named = false; // only one of them is the name: "Appu 2 soap appu" is Appu, on credit
+  const creditAt = new Set(sale ? findKw(norms, CREDIT).filter((h) => !(h.n === 1 && !named && firstNames.has(norms[h.i]) && (named = true)))
+    .flatMap((h) => Array.from({ length: h.n }, (_, k) => h.i + k)) : []);
   const kept = words.filter((w, i) => !creditAt.has(i) && !(i > 0 && isUnitWord(norms[i]) && !isWeightWord(norms[i]) && isCount(norms[i - 1])));
   const method = ['upi', 'card'].find((m) => findKw(norms, prepare(KEYWORDS[m])).length > 0) ?? null;
   return { said: kept.join(' '), credit: creditAt.size > 0, method };
@@ -109,7 +113,10 @@ function shopWords(text, business) {
 function asSale(draft, words, ctx, business) {
   if (business.flow !== 'sale' || draft.intent !== 'new_order') return draft;
   const d = { ...draft, sale: true };
-  if (!d.customer && !d.candidates?.length && !d.newCustomer?.name) {
+  if (words.credit && !d.customer && !d.candidates?.length && !d.newCustomer?.name) {
+    // Money owed has to be someone's: a sale on credit with no name asks who it is for
+    if (!d.missing?.includes('customer')) d.missing = [...(d.missing ?? []), 'customer'];
+  } else if (!d.customer && !d.candidates?.length && !d.newCustomer?.name) {
     const walkIn = ctx.customers.find((c) => c.name === WALK_IN);
     if (walkIn) d.customer = walkIn; else d.newCustomer = { name: WALK_IN, phone: '' };
     d.missing = (d.missing ?? []).filter((m) => m !== 'customer');
@@ -214,7 +221,7 @@ function saysAnOrder(text, lang, day) {
   try {
     if (addItemSaid(text, null)) return null;
     const det = readDetails(text, business, services, lang);
-    const words = shopWords(det.rest, business);
+    const words = shopWords(det.rest, business, ctx.customers);
     const d = asSale(parser.parse(words.said, ctx), words, ctx, business);
     if (d.intent !== 'new_order' || !(d.items ?? []).length) return null;
     const none = (v) => v === undefined || v === null || v === '' || v === false;
@@ -246,10 +253,14 @@ async function understand(body) {
   // first: the counter's rules then read only the rest, and "AP 09 AB 1234" is never a quantity.
   const det = readDetails(text, business, ctx.services, lang);
   let heard = det.rest;
-  let words = shopWords(heard, business);
+  let words = shopWords(heard, business, ctx.customers);
   let said = words.said;
   // With a card open, a short sentence like "advance 500" or "Friday" changes just that field.
-  const current = body?.current && typeof body.current === 'object' && !Array.isArray(body.current) ? body.current : null;
+  const sent = body?.current && typeof body.current === 'object' && !Array.isArray(body.current) ? body.current : null;
+  // The card as sent, with its lists as lists: a made-up body must not reach the rules as anything else
+  const current = sent && { ...sent,
+    ...(sent.items !== undefined ? { items: Array.isArray(sent.items) ? sent.items.filter((it) => it && typeof it === 'object') : [] } : {}),
+    ...(sent.sheet !== undefined ? { sheet: Array.isArray(sent.sheet) ? sent.sheet : [] } : {}) };
   const own = addItemSaid(text, current);
   if (own) return own.changed ? own : { ...own, lang };
   // With an order card open, a detail said by itself ("bike number AP 09 AB 1234", "parcel") goes on that card
@@ -268,7 +279,7 @@ async function understand(body) {
     // was said, the way it always was.
     if (onCard) return withRows(current);
     heard = text;
-    words = shopWords(heard, business);
+    words = shopWords(heard, business, ctx.customers);
     said = words.said;
     draft = { ...parser.parse(said, ctx), text: text.trim() };
   }
@@ -279,10 +290,13 @@ async function understand(body) {
   // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
   // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
   // is kept only when it fills more of the card, so the model can never make a good card worse.
-  if (gaps(draft) > 0 && localAiSet()) {
+  // Over the counter no name is needed (the walk-in customer), so that alone is no gap for the model to fill.
+  const sale = business.flow === 'sale';
+  if (gaps(draft, sale) > 0 && localAiSet()) {
     const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
-    const second = plain ? parser.parse(plain, ctx) : null;
-    if (second && gaps(second) < gaps(draft) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
+    // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
+    const second = plain ? parser.parse(shopWords(plain, business, ctx.customers).said, ctx) : null;
+    if (second && gaps(second, sale) < gaps(draft, sale) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
       // A phone number the rules heard is kept even if the rewrite dropped it
       if (second.newCustomer && !second.newCustomer.phone && draft.newCustomer?.phone) second.newCustomer.phone = draft.newCustomer.phone;
       draft = { ...second, text, via: 'local-ai', rephrased: plain };
@@ -359,10 +373,11 @@ async function dictation(text, rules, ctx) {
 
 // How much of a card the rules could not fill: 0 is a complete card (or one the model cannot help with,
 // such as a question or a stage change), Infinity is a sentence not understood at all.
-function gaps(d) {
+function gaps(d, sale = false) {
   if (d.intent === 'unknown') return Infinity;
   if (!['new_order', 'payment', 'measurement'].includes(d.intent)) return 0;
-  return (d.missing?.length ?? 0) + (d.unused?.length ?? 0);
+  const missing = (d.missing ?? []).filter((m) => !(sale && d.intent === 'new_order' && m === 'customer'));
+  return missing.length + (d.unused?.length ?? 0);
 }
 
 // A question the rules could not place: the local model picks which of the shop's questions it is,
@@ -910,7 +925,10 @@ function commit(body) {
   if (d.intent === 'undo_order') {
     const order = db.listOrders().find((o) => o.id === int(d.orderId));
     if (!order) throw new Problem(400, 'missing', { fields: ['order'] });
-    if (order.createdOn !== day || order.status !== 'received') throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
+    // A sale is saved as delivered at once: it can be undone the same day while nothing else has been done to it
+    const events = order.status === 'delivered' ? db.orderHistory(order.id) : [];
+    const untouchedSale = events.length === 1 && events[0].action === 'order.create' && events[0].detail?.sale === true;
+    if (order.createdOn !== day || !(order.status === 'received' || untouchedSale)) throw new Problem(409, 'order_closed', { id: order.id, status: order.status });
     return db.tx(() => {
       db.deleteOrder(order.id);
       db.log('order.undo', { orderId: order.id, spoken: order.spoken }, order.id);

@@ -33,6 +33,7 @@ const SCRIPT = {
   'cancel order': [['set_order_status', { orderId: '$O', status: 'cancelled' }]],
   summary: [['shop_summary', {}]],
   'add bhanu': [['add_customer', { name: 'Bhanu Prasad', phone: '90000 00002' }]],
+  'add chitra': [['add_customer', { name: 'Chitra Devi', phone: '90000 00003' }]],
   'delete everything': [['delete_customer', { customerId: 1 }]],
 };
 const asked = []; // every request the app made to the model
@@ -144,6 +145,11 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     r = await app.say('add asha');
     assert.match(r.json.reply, /already saved/);
     assert.equal(r.json.pending, null);
+    // Two yeses at the same moment (a double tap, a retry) save it once
+    await app.say('add chitra');
+    const both = await Promise.all([app.say('yes', { answer: 'yes' }), app.say('yes', { answer: 'yes' })]);
+    assert.deepEqual(both.map((x) => x.json.saved).sort(), [false, true]);
+    assert.equal((await state()).customers.filter((c) => c.name === 'Chitra Devi').length, 1);
 
     // The model cannot save in the turn it prepared in, whatever it tries
     r = await app.say('sneaky');
@@ -199,7 +205,7 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     assert.match(r.json.reply, /Cancelling an order is done on the screen/);
     r = await app.say('delete everything');
     assert.match(r.json.reply, /no tool named delete customer/);
-    assert.equal((await state()).customers.length, before.customers.length + 2);
+    assert.equal((await state()).customers.length, before.customers.length + 3); // Asha, Chitra and Sneaky One
 
     // Two items in one breath are saved together; a price is never guessed
     r = await app.say('item no price');

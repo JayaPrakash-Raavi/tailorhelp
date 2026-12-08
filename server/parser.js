@@ -132,13 +132,15 @@ function findItems(tokens, services, used, opts = {}) {
     return mergeItems(found);
   }
   const itemAt = new Set(found.map((x) => x.hit.i));
+  // "2 sarees, chudidar": the 2 counts the sarees handed in, so a cloth word ends the look back
+  const clothAt = new Set(findKw(tokens, CLOTH).flatMap((h) => [...Array(h.n).keys()].map((k) => h.i + k)));
   for (const x of found) {
     if (x.fixed) continue;
     const { hit } = x;
     // A number just before the item is its quantity: "two blouses", "రెండు బ్లౌజులు". One or two words
     // further back it has to be small, so a price or an amount is never taken for a quantity.
     for (let j = hit.i - 1; j >= Math.max(0, hit.i - 3); j--) {
-      if (used.has(j)) break;
+      if (used.has(j) || clothAt.has(j)) break;
       const v = Number(tokens[j]);
       if (isNum(tokens[j]) && Number.isInteger(v) && v > 0 && v <= (j === hit.i - 1 ? MAX_QTY : SMALL_QTY)) {
         x.qty = v; used.add(j); break;

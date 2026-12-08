@@ -944,6 +944,12 @@ test('amend works on an edit card too, and keeps its order number', () => {
   assert.equal(amend('trial Wednesday', edit, tctx).draft.trialDate, '2026-12-02');
 });
 
+test('a count of sarees is never the next item\'s count', () => {
+  const d = p('Kavya 3 blouses, 2 saree, chudidar by 15th');
+  assert.deepEqual(d.items.map((i) => [i.key, i.qty]), [['blouse', 3], ['churidar', 1]]);
+  assert.deepEqual(d.unused, ['2']); // the sarees are pointed out on the card
+});
+
 test('a new order said in Telugu and English, with a phone number and cloth handed in', () => {
   // As Sarvam writes it: "order-u" with the Telugu ending, an 11-digit number, and "gave 2 sarees"
   const d = p('కొత్త order-u, Saritha, mobile number 90000000022. 2 చీరలు ఇచ్చారు.');

@@ -195,7 +195,10 @@ function problem(e, form) {
   return w('e_other');
 }
 
-const enter = () => { remember('lang', lang); location.href = '/'; };
+// A shop is opened (signed up, signed in, added or switched to): nothing of the one open before it may
+// show in it, not the card left unsaved (its customer and item numbers are that shop's) nor the questions asked
+const forgetCard = () => { try { sessionStorage.removeItem('draft'); sessionStorage.removeItem('askThread'); } catch { /* nothing kept */ } };
+const enter = () => { remember('lang', lang); forgetCard(); location.href = '/'; };
 
 async function submit(form, path, extra, errorEl) {
   const btn = form.querySelector('button[type=submit]');
@@ -264,7 +267,7 @@ document.addEventListener('click', (e) => {
   if (other) { post('/api/shops/switch', { id: Number(other.dataset.openShop) }).then(enter).catch(() => { $('#heard').textContent = w('e_other'); }); return; }
   if (e.target.closest('#signout')) {
     post('/api/signout', {}).catch(() => {}).then(() => {
-      try { sessionStorage.removeItem('draft'); sessionStorage.removeItem('askThread'); } catch { /* nothing kept */ }
+      forgetCard();
       me = null; if ($('#signup').open) $('#signup').close(); render();
     });
   }

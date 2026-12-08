@@ -191,6 +191,38 @@ test('the counter answers a question the rules could not place, and says how it 
   }
 });
 
+test('over the counter: no name is no gap for the model, and its rewrite is read like the sentence', async () => {
+  const PORT = 3440 + Math.floor(Math.random() * 40);
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-ai-sale-'));
+  const { SINGLE_SHOP, ...env } = process.env;
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+    cwd: path.join(import.meta.dirname, '..'),
+    env: { ...env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: base, WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
+  });
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    const up = await fetch(`http://localhost:${PORT}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9000012345', pin: '4321', shopName: 'Kirana', business: 'kirana' }) });
+    const cookie = up.headers.get('set-cookie').split(';')[0];
+    const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ text }) })).json()).draft;
+    // A sale with no name is the walk-in customer's: the model is not asked
+    const n = asked.filter((b) => b.format !== 'json').length;
+    let d = await ask('2 kg rice');
+    assert.deepEqual([d.customer?.name ?? d.newCustomer?.name, d.advance, d.via], ['Walk-in', 120, undefined]);
+    // On credit with no name: the model's rewrite puts "udhaar" where a name goes, and it is still "on credit"
+    rephraseReply = 'new order udhaar 2 kg rice';
+    d = await ask('2 kg rice udhaar 50');
+    assert.equal(d.newCustomer?.name, undefined);
+    assert.equal(d.credit, true);
+    assert.ok(d.missing.includes('customer')); // asks whose account it goes on
+    assert.equal(asked.filter((b) => b.format !== 'json').length, n + 1); // only the sentence with a number left over was sent
+  } finally {
+    rephraseReply = '';
+    child.kill();
+    await new Promise((r) => child.on('exit', r));
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 // A stand-in Gemini: answers generateContent like Google does, and records what it was sent.
 test('with GEMINI_API_KEY the counter asks Gemini (key in a header), and falls back quietly on errors', async () => {
   const seen = [];

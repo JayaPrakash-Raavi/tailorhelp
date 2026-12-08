@@ -237,7 +237,7 @@ const pinHeader = () => (S.pin && Date.now() < S.pinUntil ? { 'x-owner-pin': S.p
 async function request(path, init = {}, tries = 0) {
   const res = await reach(path, { ...init, headers: { ...(init.headers ?? {}), ...pinHeader() } });
   // Signed out (here or on another tab), or the sign-in has run out: back to the door
-  if (res.status === 401 && path.startsWith('/api/')) { location.replace('/welcome.html'); return new Promise(() => {}); }
+  if (res.status === 401 && path.startsWith('/api/')) { forgetShop(); location.replace('/welcome.html'); return new Promise(() => {}); }
   if (![403, 429].includes(res.status) || tries >= 3) return res;
   const body = await res.clone().json().catch(() => ({}));
   if (!(await pinAsked(res.status, body))) return res;
@@ -396,9 +396,11 @@ function voiceSpans(text) {
     const last = out.at(-1);
     if (last && (last.say.length < 40 || p.say.length < 25)) { last.say += ` ${p.say}`; last.end = p.end; } else out.push({ ...p });
   }
-  const parts = out.slice(0, 6);
+  // A long answer (a list of who owes) is said to its end; each part is one request, and stays under its 500 letters
+  const parts = out.slice(0, 16);
   parts.forEach((p, i) => { p.start = i ? parts[i - 1].end : 0; });
-  if (parts.length) parts.at(-1).end = str.length;
+  // the last part takes in what trails after it, but never words that were left unsaid
+  if (parts.length && parts.length === out.length) parts.at(-1).end = str.length;
   return parts;
 }
 // The language a sentence is in, by its letters, so the right voice says it.
@@ -2597,13 +2599,18 @@ const CT_STOP_PHRASES = ['that is all', 'thats all', 'that s all', 'हो ग�
 // What was said before "stop", and whether stop was said: "stop hearing me, stop taking them" is only
 // a stop; "... thigh 12. Okay, stop it." is the end of an order.
 function counterStopIn(text) {
-  const words = text.toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+  const plain = (s) => s.toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = plain(text).split(' ');
   const joined = words.join(' ');
   let at = words.findIndex((w, i) => i >= words.length - 8 && CT_STOP.includes(w));
   for (const p of CT_STOP_PHRASES) { const i = joined.lastIndexOf(p); if (i >= 0 && joined.length - i < 60) { const n = joined.slice(0, i).split(' ').filter(Boolean).length; at = at < 0 ? n : Math.min(at, n); } }
   if (at < 0) return { stop: false, before: text };
-  // the order's own words, as they were said, up to the stop
-  const kept = text.trim().split(/\s+/).slice(0, at).join(' ').replace(/[\s,]*(okay|ok|and then|and|ah|uh|సరే|ठीक है|சரி|ಸರಿ)[\s,.]*$/i, '').trim();
+  // the order's own words, as they were said, up to the stop. "2.5" and "1,500" are one word as said but
+  // two above, so the stop's place is counted again over the words as said.
+  const said = text.trim().split(/\s+/);
+  let cut = 0;
+  for (let n = 0; cut < said.length; cut++) { const more = plain(said[cut]).split(' ').filter(Boolean).length; if (n + more > at) break; n += more; }
+  const kept = said.slice(0, cut).join(' ').replace(/[\s,]*(okay|ok|and then|and|ah|uh|సరే|ठीक है|சரி|ಸರಿ)[\s,.]*$/i, '').trim();
   return { stop: true, before: at <= 1 ? '' : kept };
 }
 const counterCanTalk = () => Boolean(window.__hear || S.data?.features?.sarvam || Recognition);

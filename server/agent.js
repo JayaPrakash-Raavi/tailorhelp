@@ -285,6 +285,7 @@ const PREPARE = {
     const sale = ctx.business.flow === 'sale';
     // Over the counter, a sale with no name is the walk-in customer's, the same one each time, as at the Counter
     const walkIn = !c && sale && ([...newName].length < 2 || /^walk[\s-]?in\b/i.test(newName));
+    if (walkIn && onCredit === true) return { error: 'A sale on credit needs the customer: ask whose account it goes on.' };
     if (walkIn) { c = data.customers.find((x) => x.name === WALK_IN) ?? null; newName = WALK_IN; }
     if (!c && [...newName].length < 2) return { error: 'Who is the order for? Give customerId, or newCustomerName for someone new.' };
     // Someone already saved under exactly that name is that customer, never a second one
@@ -624,6 +625,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   const business = db.currentBusiness();
   let data = shopData();
   let pending = sess.pending;
+  const waitedAtStart = Boolean(pending); // a save in this turn clears sess.pending at once (see save)
   let saved = false;
   const refs = []; // what this turn saved, so the page can show it
   const seen = { customers: new Set(sess.seen.customers), orders: new Set(sess.seen.orders) };
@@ -638,6 +640,11 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     if (!pending?.drafts.length) return { error: 'Nothing is waiting to be saved.' };
     if (pending.turn === turn) return { error: 'The person has not agreed yet. Read back what will be saved and ask them to say yes. Do not claim a save yet.' };
     guard(pending.drafts.map((d) => d.draft));
+    // Claimed before anything is written: a second "yes" sent at the same moment, or said again after
+    // this turn fails later on (the model not answering), finds nothing waiting and saves nothing twice.
+    if (pending.claimed) return { error: 'This was already saved.' };
+    pending.claimed = true;
+    if (sess.pending === pending) sess.pending = null;
     const added = new Map(); // customers saved earlier in this same batch: an order for one of them is theirs, not a second customer's
     const results = pending.drafts.map(({ draft: prepared, line }) => {
       try {
@@ -792,7 +799,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     const walkIn = !a.customerId || data.customers.find((c) => c.id === a.customerId)?.name === WALK_IN;
     return walkIn ? !lookedUp.length : !lookedUp.length || lookedUp.some((l) => l.ids.includes(a.customerId));
   };
-  const standsAlone = Boolean(asked?.args) && !sess.pending && !/[?？]\s*$/.test(lastSaid) && sameWho(asked.args);
+  const standsAlone = Boolean(asked?.args) && !waitedAtStart && !/[?？]\s*$/.test(lastSaid) && sameWho(asked.args);
   // Plainly an order, and it was only talked about (or given a total of the model's own): it is prepared
   // the way the Counter's rules read it, and the model reads back what was prepared.
   const asTheCounterReads = async () => {

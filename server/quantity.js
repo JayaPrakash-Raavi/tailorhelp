@@ -25,7 +25,7 @@ const SAID_UNITS = [
   ['page', 1, ['page', 'pages', 'पेज', 'पन्ना', 'पन्ने'], ['పేజీ', 'పేజ', 'பக்க', 'ಪೇಜ', 'ಪುಟ']],
   // "కట్టారు" and "கட்டினாங்க" (paid) begin like the word for a bunch, so these are whole words only
   ['bunch', 1, ['bunch', 'bunches', 'गड्डी', 'కట్ట', 'కట్టలు', 'కట్టల', 'கட்டு', 'கட்டுகள்', 'ಕಟ್ಟು', 'ಕಟ್ಟುಗಳು'], []],
-  ['moora', 1, ['moora', 'mooras', 'मूरा', 'गजरा'], ['మూర', 'முழ', 'ಮೊಳ']],
+  ['moora', 1, ['moora', 'mooras', 'mora', 'moras', 'mura', 'muram', 'muzham', 'mozham', 'molam', 'मूरा', 'गजरा'], ['మూర', 'முழ', 'ಮೊಳ']],
   ['piece', 1, ['piece', 'pieces', 'pcs', 'पीस', 'नग'], ['పీస', 'பீஸ', 'ಪೀಸ']],
   ['bottle', 1, ['bottle', 'bottles', 'बोतल'], ['బాటిల', 'பாட்டில', 'ಬಾಟಲ']],
   ['strip', 1, ['strip', 'strips', 'पत्ता', 'पत्ते'], ['స్ట్రిప', 'ஸ்ட்ரிப', 'ಸ್ಟ್ರಿಪ']],

@@ -410,7 +410,7 @@ export function deleteOrder(orderId) {
 
 // What a dictation sheet may hold: short strings only, and not too many rows.
 export function cleanSheet(list) {
-  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  const str = (v, n) => (['string', 'number'].includes(typeof v) ? String(v) : '').trim().slice(0, n);
   return (Array.isArray(list) ? list : []).slice(0, 80).map((f) => ({
     category: str(f?.category, 40), label: str(f?.label, 60), value: str(f?.value, 80),
     unit: ['in', 'cm'].includes(f?.unit) ? f.unit : '', ...(f?.isNote ? { isNote: true } : {}),

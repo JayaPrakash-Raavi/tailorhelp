@@ -144,6 +144,23 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       order = await k.commit((await k.say('en', '100 rupees sugar')).draft);
       assert.deepEqual([order.customer, order.total, order.items[0].qty], ['Walk-in', 100, 2.222]);
       assert.equal((await k.state()).customers.filter((c) => c.name === 'Walk-in').length, 1);
+      // A sale taken by mistake can be undone the same day, like any order
+      let r = await k.call('POST', '/api/commit', { draft: { intent: 'undo_order', orderId: order.id } });
+      assert.equal(r.status, 200, `undo a sale: ${JSON.stringify(r.json).slice(0, 200)}`);
+      assert.ok(!r.json.orders.some((o) => o.id === order.id));
+      // ...but not once more money was taken on it
+      order = await k.commit((await k.say('en', 'Ravi 2 kg rice on credit')).draft);
+      await k.commit((await k.say('en', `Ravi paid 50`)).draft);
+      r = await k.call('POST', '/api/commit', { draft: { intent: 'undo_order', orderId: order.id } });
+      assert.equal(r.status, 409);
+      // Money owed has to be someone's: on credit with no name asks who, never the walk-in customer
+      const owed = (await k.say('en', '2 kg rice udhaar')).draft;
+      assert.deepEqual([owed.credit, owed.customer, owed.missing], [true, null, ['customer']]);
+      // A saved customer named Appu (a common nickname) is that customer, not "on credit"
+      await k.call('POST', '/api/commit', { draft: { intent: 'add_customer', name: 'Appu', phone: '' } });
+      const appu = (await k.say('en', 'Appu 2 soap')).draft;
+      assert.deepEqual([appu.customer?.name, appu.credit, appu.advance], ['Appu', undefined, 80]);
+      assert.equal((await k.say('en', 'Appu 2 soap appu')).draft.credit, true);
       // The server refuses a quantity that cannot be sold, whoever sends it
       const soap = k.services.find((s) => s.key === 'soap');
       const sugar = k.services.find((s) => s.key === 'sugar');
@@ -186,6 +203,7 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       await f.all([
         ['en', 'half moora jasmine, 250 grams marigold', '0.5 jasmine, 0.25 marigold = 35'],
         ['en', '2 moora jasmine 5 rose', '2 jasmine, 5 rose = 110'],
+        ['en', '2 mora jasmine', '2 jasmine = 60'], // a spelling speech recognition writes; never a customer named Mora
         ['te', 'అర మూర మల్లెపూలు', '0.5 jasmine = 15'],
         ['ta', 'அரை முழம் மல்லிகை', '0.5 jasmine = 15'],
       ]);
