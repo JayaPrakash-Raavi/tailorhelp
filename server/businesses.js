@@ -324,4 +324,10 @@ export function examplesFor(b, lang) {
 }
 
 // What the pages need to know about a business (no keywords: those stay on the server).
-export const publicBusiness = (b) => ({ key: b.key, icon: b.icon, name: b.name, line: b.line, flow: b.flow, measures: b.measures, byMoney: Boolean(b.bareMoney), details: publicDetails(b.key) });
+// The first few things on its price list, as the welcome page shows them: "Rice ₹60/kg".
+const NAME_AT = { en: 3, te: 4, hi: 5, ta: 6, kn: 10 };
+const sampleOf = (b) => Object.fromEntries(LANGS.map((l) => [l, b.catalog.slice(0, 3).map((row) => {
+  const name = String(row[NAME_AT[l]] || row[3]);
+  return { name: base(name), unit: name.match(/\(([^)]*)\)/)?.[1] ?? '', price: row[2] };
+})]));
+export const publicBusiness = (b) => ({ key: b.key, icon: b.icon, name: b.name, line: b.line, flow: b.flow, measures: b.measures, byMoney: Boolean(b.bareMoney), details: publicDetails(b.key), sample: sampleOf(b) });
