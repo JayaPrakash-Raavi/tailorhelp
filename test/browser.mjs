@@ -560,6 +560,31 @@ try {
   await evalJs(`history.back()`);
   await sleep(300);
   ok(await evalJs(`location.hash === '#orders' && !document.querySelector('#tab-orders').hidden && document.querySelector('.tabs [data-tab="orders"]').getAttribute('aria-selected') === 'true'`), 'Back goes to the previous tab');
+  // Orders stand newest arrival first; "By customer" folds them into one folder per customer, and back
+  await open(`${BASE}/?lang=en#orders`);
+  const newest = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => {
+    const want = s.orders.slice().sort((a, b) => (b.createdOn ?? '').localeCompare(a.createdOn ?? '') || b.id - a.id).map(o => o.id);
+    const got = [...document.querySelectorAll('#orders-table tbody tr')].map(r => Number(r.dataset.openOrder));
+    return { same: JSON.stringify(got) === JSON.stringify(want), got, want };
+  })`);
+  ok(newest.same, 'Orders stand newest arrival first', JSON.stringify(newest));
+  await evalJs(`document.querySelector('#group-orders').click()`);
+  const folded = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => {
+    const folders = [...document.querySelectorAll('#orders-table .order-folder')];
+    const d = folders[0]; d.open = true;
+    const id = Number(d.dataset.folder);
+    const want = s.orders.filter(o => o.customerId === id).sort((a, b) => (b.createdOn ?? '').localeCompare(a.createdOn ?? '') || b.id - a.id).map(o => o.id);
+    const got = [...d.querySelectorAll('tbody tr')].map(r => Number(r.dataset.openOrder));
+    return { folders: folders.length, customers: new Set(s.orders.map(o => o.customerId ?? o.customer)).size,
+      head: d.querySelector('.folder-name strong').textContent,
+      countRight: d.querySelector('.folder-meta').textContent.startsWith(want.length === 1 ? '1 order' : want.length + ' orders'),
+      inside: JSON.stringify(got) === JSON.stringify(want), pressed: document.querySelector('#group-orders').getAttribute('aria-pressed') };
+  })`);
+  ok(folded.folders > 1 && folded.folders === folded.customers && folded.pressed === 'true', 'By customer folds the list into one folder per customer', JSON.stringify(folded));
+  ok(folded.head.length > 0 && folded.countRight, "A folder's head shows the name and how many orders", JSON.stringify(folded));
+  ok(folded.inside, "Inside a folder are that customer's orders, newest first", JSON.stringify(folded));
+  await evalJs(`document.querySelector('#group-orders').click()`);
+  ok(await evalJs(`document.querySelectorAll('#orders-table .order-folder').length === 0 && document.querySelectorAll('#orders-table tbody tr').length > 0`), 'Switched off, the one list by date returns');
   await open(`${BASE}/?lang=en#settings`);
   ok(await evalJs(`!document.querySelector('#tab-settings').hidden && document.querySelector('#page-title').textContent === 'Settings'`), 'a #settings link opens Settings');
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Meena paid 50')}#orders`);

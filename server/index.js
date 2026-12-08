@@ -20,6 +20,7 @@ import { normalize, isNum, findKw, prepare, tokenize, groupNumbers } from './tex
 import { sayFractions, isWeightWord, unitSaid } from './quantity.js';
 import { readDetails, mergeDetails, saysMore, isSecret } from './details.js';
 import { unitOf, cleanQty, lineTotal, itemsTotal, baseName } from '../public/units.js';
+import { readPriceList, pricePhotoSet } from './price-photo.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -46,7 +47,7 @@ class Problem extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
 
-const features = () => ({ localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable(), agent: agentSet() });
+const features = () => ({ localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable(), agent: agentSet(), pricePhoto: pricePhotoSet() });
 // The kind of shop, with its own words and example sentences in every language.
 function businessState() {
   const b = db.currentBusiness();
@@ -867,8 +868,15 @@ function commit(body) {
     }
     if (taken) throw new Problem(409, 'item_exists', { name: taken.key.startsWith(db.OWN_ITEM) ? taken.name_en : name });
     if (services.filter((s) => s.key.startsWith(db.OWN_ITEM)).length >= OWN_MAX) throw new Problem(400, 'too_many_items');
+    // From a photographed price list the item carries its name in all five languages, and how it is
+    // sold ("kg"), which lives in brackets in the English name as it does for the ready-made items.
+    const given = d.names && typeof d.names === 'object' && !Array.isArray(d.names) ? d.names : null;
+    const names = given && Object.fromEntries(['en', 'te', 'hi', 'ta', 'kn'].map((l) => [l, ownItemName(given[l]) || name]));
+    const unit = unitOf(`x (${String(d.unit ?? '').trim().toLowerCase()})`);
+    if (names && unit) names.en = `${baseName(names.en)} (${unit})`;
+    const kws = [...new Set([name, ...Object.values(names ?? {})].map((v) => tokenize(baseName(v)).join(' ')).filter(Boolean))];
     return db.tx(() => {
-      const id = db.addService(name, price, [same]);
+      const id = db.addService(name, price, kws, names);
       db.log('item.add', { serviceId: id, name, price });
       return { key: 'rItemAdded', params: { name, price } };
     });
@@ -1052,6 +1060,21 @@ const routes = {
   'POST /api/reset': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
   'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
+  // A photographed price list: the photo goes to the reader, and the rows come back for the owner to
+  // check. Nothing is saved here; each ticked row is saved through add_service or set_price, PIN and all.
+  'POST /api/prices/from-photo': async (req) => {
+    const type = String(req.headers['content-type'] ?? '').split(';')[0].toLowerCase();
+    if (!PHOTO_TYPES[type]) throw new Problem(415, 'image_only');
+    const image = await readBody(req, 6e6);
+    if (!image.length) throw new Problem(400, 'missing', { fields: ['photo'] });
+    const rows = await readPriceList(image, type);
+    // A name already on the list is offered as a price change, never a second copy
+    const services = db.listServices().filter((s) => !s.hidden);
+    const names = (s) => [s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn].map((n) => normalize(baseName(n)));
+    const match = (row) => services.find((s) => names(s).some((n) => n
+      && (n === normalize(baseName(row.name)) || Object.values(row.names).some((v) => n === normalize(baseName(v))))));
+    return { rows: rows.map((row) => { const s = match(row); return { ...row, ...(s ? { serviceId: s.id, now: s.price, listedAs: s.name_en } : {}) }; }) };
+  },
   'POST /api/photo': async (req, url) => {
     const ext = PHOTO_TYPES[String(req.headers['content-type'] ?? '').split(';')[0].toLowerCase()];
     if (!ext) throw new Problem(415, 'image_only');

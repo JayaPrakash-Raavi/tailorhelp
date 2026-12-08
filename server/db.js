@@ -374,12 +374,14 @@ export const setPrice = (serviceId, price) => db.prepare('UPDATE services SET pr
 // "own_", the name is the same in every language (it is the owner's word), and a later version of
 // the ready-made list never touches them.
 export const OWN_ITEM = 'own_';
-export function addService(name, price, keywords) {
+export function addService(name, price, keywords, names = null) {
   const rows = db.prepare('SELECT key, sort FROM services').all();
   const top = rows.reduce((m, r) => Math.max(m, r.sort), 0);
   const last = rows.filter((r) => r.key.startsWith(OWN_ITEM)).reduce((m, r) => Math.max(m, Number(r.key.slice(OWN_ITEM.length)) || 0), 0);
   const key = `${OWN_ITEM}${last + 1}`;
-  insertService([key, 'garment', price, name, name, name, name, keywords, 'all', [], name], top + 1);
+  // From a photographed price list the item carries its name in each language; said or typed, one name serves all.
+  const n = { en: name, te: name, hi: name, ta: name, kn: name, ...(names ?? {}) };
+  insertService([key, 'garment', price, n.en, n.te, n.hi, n.ta, keywords, 'all', [], n.kn], top + 1);
   return db.prepare('SELECT id FROM services WHERE key = ?').get(key).id;
 }
 // An item that is on an order (or has measurements) stays, so old orders keep their lines.

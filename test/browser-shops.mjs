@@ -4,6 +4,7 @@
 // Set CHROME_PATH if Chrome or Edge is not in a usual place.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -22,8 +23,27 @@ let pass = 0, fail = 0;
 const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A stand-in for the photo reader on this machine: the photographed price list never leaves the test.
+// It reads back one new item written in Telugu, and one item the shop already sells, at a new price.
+const geminiSeen = [];
+const gemini = http.createServer((req, res) => {
+  const chunks = [];
+  req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    geminiSeen.push({ url: req.url, mime: body.contents?.[0]?.parts?.[1]?.inline_data?.mime_type ?? '' });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items: [
+      { name: 'సీటు కవరు', lang: 'te', price: 300, unit: '', names: { en: 'Seat cover', te: 'సీటు కవరు', hi: 'सीट कवर', ta: 'சீட் கவர்', kn: 'ಸೀಟ್ ಕವರ್' } },
+      { name: 'Chain cleaning', lang: 'en', price: 180, unit: '', names: { en: 'Chain cleaning', te: 'చైన్ క్లీనింగ్', hi: 'चेन सफाई', ta: 'செயின் சுத்தம்', kn: 'ಚೈನ್ ಕ್ಲೀನಿಂಗ್' } },
+    ] }) }] } }] }));
+  });
+});
+gemini.listen(3474, '127.0.0.1');
+
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '' },
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '',
+    GEMINI_API_KEY: 'test-key', GEMINI_URL: 'http://127.0.0.1:3474', GEMINI_MODEL: 'g-test' },
 });
 const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
@@ -330,7 +350,38 @@ try {
   ok((await evalJs(`[...document.querySelectorAll('#prices-table .rate-group:first-of-type .rate-name')].map(e => e.textContent).join('|')`)) === 'Chain cleaning|Engine wash', 'Put back returns an item to the list');
   ok(!errorsSince(n).length, 'selecting and deleting: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
 
-  // 6c. What a mechanic notes on a job: said with it, shown in its own boxes on the card, and kept on the order
+  // 6c. A photographed price list: the photo goes out once, shrunk; what was read comes back to be
+  // checked; a save adds the new item in the written language and turns the known one into a price change
+  n = await open(`${BASE}/?lang=en#prices`);
+  ok(!(await evalJs(`document.querySelector('#photo-item-btn').hidden`))
+    && (await evalJs(`document.querySelector('#photo-item-btn').textContent`)).includes('Add from a photo'), 'the price list offers Add from a photo when the reader is set');
+  geminiSeen.length = 0;
+  await evalJs(`(async () => { const c = document.createElement('canvas'); c.width = 40; c.height = 20;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 40, 20); x.fillStyle = '#000'; x.fillText('60', 4, 12);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'prices.png', { type: 'image/png' }));
+    const input = document.querySelector('#photo-item-file'); input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(1800);
+  const photoRead = await evalJs(`({ open: document.querySelector('#photo-items').open, title: document.querySelector('#photo-items-title').textContent,
+    rows: [...document.querySelectorAll('#photo-items-rows .photo-row')].map(r => [r.querySelector('[data-pp-name]').value,
+      r.querySelector('[data-pp-price]').value, r.querySelector('.photo-tag')?.textContent ?? ''].join(' ~ ')) })`);
+  ok(geminiSeen.length === 1 && geminiSeen[0].mime === 'image/jpeg', 'the photo goes to the reader once, shrunk to a JPEG', JSON.stringify(geminiSeen));
+  ok(photoRead.open && photoRead.title === 'Check what was read', 'what was read opens to be checked, nothing saved yet', JSON.stringify(photoRead).slice(0, 300));
+  ok(JSON.stringify(photoRead.rows) === JSON.stringify(['సీటు కవరు ~ 300 ~ ', 'Chain cleaning ~ 180 ~ on the list as Chain cleaning, ₹150 now']),
+    'a new item in Telugu as written, and a known one marked with its price today', JSON.stringify(photoRead.rows));
+  await evalJs(`document.querySelector('#photo-items-save').click()`);
+  await sleep(1800);
+  shopNow = await evalJs(`fetch('/api/state').then(r => r.json())`);
+  const ownNow = shopNow.services.filter((x) => x.key.startsWith('own_')).map((x) => `${x.name_en} ${x.price}`).sort().join('|');
+  ok(ownNow === 'Chain cleaning 180|Engine wash 250|Seat cover 300', 'saving adds the new item and changes the known price', ownNow);
+  const seat = shopNow.services.find((x) => x.name_en === 'Seat cover');
+  ok(seat?.name_te === 'సీటు కవరు' && seat?.name_hi === 'सीट कवर', 'the new item keeps its written Telugu name, with the other languages behind it', JSON.stringify(seat).slice(0, 300));
+  ok(!(await evalJs(`document.querySelector('#photo-items').open`)), 'the check sheet closes');
+  ok((await evalJs(`document.querySelector('.toast')?.textContent ?? ''`)).includes('1 added, 1 prices changed'), 'and says what was done');
+  ok(!errorsSince(n).length, 'the photographed price list: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // 6d. What a mechanic notes on a job: said with it, shown in its own boxes on the card, and kept on the order
   n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Kiran puncture bike number AP 09 AB 1234 urgent')}`);
   const noted = () => evalJs(`(() => { const d = document.querySelector('#draft'); return {
     boxes: [...d.querySelectorAll('.details-box input')].map(i => i.dataset.k.replace('detail_', '') + '=' + i.value).join(' | '),
@@ -450,7 +501,7 @@ try {
   console.log('FAIL browser run:', e.stack ?? e);
 } finally {
   try { ws?.close(); } catch { /* already closed */ }
-  chrome.kill(); server.kill();
+  chrome.kill(); server.kill(); gemini.close();
   await sleep(700);
   for (const dir of [dataDir, profile]) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held by the browser */ } }
 }

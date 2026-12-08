@@ -10,8 +10,9 @@ const URL_BASE = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/
 
 export const sarvamSet = () => Boolean(KEY);
 
-// English screen: let Sarvam detect the language, since staff often still speak Telugu, Hindi or Tamil.
-const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN' };
+// A locked language is passed straight through, so Telugu is heard as Telugu. "auto" (and anything unknown)
+// is left to Sarvam to detect, which is what "Any language" sends.
+const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', en: 'en-IN' };
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 

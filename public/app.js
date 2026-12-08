@@ -22,6 +22,9 @@ const browserLang = () => {
 const S = {
   lang: LANGS[remember('lang')] ? remember('lang') : browserLang(),
   mode: ['local', 'sarvam'].includes(remember('mode')) ? remember('mode') : 'browser',
+  anyLang: remember('anyLang') !== '0', // "Any language": let Sarvam hear any of them (true), or lock it to the chosen one (false)
+  groupOrders: remember('groupOrders') === '1', // Orders: a folder for each customer (on), or one list by date (off)
+  openFolders: new Set(), // which customer folders are open, kept while the page re-renders
   tab: 'home',
   theme: remember('theme') === 'dark' ? 'dark' : 'light',
   textSize: remember('textSize') === 'large' ? 'large' : 'normal',
@@ -179,6 +182,7 @@ function voiceCommand(text) {
 const ICONS = {
   signout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   orders: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   tag: '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
@@ -661,24 +665,53 @@ function renderOrders() {
   $('#tailor-filter-wrap').hidden = !tailors().length;
   tf.innerHTML = [['', t('allTailors')], ...tailors().map((x) => [String(x.id), x.name]), ['none', t('notAssigned')]]
     .map(([v, l]) => `<option value="${esc(v)}"${v === S.tailorFilter ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  // The order taken last is at the top, in the list and inside each folder
   const orders = S.data.orders.filter(ORDER_FILTERS[S.orderFilter]).filter(byTailor).filter((o) => !q
-    || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || String(o.id) === q.replace(/^#/, '') || detailsMatch(o, q));
+    || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || String(o.id) === q.replace(/^#/, '') || detailsMatch(o, q))
+    .sort((a, b) => (b.createdOn ?? '').localeCompare(a.createdOn ?? '') || b.id - a.id);
   $$('#order-filter [data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === S.orderFilter)));
   const chip = $('#order-chip');
   chip.hidden = !CHIP_FILTERS[S.orderFilter];
   chip.innerHTML = CHIP_FILTERS[S.orderFilter] ? `${esc(t(CHIP_FILTERS[S.orderFilter]))}${icon('x')}` : '';
   chip.setAttribute('aria-label', t('showAll'));
-  $('#orders-table').innerHTML = orders.length ? table(
-    [[t('order'), 'lead'], [t('items'), 'items-col'], [t('readyOn'), 'date'], [t('stage'), 'stage'], [t('total'), 'num total-col'], [t('due'), 'num due']],
-    orders.map((o) => [
-      [`<span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong>`, 'lead'],
-      [esc(itemsLine(o)), 'items-col'],
-      [`<span class="${isLate(o) ? 'late' : ''}">${esc(fmtDate(o.dueDate))}</span>${isLate(o) ? ` <span class="late-tag">${esc(t('late'))}</span>` : ''}`, 'date'],
-      [badge(o.status), 'stage'],
-      [money(o.total), 'num total-col'], [dueCell(owes(o) ? o.balance : 0), 'num due'],
-    ]),
-    (n) => `data-open-order="${orders[n].id}"`,
-  ) : empty(t('noResults'), 'search', true);
+  $('#group-orders').setAttribute('aria-pressed', String(S.groupOrders));
+  $('#orders-table').innerHTML = orders.length ? (S.groupOrders ? orderFolders(orders) : ordersTable(orders))
+    : empty(t('noResults'), 'search', true);
+}
+
+// The orders as a table: the whole list, or one customer's inside their folder
+const ordersTable = (list) => table(
+  [[t('order'), 'lead'], [t('items'), 'items-col'], [t('takenOn'), 'date'], [t('readyOn'), 'date'], [t('stage'), 'stage'], [t('total'), 'num total-col'], [t('due'), 'num due']],
+  list.map((o) => [
+    [`<span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong>`, 'lead'],
+    [esc(itemsLine(o)), 'items-col'],
+    [`<span class="${o.createdOn === todayISO() ? 'taken-today' : ''}">${esc(fmtDate(o.createdOn))}</span>`, 'date'],
+    [`<span class="${isLate(o) ? 'late' : ''}">${esc(fmtDate(o.dueDate))}</span>${isLate(o) ? ` <span class="late-tag">${esc(t('late'))}</span>` : ''}`, 'date'],
+    [badge(o.status), 'stage'],
+    [money(o.total), 'num total-col'], [dueCell(owes(o) ? o.balance : 0), 'num due'],
+  ]),
+  (n) => `data-open-order="${list[n].id}"`,
+);
+
+// A folder for each customer: the name, the phone when there is one, how many orders, and what is still due.
+// Folders stand in the order of each customer's newest order, and their orders are newest first inside.
+function orderFolders(orders) {
+  const groups = [];
+  for (const o of orders) {
+    const key = String(o.customerId ?? o.customer);
+    const g = groups.find((x) => x.key === key) ?? (groups.push({ key, name: o.customer, phone: o.phone, orders: [] }), groups.at(-1));
+    g.orders.push(o);
+  }
+  return groups.map((g) => {
+    const due = g.orders.reduce((s, o) => s + (owes(o) ? o.balance : 0), 0);
+    return `<details class="order-folder" data-folder="${esc(g.key)}"${S.openFolders.has(g.key) ? ' open' : ''}>
+      <summary>
+        <span class="folder-name"><strong>${esc(g.name)}</strong>${g.phone ? `<span class="sub">${esc(fmtPhone(g.phone))}</span>` : ''}</span>
+        <span class="folder-meta">${esc(g.orders.length === 1 ? t('nOrders1') : t('nOrders', { n: g.orders.length }))}${due > 0 ? `<span class="owed">${money(due)}</span>` : ''}</span>
+      </summary>
+      ${ordersTable(g.orders)}
+    </details>`;
+  }).join('');
 }
 
 function renderCustomers() {
@@ -723,6 +756,9 @@ function renderPrices() {
   $('#add-item-price-label').textContent = t('itemPrice');
   $('#add-item-btn').innerHTML = `${icon('plus')}${esc(t('addItemBtn'))}`;
   $('#add-item-hint').textContent = t('addItemHint');
+  // Reading a photographed price list needs the reader's key on the server
+  $('#photo-item-btn').hidden = !S.data?.features?.pricePhoto;
+  if (!$('#photo-item-btn').disabled) $('#photo-item-btn').innerHTML = `${icon('camera')}${esc(t('addFromPhoto'))}`;
   const live = liveServices();
   const gone = S.data.services.filter((s) => s.hidden);
   // Choosing items to delete: press and hold one (or tap Select), tick more or all, then Delete.
@@ -775,6 +811,64 @@ async function addOwnItem(form) {
   form.reset();
   speak(replyText(reply));
   $('#add-item-name').focus();
+}
+
+// ---- A photographed price list: the paper's rows come back to be checked, then saved one by one.
+let photoRows = [];
+async function pickedPriceListPhoto(file) {
+  if (!file) return;
+  const btn = $('#photo-item-btn');
+  btn.disabled = true;
+  btn.innerHTML = `${icon('camera')}${esc(t('photoReading'))}`;
+  try {
+    const blob = (await shrinkImage(file)) ?? file;
+    const res = await request('/api/prices/from-photo', { method: 'POST', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(body.message || t('photoReadFailed'), 8000); return; }
+    openPhotoItems(body.rows ?? []);
+  } catch {
+    toast(t('photoReadFailed'), 8000);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `${icon('camera')}${esc(t('addFromPhoto'))}`;
+    $('#photo-item-file').value = '';
+  }
+}
+function openPhotoItems(rows) {
+  photoRows = rows;
+  $('#photo-items-title').textContent = t('photoCheckTitle');
+  $('#photo-items-sub').textContent = rows.length ? t('photoCheckLede') : t('photoNone');
+  $('#photo-items-rows').innerHTML = rows.map((r, i) => `<div class="photo-row${r.serviceId ? ' photo-known' : ''}">
+      <input type="checkbox" data-pp-tick="${i}" checked aria-label="${esc(t('save'))}">
+      <input type="text" value="${esc(r.name)}" maxlength="40" data-pp-name="${i}" lang="${esc(r.lang)}">
+      <input type="number" value="${esc(String(r.price))}" min="1" inputmode="numeric" data-pp-price="${i}">
+      <span class="photo-unit">${r.unit ? esc(`/ ${r.unit}`) : ''}</span>
+      ${r.serviceId ? `<span class="photo-tag">${esc(t('photoPriceChange', { name: r.listedAs, price: num(r.now) }))}</span>` : ''}
+    </div>`).join('');
+  const save = $('#photo-items-save');
+  save.hidden = !rows.length;
+  save.innerHTML = `${icon('check')}${esc(t('save'))}`;
+  $('#photo-items').showModal();
+}
+// Each ticked row goes through the same owner-only save as a typed item: new ones are added
+// (name in all five languages, unit and all), known ones become a price change.
+async function savePhotoItems() {
+  const btn = $('#photo-items-save');
+  let added = 0, changed = 0, skipped = 0;
+  for (const [i, r] of photoRows.entries()) {
+    if (!$(`[data-pp-tick="${i}"]`)?.checked) continue;
+    const name = $(`[data-pp-name="${i}"]`).value.trim();
+    const price = Math.round(Number($(`[data-pp-price="${i}"]`).value));
+    if (!name || !(price > 0)) { skipped++; continue; }
+    const d = r.serviceId ? { intent: 'set_price', serviceId: r.serviceId, price }
+      : { intent: 'add_service', name, price, unit: r.unit, names: { ...r.names, [r.lang]: name } };
+    const reply = await commitTap(d, btn);
+    if (!reply) { skipped++; continue; }
+    if (r.serviceId) changed++; else added++;
+  }
+  $('#photo-items').close();
+  renderPrices();
+  toast(t('photoSaved', { added, changed }) + (skipped ? ` (${skipped}×)` : ''), 8000);
 }
 
 function editPrice(btn) {
@@ -1069,6 +1163,7 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
     let started = performance.now();
     let spokeAt = 0, lastLoud = 0, dropped = false, finished = false, meter = null, ctx = null;
     let cand = 0, candLoud = 0; // a sound that may be the person cutting in
+    let floor = 12; // what is left of the app's own voice after echo cancelling: followed, not guessed
     const newRec = () => {
       const mine = [];
       const r = new MediaRecorder(stream);
@@ -1128,10 +1223,14 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
         for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
         const now = performance.now();
         if (guard) {
-          // louder than what is left of the app's own voice after echo cancelling
-          if (peak > 30) { if (!cand) { cand = now; candLoud = 1; newRec(); } else candLoud++; }
-          if (cand && now - cand > 320) {
-            if (candLoud >= 3) { guard = false; hush(); spokeAt = cand; lastLoud = now; started = cand; } // cut in: stop talking, keep hearing
+          // The echo cancelling leaves only a murmur of the app's own voice. Its level is followed
+          // (floor), and a voice clearly above that murmur is the person cutting in. The old fixed bar
+          // (30 of 128) was higher than a real voice reaches once echo cancelling and auto gain have
+          // pressed it down, so nobody could ever cut in.
+          if (!cand) floor = Math.min(45, Math.max(8, floor * 0.9 + peak * 0.1));
+          if (peak > Math.max(20, floor * 1.8)) { if (!cand) { cand = now; candLoud = 1; newRec(); } else candLoud++; }
+          if (cand && now - cand > 400) {
+            if (candLoud >= 2) { guard = false; hush(); spokeAt = cand; lastLoud = now; started = cand; } // cut in: stop talking, keep hearing
             else { dropRec(); cand = 0; candLoud = 0; } // a knock or a cough
           }
           return;
@@ -1249,7 +1348,7 @@ function orderSheet(o, owedAsk) {
   const message = o.status === 'ready' ? t('readyMsg', { name: o.customer, id: o.id }) : t('waGeneric', { name: o.customer, id: o.id });
   return `${sheetHead(`${esc(t('order'))} #${o.id} ${badge(o.status)}`,
     `<button type="button" class="link-btn" data-open-customer="${o.customerId}">${esc(o.customer)}</button><span>${esc(fmtPhone(o.phone))}</span>`,
-    contactButtons(c, message))}
+    `${o.status !== 'cancelled' ? `<button type="button" class="btn small" data-action="edit-order">${icon('pencil')}${esc(t('edit'))}</button>` : ''}${contactButtons(c, message)}`)}
     <div class="sheet-section">
       <h3>${esc(t('stage'))}</h3>
       ${o.status === 'cancelled' ? `<p class="cancelled-note">${esc(t('cancelledNote'))}</p>` : ''}
@@ -1634,6 +1733,7 @@ function bodyFor(d) {
       <button type="button" class="link-btn ask-more" data-action="ask-home">${icon('chat')}${esc(t('askMoreHome'))}</button>`;
   }
   return `<p class="answer">${esc(t('unknownHint'))}</p>
+    <div class="chips card-examples">${examples().slice(0, 3).map(([, ex]) => `<button type="button" class="chip" data-action="example">${esc(ex)}</button>`).join('')}</div>
     <div class="retry">
       <button type="button" class="btn primary" data-action="listen">${icon('mic')}${esc(t('tryAgain'))}</button>
       <button type="button" class="link-btn" data-action="examples">${icon('help')}${esc(t('whatCanISay'))}</button>
@@ -2151,7 +2251,7 @@ async function answerRecorded(engine) {
     let text = '';
     try {
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, {
+      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
         method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob,
       });
       if (res.ok) text = String((await res.json().catch(() => ({}))).text ?? '').trim();
@@ -2245,7 +2345,9 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
   $('#type-input').value = '';
   // The reply is in the language that was spoken: a Telugu sentence on an English screen turns the screen,
   // the sheet and the voice to Telugu. (A sentence in English letters says nothing, and changes nothing.)
-  if (lang && lang !== S.lang && LANGS[lang] && SAVABLE.includes(draft.intent)) setLang(lang);
+  // When a language is locked (not "Any language"), the screen stays in it even if a word is heard as another.
+  const locked = S.mode === 'sarvam' && !S.anyLang;
+  if (!locked && lang && lang !== S.lang && LANGS[lang] && SAVABLE.includes(draft.intent)) setLang(lang);
   settleDraft(draft);
   // Asked to go somewhere ("show late orders"): go there, say so, and leave the card as it was
   if (draft.intent === 'navigate') { S.draft = prev ?? null; renderDraft(); navigate(draft, spoken); return; }
@@ -2498,7 +2600,7 @@ async function listenRecorded(engine) {
   const uploadSegment = async (idx, blob) => {
     if (!blob || blob.size < 100) return;
     try {
-      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' ? 'auto' : S.lang}${engine.query}`, {
+      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
         method: 'POST',
         headers: { 'content-type': blob.type || 'audio/webm' },
         body: blob,
@@ -2699,16 +2801,37 @@ function setLang(lang) {
   renderAll();
 }
 
+// A pick from the mic's language menu: "Any language" lets Sarvam detect it; a language locks listening to it.
+function pickListenLang(pick) {
+  if (pick === 'auto') {
+    S.anyLang = true;
+    remember('anyLang', '1');
+    $('#lang-menu').hidden = true;
+    $('#lang-pill').setAttribute('aria-expanded', 'false');
+    renderAll();
+    return;
+  }
+  if (!LANGS[pick]) return;
+  if (S.mode === 'sarvam') { S.anyLang = false; remember('anyLang', '0'); }
+  setLang(pick);
+}
+
 const langButtons = (except) => Object.entries(LANGS).filter(([k]) => k !== except)
   .map(([k, v]) => `<button type="button" class="lang-choice" data-pick-lang="${k}" lang="${k}"${k === S.lang ? ' aria-pressed="true"' : ''}>${esc(v.label)}</button>`).join('');
 
-// Beside "Tap and speak": the language being listened for, in its own script. Sarvam hears any of them.
+// Beside "Tap and speak": the language being listened for, in its own script. In "Any language" mode Sarvam
+// hears any of them; pick one language and it is locked, so Telugu is never heard as Hindi or English.
 function renderMicLang() {
-  const any = S.mode === 'sarvam';
+  const sarvam = S.mode === 'sarvam';
+  const any = sarvam && S.anyLang;
   const label = any ? t('anyLanguage') : LANGS[S.lang].label;
   $('#lang-pill-text').textContent = label;
   $('#lang-pill').setAttribute('aria-label', t('speakLang', { lang: label }));
-  $('#lang-menu').innerHTML = langButtons();
+  // Only Sarvam can hear "any"; with the browser or local speech the screen language is the one listened for.
+  const anyBtn = `<button type="button" class="lang-choice" data-pick-lang="auto"${any ? ' aria-pressed="true"' : ''}>${esc(t('anyLanguage'))}</button>`;
+  $('#lang-menu').innerHTML = sarvam
+    ? anyBtn + Object.entries(LANGS).map(([k, v]) => `<button type="button" class="lang-choice" data-pick-lang="${k}" lang="${k}"${!any && k === S.lang ? ' aria-pressed="true"' : ''}>${esc(v.label)}</button>`).join('')
+    : langButtons();
 }
 
 // First run: nothing remembered and nothing in the link, so ask once, in every language.
@@ -3253,7 +3376,7 @@ function wire() {
     $('#lang-pill').setAttribute('aria-expanded', String(!menu.hidden));
     if (!menu.hidden) $('[data-pick-lang]', menu)?.focus();
   });
-  $('#lang-menu').addEventListener('click', (e) => { const b = e.target.closest('[data-pick-lang]'); if (b) setLang(b.dataset.pickLang); });
+  $('#lang-menu').addEventListener('click', (e) => { const b = e.target.closest('[data-pick-lang]'); if (b) pickListenLang(b.dataset.pickLang); });
   // The mic's language row closes on Escape or a tap anywhere else
   const closeLangMenu = (focusPill) => {
     if ($('#lang-menu').hidden) return;
@@ -3519,6 +3642,18 @@ function wire() {
     if (b) { S.customerFilter = b.dataset.filter; renderCustomers(); }
   });
   $('#order-search').addEventListener('input', (e) => { S.orderQuery = e.target.value; renderOrders(); });
+  // Folders by customer, or one list by date: the choice is kept on this device
+  $('#group-orders').addEventListener('click', () => {
+    S.groupOrders = !S.groupOrders;
+    remember('groupOrders', S.groupOrders ? '1' : '0');
+    renderOrders();
+  });
+  // Which folders are open survives a re-render (a search, a filter, a save)
+  $('#orders-table').addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d?.dataset?.folder) return;
+    if (d.open) S.openFolders.add(d.dataset.folder); else S.openFolders.delete(d.dataset.folder);
+  }, true);
   $('#customer-search').addEventListener('input', (e) => { S.customerQuery = e.target.value; renderCustomers(); });
   $('#prices-table').addEventListener('click', (e) => {
     const b = e.target.closest('[data-price-of]');
@@ -3561,6 +3696,9 @@ function wire() {
     if (!S.pick) startPicking(li.dataset.row);
   });
   $('#add-item-form').addEventListener('submit', (e) => { e.preventDefault(); addOwnItem(e.currentTarget); });
+  $('#photo-item-btn').addEventListener('click', () => $('#photo-item-file').click());
+  $('#photo-item-file').addEventListener('change', (e) => pickedPriceListPhoto(e.target.files[0]));
+  $('#photo-items-save').addEventListener('click', savePhotoItems);
   wireAgent();
 
   const draft = $('#draft');
@@ -3591,6 +3729,8 @@ function wire() {
     // Said in another language than the one set: switch to it and listen again straight away
     if (action === 'retry-lang') { setLang(btn.dataset.lang); toggleMic(); return; }
     if (action === 'examples') { examples.showModal(); return; }
+    // A tappable example in the "didn't catch that" card: put it in the box and run it, as if said
+    if (action === 'example') { const say = btn.textContent.trim(); $('#type-input').value = say; understand(say); return; }
     if (action === 'read-card' || action === 'read-saved') { readItBack(); return; }
     if (action === 'close') { closeDraft(); return; }
     // Undo a new order just saved by mistake: it is removed with its advance, as if never taken.

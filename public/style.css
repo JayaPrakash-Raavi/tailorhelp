@@ -458,6 +458,31 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
 .segmented button { border: 0; background: none; padding: 6px 12px; border-radius: 6px; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--muted); white-space: nowrap; }
 .segmented button:hover { color: var(--ink); }
 .segmented button[aria-pressed="true"] { background: var(--wine-soft); color: var(--wine-ink); }
+
+/* Orders as folders, one per customer */
+.group-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: var(--r-ctl); padding: 6px 12px; font-size: 14px; font-weight: 600; }
+.group-toggle:hover { color: var(--ink); }
+.group-toggle[aria-pressed="true"] { background: var(--wine-soft); border-color: var(--wine-soft); color: var(--wine-ink); }
+.order-folder { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); margin-bottom: 8px; overflow: hidden; }
+.order-folder > summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.order-folder > summary::-webkit-details-marker { display: none; }
+.order-folder > summary::before { content: '▸'; color: var(--muted); display: inline-block; transition: transform .15s; }
+.order-folder[open] > summary::before { transform: rotate(90deg); }
+.order-folder > summary:hover { background: var(--wine-soft); }
+.folder-name { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap; flex: 1; }
+.folder-name .sub { color: var(--muted); font-size: 14px; }
+.folder-meta { display: inline-flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.order-folder .data { border-top: 1px solid var(--line); }
+.taken-today { color: var(--wine-ink); font-weight: 600; }
+
+/* The rows read from a photographed price list, checked before saving */
+#photo-items { max-width: 560px; }
+#photo-items-rows { display: grid; gap: 8px; margin: 12px 0; max-height: 55vh; overflow: auto; }
+.photo-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 90px auto; align-items: center; gap: 8px; }
+.photo-row input[type="text"], .photo-row input[type="number"] { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font-size: 15px; }
+.photo-row .photo-unit { color: var(--muted); font-size: 14px; min-width: 0; }
+.photo-row .photo-tag { grid-column: 2 / -1; color: var(--wine-ink); font-size: 13px; }
+.photo-known input[type="text"] { background: var(--wine-soft); }
 .owed-total { font-size: 15px; font-weight: 700; color: var(--owed); font-variant-numeric: tabular-nums; }
 .owed-total:empty { display: none; }
 
@@ -658,6 +683,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .example-group .label { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; color: var(--muted); padding-top: 8px; line-height: 1.35; }
 .example-group .label .ico { width: 16px; height: 16px; color: var(--wine-ink); }
 .chips { display: grid; gap: 8px; }
+.card-examples { margin: 12px 0; }
 .chip {
   border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r-ctl);
   padding: 8px 12px; font-size: 15px; text-align: left; width: 100%;

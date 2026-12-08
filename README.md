@@ -6,7 +6,7 @@ Each owner signs in with a phone number and a PIN, and gets a shop of their own:
 
 One mobile number can run several businesses (a kirana store and a petrol bunk, say). **My businesses**, in the sidebar, in Settings and under More on a phone, lists them, opens another with one tap, and adds a new one; each business keeps its own customers, orders, price list and money. **Sign out** is beside it on every page.
 
-Every shop does work the ready-made price list does not have. **Add your own item**, at the top of the Price list, takes a name and a price; or say it at the Counter ("Add item hair spa 500", in any of the five languages) and answer "yes". From then on the item is heard, sold and billed like any other, its price is changed the same way, and its price is the owner's to change. Any item, ready-made or own, can be taken off the list: press and hold it (or tap **Select**), tick more or **Select all**, then **Delete**. Old orders keep their lines, and removed items wait under **Removed items** to be put back. Own items belong to that one business, and with an owner PIN set only the owner can add or remove them.
+Every shop does work the ready-made price list does not have. **Add your own item**, at the top of the Price list, takes a name and a price; or say it at the Counter ("Add item hair spa 500", in any of the five languages) and answer "yes". From then on the item is heard, sold and billed like any other, its price is changed the same way, and its price is the owner's to change. Any item, ready-made or own, can be taken off the list: press and hold it (or tap **Select**), tick more or **Select all**, then **Delete**. Old orders keep their lines, and removed items wait under **Removed items** to be put back. Own items belong to that one business, and with an owner PIN set only the owner can add or remove them. With a Gemini key set, **Add from a photo** beside the form reads a photographed price list — even handwritten, in any of the five languages — into a sheet of items and prices for the owner to check, correct and tick before anything is saved: a new item is added in the language it was written in (and named in all five), and an item already on the list becomes a price change, shown with its price today.
 
 ## The Assistant
 
@@ -177,6 +177,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 
 - Audio is never stored by VyapariHelp. With local Whisper it never leaves the machine. Browser speech in Chrome sends audio to Google (Edge to Microsoft), and the Sarvam option sends it to Sarvam.
 - The shop's customers, measurements, money and order photos stay on the shop's own machine, in `data/` (or `DATA_DIR`).
+- **Add from a photo** (only with a Gemini key set) sends that one photo — the price list the owner chose to have read — to Google for reading. It is not stored by VyapariHelp, and no other photo leaves the machine.
 - Demo data is made up. No real customers are included.
 - Each owner signs in with a phone number and a PIN of 4 to 8 digits (stored as a salted scrypt hash). Five wrong PINs lock that number for ten minutes. Every shop has its own database and photo folder under `data/shops/`, and every request is answered from the signed-in owner's shop only. Nothing of a shop is served to a visitor who is not signed in.
 - Inside a shop, the owner PIN from Settings still keeps prices, edits and backups with the owner. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
@@ -185,9 +186,9 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ## Tests
 
 ```bash
-npm test               # 184 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, Sarvam, Ollama
+npm test               # 191 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
-npm run test:browser   # drives headless Chrome or Edge through the app in five languages (255 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, selecting and deleting items, a second business and sign-out (147 checks), and through a conversation with the Assistant (31 checks)
+npm run test:browser   # drives headless Chrome or Edge through the app in five languages (260 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, selecting and deleting items, a second business and sign-out (156 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three
 ```
 

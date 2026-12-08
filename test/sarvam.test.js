@@ -67,11 +67,18 @@ test('saaras:v3 can still be chosen, and gets no hints', async () => {
   assert.equal(seen[0].form.keyterms, undefined);
 });
 
-test('an English screen lets Sarvam detect the language', async () => {
+test('"Any language" lets Sarvam detect; a locked language is passed straight through', async () => {
   const { transcribeSarvam } = await load({ SARVAM_API_KEY: 'k' });
   seen.length = 0;
-  await transcribeSarvam(Buffer.from('a'), 'audio/webm', 'en');
+  // "Any language" sends auto: Sarvam is left to detect it
+  await transcribeSarvam(Buffer.from('a'), 'audio/webm', 'auto');
   assert.equal(seen[0].form.language_code, 'unknown');
+  // A locked language, English included, is sent as itself so Telugu is never heard as Hindi or English
+  for (const [lang, code] of [['en', 'en-IN'], ['te', 'te-IN'], ['hi', 'hi-IN'], ['ta', 'ta-IN'], ['kn', 'kn-IN']]) {
+    seen.length = 0;
+    await transcribeSarvam(Buffer.from('a'), 'audio/webm', lang);
+    assert.equal(seen[0].form.language_code, code, lang);
+  }
 });
 
 test('saaras:v4 also gets the shop names as hints, at most 50', async () => {

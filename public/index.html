@@ -202,6 +202,7 @@
                 <button type="button" data-filter="delivered" data-t="st_delivered"></button>
                 <button type="button" data-filter="cancelled" data-t="st_cancelled"></button>
               </div>
+              <button type="button" class="group-toggle" id="group-orders" aria-pressed="false"><span class="ico" data-icon="users"></span><span data-t="groupByCustomer"></span></button>
               <!-- A filter from Home (Late, Due today…) gets its own row, so the search box keeps its width -->
               <div class="chip-row"><button type="button" class="filter-chip" id="order-chip" hidden></button></div>
             </div>
@@ -230,6 +231,8 @@
               <label class="field"><span id="add-item-name-label"></span><input id="add-item-name" type="text" maxlength="40" required></label>
               <label class="field add-item-price"><span id="add-item-price-label"></span><input id="add-item-price" type="number" min="1" inputmode="numeric" required></label>
               <button type="submit" class="btn primary" id="add-item-btn"></button>
+              <button type="button" class="btn" id="photo-item-btn" hidden></button>
+              <input type="file" id="photo-item-file" accept="image/jpeg,image/png,image/webp" hidden>
             </div>
             <p class="add-item-hint" id="add-item-hint"></p>
           </form>
@@ -469,6 +472,17 @@
     </div>
     <p class="muted sheet-lede" data-t="examplesLede"></p>
     <div id="examples" class="example-groups"></div>
+  </dialog>
+
+  <!-- What a photographed price list was read as: the owner unticks, corrects, then saves -->
+  <dialog id="photo-items" class="sheet center" aria-labelledby="photo-items-title">
+    <div class="sheet-head">
+      <h2 id="photo-items-title" tabindex="-1" autofocus></h2>
+      <button type="button" class="x-btn" data-close><span class="ico" data-icon="x"></span><span class="sr-only" data-t="close"></span></button>
+    </div>
+    <p class="muted sheet-lede" id="photo-items-sub"></p>
+    <div id="photo-items-rows"></div>
+    <div class="retry"><button type="button" class="btn primary" id="photo-items-save" hidden></button></div>
   </dialog>
 
   <!-- An order, a customer or today's payments, opened from any list -->
