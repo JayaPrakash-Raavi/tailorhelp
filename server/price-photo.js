@@ -28,9 +28,10 @@ Skip headings, totals, dates and phone numbers. Nothing but the JSON.`;
 async function ask(model, image, type) {
   let res;
   try {
-    res = await fetch(`${URL_BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(KEY)}`, {
+    // the key goes in a header, never in the address, where proxies and logs would keep it
+    res = await fetch(`${URL_BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY },
       body: JSON.stringify({
         contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: type, data: image.toString('base64') } }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' },

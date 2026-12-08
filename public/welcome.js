@@ -1,6 +1,7 @@
 // The door of the app: choose your kind of business (by tapping it or saying it), open a shop with a
 // mobile number and a PIN, or sign in to the one you have. In Telugu, Hindi, Tamil, Kannada and English.
 import { LANGS } from './i18n.js';
+import { bizIcon } from './biz-icons.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -17,6 +18,7 @@ const W = {
     step1: 'Speak', step1d: '“Lakshmi, two kilos of rice and one oil, on credit.”',
     step2: 'Check', step2d: 'You see what you said, what was understood, and the filled form.',
     step3: 'Say “yes”', step3d: 'It asks “Shall I save it?” and listens for your answer.',
+    groupJob: 'Work taken in, handed back later', groupSale: 'Sold over the counter',
     pickTitle: 'What is your business?', pickSub: 'Each one comes with its own price list and words. You can change prices later.',
     sayBusiness: 'Say your business', listening: 'Listening…', notHeard: 'Did not catch that. Tap a business below.', noSpeech: 'This browser cannot listen. Tap a business below.',
     heardAs: 'Heard: {text}',
@@ -38,6 +40,7 @@ const W = {
     step1: 'చెప్పండి', step1d: '“లక్ష్మి, రెండు కేజీల బియ్యం, ఒక నూనె, అప్పు.”',
     step2: 'చూసుకోండి', step2d: 'మీరు అన్నది, అర్థమైనది, నింపిన ఫారం కనిపిస్తాయి.',
     step3: '“అవును” అనండి', step3d: '“సేవ్ చేయమంటారా?” అని అడిగి, మీ జవాబు వింటుంది.',
+    groupJob: 'పని తీసుకుని, తర్వాత ఇచ్చేవి', groupSale: 'కౌంటర్ మీద అమ్మేవి',
     pickTitle: 'మీ వ్యాపారం ఏది?', pickSub: 'ప్రతి దానికి దాని ధరల పట్టిక, దాని మాటలు ఉంటాయి. ధరలు తర్వాత మార్చుకోవచ్చు.',
     sayBusiness: 'మీ వ్యాపారం చెప్పండి', listening: 'వింటున్నాను…', notHeard: 'అర్థం కాలేదు. కింద ఒక వ్యాపారాన్ని నొక్కండి.', noSpeech: 'ఈ బ్రౌజర్ వినలేదు. కింద ఒక వ్యాపారాన్ని నొక్కండి.',
     heardAs: 'విన్నది: {text}',
@@ -59,6 +62,7 @@ const W = {
     step1: 'बोलिए', step1d: '“लक्ष्मी, दो किलो चावल और एक तेल, उधार।”',
     step2: 'देख लीजिए', step2d: 'आपने क्या कहा, क्या समझा गया, और भरा हुआ फॉर्म दिखता है।',
     step3: '“हाँ” बोलिए', step3d: 'वह पूछता है “सेव कर दूँ?” और आपका जवाब सुनता है।',
+    groupJob: 'काम लेकर, बाद में लौटाने वाले', groupSale: 'काउंटर पर बेचने वाले',
     pickTitle: 'आपका काम क्या है?', pickSub: 'हर काम की अपनी रेट लिस्ट और अपने शब्द हैं। रेट बाद में बदल सकते हैं।',
     sayBusiness: 'अपना काम बोलिए', listening: 'सुन रहा हूँ…', notHeard: 'समझ नहीं आया। नीचे से चुन लीजिए।', noSpeech: 'यह ब्राउज़र सुन नहीं सकता। नीचे से चुन लीजिए।',
     heardAs: 'सुना: {text}',
@@ -80,6 +84,7 @@ const W = {
     step1: 'சொல்லுங்கள்', step1d: '“லக்ஷ்மி, இரண்டு கிலோ அரிசி, ஒரு எண்ணெய், கடன்.”',
     step2: 'சரிபாருங்கள்', step2d: 'நீங்கள் சொன்னது, புரிந்தது, நிரப்பிய படிவம் தெரியும்.',
     step3: '“ஆமா” சொல்லுங்கள்', step3d: '“சேமிக்கட்டுமா?” என்று கேட்டு, உங்கள் பதிலைக் கேட்கும்.',
+    groupJob: 'வேலை வாங்கி, பிறகு திருப்பித் தருபவை', groupSale: 'கவுண்டரில் விற்பவை',
     pickTitle: 'உங்கள் தொழில் எது?', pickSub: 'ஒவ்வொன்றுக்கும் அதன் விலைப் பட்டியலும் சொற்களும் உண்டு. விலைகளைப் பிறகு மாற்றலாம்.',
     sayBusiness: 'உங்கள் தொழிலைச் சொல்லுங்கள்', listening: 'கேட்கிறேன்…', notHeard: 'புரியவில்லை. கீழே ஒரு தொழிலைத் தட்டுங்கள்.', noSpeech: 'இந்த உலாவியால் கேட்க முடியாது. கீழே ஒரு தொழிலைத் தட்டுங்கள்.',
     heardAs: 'கேட்டது: {text}',
@@ -101,6 +106,7 @@ const W = {
     step1: 'ಹೇಳಿ', step1d: '“ಲಕ್ಷ್ಮಿ, ಎರಡು ಕೆಜಿ ಅಕ್ಕಿ, ಒಂದು ಎಣ್ಣೆ, ಸಾಲ.”',
     step2: 'ನೋಡಿಕೊಳ್ಳಿ', step2d: 'ನೀವು ಹೇಳಿದ್ದು, ಅರ್ಥವಾದದ್ದು, ತುಂಬಿದ ಫಾರ್ಮ್ ಕಾಣಿಸುತ್ತವೆ.',
     step3: '“ಹೌದು” ಎನ್ನಿ', step3d: '“ಸೇವ್ ಮಾಡಲೇ?” ಎಂದು ಕೇಳಿ, ನಿಮ್ಮ ಉತ್ತರ ಕೇಳುತ್ತದೆ.',
+    groupJob: 'ಕೆಲಸ ತೆಗೆದುಕೊಂಡು, ಆಮೇಲೆ ಹಿಂತಿರುಗಿಸುವವು', groupSale: 'ಕೌಂಟರ್‌ನಲ್ಲಿ ಮಾರುವವು',
     pickTitle: 'ನಿಮ್ಮ ವ್ಯಾಪಾರ ಯಾವುದು?', pickSub: 'ಪ್ರತಿಯೊಂದಕ್ಕೂ ಅದರದೇ ಬೆಲೆ ಪಟ್ಟಿ, ಅದರದೇ ಮಾತುಗಳು ಇರುತ್ತವೆ. ಬೆಲೆಗಳನ್ನು ಆಮೇಲೆ ಬದಲಿಸಬಹುದು.',
     sayBusiness: 'ನಿಮ್ಮ ವ್ಯಾಪಾರ ಹೇಳಿ', listening: 'ಕೇಳುತ್ತಿದ್ದೇನೆ…', notHeard: 'ಅರ್ಥವಾಗಲಿಲ್ಲ. ಕೆಳಗೆ ಒಂದು ವ್ಯಾಪಾರವನ್ನು ಒತ್ತಿ.', noSpeech: 'ಈ ಬ್ರೌಸರ್ ಕೇಳಲಾರದು. ಕೆಳಗೆ ಒಂದು ವ್ಯಾಪಾರವನ್ನು ಒತ್ತಿ.',
     heardAs: 'ಕೇಳಿಸಿದ್ದು: {text}',
@@ -133,8 +139,14 @@ function render() {
   $('#hero-title').innerHTML = w('heroTitle'); // our own text, with one <em>
   $('#hero-sub').textContent = w('heroSub');
   $$('[data-w]').forEach((el) => { el.textContent = w(el.dataset.w); });
-  $('#grid').innerHTML = businesses.map((b) => `<button type="button" class="w-card" data-business="${esc(b.key)}">
-    <span class="w-icon" aria-hidden="true">${esc(b.icon)}</span><strong>${esc(b.name[lang])}</strong><small>${esc(b.line[lang])}</small></button>`).join('');
+  // Two plain lists, by how the shop works; each business shows what its price list starts with
+  const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+  const row = (b) => `<button type="button" class="w-card" data-business="${esc(b.key)}"><span class="w-icon">${bizIcon(b.key)}</span><strong>${esc(b.name[lang])}</strong>
+    <small>${(b.sample?.[lang] ?? []).map((x) => `<span>${esc(x.name)} <b>${money(x.price)}${x.unit ? `/${esc(x.unit)}` : ''}</b></span>`).join('')}</small></button>`;
+  $('#grid').innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
+    const list = businesses.filter((b) => b.flow === flow);
+    return list.length ? `<div class="w-group"><h3>${esc(w(title))}</h3><div class="w-list">${list.map(row).join('')}</div></div>` : '';
+  }).join('');
   const signedIn = Boolean(me?.shop);
   $('#continue').hidden = !signedIn;
   $('#signin-section').hidden = signedIn;
@@ -148,7 +160,7 @@ function render() {
     // The owner's other businesses, one tap away
     const others = (me.shops ?? []).filter((s) => !s.current);
     $('#continue-shops').hidden = !others.length;
-    $('#continue-shops').innerHTML = others.map((s) => `<button type="button" class="btn" data-open-shop="${s.id}"><span aria-hidden="true">${esc(s.icon)}</span> ${esc(s.name)}</button>`).join('');
+    $('#continue-shops').innerHTML = others.map((s) => `<button type="button" class="btn w-shop-btn" data-open-shop="${s.id}">${bizIcon(s.business)}${esc(s.name)}</button>`).join('');
   }
   if (chosen) fillSignup();
 }
@@ -156,7 +168,7 @@ function render() {
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : ''; };
 function fillSignup() {
   const adding = Boolean(me?.shop); // signed in: the number and PIN are known, only the new shop's name is asked
-  $('#signup-title').innerHTML = `<span aria-hidden="true">${esc(chosen.icon)}</span><span>${esc(w(adding ? 'addTitle' : 'signupTitle', { business: chosen.name[lang] }))}</span>`;
+  $('#signup-title').innerHTML = `<span class="w-icon">${bizIcon(chosen.key)}</span><span>${esc(w(adding ? 'addTitle' : 'signupTitle', { business: chosen.name[lang] }))}</span>`;
   $('#signup-line').textContent = adding ? `${chosen.line[lang]} ${w('addNote', { phone: fmtPhone(me.phone) })}` : chosen.line[lang];
   const f = $('#signup-form').elements;
   for (const el of [f.phone, f.pin]) { el.closest('label').hidden = adding; el.disabled = adding; }

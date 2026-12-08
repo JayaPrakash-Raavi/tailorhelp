@@ -2,6 +2,7 @@
 import { LANGS, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
 import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
 import { plainAnswer } from './answers.js';
+import { bizIcon } from './biz-icons.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -987,7 +988,7 @@ function agentWords(m) {
 }
 // "Heard in Telugu + English": the language the voice was heard in, under what was said
 const heardIn = (h) => (h?.lang && LANGS[h.lang] ? t('agentHeardIn', { lang: h.mixed && h.lang !== 'en' ? `${LANGS[h.lang].label} + English` : LANGS[h.lang].label }) : '');
-const AGENT_FLOW = [['agentFlowHear', 'mic'], ['agentFlowKnow', 'spark'], ['agentFlowSay', 'speaker']];
+const AGENT_FLOW = [['agentFlowHear', 'mic'], ['agentFlowKnow', 'pencil'], ['agentFlowSay', 'speaker']];
 const AGENT_AT = { listening: 0, hearing: 0, writing: 0, thinking: 1, speaking: 2 };
 function agentLine(m) {
   if (m.who === 'me') {
@@ -3200,7 +3201,7 @@ async function openShops() {
   if (!shops) { toast(t('offline')); return; }
   $('#shops-lede').textContent = t('shopsLede', { phone: fmtPhone(S.data?.shop?.phone) });
   $('#shops-list').innerHTML = shops.map((s) => `<button type="button" data-shop="${s.id}" aria-current="${s.current ? 'true' : 'false'}">
-    <span class="shop-icon" aria-hidden="true">${esc(s.icon)}</span><strong>${esc(s.name)}</strong>
+    <span class="shop-icon">${bizIcon(s.business)}</span><strong>${esc(s.name)}</strong>
     <small>${esc(s.kind?.[S.lang] ?? s.kind?.en ?? '')}</small>
     <span class="shop-state">${s.current ? `${icon('check')}<span>${esc(t('shopOpenNow'))}</span>` : icon('arrow')}</span></button>`).join('');
   if (!$('#shops-dialog').open) $('#shops-dialog').showModal();

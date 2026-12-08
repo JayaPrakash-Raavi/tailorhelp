@@ -15,7 +15,7 @@ before(async () => {
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      seen.push({ url: req.url, image: body.contents?.[0]?.parts?.[1]?.inline_data ?? null, prompt: body.contents?.[0]?.parts?.[0]?.text ?? '' });
+      seen.push({ url: req.url, key: req.headers['x-goog-api-key'], image: body.contents?.[0]?.parts?.[1]?.inline_data ?? null, prompt: body.contents?.[0]?.parts?.[0]?.text ?? '' });
       const r = replies.length > 1 ? replies.shift() : replies[0];
       res.writeHead(r.status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(r.body));
@@ -56,6 +56,8 @@ test('the photo goes with the asking words, and the rows come back checked', asy
   ])];
   seen.length = 0;
   const rows = await readPriceList(Buffer.from('photo-bytes'), 'image/png');
+  assert.equal(seen[0].key, 'k'); // in a header
+  assert.doesNotMatch(seen[0].url, /key=/); // never in the address
   assert.equal(seen[0].image.mime_type, 'image/png');
   assert.equal(seen[0].image.data, Buffer.from('photo-bytes').toString('base64'));
   assert.match(seen[0].prompt, /price list/);
