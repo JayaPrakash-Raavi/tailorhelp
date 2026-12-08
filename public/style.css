@@ -1271,3 +1271,8 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 }
 /* On a phone the sidebar is the tab bar along the bottom: the account is under More and in Settings */
 @media (max-width: 1099px) { .side-account { display: none; } }
+
+/* While the shop shows the sample data: a quiet line on Home with the way to start for real */
+.sample-note { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--wine); border-radius: var(--r-surface, 12px); background: var(--surface); }
+.sample-note[hidden] { display: none; }
+.sample-note p { margin: 0; color: var(--ink); font-weight: 600; }

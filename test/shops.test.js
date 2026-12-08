@@ -387,6 +387,10 @@ test('Five wrong PINs lock sign-in for that number for a while', async () => {
     assert.equal(locked.status, 429);
     assert.equal(locked.json.error, 'signin_locked');
     assert.ok(locked.json.seconds > 0);
+    // Someone else on the same network (one Wi-Fi, one address) is not locked out by it
+    const neighbour = app.visitor();
+    assert.equal((await neighbour.post('/api/signup', { phone: '9876500022', pin: '1357', shopName: 'Next Door Kirana', business: 'kirana' })).status, 200);
+    assert.equal((await app.visitor().post('/api/signin', { phone: '9876500022', pin: '1357' })).status, 200);
     // The owner, already signed in, is not put out by it
     const st = (await owner.get('/api/state')).json;
     assert.equal(st.business.key, 'mechanic');

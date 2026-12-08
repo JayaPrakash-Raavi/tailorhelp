@@ -78,6 +78,11 @@
               <p class="split" id="home-split"></p>
             </div>
           </div>
+          <!-- While the shop still shows the sample data: say so, and offer the way to start for real -->
+          <div class="sample-note" id="sample-note" hidden>
+            <p data-t="sampleNote"></p>
+            <button type="button" class="btn small" id="start-fresh-home"><span data-t="startFresh"></span></button>
+          </div>
           <!-- Ask about your shop: questions answered from the shop's own data, right here on Home -->
           <section class="ask-home" aria-labelledby="ask-label">
             <h2 id="ask-label" class="ask-label" data-t="askLabel"></h2>
@@ -315,6 +320,18 @@
                 <button type="submit" class="btn"><span class="ico" data-icon="plus"></span><span data-t="addTailor"></span></button>
               </form>
             </div>
+            <!-- The PIN this owner signs in with (only when owners sign in) -->
+            <div class="setting setting-block" id="signin-pin-row" hidden>
+              <div class="setting-text">
+                <h2 data-t="signinPin"></h2>
+                <p class="muted" id="signin-pin-desc"></p>
+              </div>
+              <form class="inline-form" id="signin-pin-form">
+                <label class="field"><span data-t="currentPin"></span><input id="signin-pin-now" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
+                <label class="field"><span data-t="newSigninPin"></span><input id="signin-pin-next" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></label>
+                <button type="submit" class="btn" data-t="changePin"></button>
+              </form>
+            </div>
             <div class="setting setting-block">
               <div class="setting-text">
                 <h2 data-t="ownerPin"></h2>
@@ -348,8 +365,12 @@
               <div class="setting-text">
                 <h2 data-t="dataTitle"></h2>
                 <p class="muted" data-t="localData"></p>
+                <p class="muted" id="start-fresh-desc" data-t="startFreshDesc" hidden></p>
               </div>
-              <button id="reset" class="btn danger" type="button"><span class="ico" data-icon="reset"></span><span id="reset-label" data-t="reset"></span></button>
+              <div class="setting-actions">
+                <button id="start-fresh" class="btn primary" type="button" hidden><span id="start-fresh-label" data-t="startFresh"></span></button>
+                <button id="reset" class="btn danger" type="button"><span class="ico" data-icon="reset"></span><span id="reset-label" data-t="reset"></span></button>
+              </div>
             </div>
           </div>
         </section>

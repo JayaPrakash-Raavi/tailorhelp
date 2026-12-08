@@ -64,6 +64,7 @@ const state = () => ({
   payments: db.listPayments(),
   tailors: db.listTailors(),
   owner: { pinSet: Boolean(db.getSetting('owner_pin')) },
+  sample: db.hasSample(), // the made-up customers and orders are still in the shop
   collectedToday: db.paymentsOn(db.localToday()),
   features: features(),
 });
@@ -1058,6 +1059,8 @@ const routes = {
   },
   'POST /api/agent/reset': async (req) => { await json(req); forgetTalk(talkKey(req)); return { ok: true }; },
   'POST /api/reset': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
+  // Start for real: the sample customers, orders and money go, the price list stays
+  'POST /api/start-fresh': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
   'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
   // A photographed price list: the photo goes to the reader, and the rows come back for the owner to
@@ -1190,6 +1193,11 @@ const open = {
     const { owner, token } = accounts.signIn({ phone: body.phone, pin: body.pin }, callerOf(req));
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business } };
+  },
+  'POST /api/account/pin': async (req) => {
+    signedOwner(req);
+    const body = await json(req);
+    return accounts.changePin(cookieOf(req), { current: body?.current, next: body?.next });
   },
   'POST /api/signout': async (req, url, res) => {
     await json(req);

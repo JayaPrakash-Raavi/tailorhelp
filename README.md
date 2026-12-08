@@ -52,6 +52,20 @@ Without Docker (Node 22.13 or newer, no packages to install):
 npm start
 ```
 
+## A shop owner's first day
+
+1. **Open the link** (Chrome or Edge on a phone or computer). Pick your language at the top, then tap your kind of business, or tap **Say your business** and say it.
+2. **Sign up**: the shop's name, your mobile number and a PIN of 4 to 8 digits. That number and PIN are how you sign in from any phone. Leave **Start with sample customers and orders** ticked to try things out first, or untick it to begin with an empty shop.
+3. **Try it**: on the Counter, tap the microphone and say an order or a sale the way you would tell a helper (*Lakshmi, two blouses, ready Friday, advance 300* / *Ramesh, 2 kg rice, on credit*). Check the card and say *yes*. With no microphone, type the sentence, or tap **Fill by typing**.
+4. **Make it yours**: on the **Price list**, tap any price to change it, or add your own items (or say *add item hair spa 500*). With a Gemini key, **Add from a photo** reads your paper price list.
+5. **Go live**: while the sample data is there, Home says so. Tap **Start using it for real** (twice, to be sure): the sample customers, orders and money go, and your price list stays as you set it. **Settings → Sample data** has the same button.
+6. **Every day**: take orders and sales at the Counter, mark jobs ready on **Orders**, take payments (*Fatima paid 500*), and ask questions (*who owes money?*, *how much came in today?*). Home shows the day at a glance.
+7. **Staff on the same phone**: set an **Owner PIN** in Settings. Price changes, edits, photo removal, backup, restore and reset then ask for it. It is separate from your sign-in PIN.
+8. **More than one business**: **My businesses** adds another (a kirana and a petrol bunk under one number) and moves between them; each keeps its own customers, prices and money.
+9. **Keep it safe**: **Settings → Backup** downloads everything as one file, and **Restore** puts it back. **Settings → Sign-in PIN** changes your PIN and signs out every other phone. **Sign out** is in the sidebar (under More on a phone).
+
+A wrong PIN five times locks that number for ten minutes; others on the same Wi-Fi can still sign in. There is no PIN recovery by SMS yet, so keep the PIN somewhere safe.
+
 ## Try it
 
 Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphone and speak. With no microphone, type the same sentence in the box under it, or open **What can I say?** and tap an example. And for no sentence at all, the **Fill by typing** button beside the microphone (and **New order** on the Orders page) opens the same card blank, to fill in by hand: in a shop that sells over the counter it starts as a walk-in sale, paid in full. Spoken, typed or tapped, it is one card, checked and saved the same way. The examples there are made from the shop's own price list, so a kirana store sees sales of rice and oil, and a mechanic sees services and repairs. The table below is a tailor's.
@@ -99,7 +113,7 @@ On the first visit VyapariHelp asks which language you speak and shows a short w
 - **Orders**: search, and filter by stage or tailor. Tap an order to change its stage with one tap (with Undo), take a payment, edit it, assign a tailor, add photos of the cloth or design (made smaller on the phone before upload), see its history and what was said when it was taken, read it out loud, or call or WhatsApp the customer. Handing over an order that still owes money asks first. An order taken by dictation shows its measurements and notes, and **Bill / Invoice** makes the customer's bill (items and money only, no measurements) to print, copy or send on WhatsApp.
 - **Customers**: search, filter to those who owe, and open a customer to see their orders and latest measurements for each garment.
 - **Price list**: women's garments, menswear (shirt, pant, kurta, pyjama, Nehru jacket, blazer, sherwani) and extra work such as fall, pico and embroidery. Tap a price to change it; orders already taken keep their price.
-- **Settings**: listening engine, theme (light by default, or dark; also switchable from the header), text size, tailors, an owner PIN, backup and restore, Install app, and **Sample data → Reset sample data**, which puts the made-up customers and orders back.
+- **Settings**: listening engine, theme (light by default, or dark; also switchable from the header), text size, tailors, your sign-in PIN, an owner PIN, backup and restore, Install app, and **Sample data**: **Start using it for real** takes the made-up customers and orders out (the price list stays), and **Reset sample data** puts them back.
 
 The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before price changes, order edits, photo removal, backup, restore and reset. Backup downloads one JSON file with all orders, customers, payments and measurements; photo files are not in it.
 
@@ -186,7 +200,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ## Tests
 
 ```bash
-npm test               # 191 tests: the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
+npm test               # 194 tests: an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
 npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three

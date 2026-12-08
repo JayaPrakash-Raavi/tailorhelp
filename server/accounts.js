@@ -66,16 +66,20 @@ function shopFor(o, wanted) {
   return all.find((s) => s.id === Number(wanted)) ?? all.find((s) => s.id === Number(o.last_shop)) ?? all[0] ?? null;
 }
 
-// Wrong PINs are counted per phone number and per caller: five in ten minutes locks sign-in for ten
-// minutes, so a PIN cannot be guessed by trying them all.
-const TRIES = 5;
+// Wrong PINs are counted per phone number and per caller. Five in ten minutes locks that number for ten
+// minutes, so one owner's PIN cannot be guessed by trying them all. A caller (an internet address) gets
+// far more: many people share one (a market's Wi-Fi, a hackathon hall, a phone company's network), and
+// one of them mistyping must not lock out the rest. Asking which numbers already have a shop (sign-up
+// with a taken number) is counted apart from wrong PINs.
+const TRIES = { phone: 5, ip: 30, probe: 20 };
 const WINDOW_MS = 10 * 60 * 1000;
 const wrong = new Map(); // key -> { n, until }
 function guard(keys) {
   const now = Date.now();
   for (const k of keys) {
     const w = wrong.get(k);
-    if (w && w.until > now && w.n >= TRIES) throw fail(429, 'signin_locked', { seconds: Math.ceil((w.until - now) / 1000) });
+    const most = TRIES[k.slice(0, k.indexOf(':'))] ?? TRIES.phone;
+    if (w && w.until > now && w.n >= most) throw fail(429, 'signin_locked', { seconds: Math.ceil((w.until - now) / 1000) });
   }
 }
 function countWrong(keys) {
@@ -105,9 +109,9 @@ export function signUp({ phone, pin, shopName, business, demo = true }, caller =
   const name = cleanName(shopName);
   const fields = [...(goodPhone(p) ? [] : ['phone']), ...(goodPin(pin) ? [] : ['pin']), ...(name.length >= 2 ? [] : ['shopName']), ...(isBusiness(business) ? [] : ['business'])];
   if (fields.length) throw fail(400, 'missing', { fields });
-  guard([`ip:${caller}`]);
+  guard([`probe:${caller}`]);
   if (db().prepare('SELECT id FROM owners WHERE phone = ?').get(p)) {
-    countWrong([`ip:${caller}`]); // asking which numbers have a shop is limited like guessing a PIN
+    countWrong([`probe:${caller}`]); // asking which numbers have a shop is limited too
     throw fail(409, 'phone_taken');
   }
   const { id, shopId } = together(() => {
@@ -182,6 +186,22 @@ export function switchShop(token, shopId) {
   return openShopFor(token, owner, shop.id);
 }
 
+// A new sign-in PIN, for the owner who is signed in and knows the one they have. Wrong tries count as
+// they do at sign-in. Every other place this number is signed in is signed out; this one stays in.
+export function changePin(token, { current, next }) {
+  const owner = ownerFor(token);
+  if (!owner) throw fail(401, 'signin_needed');
+  if (!goodPin(next)) throw fail(400, 'missing', { fields: ['pin'] });
+  const keys = [`phone:${owner.phone}`];
+  guard(keys);
+  const row = db().prepare('SELECT pin_hash FROM owners WHERE id = ?').get(owner.id);
+  if (!goodPin(current) || !pinMatches(current, row.pin_hash)) { countWrong(keys); throw fail(403, 'pin_wrong'); }
+  together(() => {
+    db().prepare('UPDATE owners SET pin_hash = ? WHERE id = ?').run(hashPin(next), owner.id);
+    db().prepare('DELETE FROM sessions WHERE owner_id = ? AND token_hash <> ?').run(owner.id, tokenHash(token));
+  });
+  return { ok: true };
+}
 export const signOut = (token) => { if (token) db().prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token)); };
 export const ownerCount = () => db().prepare('SELECT COUNT(*) AS n FROM owners').get().n;
 export const SESSION_SECONDS = SESSION_DAYS * 86400;

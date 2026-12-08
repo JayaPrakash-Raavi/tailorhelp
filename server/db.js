@@ -223,6 +223,7 @@ export function seed() {
       db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
         .run(ids[7], 'shirt', 'in', JSON.stringify({ chest: 40, waist: 36, length: 29, shoulder: 18, sleeve: 24, neck: 15.5 }), 1, shift(today, -60));
     }
+    setSetting('sample', '1'); // what is in the shop now is made up, until the owner starts fresh
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -274,6 +275,22 @@ export const addPhoto = (orderId, file, day) => Number(db.prepare('INSERT INTO p
 export const getPhoto = (id) => db.prepare('SELECT id, order_id AS orderId, file FROM photos WHERE id = ?').get(id);
 export const deletePhoto = (id) => db.prepare('DELETE FROM photos WHERE id = ?').run(id);
 
+// Starting for real: the made-up customers, orders, money, measurements, staff and photos go; the
+// price list stays as the owner has it (prices changed, items added), and so does the owner PIN.
+export function clearSample() {
+  tx(() => {
+    db.exec('DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM measurements; DELETE FROM customers; DELETE FROM tailors; DELETE FROM history;');
+    setSetting('sample', '0');
+  });
+  for (const f of readdirSync(photoDir())) rmSync(path.join(photoDir(), f), { force: true });
+}
+// Whether the shop still holds the sample data. A shop filled before this was noted is known by the
+// sample customers' made-up numbers.
+export function hasSample() {
+  const noted = getSetting('sample');
+  if (noted !== null) return noted === '1';
+  return Boolean(db.prepare("SELECT 1 FROM customers WHERE phone = '9876500001' LIMIT 1").get());
+}
 export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
 export const setSetting = (key, value) => (value === null
   ? db.prepare('DELETE FROM settings WHERE key = ?').run(key)

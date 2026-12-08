@@ -613,6 +613,7 @@ function renderToday() {
 
 // Home: the way in to the counter, today's money, the day's work as counts, who owes, and what just happened.
 function renderHome() {
+  $('#sample-note').hidden = !S.data?.sample;
   $('#home-money').textContent = t('moneyCollected', { amount: num(moneyToday()) });
   $('#home-split').textContent = moneySplit();
   const tiles = [['late', 'late'], ['dueToday', 'dueToday'], ['ready', 'readyCollect'], ['tomorrow', 'tomorrow']];
@@ -3222,6 +3223,13 @@ function renderSettings() {
     $('#shop-title').textContent = shop.name;
     $('#shop-desc').textContent = t('signedInAs', { business: S.data.business?.name?.[S.lang] ?? '', phone: fmtPhone(shop.phone) });
   }
+  // The PIN the owner signs in with, changed here (only when owners sign in)
+  $('#signin-pin-row').hidden = !shop;
+  if (shop) $('#signin-pin-desc').textContent = t('signinPinDesc', { phone: fmtPhone(shop.phone) });
+  // While the sample data is in the shop, the way to start for real sits beside "reset"
+  const sample = Boolean(S.data?.sample);
+  $('#start-fresh').hidden = !sample;
+  $('#start-fresh-desc').hidden = !sample;
   const pinSet = Boolean(S.data?.owner?.pinSet);
   $('#pin-save').textContent = t(pinSet ? 'changePin' : 'setPin');
   $('#pin-remove').hidden = !pinSet;
@@ -3812,6 +3820,37 @@ function wire() {
     renderAll();
     renderDraft();
     toast(t('resetDone'));
+  });
+
+  // Start for real: the sample customers, orders and money go, the price list stays. Asked twice, like reset.
+  for (const id of ['#start-fresh', '#start-fresh-home']) {
+    $(id).addEventListener('click', async () => {
+      const btn = $(id);
+      if (!confirmed(btn, btn.querySelector('span'), 'startFreshConfirm', 'startFresh')) return;
+      btn.disabled = true;
+      try { S.data = await api('/api/start-fresh', {}); } catch (e) { toast(problemText(e)); return; } finally { btn.disabled = false; }
+      S.draft = null;
+      forgetShop();
+      renderAll();
+      renderDraft();
+      toast(t('startFreshDone'));
+    });
+  }
+
+  // A new sign-in PIN: the one in use first, then the new one
+  $('#signin-pin-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const now = $('#signin-pin-now');
+    const next = $('#signin-pin-next');
+    try {
+      await api('/api/account/pin', { current: now.value, next: next.value });
+      now.value = ''; next.value = '';
+      toast(t('signinPinDone'));
+    } catch (err) {
+      const code = err?.body?.error;
+      toast(code === 'pin_wrong' ? t('pinWrongNow') : code === 'signin_locked' ? t('err_pin_locked', { seconds: err.body.seconds ?? '' }) : problemText(err));
+      (code === 'pin_wrong' ? now : next).focus();
+    }
   });
 
   // The bottom tab bar on a phone grows when a label takes two lines; Save sits just above it.
