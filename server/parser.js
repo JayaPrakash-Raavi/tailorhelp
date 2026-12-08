@@ -28,6 +28,9 @@ const NAV_GLUE = new Set(['page', 'screen', 'the', 'me', 'my', 'list', 'all', 't
 const ORDER_VERB = new Set(ORDER_VERBS.map(normalize));
 // Words that mark the customer's name: "for Sarita", "named Sarita", "Sarita ke liye", "Sarita kosam", "சரிதாவுக்காக".
 const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు', 'ಹೆಸರು', 'hesaru'].map(normalize));
+// The word "name" itself says outright what follows, so it wins over a looser cue: in "new customer
+// details enter చెయ్. ఆ పేరు Ravi" the name is Ravi, not the word after "customer".
+const NAME_CUE_STRONG = new Set(['name', 'named', 'naam', 'peru', 'nam', 'नाम', 'పేరు', 'ಹೆಸರು', 'hesaru', 'பெயர்', 'peyar'].map(normalize));
 const NAME_CUE_AFTER = seqs(['ke liye', 'ki liye', 'के लिए', 'kosam', 'kosame', 'కోసం', 'க்காக', 'kaaga', 'ku', 'ki', 'కి', 'కు', 'ಗಾಗಿ', 'ಗೆ']);
 const NEW_WORDS = new Set(['new', 'naya', 'nayi', 'नया', 'नई', 'नयी', 'కొత్త', 'kotha', 'kottha', 'புது', 'புதிய', 'pudhu', 'puthu', 'ಹೊಸ', 'hosa'].map(normalize));
 // Cloth a customer hands in. Not on the price list (a saree's work is fall, pico, ...), so its count is not money.
@@ -667,7 +670,11 @@ export function parse(raw, context) {
     draft.intent = 'new_order';
     draft.items = items.map(({ at, said, ...rest }) => rest);
     if (!items.length && !repeat) draft.missing.push('items');
-    draft.dueDate = dueDate;
+    // "this week", "ఈ వారంలో", "इस हफ्ते तक", with no day said: ready by the end of the week (Saturday;
+    // asked on a Saturday it is that day). The card shows the date, so it is easy to change.
+    const weekHit = !dueDate && hits('periodWeek').find((h) => !used.has(h.i));
+    if (weekHit) mark(used, weekHit);
+    draft.dueDate = dueDate ?? (weekHit ? addDays(today, (6 - new Date(`${today}T00:00:00Z`).getUTCDay() + 7) % 7) : null);
     if (repeat) draft.repeat = true;
     if (itemStarts.size || repeat) {
       if (price.discount !== null) draft.discount = price.discount;
@@ -683,7 +690,8 @@ export function parse(raw, context) {
       // Fillers and respect words ("umm", "new customer", "Mrs", "అంటే") are skipped, not taken for the name.
       const free = (t, i) => !keywordTokens.has(i) && !isNum(t) && !isPhone(t) && !used.has(i) && !FILLERS.has(t) && !NOT_A_NAME.has(t);
       // A name said with a cue wins over the first free word: "order for Sarita", "Sarita ke liye", "Sarita kosam".
-      const cued = tokens.findIndex((t, i) => free(t, i) && (NAME_CUE_BEFORE.has(tokens[i - 1]) || seqAt(tokens, i + 1, NAME_CUE_AFTER) > 0));
+      const strong = tokens.findIndex((t, i) => free(t, i) && NAME_CUE_STRONG.has(tokens[i - 1]));
+      const cued = strong >= 0 ? strong : tokens.findIndex((t, i) => free(t, i) && (NAME_CUE_BEFORE.has(tokens[i - 1]) || seqAt(tokens, i + 1, NAME_CUE_AFTER) > 0));
       const first = cued >= 0 ? cued : tokens.findIndex(free);
       const before = cued >= 0 ? 0 : tokens.slice(0, Math.max(first, 0)).filter((t) => !FILLERS.has(t)).length;
       const name = first >= 0 ? bareName(tokens[first]) : '';

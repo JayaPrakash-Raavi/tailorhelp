@@ -117,7 +117,8 @@ export const KEYWORDS = {
 
   // The Ask panel's questions
   periodWeek: ['this week', 'week', 'is hafte', 'iss hafte', 'is hafta', 'hafte', 'इस हफ्ते', 'इस हफ़्ते', 'हफ्ते', 'हफ़्ते',
-    'ee vaaram', 'ee varam', 'ఈ వారం', 'intha vaaram', 'indha vaaram', 'இந்த வாரம'],
+    'ee vaaram', 'ee varam', 'ఈ వారం', 'ఈ వారంలో', 'ఆ వారం', 'ఆ వారంలో', 'వారంలో', 'ee vaaram lo', 'is hafte tak', 'इस हफ्ते तक', 'इस हफ़्ते तक',
+    'end of the week', 'end of this week', 'by the weekend', 'intha vaaram', 'indha vaaram', 'இந்த வாரம', 'இந்த வாரத்துக்குள்', 'ಈ ವಾರ', 'ಈ ವಾರದಲ್ಲಿ'],
   periodMonth: ['this month', 'month', 'is mahine', 'iss mahine', 'mahine', 'is mahina', 'इस महीने', 'महीने', 'ee nela', 'ఈ నెల',
     'intha maasam', 'indha maasam', 'இந்த மாசம', 'இந்த மாதம'],
   periodYesterday: ['yesterday', 'ninna', 'nethu', 'nettu', 'నిన్న', 'நேத்து', 'நேற்று'],
@@ -178,6 +179,8 @@ export const ORDER_VERBS = ['take', 'book', 'write', 'create', 'make', 'add', 's
   'ezhuthu', 'ezhudhu', 'edu', 'எழுது', 'எழுதுங்க', 'எடு', 'எடுங்க'];
 
 export const NAME_FILLERS = ['umm', 'um', 'uh', 'hmm', 'ok', 'okay', 'so', 'please', 'i', 'new', 'customer', 'naya', 'nayi',
+  // words about filling in the form, never a name: "new customer details enter చెయ్"
+  'details', 'detail', 'enter', 'entry', 'info', 'information', 'data', 'chey', 'cheyi', 'చెయ్', 'చేయ్', 'చేయి', 'చేయండి', 'ఆ', 'ఈ',
   'mrs', 'mr', 'ms', 'miss', 'madam', 'mam', 'maam', 'sir', 'akka', 'amma', 'didi', 'behen', 'bhabhi', 'aunty', 'anna',
   'garu', 'gaaru', 'ji', 'for', 'kotha', 'kottha', 'pudhu', 'puthu', 'matlab', 'yani', 'ante', 'athavathu', 'the', 'a',
   'मतलब', 'यानी', 'नया', 'नई', 'नयी', 'ग्राहक', 'जी', 'दीदी', 'बहन', 'मैडम',

@@ -944,6 +944,20 @@ test('amend works on an edit card too, and keeps its order number', () => {
   assert.equal(amend('trial Wednesday', edit, tctx).draft.trialDate, '2026-12-02');
 });
 
+test('"name" says the name outright, and "this week" is ready by the end of the week', () => {
+  // As Sarvam wrote it: "new customer details enter చెయ్. That name Ravi Shankar ..."
+  const d = p('కొత్త customer details enter చెయ్. ఆ పేరు Ravi Shankar, mobile number 9000000001. ఆ రెండు pant-లు ఇచ్చాడు. ఆ వారంలో కావాలంట.');
+  assert.deepEqual(d.newCustomer, { name: 'Ravi Shankar', phone: '9000000001' }); // never "Details"
+  assert.deepEqual(d.items.map((i) => [i.key, i.qty]), [['pant', 2]]);
+  const sat = (day) => { const t = new Date(`${day}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + ((6 - t.getUTCDay() + 7) % 7)); return t.toISOString().slice(0, 10); };
+  assert.equal(d.dueDate, sat(ctx.today));
+  for (const text of ['Sarita 2 blouses ee vaaram lo', 'सीमा दो ब्लाउज इस हफ्ते तक', 'Ravi 2 shirts by end of the week']) assert.equal(p(text).dueDate, sat(ctx.today), text);
+  assert.equal(p('new customer details: name Ravi Kumar phone 9000011111, 2 shirts').newCustomer.name, 'Ravi Kumar');
+  // A day said outright still wins, and a question about the week stays a question
+  assert.notEqual(p('Lakshmi 2 blouses next week').dueDate, sat(ctx.today));
+  assert.equal(p('how much came in this week').intent, 'question');
+});
+
 test('a count of sarees is never the next item\'s count', () => {
   const d = p('Kavya 3 blouses, 2 saree, chudidar by 15th');
   assert.deepEqual(d.items.map((i) => [i.key, i.qty]), [['blouse', 3], ['churidar', 1]]);
