@@ -1,6 +1,7 @@
 // The door of the app: choose your kind of business (by tapping it or saying it), open a shop with a
 // mobile number and a PIN, or sign in to the one you have. In Telugu, Hindi, Tamil, Kannada and English.
 import { LANGS } from './i18n.js';
+import { bizIcon } from './biz-icons.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -140,7 +141,7 @@ function render() {
   $$('[data-w]').forEach((el) => { el.textContent = w(el.dataset.w); });
   // Two plain lists, by how the shop works; each business shows what its price list starts with
   const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-  const row = (b) => `<button type="button" class="w-card" data-business="${esc(b.key)}"><strong>${esc(b.name[lang])}</strong>
+  const row = (b) => `<button type="button" class="w-card" data-business="${esc(b.key)}"><span class="w-icon">${bizIcon(b.key)}</span><strong>${esc(b.name[lang])}</strong>
     <small>${(b.sample?.[lang] ?? []).map((x) => `<span>${esc(x.name)} <b>${money(x.price)}${x.unit ? `/${esc(x.unit)}` : ''}</b></span>`).join('')}</small></button>`;
   $('#grid').innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
     const list = businesses.filter((b) => b.flow === flow);
@@ -159,7 +160,7 @@ function render() {
     // The owner's other businesses, one tap away
     const others = (me.shops ?? []).filter((s) => !s.current);
     $('#continue-shops').hidden = !others.length;
-    $('#continue-shops').innerHTML = others.map((s) => `<button type="button" class="btn" data-open-shop="${s.id}">${esc(s.name)}</button>`).join('');
+    $('#continue-shops').innerHTML = others.map((s) => `<button type="button" class="btn w-shop-btn" data-open-shop="${s.id}">${bizIcon(s.business)}${esc(s.name)}</button>`).join('');
   }
   if (chosen) fillSignup();
 }
@@ -167,7 +168,7 @@ function render() {
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : ''; };
 function fillSignup() {
   const adding = Boolean(me?.shop); // signed in: the number and PIN are known, only the new shop's name is asked
-  $('#signup-title').textContent = w(adding ? 'addTitle' : 'signupTitle', { business: chosen.name[lang] });
+  $('#signup-title').innerHTML = `<span class="w-icon">${bizIcon(chosen.key)}</span><span>${esc(w(adding ? 'addTitle' : 'signupTitle', { business: chosen.name[lang] }))}</span>`;
   $('#signup-line').textContent = adding ? `${chosen.line[lang]} ${w('addNote', { phone: fmtPhone(me.phone) })}` : chosen.line[lang];
   const f = $('#signup-form').elements;
   for (const el of [f.phone, f.pin]) { el.closest('label').hidden = adding; el.disabled = adding; }
