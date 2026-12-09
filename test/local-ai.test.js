@@ -192,7 +192,7 @@ test('the counter answers a question the rules could not place, and says how it 
 });
 
 test('over the counter: no name is no gap for the model, and its rewrite is read like the sentence', async () => {
-  const PORT = 3440 + Math.floor(Math.random() * 40);
+  const PORT = 3592;
   const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-ai-sale-'));
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {

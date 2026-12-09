@@ -8,6 +8,8 @@ One mobile number can run several businesses (a kirana store and a petrol bunk, 
 
 Every shop does work the ready-made price list does not have. **Add your own item**, at the top of the Price list, takes a name and a price; or say it at the Counter ("Add item hair spa 500", in any of the five languages) and answer "yes". From then on the item is heard, sold and billed like any other, its price is changed the same way, and its price is the owner's to change. Any item, ready-made or own, can be taken off the list: press and hold it (or tap **Select**), tick more or **Select all**, then **Delete**. Old orders keep their lines, and removed items wait under **Removed items** to be put back. Own items belong to that one business, and with an owner PIN set only the owner can add or remove them. With a Gemini key set, **Add from a photo** beside the form reads a photographed price list — even handwritten, in any of the five languages — into a sheet of items and prices for the owner to check, correct and tick before anything is saved: a new item is added in the language it was written in (and named in all five), and an item already on the list becomes a price change, shown with its price today.
 
+**Two readers for long sentences.** Short commands (*Lakshmi paid 500*) are read by the built-in rules alone: instant and free. With a Gemini key (or a local Ollama), a sentence of about eight words or more is also read by the model, straight into the card's fields, chosen only from the shop's own price list; the server checks every field it returns (real items, a 10-digit phone, a real date, whole rupees). What the rules left empty is filled in. Where the two readings differ, the card keeps one and shows the other in an **Also heard** box at the top (*Ready on: Sat, 12 Dec — Use this*), so a wrong guess is never presented as certain: one tap swaps them, and a second tap swaps back. A reading costs about ₹0.03, and a failed or slow model simply leaves the rules' card as it is.
+
 ## The Assistant
 
 The **Assistant** page is a conversation, not one sentence at a time. Tap **Start talking** and speak; she answers aloud in the language you spoke and listens again, until you say "stop". It runs on Sarvam end to end: speech-to-text, the chat model that thinks (`sarvam-105b-conversations`), and a woman's voice for each of the five languages.
@@ -200,7 +202,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ## Tests
 
 ```bash
-npm test               # 194 tests: an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
+npm test               # 203 tests: an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
 npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three
@@ -224,6 +226,7 @@ server/
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
   voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in five languages
   ai-refiner.js  optional clean-up of a long dictation by a model (Gemini / Sarvam / Ollama); the rules are the fallback
+  second-read.js a long sentence read by the model straight into the card, checked, and merged with the rules' reading
   text.js        normalising, number words, transliteration, keyword and date matching
   lexicon.js     the words it listens for, in five languages
   local-ai.js    optional local Whisper and Ollama

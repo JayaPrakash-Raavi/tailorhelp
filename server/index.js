@@ -9,7 +9,8 @@ import * as parser from './parser.js';
 import { parseVoiceBill } from './voice-bill.js';
 import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
-import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider } from './local-ai.js';
+import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard } from './local-ai.js';
+import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS } from './second-read.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 import * as accounts from './accounts.js';
@@ -292,9 +293,27 @@ async function understand(body) {
   // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
   // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
   // is kept only when it fills more of the card, so the model can never make a good card worse.
+  // A long order sentence is read a second time by the model, straight into the card, and the two readings
+  // are merged (second-read.js): what the rules left empty is filled, and where they disagree the card
+  // shows the other reading beside the field. A short command stays with the rules alone.
+  let readTwice = false;
+  if (localAiSet() && wordCount(heard) >= LONG_WORDS && ['new_order', 'unknown'].includes(draft.intent)) {
+    const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key }));
+    const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today }) : null;
+    if (model?.kind === 'order') {
+      // A name is matched the way the rules match one: said with something the shop sells
+      const anchor = ctx.services.find((x) => /^[a-z]+$/.test(x.key))?.key ?? '';
+      const whoIs = (name) => {
+        const d = parser.parse(`${name} ${anchor}`, ctx);
+        return d.customer ? { customer: d.customer } : d.candidates?.length ? { candidates: d.candidates } : { newCustomer: { name, phone: '' } };
+      };
+      draft = { ...mergeCards(draft, model, whoIs), text: text.trim() };
+      readTwice = true;
+    }
+  }
   // Over the counter no name is needed (the walk-in customer), so that alone is no gap for the model to fill.
   const sale = business.flow === 'sale';
-  if (gaps(draft, sale) > 0 && localAiSet()) {
+  if (!readTwice && gaps(draft, sale) > 0 && localAiSet()) {
     const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
     const second = plain ? parser.parse(shopWords(plain, business, ctx.customers).said, ctx) : null;
@@ -315,8 +334,18 @@ async function understand(body) {
 // grouped by dress, any measurement name, and style notes. It is used for a sentence that is
 // an order with such details, or measurements the rules could not place on one garment and person.
 // A short "Meena blouse chest 34 waist 30" stays a plain measurement card.
+// Words that say measurements are being given: the body parts, and "naap" / "measurements" itself.
+// Without one, a long sentence is an ordinary order ("Lakshmi wants two blouses stitched, she will
+// collect them Friday evening"), not a dictation to be broken into notes like "Wants" and "Evening".
+const MEASURE_SAID = prepare([...MEASURE_FIELDS.flatMap((f) => KEYWORDS[f] ?? []), ...(KEYWORDS.measureWord ?? []),
+  'length', 'neck', 'hand', 'hands', 'armhole', 'seat', 'round', 'cuff', 'collar', 'yoke', 'top', 'kameez', 'inch', 'inches', 'cm',
+  'పొడవు', 'చేతులు', 'మెడ', 'కొలతలు', 'లంబాయి', 'लंबाई', 'बाजू', 'गला', 'நீளம்', 'கை', 'கழுத்து', 'ಉದ್ದ', 'ತೋಳು', 'ಕುತ್ತಿಗೆ']);
+const saysMeasures = (text) => findKw(tokenize(text), MEASURE_SAID).length > 0;
+
 async function dictation(text, rules, ctx) {
   if (!['new_order', 'measurement', 'unknown'].includes(rules.intent)) return null;
+  // Numbers read out with no names ("blouse 4, 5, 34") are a dictation too, without a body part said
+  if (rules.intent !== 'measurement' && !saysMeasures(text) && !/\d+\s*,\s*\d+\s*,\s*\d+/.test(text)) return null;
   let bill = parseVoiceBill(text, ctx);
   const sizes = bill.fields.filter((f) => !f.isNote && f.value);
   const grouped = bill.fields.some((f) => f.category);

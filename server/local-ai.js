@@ -57,6 +57,12 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 
   }
 }
 
+// A long sentence read straight into the order card's fields (see second-read.js, which writes the
+// prompt and checks every field of the reply). The JSON text, or null when there is no model or it fails.
+export async function readCard(prompt) {
+  return generate(prompt, { json: true, maxTokens: 400, timeout: 12000 });
+}
+
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn' };
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });

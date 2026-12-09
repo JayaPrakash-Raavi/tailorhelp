@@ -1688,9 +1688,45 @@ function detailsField(d) {
   </div>`;
 }
 
+// Where the two readings of a long sentence differ (the rules' and the model's, see second-read.js), the
+// other reading sits at the top of the card, one tap from being used; tapping swaps them, so it can go back.
+function doubtsHtml(d) {
+  const x = d.doubts ?? {};
+  const rows = [
+    x.name && [t('name'), x.name.name, 'name'],
+    x.items?.items?.length && [t('items'), itemsText({ items: x.items.items }), 'items'],
+    x.dueDate && [t('readyOn'), fmtDate(x.dueDate.dueDate), 'dueDate'],
+    x.advance && [t('advance'), `₹${num(x.advance.advance)}`, 'advance'],
+  ].filter(Boolean);
+  if (!rows.length) return '';
+  return `<div class="also-heard"><h3>${esc(t('alsoHeard'))}</h3>${rows.map(([label, value, field]) => `<p><span class="muted">${esc(label)}:</span> <strong>${esc(value)}</strong>
+    <button type="button" class="link-btn" data-action="use-doubt" data-field="${field}">${esc(t('useThis'))}</button></p>`).join('')}</div>`;
+}
+function useDoubt(field) {
+  const d = S.draft;
+  const other = d.doubts?.[field];
+  if (!other) return;
+  if (field === 'name') {
+    const was = d.customer?.name ?? d.newCustomer?.name ?? '';
+    const saved = S.data.customers.find((c) => c.name === other.name);
+    const phone = d.newCustomer?.phone ?? '';
+    if (saved) { d.customer = { id: saved.id, name: saved.name }; delete d.newCustomer; } else { d.customer = null; d.newCustomer = { name: other.name, phone }; }
+    d.candidates = [];
+    d.doubts.name = { name: was };
+  } else if (field === 'items') {
+    const was = d.items;
+    d.items = other.items.map((i) => ({ ...i }));
+    d.doubts.items = { items: was };
+  } else {
+    const was = d[field];
+    d[field] = other[field];
+    if (was === null || was === undefined || was === '') delete d.doubts[field]; else d.doubts[field] = { [field]: was };
+  }
+}
+
 function bodyFor(d) {
   if (d.intent === 'new_order') {
-    return `${repeatNote(d)}${customerField()}${itemsField()}
+    return `${repeatNote(d)}${doubtsHtml(d)}${customerField()}${itemsField()}
       <div class="grid-2">
         ${dueField(d)}
         ${fieldWrap(t('advance'), `<input data-k="advance" type="number" min="0" inputmode="numeric" value="${esc(d.advance)}">`)}
@@ -3789,6 +3825,7 @@ function wire() {
     if (!S.draft) return;
     const full = paidInFull(S.draft);
     readDraft();
+    if (action === 'use-doubt') useDoubt(btn.dataset.field);
     if (action === 'add-item') S.draft.items.push({ serviceId: liveServices()[0].id, qty: 1 });
     if (action === 'add-discount') S.draft.showDiscount = true;
     if (action === 'add-trial') S.draft.showTrial = true;

@@ -1276,3 +1276,9 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .sample-note { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--wine); border-radius: var(--r-surface, 12px); background: var(--surface); }
 .sample-note[hidden] { display: none; }
 .sample-note p { margin: 0; color: var(--ink); font-weight: 600; }
+
+/* The other reading of a long sentence, at the top of the card, one tap from being used */
+.also-heard { margin: 0 0 14px; padding: 10px 14px; border: 1px dashed var(--wine-ink); border-radius: var(--r-ctl, 10px); background: var(--wine-soft); }
+.also-heard h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--wine-ink); }
+.also-heard p { margin: 2px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.also-heard .link-btn { margin-inline-start: auto; font-weight: 700; color: var(--wine-ink); }

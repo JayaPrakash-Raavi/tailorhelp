@@ -1,0 +1,146 @@
+// A second reader for long sentences. The counter's rules are quick and exact with short commands, but
+// natural speech ("new customer details enter చెయ్. ఆ పేరు Ravi Shankar ... ఆ వారంలో కావాలంట")
+// can trip them up while the card still looks complete. So a long order sentence is also read by the
+// model (Gemini, or a local Ollama), straight into the card's fields, and the two readings are merged:
+//   - what the rules left empty is filled from the model;
+//   - where they disagree, the card keeps one reading and shows the other beside it as "also heard",
+//     one tap from being used, so a wrong guess is never presented as certain.
+// Everything the model says is checked here: items only from the shop's own price list, a phone of
+// ten digits, a real date from today on, whole rupees. Anything else is dropped.
+
+import { canon, similarity, addDays } from './text.js';
+
+export const LONG_WORDS = 8; // a sentence this long or longer is read twice
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const realDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+// What the model is shown of the shop: each item's number, its name in English and in the shop's
+// language, and how it is sold.
+export function priceLines(services, lang) {
+  const local = { te: 'name_te', hi: 'name_hi', ta: 'name_ta', kn: 'name_kn' }[lang];
+  return services.map((s) => [s.id, s.name_en, local && s[local] && s[local] !== s.name_en ? s[local] : ''].filter(Boolean).join('|')).join('\n');
+}
+
+export function cardPrompt(text, { services, lang, today, business }) {
+  const day = WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()];
+  return `You read one sentence said at the counter of a small Indian shop (${business}). It can mix Telugu, Hindi, Tamil, Kannada and English, and speech recognition wrote it down, so words may be misspelt or split.
+Today is ${day}, ${today}.
+The shop's price list, one item a line (id|name|name in the shop's language):
+${priceLines(services, lang)}
+
+Sentence: ${JSON.stringify(String(text).slice(0, 1200))}
+
+Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1}],"ready":"","advance":0}
+- kind: "order" when something is ordered, bought, or handed in for work; "payment" when money is paid against what is owed; "other" for anything else (a question, a status, a greeting).
+- name: the customer's name as said, in the script it was said in, without titles (Mr, Mrs, garu, ji, akka, amma) and never words like customer, details, enter, new, order, name. "" if no name was said.
+- phone: the 10-digit mobile number if one was said, else "".
+- items: only ids from the price list above, each with the quantity said (1 if none; decimals allowed for kg or litre). Never add an item that was not said. Cloth handed in (a saree, cloth) is not an item unless work on it is said.
+- ready: the date the work is wanted by, as YYYY-MM-DD, worked out from today: "Friday" is the coming Friday, "tomorrow" is today + 1, "this week" or "within the week" is the coming Saturday. "" if no time was said.
+- advance: rupees paid now with the order, as a whole number; 0 if none.`;
+}
+
+// The model's reply, checked against the shop: anything that is not a real item, phone, date or sum is dropped.
+export function cleanCard(reply, { services, today }) {
+  let j = reply;
+  if (typeof j === 'string') { try { j = JSON.parse(j.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return null; } }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+  const kind = ['order', 'payment', 'other'].includes(j.kind) ? j.kind : 'other';
+  const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  const name = str(j.name, 60).replace(/^(mr|mrs|ms|miss|sri|smt)\.?\s+/i, '');
+  const digits = str(j.phone, 20).replace(/\D/g, '').slice(-10);
+  const byId = new Map(services.map((s) => [Number(s.id), s]));
+  const merged = new Map();
+  for (const it of Array.isArray(j.items) ? j.items.slice(0, 30) : []) {
+    const s = byId.get(Number(it?.id));
+    const qty = Math.round(Number(it?.qty ?? 1) * 1000) / 1000;
+    if (!s || !(qty > 0) || qty > 999) continue;
+    merged.set(s.id, (merged.get(s.id) ?? 0) + qty);
+  }
+  const items = [...merged].map(([id, qty]) => { const s = byId.get(id); return { serviceId: s.id, key: s.key, kind: s.kind, price: s.price, qty }; });
+  const ready = realDate(j.ready) && j.ready >= today && j.ready <= addDays(today, 366) ? j.ready : null;
+  const advance = Math.round(Number(j.advance));
+  return { kind, name: name.replace(/[\s.'-]/g, '').length >= 2 ? name : '', phone: /^[6-9]\d{9}$/.test(digits) ? digits : '', items, ready, advance: advance > 0 && advance < 1e7 ? advance : null };
+}
+
+const sameItems = (a = [], b = []) => {
+  const key = (list) => list.map((i) => `${i.serviceId}x${Number(i.qty)}`).sort().join(',');
+  return key(a) === key(b);
+};
+const sameName = (a, b) => {
+  const x = canon(a); const y = canon(b);
+  return Boolean(x && y) && (x === y || similarity(x, y) >= 0.85);
+};
+// Whether the rules' guess could be someone's name: a word in another script may be; an English one
+// only if it was written with a capital, as speech recognition writes names.
+function mayBeName(guess, said) {
+  const first = String(guess).trim().split(/\s+/)[0];
+  if (!/^[a-z.'-]+$/i.test(first)) return true;
+  const words = String(said ?? '').split(/[^A-Za-z.'-]+/);
+  return words.some((w) => w.toLowerCase() === first.toLowerCase() && /^[A-Z]/.test(w));
+}
+const nameOf = (d) => d.customer?.name ?? d.newCustomer?.name ?? '';
+
+// The two readings made into one card. `whoIs(name)` matches a name against the shop's customers the
+// way the rules do: { customer } for a saved one, { candidates } when several match, { newCustomer } otherwise.
+export function mergeCards(rules, model, whoIs) {
+  if (!model || model.kind !== 'order') return rules;
+  if (!['new_order', 'unknown'].includes(rules.intent)) return rules;
+  const out = { ...rules, intent: 'new_order', items: [...(rules.intent === 'new_order' ? rules.items ?? [] : [])] };
+  if (rules.intent === 'unknown') { out.customer = null; out.candidates = []; delete out.newCustomer; out.dueDate = null; out.advance = null; delete out.question; }
+  const doubts = {};
+  const filled = [];
+
+  // Who: the rules guessing a new name from loose words is the weak spot, so a different name the model
+  // heard is used, with the rules' guess kept beside it; a saved customer the rules found stays.
+  if (model.name) {
+    const heard = whoIs(model.name);
+    const current = nameOf(out);
+    if (!out.customer && !out.candidates?.length && !out.newCustomer?.name) {
+      Object.assign(out, heard); filled.push('customer');
+    } else if (out.candidates?.length && !out.customer && heard.customer && out.candidates.some((c) => c.id === heard.customer.id)) {
+      out.customer = heard.customer; out.candidates = []; filled.push('customer');
+    } else if (out.newCustomer?.name && !out.customer && !sameName(current, model.name)) {
+      const phone = out.newCustomer.phone;
+      // The rules' guess is offered back only when it could be a name: speech recognition writes an
+      // English name with a capital ("So basically ..." gave "Basically", which is no one)
+      if (mayBeName(current, rules.text)) doubts.name = { name: current };
+      delete out.newCustomer;
+      Object.assign(out, { customer: null, candidates: [] }, heard);
+      if (out.newCustomer && !out.newCustomer.phone && phone) out.newCustomer = { ...out.newCustomer, phone };
+    } else if (out.newCustomer?.name && sameName(current, model.name) && canon(model.name).length > canon(current).length && canon(model.name).startsWith(canon(current))) {
+      out.newCustomer = { ...out.newCustomer, name: model.name }; // the surname the rules missed
+    } else if (out.customer && !sameName(current, model.name) && !(heard.customer && heard.customer.id === out.customer.id)) {
+      doubts.name = { name: heard.customer?.name ?? model.name };
+    }
+  }
+  if (model.phone && out.newCustomer && !out.newCustomer.phone) { out.newCustomer = { ...out.newCustomer, phone: model.phone }; filled.push('phone'); }
+
+  // What: the rules count exactly what was said, so their items stay; the model's are used when the rules
+  // found none, and shown beside them when they differ.
+  if (model.items.length) {
+    if (!out.items.length) { out.items = model.items; filled.push('items'); }
+    else if (!sameItems(out.items, model.items)) doubts.items = { items: model.items };
+  }
+  // When: a date the rules found stays; a date only the model heard fills the empty box
+  if (model.ready) {
+    if (!out.dueDate) { out.dueDate = model.ready; filled.push('dueDate'); }
+    else if (out.dueDate !== model.ready) doubts.dueDate = { dueDate: model.ready };
+  }
+  if (model.advance) {
+    if (out.advance === null || out.advance === undefined) { out.advance = model.advance; filled.push('advance'); }
+    else if (Number(out.advance) !== model.advance) doubts.advance = { advance: model.advance };
+  }
+
+  // What is still missing, now
+  out.missing = (rules.missing ?? []).filter((m) => !(m === 'customer' && (out.customer || out.candidates?.length || out.newCustomer?.name)) && !(m === 'items' && out.items.length));
+  if (!out.customer && !out.candidates?.length && !out.newCustomer?.name && !out.missing.includes('customer')) out.missing.push('customer');
+  if (!out.items.length && !out.missing.includes('items')) out.missing.push('items');
+  // A number the rules could not place that the model did place (the advance, the phone) is no longer left over
+  if (out.unused?.length) out.unused = out.unused.filter((u) => u !== String(out.advance) && u !== out.newCustomer?.phone);
+  if (Object.keys(doubts).length) out.doubts = doubts;
+  if (filled.length || Object.keys(doubts).length || rules.intent === 'unknown') out.checked = filled;
+  return out;
+}
+
+export const wordCount = (text) => String(text ?? '').trim().split(/\s+/).filter(Boolean).length;

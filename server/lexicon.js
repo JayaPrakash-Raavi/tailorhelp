@@ -180,7 +180,7 @@ export const ORDER_VERBS = ['take', 'book', 'write', 'create', 'make', 'add', 's
 
 export const NAME_FILLERS = ['umm', 'um', 'uh', 'hmm', 'ok', 'okay', 'so', 'please', 'i', 'new', 'customer', 'naya', 'nayi',
   // words about filling in the form, never a name: "new customer details enter చెయ్"
-  'details', 'detail', 'enter', 'entry', 'info', 'information', 'data', 'chey', 'cheyi', 'చెయ్', 'చేయ్', 'చేయి', 'చేయండి', 'ఆ', 'ఈ',
+  'details', 'detail', 'enter', 'entry', 'info', 'information', 'data', 'basically', 'actually', 'chey', 'cheyi', 'చెయ్', 'చేయ్', 'చేయి', 'చేయండి', 'ఆ', 'ఈ',
   'mrs', 'mr', 'ms', 'miss', 'madam', 'mam', 'maam', 'sir', 'akka', 'amma', 'didi', 'behen', 'bhabhi', 'aunty', 'anna',
   'garu', 'gaaru', 'ji', 'for', 'kotha', 'kottha', 'pudhu', 'puthu', 'matlab', 'yani', 'ante', 'athavathu', 'the', 'a',
   'मतलब', 'यानी', 'नया', 'नई', 'नयी', 'ग्राहक', 'जी', 'दीदी', 'बहन', 'मैडम',

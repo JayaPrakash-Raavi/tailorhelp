@@ -958,6 +958,16 @@ test('"name" says the name outright, and "this week" is ready by the end of the 
   assert.equal(p('how much came in this week').intent, 'question');
 });
 
+test('"today" with money is the day it is paid, not the day the work is due', () => {
+  assert.equal(p('Anjali one lehenga and two blouses, I can give 1000 advance today').dueDate, null);
+  assert.equal(p('Lakshmi aaj 500 advance 2 blouse Friday').dueDate, findDate(['friday'], ctx.today));
+  assert.equal(p('Lakshmi 2 blouses, paid 200 today, ready tomorrow').dueDate, findDate(['tomorrow'], ctx.today));
+  // ...while work wanted today stays today
+  assert.equal(p('Anjali 2 blouses ready today advance 300').dueDate, ctx.today);
+  assert.equal(p('Lakshmi aaj 500 advance 2 blouse aaj chahiye').dueDate, ctx.today);
+  assert.equal(p('Anjali 2 blouses today').dueDate, ctx.today);
+});
+
 test('a count of sarees is never the next item\'s count', () => {
   const d = p('Kavya 3 blouses, 2 saree, chudidar by 15th');
   assert.deepEqual(d.items.map((i) => [i.key, i.qty]), [['blouse', 3], ['churidar', 1]]);

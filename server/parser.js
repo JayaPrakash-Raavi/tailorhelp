@@ -27,6 +27,9 @@ const NAV_GLUE = new Set(['page', 'screen', 'the', 'me', 'my', 'list', 'all', 't
   'वाले', 'lo', 'లో', 'la', 'ல'].map(normalize));
 const ORDER_VERB = new Set(ORDER_VERBS.map(normalize));
 // Words that mark the customer's name: "for Sarita", "named Sarita", "Sarita ke liye", "Sarita kosam", "சரிதாவுக்காக".
+// Money said with "today" right after or before it: the day it is paid, never the day the work is due.
+const PAID_TODAY = /(advance|pay|paid|paying|give|gave|giving|rupees|rs\.?|₹|dunga|dungi|denge|diya|ఇస్తా|ఇచ్చా|కడతా|दूंगा|दूंगी|दिया|दे)\W+(?:\S+\W+){0,3}(today|aaj|ivvala|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\b|(today|aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\W+(?:\S+\W+){0,2}(advance|pay|paid|give|₹|\d+\s*(?:rupees|rs))/i;
+const READY_TODAY = /(ready|tayyar|taiyar|redy|రెడీ|तैयार|தயார்|ರೆಡಿ|due|deliver|delivery|kavali|chahiye|వాలి|चाहिए)\W+(?:\S+\W+){0,1}(today|aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\b|(aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\W+(kavali|కావాలి|chahiye|चाहिए|வேண்டும்|ಬೇಕು)/i;
 const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు', 'ಹೆಸರು', 'hesaru'].map(normalize));
 // The word "name" itself says outright what follows, so it wins over a looser cue: in "new customer
 // details enter చెయ్. ఆ పేరు Ravi" the name is Ravi, not the word after "customer".
@@ -675,6 +678,9 @@ export function parse(raw, context) {
     const weekHit = !dueDate && hits('periodWeek').find((h) => !used.has(h.i));
     if (weekHit) mark(used, weekHit);
     draft.dueDate = dueDate ?? (weekHit ? addDays(today, (6 - new Date(`${today}T00:00:00Z`).getUTCDay() + 7) % 7) : null);
+    // "I can give 1000 advance today", "aaj 500 dunga": today is when the money is paid, not when the work is wanted
+    // (the day said after it, "... Friday", is the one); "ready today" stays today
+    if (draft.dueDate === today && PAID_TODAY.test(String(raw)) && !READY_TODAY.test(String(raw))) draft.dueDate = findDate(tokens, today, new Set(used));
     if (repeat) draft.repeat = true;
     if (itemStarts.size || repeat) {
       if (price.discount !== null) draft.discount = price.discount;

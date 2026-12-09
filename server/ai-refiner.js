@@ -125,9 +125,10 @@ async function callProvider(cfg, prompt) {
   const timeout = AbortSignal.timeout(12000);
   let raw = '';
   if (cfg.kind === 'gemini') {
-    const res = await fetch(`${cfg.url}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.key)}`, {
+    // the key goes in a header, never in the address, where proxies and logs would keep it
+    const res = await fetch(`${cfg.url}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' },
