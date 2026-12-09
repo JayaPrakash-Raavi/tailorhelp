@@ -32,7 +32,7 @@ const PUBLIC = path.join(import.meta.dirname, '..', 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
-  '.jpg': 'image/jpeg', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8',
 };
 const PHOTO_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1022,8 +1022,10 @@ const json = async (req) => {
 
 const SECURITY = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' };
 
+// A shop's data is never for search engines, whatever links to it
+const PRIVATE = { 'x-robots-tag': 'noindex, nofollow, noarchive' };
 function send(res, status, body) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY });
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...PRIVATE });
   res.end(JSON.stringify(body));
 }
 
@@ -1038,7 +1040,8 @@ async function serveStatic(req, res) {
   if (!file.startsWith(root + path.sep)) return send(res, 404, { error: 'not_found' });
   try {
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...SECURITY });
+    // An order's photo is the shop's own: never kept by a shared cache, never indexed
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...SECURITY, ...(photo ? { 'cache-control': 'private, no-store', ...PRIVATE } : {}) });
     res.end(body);
   } catch {
     send(res, 404, { error: 'not_found' });
@@ -1251,6 +1254,8 @@ const open = {
 const redirect = (res, to) => { res.writeHead(302, { location: to, 'cache-control': 'no-store', ...SECURITY }); res.end(); };
 
 const server = http.createServer(async (req, res) => {
+  // Behind https (Render and the like), browsers are told to use only https from then on
+  if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('strict-transport-security', 'max-age=31536000');
   try {
     const url = new URL(req.url, 'http://x');
     const key = `${req.method} ${url.pathname}`;

@@ -1,0 +1,6 @@
+# The welcome page may be found; a shop's data, photos and demo links with a sentence in them may not.
+User-agent: *
+Disallow: /api/
+Disallow: /photos/
+Disallow: /*?say=
+Allow: /welcome.html
