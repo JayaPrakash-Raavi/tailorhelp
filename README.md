@@ -10,6 +10,10 @@ Every shop does work the ready-made price list does not have. **Add your own ite
 
 **Two readers for long sentences.** Short commands (*Lakshmi paid 500*) are read by the built-in rules alone: instant and free. With a Gemini key (or a local Ollama), a sentence of about eight words or more is also read by the model, straight into the card's fields, chosen only from the shop's own price list; the server checks every field it returns (real items, a 10-digit phone, a real date, whole rupees). What the rules left empty is filled in. Where the two readings differ, the card keeps one and shows the other in an **Also heard** box at the top (*Ready on: Sat, 12 Dec — Use this*), so a wrong guess is never presented as certain: one tap swaps them, and a second tap swaps back. A reading costs about ₹0.03, and a failed or slow model simply leaves the rules' card as it is.
 
+**It learns from the owner's corrections, with nothing to do.** When a card is saved after the owner changed the name, items, date or advance (by typing, by saying *make it Saturday*, or with **Use this**), the shop's own database quietly keeps the sentence, what was read, and what was saved. The latest few are shown to the model as examples of how this shop talks, so the next reading of a sentence like it is right. Nothing is asked of the owner, and nothing extra appears on the screen.
+
+For developers: `npm run corrections` collects those corrections from every shop on the machine into `test/real-sentences.new.json` (phone numbers replaced, names kept: look them over). Move the good ones into `test/real-sentences.json`; `npm test` then checks every one, so a mistake that was corrected once can never come back.
+
 ## The Assistant
 
 The **Assistant** page is a conversation, not one sentence at a time. Tap **Start talking** and speak; she answers aloud in the language you spoke and listens again, until you say "stop". It runs on Sarvam end to end: speech-to-text, the chat model that thinks (`sarvam-105b-conversations`), and a woman's voice for each of the five languages.
@@ -202,7 +206,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 ## Tests
 
 ```bash
-npm test               # 203 tests: an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
+npm test               # real sentences shops said, an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
 npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), and through a conversation with the Assistant (31 checks)
 npm run test:all       # all three
@@ -226,7 +230,10 @@ server/
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
   voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in five languages
   ai-refiner.js  optional clean-up of a long dictation by a model (Gemini / Sarvam / Ollama); the rules are the fallback
-  second-read.js a long sentence read by the model straight into the card, checked, and merged with the rules' reading
+  second-read.js a long sentence read by the model straight into the card, checked, and merged with the rules' reading;
+                 the owner's corrections kept and shown to the model as examples
+scripts/
+  corrections.mjs collects owners' corrections into new test cases (npm run corrections)
   text.js        normalising, number words, transliteration, keyword and date matching
   lexicon.js     the words it listens for, in five languages
   local-ai.js    optional local Whisper and Ollama

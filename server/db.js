@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS photos (
   id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
   file TEXT NOT NULL, taken_on TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- What the counter read from a sentence, and what the owner saved after correcting it. Kept quietly, in
+-- the shop's own database: the latest few teach the model this shop's way of speaking (second-read.js).
+CREATE TABLE IF NOT EXISTS corrections (
+  id INTEGER PRIMARY KEY, said TEXT NOT NULL, lang TEXT, said_on TEXT NOT NULL, read_json TEXT NOT NULL,
+  saved_json TEXT NOT NULL, fields TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS voice_bills (
   id INTEGER PRIMARY KEY,
   customer_id INTEGER REFERENCES customers (id) ON DELETE SET NULL,
@@ -291,6 +296,16 @@ export function hasSample() {
   if (noted !== null) return noted === '1';
   return Boolean(db.prepare("SELECT 1 FROM customers WHERE phone = '9876500001' LIMIT 1").get());
 }
+// A reading the owner corrected before saving. Only the latest 200 are kept.
+const KEEP_CORRECTIONS = 200;
+export function addCorrection({ said, lang = null, saidOn, read, saved, fields }) {
+  db.prepare('INSERT INTO corrections (said, lang, said_on, read_json, saved_json, fields) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(String(said).slice(0, 1500), lang, saidOn, JSON.stringify(read), JSON.stringify(saved), fields.join(','));
+  db.prepare('DELETE FROM corrections WHERE id NOT IN (SELECT id FROM corrections ORDER BY id DESC LIMIT ?)').run(KEEP_CORRECTIONS);
+}
+export const listCorrections = (limit = 20) => db.prepare('SELECT * FROM corrections ORDER BY id DESC LIMIT ?').all(limit)
+  .map((r) => ({ id: r.id, said: r.said, lang: r.lang, saidOn: r.said_on, read: JSON.parse(r.read_json), saved: JSON.parse(r.saved_json), fields: r.fields.split(',').filter(Boolean) }));
+
 export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
 export const setSetting = (key, value) => (value === null
   ? db.prepare('DELETE FROM settings WHERE key = ?').run(key)

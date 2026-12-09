@@ -77,6 +77,11 @@ test('a sentence the rules could not read becomes the model\'s order; a question
   const out = mergeCards({ intent: 'unknown', text: 'x', missing: [] }, model({ name: 'Sunita', items: [{ serviceId: 2, qty: 1 }] }), who);
   assert.equal(out.intent, 'new_order');
   assert.deepEqual([out.newCustomer.name, out.items.length, out.missing], ['Sunita', 1, []]);
+  // A long sentence the rules took for a stage change, with no order to change, is the model's order
+  const st = mergeCards({ intent: 'status', status: 'stitching', missing: ['customer'], text: 'x' }, model({ name: 'Kavitha', items: [{ serviceId: 2, qty: 1 }] }), who);
+  assert.deepEqual([st.intent, st.newCustomer?.name, st.status, st.missing], ['new_order', 'Kavitha', undefined, []]);
+  const known = { intent: 'status', status: 'ready', orderId: 4, missing: [] };
+  assert.equal(mergeCards(known, model({ name: 'Kavitha' }), who), known);
   const q = { intent: 'question', question: { kind: 'owe' } };
   assert.equal(mergeCards(q, model({ name: 'Sunita' }), who), q);
   const r = rulesCard({ newCustomer: { name: 'Ravi', phone: '' } });
@@ -131,6 +136,26 @@ test('through the server: a long sentence is read twice, a short one only by the
     // An ordinary sentence with no measurements is not broken into dictation notes ("Wants", "Evening")
     assert.deepEqual(d.sheet ?? [], []);
     assert.deepEqual(d.items.map((i) => [i.key, i.qty]), [['blouse', 2]]);
+
+    // The owner corrects the card and saves it: nothing is asked, and the correction is kept quietly
+    reply = { kind: 'order', name: 'Kavitha', phone: '', items: [{ id: pant.id, qty: 1 }], ready: '', advance: 0 };
+    d = await ask('Kavitha wants one pant stitched, she is going to pick it up later in the week');
+    assert.deepEqual(d.read, { name: 'Kavitha', phone: '', items: [[pant.id, 1]], dueDate: d.dueDate, advance: null });
+    const fixed = { ...d, items: [{ serviceId: pant.id, qty: 2 }], dueDate: '2026-12-31', advance: 200 };
+    const saved = await (await fetch(`http://localhost:${PORT}/api/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: fixed }) })).json();
+    assert.equal(saved.reply.key, 'rOrder');
+    // A card saved as it was read is no correction
+    const plain = await ask('Lakshmi 2 blouses Friday advance 300');
+    await fetch(`http://localhost:${PORT}/api/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: plain }) });
+    // The next long sentence shows the model that correction, as an example of how this shop talks
+    const before = asked.length;
+    await ask('Meena wants one pant stitched, she is going to pick it up sometime next week');
+    assert.equal(asked.length, before + 1);
+    const prompt = asked.at(-1).prompt;
+    assert.match(prompt, /this shop's owner corrected the reading/);
+    assert.match(prompt, /Kavitha wants one pant stitched/);
+    assert.ok(prompt.includes(`"items":[{"id":${pant.id},"qty":2}],"ready":"2026-12-31","advance":200`), prompt.slice(-900));
+    assert.doesNotMatch(prompt, /Lakshmi 2 blouses Friday advance 300/);
   } finally {
     child.kill();
     await new Promise((r) => child.on('exit', r));

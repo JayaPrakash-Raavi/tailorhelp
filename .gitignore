@@ -5,3 +5,5 @@ data/
 *.db-shm
 *.db-wal
 .DS_Store
+# corrections collected from real shops, to be looked over before any go into git
+test/real-sentences.new.json

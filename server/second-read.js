@@ -22,13 +22,17 @@ export function priceLines(services, lang) {
   return services.map((s) => [s.id, s.name_en, local && s[local] && s[local] !== s.name_en ? s[local] : ''].filter(Boolean).join('|')).join('\n');
 }
 
-export function cardPrompt(text, { services, lang, today, business }) {
+export function cardPrompt(text, { services, lang, today, business, examples = [] }) {
   const day = WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()];
+  // Readings this shop's owner corrected before: how this shop's people talk, and how to read them
+  const learned = examples.length ? `\nBefore, this shop's owner corrected the reading of these sentences. Read the same way:\n${
+    examples.map((x) => `Said on ${x.saidOn}: ${JSON.stringify(x.said)} -> ${JSON.stringify(asReply(x.saved))}`).join('\n')}\n` : '';
   return `You read one sentence said at the counter of a small Indian shop (${business}). It can mix Telugu, Hindi, Tamil, Kannada and English, and speech recognition wrote it down, so words may be misspelt or split.
 Today is ${day}, ${today}.
 The shop's price list, one item a line (id|name|name in the shop's language):
 ${priceLines(services, lang)}
 
+${learned}
 Sentence: ${JSON.stringify(String(text).slice(0, 1200))}
 
 Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1}],"ready":"","advance":0}
@@ -85,9 +89,11 @@ const nameOf = (d) => d.customer?.name ?? d.newCustomer?.name ?? '';
 // way the rules do: { customer } for a saved one, { candidates } when several match, { newCustomer } otherwise.
 export function mergeCards(rules, model, whoIs) {
   if (!model || model.kind !== 'order') return rules;
-  if (!['new_order', 'unknown'].includes(rules.intent)) return rules;
+  // Not read at all, or read as a stage change for an order nobody could be named for: the model's order is used
+  const unsure = rules.intent === 'unknown' || (rules.intent === 'status' && rules.missing?.includes('customer'));
+  if (rules.intent !== 'new_order' && !unsure) return rules;
   const out = { ...rules, intent: 'new_order', items: [...(rules.intent === 'new_order' ? rules.items ?? [] : [])] };
-  if (rules.intent === 'unknown') { out.customer = null; out.candidates = []; delete out.newCustomer; out.dueDate = null; out.advance = null; delete out.question; }
+  if (unsure) { out.customer = null; out.candidates = []; delete out.newCustomer; out.dueDate = null; out.advance = null; delete out.question; delete out.status; out.missing = []; }
   const doubts = {};
   const filled = [];
 
@@ -139,8 +145,35 @@ export function mergeCards(rules, model, whoIs) {
   // A number the rules could not place that the model did place (the advance, the phone) is no longer left over
   if (out.unused?.length) out.unused = out.unused.filter((u) => u !== String(out.advance) && u !== out.newCustomer?.phone);
   if (Object.keys(doubts).length) out.doubts = doubts;
-  if (filled.length || Object.keys(doubts).length || rules.intent === 'unknown') out.checked = filled;
+  if (filled.length || Object.keys(doubts).length || unsure) out.checked = filled;
   return out;
 }
 
 export const wordCount = (text) => String(text ?? '').trim().split(/\s+/).filter(Boolean).length;
+
+// ------------------------------------------------------------ learning from the owner's corrections
+// The fields of an order card that a correction can change, in one plain shape.
+export function cardFields(d) {
+  return {
+    name: d.customer?.name ?? d.newCustomer?.name ?? '',
+    phone: String(d.newCustomer?.phone ?? '').replace(/\D/g, '').slice(-10),
+    items: (d.items ?? []).map((i) => [Number(i.serviceId), Number(i.qty) || 1]).sort((a, b) => a[0] - b[0]),
+    dueDate: d.dueDate || null,
+    advance: Number(d.advance) > 0 ? Number(d.advance) : null,
+  };
+}
+// Which fields differ between what was read and what was saved. A sale's money follows its total by
+// itself, so there the advance is not a correction.
+export function changedFields(read, saved, { sale = false } = {}) {
+  const out = [];
+  if (canon(read.name) !== canon(saved.name)) out.push('name');
+  if (saved.phone && read.phone !== saved.phone) out.push('phone');
+  if (JSON.stringify(read.items) !== JSON.stringify(saved.items)) out.push('items');
+  if ((read.dueDate ?? null) !== (saved.dueDate ?? null)) out.push('dueDate');
+  if (!sale && (read.advance ?? null) !== (saved.advance ?? null)) out.push('advance');
+  return out;
+}
+// A saved card written the way the model is asked to answer, for the examples above
+function asReply(f) {
+  return { kind: 'order', name: f.name, phone: f.phone || '', items: f.items.map(([id, qty]) => ({ id, qty })), ready: f.dueDate ?? '', advance: f.advance ?? 0 };
+}

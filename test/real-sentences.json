@@ -1,0 +1,50 @@
+[
+  {
+    "note": "Sarvam's writing of a Telugu order: 'customer details' is not the name, 'ఆ వారంలో' is by Saturday",
+    "business": "tailor", "today": "2026-12-09",
+    "said": "కొత్త customer details enter చెయ్. ఆ పేరు Ravi Shankar, mobile number 9000000001. ఆ రెండు pant-లు ఇచ్చాడు. ఆ వారంలో కావాలంట.",
+    "expect": { "name": "Ravi Shankar", "phone": "9000000001", "items": [["pant", 2]], "dueDate": "2026-12-12" }
+  },
+  {
+    "note": "the order verb is not the name",
+    "business": "tailor", "today": "2026-12-09",
+    "said": "Take a new order for Sarita",
+    "expect": { "name": "Sarita", "items": [] }
+  },
+  {
+    "note": "a count of sarees is not the next item's count",
+    "business": "tailor", "today": "2026-12-09",
+    "said": "Kavya 3 blouses, 2 saree, chudidar by 15th, she will pay later",
+    "expect": { "name": "Kavya Rao", "items": [["blouse", 3], ["churidar", 1]], "dueDate": "2026-12-15" }
+  },
+  {
+    "note": "'today' with money is the day it is paid",
+    "business": "tailor", "today": "2026-12-09",
+    "said": "Hello sir, Anjali here, I want one lehenga and two blouses, and I can give 1000 advance today",
+    "expect": { "name": "Anjali Verma", "items": [["lehenga", 1], ["blouse", 2]], "dueDate": null, "advance": 1000 }
+  },
+  {
+    "note": "a natural English order with a time said loosely",
+    "business": "tailor", "today": "2026-12-09",
+    "said": "Lakshmi wants two blouses stitched and she will collect them on Friday evening",
+    "expect": { "name": "Lakshmi Devi", "items": [["blouse", 2]], "dueDate": "2026-12-11" }
+  },
+  {
+    "note": "a flower measure, not a customer called Mora",
+    "business": "flowers", "today": "2026-12-09",
+    "said": "2 mora jasmine",
+    "expect": { "name": "", "items": [["jasmine", 2]] }
+  },
+  {
+    "note": "credit said in Telugu is not part of the name",
+    "business": "kirana", "today": "2026-12-09",
+    "said": "రమేష్ రెండు కిలోల బియ్యం అప్పు",
+    "expect": { "name": "రమేష్", "items": [["rice", 2]] }
+  },
+  {
+    "note": "a mechanic's job with a day",
+    "business": "mechanic", "today": "2026-12-09",
+    "said": "Ravi bike service and oil change, ready tomorrow, advance 200",
+    "expect": { "name": "Ravi", "items": [["service", 1], ["oil_change", 1]], "dueDate": "2026-12-10", "advance": 200 }
+  }
+]

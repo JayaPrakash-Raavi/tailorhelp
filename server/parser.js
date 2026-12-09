@@ -30,6 +30,8 @@ const ORDER_VERB = new Set(ORDER_VERBS.map(normalize));
 // Money said with "today" right after or before it: the day it is paid, never the day the work is due.
 const PAID_TODAY = /(advance|pay|paid|paying|give|gave|giving|rupees|rs\.?|₹|dunga|dungi|denge|diya|ఇస్తా|ఇచ్చా|కడతా|दूंगा|दूंगी|दिया|दे)\W+(?:\S+\W+){0,3}(today|aaj|ivvala|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\b|(today|aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\W+(?:\S+\W+){0,2}(advance|pay|paid|give|₹|\d+\s*(?:rupees|rs))/i;
 const READY_TODAY = /(ready|tayyar|taiyar|redy|రెడీ|तैयार|தயார்|ರೆಡಿ|due|deliver|delivery|kavali|chahiye|వాలి|चाहिए)\W+(?:\S+\W+){0,1}(today|aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\b|(aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\W+(kavali|కావాలి|chahiye|चाहिए|வேண்டும்|ಬೇಕು)/i;
+const WANT_WORDS = /(wants?|wanted|needs?|chahiye|chaahiye|kavali|kaavali|kaavaali|venum|veenum|beku|karwana|karvana|kuttali|kuttinchali)|కావాలి|కుట్టాలి|चाहिए|வேண்டும்|வேணும்|ಬೇಕು/i;
+const NUMBER_WORD_SET = new Set(['one', 'two', 'three', 'four', 'five', 'a', 'an', 'ek', 'do', 'teen', 'okati', 'rendu', 'moodu', 'oru', 'rendu', 'ondu', 'eradu']);
 const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు', 'ಹೆಸರು', 'hesaru'].map(normalize));
 // The word "name" itself says outright what follows, so it wins over a looser cue: in "new customer
 // details enter చెయ్. ఆ పేరు Ravi" the name is Ravi, not the word after "customer".
@@ -464,7 +466,13 @@ export function parse(raw, context) {
 
   // Tamil "தையல்காரர்" (tailor) starts like "தையல்" (stitching): a tailor word is not a stage word.
   const tailorWordAt = new Set(hits('tailorWord').map((h) => h.i));
-  const statusHit = STATUS_ORDER.map((s) => ({ s, h: hits(s).find((h) => !tailorWordAt.has(h.i)) }))
+  // "one pant stitched", "blouse stitch karna": stitching said right after an item is the work wanted, not a stage
+  // ... when the sentence asks for it ("wants", "chahiye", "కావాలి") or counts the item ("one pant stitched").
+  const itemHits = services.flatMap((s) => findKw(tokens, prepare(s.keywords)));
+  const asksFor = WANT_WORDS.test(String(raw ?? ''));
+  const workWanted = (s, h) => s === 'stitching' && draft.orderId === undefined && itemHits.some((x) => x.i + x.n - 1 === h.i - 1
+    && (asksFor || isNum(tokens[x.i - 1]) || NUMBER_WORD_SET.has(tokens[x.i - 1])));
+  const statusHit = STATUS_ORDER.map((s) => ({ s, h: hits(s).find((h) => !tailorWordAt.has(h.i) && !workWanted(s, h)) }))
     .filter((x) => x.h).sort((a, b) => a.h.i - b.h.i)[0];
   const method = has('upi') ? 'upi' : has('card') ? 'card' : has('cash') ? 'cash' : null;
   const paidWord = has('paid');

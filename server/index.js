@@ -10,7 +10,7 @@ import { parseVoiceBill } from './voice-bill.js';
 import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard } from './local-ai.js';
-import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS } from './second-read.js';
+import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS, cardFields, changedFields } from './second-read.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 import * as accounts from './accounts.js';
@@ -289,7 +289,7 @@ async function understand(body) {
   // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
   // order that also carries its measurements and style notes, grouped by dress.
   const dictated = business.measures ? await dictation(text, draft, ctx) : null;
-  if (dictated) return { draft: withTailor(withRepeat(withBalance(dictated)), ctx), lang };
+  if (dictated) return { draft: withRead(withTailor(withRepeat(withBalance(dictated)), ctx)), lang };
   // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
   // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
   // is kept only when it fills more of the card, so the model can never make a good card worse.
@@ -297,8 +297,10 @@ async function understand(body) {
   // are merged (second-read.js): what the rules left empty is filled, and where they disagree the card
   // shows the other reading beside the field. A short command stays with the rules alone.
   let readTwice = false;
-  if (localAiSet() && wordCount(heard) >= LONG_WORDS && ['new_order', 'unknown'].includes(draft.intent)) {
-    const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key }));
+  if (localAiSet() && wordCount(heard) >= LONG_WORDS && (['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer')))) {
+    // The latest readings the owner corrected, as examples of how this shop talks
+    const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
+    const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }));
     const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today }) : null;
     if (model?.kind === 'order') {
       // A name is matched the way the rules match one: said with something the shop sells
@@ -327,8 +329,12 @@ async function understand(body) {
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
   if (draft.answer && draft.via === 'local-ai') draft.answer.readAs = draft.rephrased; // shown, so a wrong guess is seen
   if (det.rows.length && heard !== text && draft.intent === 'new_order') draft.sheet = db.cleanSheet(mergeDetails(draft.sheet, det.rows));
-  return { draft: asSale(withTailor(withRepeat(withBalance(draft)), ctx), words, ctx, business), lang };
+  return { draft: withRead(asSale(withTailor(withRepeat(withBalance(draft)), ctx), words, ctx, business)), lang };
 }
+
+// A new order card carries what was first read from the sentence. Whatever the owner then changes (by
+// typing, by saying "make it Saturday", or with "Use this") is compared with it when the card is saved.
+const withRead = (d) => (d?.intent === 'new_order' && d.text && !d.read ? { ...d, read: cardFields(d) } : d);
 
 // The dictation reader (voice-bill.js) catches what the counter's own rules leave out: measurements
 // grouped by dress, any measurement name, and style notes. It is used for a sentence that is
@@ -695,6 +701,13 @@ function commit(body) {
       const sale = d.sale === true && db.currentBusiness().flow === 'sale';
       if (advance > 0) db.addPayment(id, advance, sale && ['upi', 'card'].includes(d.payMethod) ? d.payMethod : 'cash', day);
       if (sale) db.setStatus(id, 'delivered'); // sold over the counter: nothing is waiting to be collected
+      // What the owner corrected before saving is kept quietly, to read this shop's sentences better next time
+      if (d.read && typeof d.read === 'object' && d.text) {
+        const saved = cardFields({ ...d, customer: customer ? { name: customer.name } : null, newCustomer: customer ? null : d.newCustomer, items, advance: sale ? null : advance });
+        const read = { ...cardFields({}), ...d.read, items: Array.isArray(d.read.items) ? d.read.items : [] };
+        const fields = changedFields({ ...read, advance: sale ? null : read.advance }, saved, { sale });
+        if (fields.length) db.addCorrection({ said: d.text, lang: body?.lang ?? null, saidOn: day, read, saved, fields });
+      }
       db.log('order.create', { id, customerId, items, advance, spoken, ...extras, ...(sale ? { sale: true } : {}) }, id);
       return { key: 'rOrder', params: { id, name, date: d.dueDate || '' } };
     });
