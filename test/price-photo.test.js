@@ -62,9 +62,12 @@ test('the photo goes with the asking words, and the rows come back checked', asy
   assert.equal(seen[0].image.data, Buffer.from('photo-bytes').toString('base64'));
   assert.match(seen[0].prompt, /price list/);
   assert.equal(rows.length, 3);
+  // Named in every language the app speaks: the ones the model gave, the rest as written
+  const asWritten = (name) => ({ bn: name, mr: name, gu: name, ml: name, pa: name, or: name });
   assert.deepEqual(rows[0], { name: 'బియ్యం', lang: 'te', price: 60, unit: 'kg',
-    names: { en: 'Rice', te: 'బియ్యం', hi: 'चावल', ta: 'அரிசி', kn: 'ಅಕ್ಕಿ' } });
-  assert.deepEqual(rows[1], { name: 'Milk', lang: 'en', price: 50, unit: '', names: { en: 'Milk', te: 'Milk', hi: 'Milk', ta: 'Milk', kn: 'Milk' } });
+    names: { en: 'Rice', te: 'బియ్యం', hi: 'चावल', ta: 'அரிசி', kn: 'ಅಕ್ಕಿ', ...asWritten('బియ్యం') } });
+  assert.deepEqual(rows[1], { name: 'Milk', lang: 'en', price: 50, unit: '', names: { en: 'Milk', te: 'Milk', hi: 'Milk', ta: 'Milk', kn: 'Milk', ...asWritten('Milk') } });
+  assert.match(seen[0].prompt, /bn \(Bengali\)/); // the model is asked for every language
   assert.equal(rows[2].name.length, 40);
 });
 

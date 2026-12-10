@@ -972,6 +972,9 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .side-mic-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tabs button { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: 12px; text-align: center; min-height: 58px; }
   .tabs .tab-label { flex: none; max-width: 100%; line-height: 1.25; overflow-wrap: anywhere; }
+  /* Malayalam's long words fit the narrow side column a size smaller, whole */
+  :lang(ml) .tabs .tab-label { font-size: 10.5px; overflow-wrap: break-word; }
+  :lang(ml) .side-account .tab-label { font-size: 10.5px; }
   .tabs .count { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 18px; padding: 0 4px; font-size: 12px; line-height: 17px; }
   .tabs button.has-draft::after { top: 6px; left: calc(50% + 6px); }
   .tabs .tab-settings { margin-top: 8px; }

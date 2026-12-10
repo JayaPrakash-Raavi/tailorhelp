@@ -203,7 +203,7 @@ try {
     return { open: !p.hidden, n: p.querySelectorAll('[data-pop-lang]').length, ticked: p.querySelector('[aria-checked="true"]')?.dataset.popLang, te: p.querySelector('[data-pop-lang="te"]').textContent.trim(),
       expanded: document.querySelector('#lang-btn').getAttribute('aria-expanded'), inView: r.right <= innerWidth && r.width > 0, focused: document.activeElement?.dataset.popLang }; })()`);
   await evalJs(`document.querySelector('#lang-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  ok(langMenu.open && langMenu.n === 5 && langMenu.ticked === 'en' && /తెలుగు\s*Telugu/.test(langMenu.te) && langMenu.expanded === 'true' && langMenu.inView && langMenu.focused === 'en'
+  ok(langMenu.open && langMenu.n === 11 && langMenu.ticked === 'en' && /తెలుగు\s*Telugu/.test(langMenu.te) && langMenu.expanded === 'true' && langMenu.inView && langMenu.focused === 'en'
     && await evalJs(`document.querySelector('#lang-pop').hidden`), 'the language menu lists each language with its English name, ticks the current one, and Escape closes it', JSON.stringify(langMenu));
   // "What can I say?" opens the examples; picking one closes it and runs it
   await evalJs(`document.querySelector('[data-tab="counter"]').click(); document.querySelector('#open-examples').click()`);
@@ -529,7 +529,7 @@ try {
   const retry = await evalJs(`[...document.querySelectorAll('#draft .retry-langs [data-lang]')].map(b => b.dataset.lang).join(',')`);
   await evalJs(`document.querySelector('#draft .retry-langs [data-lang="te"]').click()`);
   await sleep(300);
-  ok(retry === 'te,hi,ta,kn' && await evalJs(`document.documentElement.lang === 'te' && localStorage.getItem('lang') === 'te'`), '"Try again in" switches the language', retry);
+  ok(retry === 'te,hi,ta,kn,bn,mr,gu,ml,pa,or' && await evalJs(`document.documentElement.lang === 'te' && localStorage.getItem('lang') === 'te'`), '"Try again in" switches the language', retry);
 
   // ---- Home, navigation, theme
   await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -638,7 +638,7 @@ try {
   const pick = await evalJs(`({ open: document.querySelector('#lang-pick').open, n: document.querySelectorAll('#lang-pick [data-pick-lang]').length })`);
   await evalJs(`document.querySelector('#lang-pick [data-pick-lang="hi"]').click()`);
   await sleep(200);
-  ok(pick.open && pick.n === 5 && await evalJs(`!document.querySelector('#lang-pick').open && document.documentElement.lang === 'hi' && localStorage.getItem('lang') === 'hi'`), 'first run asks the language and a tap sets it', JSON.stringify(pick));
+  ok(pick.open && pick.n === 11 && await evalJs(`!document.querySelector('#lang-pick').open && document.documentElement.lang === 'hi' && localStorage.getItem('lang') === 'hi'`), 'first run asks the language and a tap sets it', JSON.stringify(pick));
   const welcome = await evalJs(`({ open: document.querySelector('#welcome').open, steps: document.querySelectorAll('#welcome .steps li').length, tries: document.querySelectorAll('#welcome-examples .chip').length })`);
   await evalJs(`document.querySelector('#welcome [data-welcome="start"]').click()`);
   await sleep(200);

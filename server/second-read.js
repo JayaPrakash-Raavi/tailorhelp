@@ -18,7 +18,7 @@ const realDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) && !Number.i
 // What the model is shown of the shop: each item's number, its name in English and in the shop's
 // language, and how it is sold.
 export function priceLines(services, lang) {
-  const local = { te: 'name_te', hi: 'name_hi', ta: 'name_ta', kn: 'name_kn' }[lang];
+  const local = lang && lang !== 'en' ? `name_${lang}` : null;
   return services.map((s) => [s.id, s.name_en, local && s[local] && s[local] !== s.name_en ? s[local] : ''].filter(Boolean).join('|')).join('\n');
 }
 
@@ -27,7 +27,7 @@ export function cardPrompt(text, { services, lang, today, business, examples = [
   // Readings this shop's owner corrected before: how this shop's people talk, and how to read them
   const learned = examples.length ? `\nBefore, this shop's owner corrected the reading of these sentences. Read the same way:\n${
     examples.map((x) => `Said on ${x.saidOn}: ${JSON.stringify(x.said)} -> ${JSON.stringify(asReply(x.saved))}`).join('\n')}\n` : '';
-  return `You read one sentence said at the counter of a small Indian shop (${business}). It can mix Telugu, Hindi, Tamil, Kannada and English, and speech recognition wrote it down, so words may be misspelt or split.
+  return `You read one sentence said at the counter of a small Indian shop (${business}). It can be in any Indian language (Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia) mixed with English, and speech recognition wrote it down, so words may be misspelt or split.
 Today is ${day}, ${today}.
 The shop's price list, one item a line (id|name|name in the shop's language):
 ${priceLines(services, lang)}
@@ -35,13 +35,14 @@ ${priceLines(services, lang)}
 ${learned}
 Sentence: ${JSON.stringify(String(text).slice(0, 1200))}
 
-Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1}],"ready":"","advance":0}
+Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1}],"ready":"","advance":0,"credit":false}
 - kind: "order" when something is ordered, bought, or handed in for work; "payment" when money is paid against what is owed; "other" for anything else (a question, a status, a greeting).
 - name: the customer's name as said, in the script it was said in, without titles (Mr, Mrs, garu, ji, akka, amma) and never words like customer, details, enter, new, order, name. "" if no name was said.
 - phone: the 10-digit mobile number if one was said, else "".
 - items: only ids from the price list above, each with the quantity said (1 if none; decimals allowed for kg or litre). Never add an item that was not said. Cloth handed in (a saree, cloth) is not an item unless work on it is said.
 - ready: the date the work is wanted by, as YYYY-MM-DD, worked out from today: "Friday" is the coming Friday, "tomorrow" is today + 1, "this week" or "within the week" is the coming Saturday. "" if no time was said.
-- advance: rupees paid now with the order, as a whole number; 0 if none.`;
+- advance: rupees paid now with the order, as a whole number; 0 if none.
+- credit: true only when it is said to go on the customer's account, unpaid (credit, khata, udhaar, baki, ধার, बाकी, ઉધાર, കടം, ਉਧਾਰ, ଉଧାର).`;
 }
 
 // The model's reply, checked against the shop: anything that is not a real item, phone, date or sum is dropped.
@@ -64,7 +65,7 @@ export function cleanCard(reply, { services, today }) {
   const items = [...merged].map(([id, qty]) => { const s = byId.get(id); return { serviceId: s.id, key: s.key, kind: s.kind, price: s.price, qty }; });
   const ready = realDate(j.ready) && j.ready >= today && j.ready <= addDays(today, 366) ? j.ready : null;
   const advance = Math.round(Number(j.advance));
-  return { kind, name: name.replace(/[\s.'-]/g, '').length >= 2 ? name : '', phone: /^[6-9]\d{9}$/.test(digits) ? digits : '', items, ready, advance: advance > 0 && advance < 1e7 ? advance : null };
+  return { kind, credit: j.credit === true, name: name.replace(/[\s.'-]/g, '').length >= 2 ? name : '', phone: /^[6-9]\d{9}$/.test(digits) ? digits : '', items, ready, advance: advance > 0 && advance < 1e7 ? advance : null };
 }
 
 const sameItems = (a = [], b = []) => {
@@ -87,7 +88,7 @@ const nameOf = (d) => d.customer?.name ?? d.newCustomer?.name ?? '';
 
 // The two readings made into one card. `whoIs(name)` matches a name against the shop's customers the
 // way the rules do: { customer } for a saved one, { candidates } when several match, { newCustomer } otherwise.
-export function mergeCards(rules, model, whoIs) {
+export function mergeCards(rules, model, whoIs, { preferModel = false } = {}) {
   if (!model || model.kind !== 'order') return rules;
   // Not read at all, or read as a stage change for an order nobody could be named for: the model's order is used
   const unsure = rules.intent === 'unknown' || (rules.intent === 'status' && rules.missing?.includes('customer'));
@@ -124,19 +125,28 @@ export function mergeCards(rules, model, whoIs) {
 
   // What: the rules count exactly what was said, so their items stay; the model's are used when the rules
   // found none, and shown beside them when they differ.
+  // In a language the rules do not know yet (preferModel), the model's count, date and money win, and the
+  // rules' reading is the one kept beside them: the rules may know an item's name there, not its number words.
   if (model.items.length) {
     if (!out.items.length) { out.items = model.items; filled.push('items'); }
-    else if (!sameItems(out.items, model.items)) doubts.items = { items: model.items };
+    else if (!sameItems(out.items, model.items)) {
+      if (preferModel) { doubts.items = { items: out.items }; out.items = model.items; } else doubts.items = { items: model.items };
+    }
   }
   // When: a date the rules found stays; a date only the model heard fills the empty box
   if (model.ready) {
     if (!out.dueDate) { out.dueDate = model.ready; filled.push('dueDate'); }
-    else if (out.dueDate !== model.ready) doubts.dueDate = { dueDate: model.ready };
+    else if (out.dueDate !== model.ready) {
+      if (preferModel) { doubts.dueDate = { dueDate: out.dueDate }; out.dueDate = model.ready; } else doubts.dueDate = { dueDate: model.ready };
+    }
   }
   if (model.advance) {
     if (out.advance === null || out.advance === undefined) { out.advance = model.advance; filled.push('advance'); }
-    else if (Number(out.advance) !== model.advance) doubts.advance = { advance: model.advance };
+    else if (Number(out.advance) !== model.advance) {
+      if (preferModel) { doubts.advance = { advance: out.advance }; out.advance = model.advance; } else doubts.advance = { advance: model.advance };
+    }
   }
+  if (model.credit) out.credit = true; // on the customer's account: a sale is not taken as paid
 
   // What is still missing, now
   out.missing = (rules.missing ?? []).filter((m) => !(m === 'customer' && (out.customer || out.candidates?.length || out.newCustomer?.name)) && !(m === 'items' && out.items.length));

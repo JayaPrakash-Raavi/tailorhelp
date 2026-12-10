@@ -1,3 +1,4 @@
+import { LANGS } from '../public/i18n.js';
 // Optional speech-to-text through Sarvam (docs.sarvam.ai). Off unless SARVAM_API_KEY is set.
 // The browser sends audio to this server, which adds the key, so the key never reaches the page.
 //   SARVAM_MODEL  saaras:v4 by default; it also takes customer and service names as hints
@@ -12,7 +13,7 @@ export const sarvamSet = () => Boolean(KEY);
 
 // A locked language is passed straight through, so Telugu is heard as Telugu. "auto" (and anything unknown)
 // is left to Sarvam to detect, which is what "Any language" sends.
-const LANG = { hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', en: 'en-IN' };
+const LANG = Object.fromEntries(Object.entries(LANGS).map(([k, v]) => [k, v.sarvam]));
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
@@ -49,13 +50,7 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
   return String(body.transcript ?? '').trim();
 }
 
-const TTS_LANG_MAP = {
-  te: 'te-IN',
-  hi: 'hi-IN',
-  ta: 'ta-IN',
-  kn: 'kn-IN',
-  en: 'en-IN',
-};
+const TTS_LANG_MAP = LANG; // the same codes, every language the app speaks
 
 // One clear woman's voice per language (bulbul:v3 speakers). SARVAM_VOICE sets the same one for all.
 const TTS_SPEAKER_MAP = {
@@ -64,6 +59,8 @@ const TTS_SPEAKER_MAP = {
   ta: 'shruti',
   kn: 'kavya',
   en: 'priya',
+  // the newer languages: Sarvam's voices speak every one of its languages
+  bn: 'shreya', mr: 'roopa', gu: 'ishita', ml: 'kavitha', pa: 'simran', or: 'priya',
 };
 const VOICE = (process.env.SARVAM_VOICE || '').trim().toLowerCase();
 // How fast the voice speaks: 1 is the voice's own pace. A little quicker suits a busy counter.

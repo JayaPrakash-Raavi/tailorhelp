@@ -394,7 +394,7 @@ const NON_NAME_WORDS = new Set([
   ...Object.values(KEYWORDS).flat().map(normalize),
 ]);
 
-const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6, 0x0ce6];
+const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6, 0x0ce6, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0d66];
 const CLEAN_PUNC_TRIM = /^[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+|[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥.]+$/g;
 const NAME_HONORIFICS = [
   // Telugu
@@ -420,7 +420,7 @@ const TE_ENDINGS = [
 ];
 
 function cleanDigitsAndScripts(s) {
-  return String(s ?? '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[०-९౦-౯௦-௯೦-೯]/g, (c) => {
+  return String(s ?? '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[०-९౦-౯௦-௯೦-೯০-৯੦-੯૦-૯୦-୯൦-൯]/g, (c) => {
     const cp = c.codePointAt(0);
     return String(cp - DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9));
   });

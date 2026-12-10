@@ -1,6 +1,6 @@
 # VyapariHelp
 
-VyapariHelp runs a small shop by voice. It began as the order book of a tailoring shop, and now opens for fifteen kinds of small business: tailor, kirana store, petrol bunk, bike mechanic, laundry, electrician, flower shop, dairy, tiffin centre, pharmacy, stationery, mobile repair, vegetable shop, salon and carpenter. The owner or the customer says what is happening at the counter: a new order or sale, measurements, a payment, something given on credit, a job that is ready, or a question. They can speak Telugu, Hindi, Tamil, Kannada, English, or a mix of these. VyapariHelp shows what it heard, what it understood, and the filled-in form, reads it back in the language that was spoken, and asks "say yes to save". The answer is taken by voice.
+VyapariHelp runs a small shop by voice. It began as the order book of a tailoring shop, and now opens for fifteen kinds of small business: tailor, kirana store, petrol bunk, bike mechanic, laundry, electrician, flower shop, dairy, tiffin centre, pharmacy, stationery, mobile repair, vegetable shop, salon and carpenter. The owner or the customer says what is happening at the counter: a new order or sale, measurements, a payment, something given on credit, a job that is ready, or a question. They can speak Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia, English, or a mix of these. VyapariHelp shows what it heard, what it understood, and the filled-in form, reads it back in the language that was spoken, and asks "say yes to save". The answer is taken by voice.
 
 Each owner signs in with a phone number and a PIN, and gets a shop of their own: its customers, orders and money are in a separate database that no other owner can open.
 
@@ -57,6 +57,14 @@ Without Docker (Node 22.13 or newer, no packages to install):
 ```bash
 npm start
 ```
+
+## Languages
+
+Eleven: **Telugu, Hindi, Tamil, Kannada, English**, and since December **Bengali, Marathi, Gujarati, Malayalam, Punjabi and Odia**, about nine in ten people in India. Every screen, the welcome page, all fifteen kinds of shop with their price lists, the detail boxes, the yes and no, and Sarvam's voice work in each, and a sentence can mix any of them with English.
+
+The first five have the built-in word lists, so they are understood even with no model at all. The six newer ones are **read by the model first** (Gemini, or a local Ollama): a sentence in one goes to the model whatever its length, which fills the order card from the shop's own price list, or rewrites a payment, a stage change or a question as a plain command for the rules. The rules still catch what they can on their own (the price list's names in that language, numbers in any script). Without a model, those six show and speak in their own language, but a sentence in them is understood only partly; word lists for them can be added the way the first five have them.
+
+The newer languages' text is made by `node --env-file=.env scripts/translate.mjs` from the English (it keeps what is already done, checks every placeholder and tag, and leaves anything doubtful in English): `public/i18n-more.js` for the screens and `server/lang-more.js` for the business data. Marathi is told from Hindi by the language the screen is set to, as they share a script.
 
 ## Try it without signing up
 

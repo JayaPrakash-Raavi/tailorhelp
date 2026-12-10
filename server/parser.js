@@ -8,6 +8,7 @@ import {
 } from './text.js';
 import { readQuantities, quantityWords, bareQuantity, isUnitSaid } from './quantity.js';
 import { unitOf, cleanQty, partly } from '../public/units.js';
+import { allNames } from './more-langs.js';
 
 const K = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, prepare(v)]));
 const FILLERS = new Set(NAME_FILLERS.map(normalize));
@@ -676,7 +677,7 @@ export function parse(raw, context) {
   // a stage change names a stage and no new date or money: "Lakshmi's two blouses are ready"
   // ("2 blouse stitching" names the item on the price list: its "stitching" is no stage, when a count was said)
   const stageInItemName = statusHit && items.some((i) => { const sv = i.said && services.find((x) => x.id === i.serviceId || x.key === i.key);
-    return sv && [sv.name_en, sv.name_te, sv.name_hi, sv.name_ta, sv.name_kn].some((n) => n && normalize(n).split(' ').includes(tokens[statusHit.h.i])); });
+    return sv && allNames(sv).some((n) => n && normalize(n).split(' ').includes(tokens[statusHit.h.i])); });
   if (statusHit && !stageInItemName && !dueDate && advance === null && !(paidWord && moneySaid)) {
     draft.intent = 'status';
     draft.status = statusHit.s;

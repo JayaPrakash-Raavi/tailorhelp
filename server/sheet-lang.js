@@ -4,8 +4,9 @@
 // an unusual part) are left exactly as they were said, so nothing is ever lost or invented.
 import { KEYWORDS, MEASURE_FIELDS } from './lexicon.js';
 import { normalize, findKw, prepare } from './text.js';
+import { LANG_KEYS, langOfScript } from '../public/i18n.js';
 
-export const SHEET_LANGS = ['en', 'te', 'hi', 'ta', 'kn'];
+export const SHEET_LANGS = LANG_KEYS; // every language the app speaks
 
 // The 10 measurements the app knows, named as the rest of the screen names them.
 const FIELD_NAMES = {
@@ -148,24 +149,16 @@ const UP_TO_BEFORE = [['up', 'to'], ['down', 'to'], ['upto'], ['till'], ['until'
 const UP_TO_AFTER = new Set(['దాకా', 'వరకు', 'వరకూ', 'तक', 'तलक', 'வரை', 'வரையிலும்', 'ವರೆಗೆ', 'ವರೆಗೂ', 'ತನಕ'].map(normalize));
 const UP_TO = { en: (x) => `up to ${x}`, te: (x) => `${x} వరకు`, hi: (x) => `${x} तक`, ta: (x) => `${x} வரை`, kn: (x) => `${x} ವರೆಗೆ` };
 
-const SCRIPTS = { te: /[ఀ-౿]/g, hi: /[ऀ-ॿ]/g, ta: /[஀-௿]/g, kn: /[ಀ-೿]/g };
 
 // The language a sentence was spoken in: the Indian script most of it is written in. A sentence in Latin
 // letters alone says nothing (English, or any language typed in English letters), so the screen's language stands.
 export function spokenLang(text, fallback = null) {
-  const s = String(text ?? '');
-  let best = null;
-  let most = 0;
-  for (const [lang, re] of Object.entries(SCRIPTS)) {
-    const n = (s.match(re) ?? []).length;
-    if (n > most) { most = n; best = lang; }
-  }
-  return most >= 2 ? best : (SHEET_LANGS.includes(fallback) ? fallback : null);
+  return langOfScript(text, SHEET_LANGS.includes(fallback) ? fallback : null);
 }
 
 // One phrase, word by word, into `lang`. Numbers and unknown words stay as they are.
 export function phraseIn(phrase, lang, { capital = false } = {}) {
-  const ix = IX[lang];
+  const ix = IX[lang] ?? IX.en; // the newer languages' sheet words are English for now
   const raw = String(phrase ?? '').trim().split(/\s+/).filter(Boolean);
   if (ix === undefined || !raw.length) return String(phrase ?? '').trim();
   const norms = raw.map((w) => normalize(w));
@@ -175,12 +168,12 @@ export function phraseIn(phrase, lang, { capital = false } = {}) {
     // "up to knee" / "మోకాలు వరకు": the same thing, said the way this language says it
     const before = UP_TO_BEFORE.find((cue) => cue.every((w, k) => norms[i + k] === w) && i + cue.length < raw.length);
     if (before) {
-      out.push(UP_TO[lang](phraseIn(raw.slice(i + before.length).join(' '), lang).toLowerCase()));
+      out.push((UP_TO[lang] ?? UP_TO.en)(phraseIn(raw.slice(i + before.length).join(' '), lang).toLowerCase()));
       break;
     }
     const after = norms.findIndex((n, k) => k > i && UP_TO_AFTER.has(n));
     if (after > i && after === raw.length - 1) {
-      out.push(UP_TO[lang](phraseIn(raw.slice(i, after).join(' '), lang).toLowerCase()));
+      out.push((UP_TO[lang] ?? UP_TO.en)(phraseIn(raw.slice(i, after).join(' '), lang).toLowerCase()));
       break;
     }
     const hit = ROWS.find((r) => r.words.length && r.words.every((w, k) => norms[i + k] === w));

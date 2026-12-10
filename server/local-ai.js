@@ -66,7 +66,7 @@ export async function readCard(prompt) {
   return generate(prompt, { json: true, maxTokens: 400, timeout: 12000 });
 }
 
-const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn' };
+const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn', bn: 'bn', mr: 'mr', gu: 'gu', ml: 'ml', pa: 'pa' }; // Whisper has no Odia
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
@@ -94,14 +94,14 @@ export async function transcribe(audio, contentType, lang) {
 // `items` is the shop's own price list in English, so new garments are known without changing this prompt.
 export async function rephrase(text, items = []) {
   if (!localAiSet()) return null;
-  const prompt = `You help a tailoring shop counter in India. Staff speak in any Indian language, often mixed with English.
+  const prompt = `You help a small shop's counter in India. People speak any Indian language (Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia), often mixed with English.
 Rewrite the sentence below as ONE short English command in one of these forms, keeping names as spoken but in Latin letters:
 - "new order <name> phone <number> <quantity> <item> ready <day> advance <amount>"   (items: ${items.join(', ')})
 - "<name> <garment> chest <n> waist <n> length <n> shoulder <n> sleeve <n> neck <n> hip <n> thigh <n> knee <n> bottom <n>" (only the ones said)
 - "<name> paid <amount> <cash|upi|card>"
-- "<name> order is <cutting|stitching|ready|delivered>"
+- "<name> order is <cutting|stitching|ready|delivered>"   or, when an order number was said, "order <number> is <cutting|stitching|ready|delivered>"
 - "what is due <day>?" / "how much does <name> owe?" / "what is ready?" / "how much came in today?"
-Leave out any part that was not said. Keep phone numbers and amounts exactly as said, in digits.
+Leave out any part that was not said. Keep phone numbers, order numbers and amounts exactly as said, in digits.
 The name is the customer's name only, never a word like take, write, book, please or order.
 Write "new order" only when a new order is being taken.
 If the sentence is not about the shop's orders, money or customers, reply NONE.

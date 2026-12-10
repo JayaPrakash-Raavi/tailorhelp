@@ -5,6 +5,7 @@
 import { findDate, normalize, tokenize, groupNumbers, isNum, canon, similarity } from './text.js';
 import { KEYWORDS } from './lexicon.js';
 import { take } from './usage.js';
+import { LANGS } from '../public/i18n.js';
 import {
   parseVoiceBill,
   fieldKeyFor,
@@ -24,7 +25,7 @@ import {
   GROUP_NAMES,
 } from './voice-bill.js';
 
-const LANG_NAMES = { en: 'English', te: 'Telugu', hi: 'Hindi', ta: 'Tamil', kn: 'Kannada' };
+const LANG_NAMES = Object.fromEntries(Object.entries(LANGS).map(([k, v]) => [k, v.english]));
 
 const BARE_DUMMY_LABELS = new Set([
   'measurement', 'measurements', 'details', 'size', 'sizes', 'field', 'item', 'item 1',

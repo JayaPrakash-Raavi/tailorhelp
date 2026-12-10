@@ -11,6 +11,7 @@
 // (the Kannada name was added later, so it sits at the end: index 10)
 import { SERVICES } from './seed-data.js';
 import { publicDetails } from './details.js';
+import { NEW_LANGS, tr } from './more-langs.js';
 
 const LANGS = ['en', 'te', 'hi', 'ta', 'kn'];
 const base = (name) => String(name).replace(/\s*\(.*?\)\s*/g, ' ').trim(); // "Rice (kg)" is said as "rice"
@@ -294,6 +295,22 @@ export const BUSINESSES = [
   },
 ].map((b) => ({ ...b, text: b.key === 'tailor' ? NONE : merge(GENERAL, b.flow === 'sale' ? SALE : NONE, b.text ?? NONE) }));
 
+// The languages added later: every name, line, screen word and price-list item from the phrase dictionary
+for (const b of BUSINESSES) {
+  for (const l of NEW_LANGS) {
+    b.name[l] ??= tr(l, b.name.en);
+    b.line[l] ??= tr(l, b.line.en);
+    if (b.text?.en) b.text[l] ??= Object.fromEntries(Object.entries(b.text.en).map(([k, v]) => [k, tr(l, v)]));
+  }
+  for (const row of b.catalog) addMore(row);
+}
+// A price-list row's names in the newer languages (row.more), which are words it is asked for by, too
+function addMore(row) {
+  if (row.more) return;
+  row.more = Object.fromEntries(NEW_LANGS.map((l) => [l, tr(l, row[3])]));
+  const said = Object.values(row.more).map(base).filter((n) => n && !row[7].includes(n));
+  if (said.length) row[7] = [...row[7], ...new Set(said)];
+}
 const BY_KEY = new Map(BUSINESSES.map((b) => [b.key, b]));
 export const businessOf = (key) => BY_KEY.get(key) ?? BY_KEY.get('tailor');
 export const isBusiness = (key) => BY_KEY.has(key);
@@ -307,11 +324,23 @@ const WORDS = {
   kn: { who: 'ಲಕ್ಷ್ಮಿ', two: 'ಎರಡು', one: 'ಒಂದು', credit: 'ಸಾಲ', paid: 'ಲಕ್ಷ್ಮಿ 200 ಕೊಟ್ಟರು', owe: 'ಲಕ್ಷ್ಮಿ ಎಷ್ಟು ಬಾಕಿ?', owers: 'ಯಾರು ದುಡ್ಡು ಕೊಡಬೇಕು?', today: 'ಇಂದು ಎಷ್ಟು ಬಂತು?', ready: 'ಶುಕ್ರವಾರ ರೆಡಿ' },
   ta: { who: 'லக்ஷ்மி', two: 'இரண்டு', one: 'ஒரு', credit: 'கடன்', paid: 'லக்ஷ்மி 200 கட்டினாங்க', owe: 'லக்ஷ்மி எவ்வளவு பாக்கி?', owers: 'யார் பணம் தர வேண்டும்?', today: 'இன்று எவ்வளவு வந்தது?', ready: 'வெள்ளிக்கிழமை ரெடி' },
 };
+for (const l of NEW_LANGS) WORDS[l] ??= Object.fromEntries(Object.entries(WORDS.en).map(([k, v]) => [k, tr(l, v)]));
+// Every English phrase of the business data, for scripts/translate.mjs to put into the newer languages
+export function englishPhrases() {
+  const out = new Set();
+  for (const b of BUSINESSES) {
+    out.add(b.name.en); out.add(b.line.en);
+    for (const v of Object.values(b.text?.en ?? {})) out.add(v);
+    for (const row of b.catalog) out.add(row[3]);
+  }
+  for (const v of Object.values(WORDS.en)) out.add(v);
+  return [...out].filter((x) => typeof x === 'string' && x.trim());
+}
 export function examplesFor(b, lang) {
   if (b.key === 'tailor') return null; // the tailor's own examples are on the page already
   const w = WORDS[lang] ?? WORDS.en;
   const n = { en: 3, te: 4, hi: 5, ta: 6, kn: 10 }[lang] ?? 3;
-  const [a, c] = b.catalog.map((row) => base(row[n]));
+  const [a, c] = b.catalog.map((row) => base(NEW_LANGS.includes(lang) ? row.more?.[lang] ?? row[3] : row[n]));
   const order = `${w.who} ${w.two} ${a} ${w.one} ${c}`;
   return [
     ['new_order', b.flow === 'job' ? `${order} ${w.ready}` : order],
@@ -326,8 +355,8 @@ export function examplesFor(b, lang) {
 // What the pages need to know about a business (no keywords: those stay on the server).
 // The first few things on its price list, as the welcome page shows them: "Rice ₹60/kg".
 const NAME_AT = { en: 3, te: 4, hi: 5, ta: 6, kn: 10 };
-const sampleOf = (b) => Object.fromEntries(LANGS.map((l) => [l, b.catalog.slice(0, 3).map((row) => {
-  const name = String(row[NAME_AT[l]] || row[3]);
+const sampleOf = (b) => Object.fromEntries([...LANGS, ...NEW_LANGS].map((l) => [l, b.catalog.slice(0, 3).map((row) => {
+  const name = String((NAME_AT[l] ? row[NAME_AT[l]] : row.more?.[l]) || row[3]);
   return { name: base(name), unit: name.match(/\(([^)]*)\)/)?.[1] ?? '', price: row[2] };
 })]));
 export const publicBusiness = (b) => ({ key: b.key, icon: b.icon, name: b.name, line: b.line, flow: b.flow, measures: b.measures, byMoney: Boolean(b.bareMoney), details: publicDetails(b.key), sample: sampleOf(b) });

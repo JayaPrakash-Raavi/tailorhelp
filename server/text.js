@@ -6,11 +6,12 @@ import {
 } from './lexicon.js';
 
 const ZERO_WIDTH = /[​-‍﻿]/g;
-const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6, 0x0ce6]; // Devanagari, Telugu, Tamil, Kannada
+// Devanagari, Telugu, Tamil, Kannada, Bengali, Gurmukhi, Gujarati, Odia, Malayalam
+const DIGIT_ZEROS = [0x0966, 0x0c66, 0x0be6, 0x0ce6, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0d66];
 
 export function normalize(raw) {
   let s = String(raw ?? '').normalize('NFC').replace(ZERO_WIDTH, '').toLowerCase();
-  s = s.replace(/[०-९౦-౯௦-௯೦-೯]/g, (c) => {
+  s = s.replace(/[०-९౦-౯௦-௯೦-೯০-৯੦-੯૦-૯୦-୯൦-൯]/g, (c) => {
     const cp = c.codePointAt(0);
     return String(cp - DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9));
   });

@@ -11,6 +11,8 @@ import { unitOf, stepOf, partly, cleanQty, maxQty, lineLabel, lineSaid, lineTota
 import { plainAnswer } from '../public/answers.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { detailKeys, detailKind, isSecret, detailNames, detailsForTools, secretDetails, rowsFrom, mergeDetails, detailsLine, readDetails, withoutSecrets } from './details.js';
+import { LANGS, LANG_KEYS } from '../public/i18n.js';
+import { allNames } from './more-langs.js';
 
 const KEY = process.env.SARVAM_API_KEY || '';
 const MODEL = process.env.SARVAM_AGENT_MODEL || 'sarvam-105b-conversations';
@@ -19,7 +21,7 @@ export const agentSet = () => Boolean(KEY) && process.env.AGENT !== 'off';
 const DEBUG = process.env.AGENT_DEBUG === '1'; // prints each step the model takes: for working on its instructions
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
-const LANG_NAME = { en: 'English', te: 'Telugu', hi: 'Hindi', ta: 'Tamil', kn: 'Kannada' };
+const LANG_NAME = Object.fromEntries(Object.entries(LANGS).map(([k, v]) => [k, v.english]));
 const MAX_ROUNDS = 8; // model calls in one turn: look up, look up again, prepare, speak, and a second try when a check sends it back
 const KEEP_MESSAGES = 30;
 const SESSION_MS = 30 * 60 * 1000;
@@ -194,7 +196,7 @@ function itemsFor(list, data) {
   }
   return { items };
 }
-const WORTH = { en: (n, x) => `${n} rupees of ${x}`, te: (n, x) => `${n} రూపాయలకు ${x}`, hi: (n, x) => `${n} रुपये में ${x}`, ta: (n, x) => `${n} ரூபாய்க்கு ${x}`, kn: (n, x) => `${n} ರೂಪಾಯಿಗೆ ${x}` };
+const WORTH = { en: (n, x) => `${n} rupees of ${x}`, te: (n, x) => `${n} రూపాయలకు ${x}`, hi: (n, x) => `${n} रुपये में ${x}`, ta: (n, x) => `${n} ரூபாய்க்கு ${x}`, kn: (n, x) => `${n} ರೂಪಾಯಿಗೆ ${x}`, bn: (n, x) => `${n} টাকার ${x}`, mr: (n, x) => `${n} रुपयांचे ${x}`, gu: (n, x) => `${n} રૂપિયાનું ${x}`, ml: (n, x) => `${n} രൂപയ്ക്ക് ${x}`, pa: (n, x) => `${n} ਰੁਪਏ ਦਾ ${x}`, or: (n, x) => `${n} ଟଙ୍କାର ${x}` };
 const itemsLine = (items) => items.map((i) => (partly(unitOf(i.name)) ? lineLabel(i.qty, i.name) : `${i.qty} × ${i.name}`)).join(', '); // "2 × Soap, 250 g Sugar"
 // The same lines as they are said aloud in the language being spoken ("250 గ్రాములు చక్కెర"), so a
 // quantity is read back as it stands and never worked out again
@@ -265,7 +267,7 @@ const PREPARE = {
     const p = int(price);
     if ([...bare].length < 2 || !/\p{L}/u.test(bare)) return { error: 'The item needs a name. Ask for it.' };
     if (!(p > 0)) return { error: `Ask for the price of ${n}; do not guess it.` };
-    const same = data.live.find((s) => [s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn].some((x) => [normalize(n), normalize(bare)].includes(normalize(x)) || normalize(baseName(x)) === normalize(bare)));
+    const same = data.live.find((s) => allNames(s).some((x) => [normalize(n), normalize(bare)].includes(normalize(x)) || normalize(baseName(x)) === normalize(bare)));
     if (same) return { error: `${same.name_en} is already on the price list at ${same.price} rupees (itemId ${same.id}). Use change_price to change it.` };
     return { draft: { intent: 'add_service', name: n, price: p }, line: `+ ${n} — ${rupees(p)}` };
   },
@@ -499,16 +501,18 @@ async function chat(messages, tools) {
 
 // What is said aloud: no markup, no stray symbols, and short enough for one breath of the voice.
 // "₹140" is said "140 rupees", in the word of the language the reply is in.
-const RUPEES = { en: 'rupees', te: 'రూపాయలు', hi: 'रुपये', ta: 'ரூபாய்', kn: 'ರೂಪಾಯಿ' };
+const RUPEES = { en: 'rupees', te: 'రూపాయలు', hi: 'रुपये', ta: 'ரூபாய்', kn: 'ರೂಪಾಯಿ', bn: "টাকা", mr: "रुपये", gu: "રૂપિયા", ml: "രൂപ", pa: "ਰੁਪਏ", or: "ଟଙ୍କା" };
 const spoken = (text) => {
   const plain = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/g, ' ').replace(/[*_#`~|>]+/g, ' ');
   return plain.replace(/₹\s?(\d+(?:,\d+)*(?:\.\d+)?)/g, `$1 ${RUPEES[langOf(plain)]}`).replace(/\s+/g, ' ').trim().slice(0, 600);
 };
-const SCRIPTS = [['te', /[ఀ-౿]/g], ['hi', /[ऀ-ॿ]/g], ['ta', /[஀-௿]/g], ['kn', /[ಀ-೿]/g]];
+// Each Indian script once (Marathi shares Hindi's, and is told apart by the language the screen is in)
+const SCRIPTS = LANG_KEYS.filter((k) => k !== 'en' && k !== 'mr').map((k) => [k, new RegExp(LANGS[k].script, 'g')]);
+const asMarathi = (l, fallback) => (l === 'hi' && fallback === 'mr' ? 'mr' : l);
 // The language of the reply, so the right voice reads it.
 export function langOf(text, fallback = 'en') {
   const counts = SCRIPTS.map(([l, re]) => [l, (String(text).match(re) ?? []).length]).sort((a, b) => b[1] - a[1]);
-  if (counts[0][1] >= 3) return counts[0][0];
+  if (counts[0][1] >= 3) return asMarathi(counts[0][0], fallback);
   return /[a-z]{3}/i.test(text) ? 'en' : fallback;
 }
 
@@ -517,7 +521,7 @@ export function langOf(text, fallback = 'en') {
 export function offLanguage(reply, want) {
   const count = (re) => (String(reply).match(re) ?? []).length;
   if (want === 'en') return SCRIPTS.reduce((n, [, re]) => n + count(re), 0) > count(/[a-z]/gi);
-  const mine = SCRIPTS.find(([l]) => l === want)?.[1];
+  const mine = SCRIPTS.find(([l]) => l === (want === 'mr' ? 'hi' : want))?.[1];
   return mine ? count(mine) < 3 : false;
 }
 
@@ -529,7 +533,8 @@ export { plainAnswer };
 export function mixOf(text, fallback = 'en') {
   const counts = SCRIPTS.map(([l, re]) => [l, (String(text).match(re) ?? []).length]).sort((a, b) => b[1] - a[1]);
   const english = (String(text).match(/[a-z]{2,}/gi) ?? []).length;
-  if (counts[0][1] >= 3) return english ? `a mix of ${LANG_NAME[counts[0][0]]} and English, in one sentence` : LANG_NAME[counts[0][0]];
+  const l = asMarathi(counts[0][0], fallback);
+  if (counts[0][1] >= 3) return english ? `a mix of ${LANG_NAME[l]} and English, in one sentence` : LANG_NAME[l];
   return english ? 'English' : LANG_NAME[fallback] ?? 'English';
 }
 // Words that say a save has happened. Said when nothing was saved, they are not let through.
@@ -574,17 +579,17 @@ const lastQuestion = (text) => {
 const asksToSave = (text) => SAVE_TALK.test(lastQuestion(text)?.question ?? '');
 const NOTE = '[Note from the app, not said by the person]'; // how the app's own words to the model begin
 // "Shall I save it?" in the language being spoken (the word "save" stays as people say it)
-const ASK_SAVE = { te: 'Save చేయమంటారా?', hi: 'सेव कर दूँ?', ta: 'Save பண்ணட்டுமா?', kn: 'Save ಮಾಡಲಾ?' };
+const ASK_SAVE = { te: 'Save చేయమంటారా?', hi: 'सेव कर दूँ?', ta: 'Save பண்ணட்டுமா?', kn: 'Save ಮಾಡಲಾ?', bn: "সেভ করে দেব?", mr: "सेव करू का?", gu: "સેવ કરી દઉં?", ml: "സേവ് ചെയ്യട്ടെ?", pa: "ਸੇਵ ਕਰ ਦਿਆਂ?", or: "ସେଭ୍ କରିଦେବି?" };
 // Said first when a save happened and the reply did not say so
-const SAVED_WORD ={ en: 'Saved.', te: 'Save అయింది.', hi: 'सेव हो गया।', ta: 'Save ஆகிவிட்டது.', kn: 'Save ಆಗಿದೆ.' };
+const SAVED_WORD ={ en: 'Saved.', te: 'Save అయింది.', hi: 'सेव हो गया।', ta: 'Save ஆகிவிட்டது.', kn: 'Save ಆಗಿದೆ.', bn: "সেভ হয়ে গেছে।", mr: "सेव झाले.", gu: "સેવ થઈ ગયું.", ml: "സേവ് ചെയ്തു.", pa: "ਸੇਵ ਹੋ ਗਿਆ।", or: "ସେଭ୍ ହୋଇଗଲା।" };
 // Rupee amounts in a reply ("55 rupees", "25 రూపాయలు"), and every number the app itself knows of
-const MONEY_SAID = /(\d[\d,]*(?:\.\d+)?)\s*-?\s*(?:rupees?|rs\b|రూపాయ|రూ\.|रुपय|रुपए|रुपया|रूपय|रूपए|ரூபா|ரூ\.|ರೂಪಾಯ|ರೂ\.)|(?:₹|\brs\.?|\brupees|రూ\.?|रु\.?|ரூ\.?|ರೂ\.?)\s*(\d[\d,]*(?:\.\d+)?)/gi;
+const MONEY_SAID = /(\d[\d,]*(?:\.\d+)?)\s*-?\s*(?:rupees?|rs\b|টাকা|रुपयां|રૂપિય|രൂപ|ਰੁਪਏ|ଟଙ୍କା|రూపాయ|రూ\.|रुपय|रुपए|रुपया|रूपय|रूपए|ரூபா|ரூ\.|ರೂಪಾಯ|ರೂ\.)|(?:₹|\brs\.?|\brupees|రూ\.?|रु\.?|ரூ\.?|ರೂ\.?)\s*(\d[\d,]*(?:\.\d+)?)/gi;
 const numbersIn = (text) => (String(text ?? '').match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => String(Number(n.replace(/,/g, ''))));
 const NOT_SAVED = {
   waiting: { en: 'It is ready, but not saved yet. Say yes and I will save it.', te: 'సిద్ధంగా ఉంది, కానీ ఇంకా save కాలేదు. అవును అంటే save చేస్తాను.', hi: 'तैयार है, पर अभी सेव नहीं हुआ। हाँ कहिए, मैं सेव कर दूँगी।',
-    ta: 'தயாராக உள்ளது, ஆனால் இன்னும் சேமிக்கவில்லை. ஆமாம் என்றால் சேமிக்கிறேன்.', kn: 'ಸಿದ್ಧವಾಗಿದೆ, ಆದರೆ ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಹೌದು ಎಂದರೆ ಉಳಿಸುತ್ತೇನೆ.' },
+    ta: 'தயாராக உள்ளது, ஆனால் இன்னும் சேமிக்கவில்லை. ஆமாம் என்றால் சேமிக்கிறேன்.', kn: 'ಸಿದ್ಧವಾಗಿದೆ, ಆದರೆ ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಹೌದು ಎಂದರೆ ಉಳಿಸುತ್ತೇನೆ.', bn: "তৈরি আছে, কিন্তু এখনো সেভ হয়নি। হ্যাঁ বললে সেভ করে দেব।", mr: "तयार आहे, पण अजून सेव झालेले नाही. हो म्हणा, मी सेव करते.", gu: "તૈયાર છે, પણ હજી સેવ નથી થયું. હા કહો તો સેવ કરી દઉં.", ml: "തയ്യാറാണ്, പക്ഷേ ഇതുവരെ സേവ് ചെയ്തിട്ടില്ല. അതെ എന്ന് പറഞ്ഞാൽ സേവ് ചെയ്യാം.", pa: "ਤਿਆਰ ਹੈ, ਪਰ ਹਾਲੇ ਸੇਵ ਨਹੀਂ ਹੋਇਆ। ਹਾਂ ਕਹੋ ਤਾਂ ਸੇਵ ਕਰ ਦਿਆਂਗੀ।", or: "ପ୍ରସ୍ତୁତ ଅଛି, କିନ୍ତୁ ଏଯାଏଁ ସେଭ୍ ହୋଇନାହିଁ। ହଁ କହିଲେ ସେଭ୍ କରିଦେବି।" },
   nothing: { en: 'I have not saved anything yet. Please tell me once more what to save.', te: 'నేను ఇంకా ఏమీ save చేయలేదు. ఏమి save చేయాలో మరోసారి చెప్పండి.', hi: 'मैंने अभी कुछ सेव नहीं किया। क्या सेव करना है, एक बार फिर बताइए।',
-    ta: 'நான் இன்னும் எதையும் சேமிக்கவில்லை. எதைச் சேமிக்க வேண்டும் என்று மீண்டும் சொல்லுங்கள்.', kn: 'ನಾನು ಇನ್ನೂ ಏನನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಏನು ಉಳಿಸಬೇಕೆಂದು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.' },
+    ta: 'நான் இன்னும் எதையும் சேமிக்கவில்லை. எதைச் சேமிக்க வேண்டும் என்று மீண்டும் சொல்லுங்கள்.', kn: 'ನಾನು ಇನ್ನೂ ಏನನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಏನು ಉಳಿಸಬೇಕೆಂದು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.', bn: "আমি এখনো কিছু সেভ করিনি। কী সেভ করব আর একবার বলুন।", mr: "मी अजून काहीच सेव केलेले नाही. काय सेव करायचे ते पुन्हा एकदा सांगा.", gu: "મેં હજી કંઈ સેવ નથી કર્યું. શું સેવ કરવું એ ફરી એક વાર કહો.", ml: "ഞാൻ ഇതുവരെ ഒന്നും സേവ് ചെയ്തിട്ടില്ല. എന്താണ് സേവ് ചെയ്യേണ്ടതെന്ന് ഒന്നുകൂടി പറയൂ.", pa: "ਮੈਂ ਹਾਲੇ ਕੁਝ ਵੀ ਸੇਵ ਨਹੀਂ ਕੀਤਾ। ਕੀ ਸੇਵ ਕਰਨਾ ਹੈ, ਇੱਕ ਵਾਰ ਫਿਰ ਦੱਸੋ।", or: "ମୁଁ ଏଯାଏଁ କିଛି ସେଭ୍ କରିନାହିଁ। କଣ ସେଭ୍ କରିବି ଆଉଥରେ କୁହନ୍ତୁ।" },
 };
 
 // What a prepared change is about: two of the same kind about the same thing are one change

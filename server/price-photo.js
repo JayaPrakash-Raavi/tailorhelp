@@ -6,6 +6,7 @@
 //   GEMINI_URL    points the tests at a stand-in server
 import { unitOf } from '../public/units.js';
 import { take } from './usage.js';
+import { LANG_KEYS, LANGS as LANG_INFO } from '../public/i18n.js';
 
 const KEY = (process.env.GEMINI_API_KEY || '').trim();
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -15,15 +16,16 @@ export const pricePhotoSet = () => Boolean(KEY);
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
-const LANGS = ['en', 'te', 'hi', 'ta', 'kn'];
-const PROMPT = `This photo is a small Indian shop's price list, often handwritten, in English, Telugu, Hindi, Tamil or Kannada. Prices are rupees.
-Return only JSON: {"items":[{"name":"","lang":"","price":0,"unit":"","names":{"en":"","te":"","hi":"","ta":"","kn":""}}]}
+const LANGS = LANG_KEYS; // every language the app speaks
+const NAMED = LANG_KEYS.map((k) => `${k} (${LANG_INFO[k].english})`).join(', ');
+const PROMPT = `This photo is a small Indian shop's price list, often handwritten, in any Indian language or English. Prices are rupees.
+Return only JSON: {"items":[{"name":"","lang":"","price":0,"unit":"","names":{${LANG_KEYS.map((k) => `"${k}":""`).join(',')}}}]}
 For each line that is an item with a price:
 - name: the item exactly as written, in its own script, without the price or any unit word
-- lang: the language it is written in: en, te, hi, ta or kn
+- lang: the language it is written in, one of: ${NAMED}
 - price: the number written beside it, in whole rupees
 - unit: "" unless the paper prices it by a measure; then one of: kg, litre, metre, dozen, plate, packet, page, bunch, piece, bottle, strip
-- names: the item in all five languages. Keep the written one exactly as written. Translate the others when a plain everyday word exists; otherwise write how it is pronounced. "en" must be in Latin letters.
+- names: the item in every one of those languages. Keep the written one exactly as written. Translate the others when a plain everyday word exists; otherwise write how it is pronounced, in that language's own script. "en" must be in Latin letters.
 Skip headings, totals, dates and phone numbers. Nothing but the JSON.`;
 
 async function ask(model, image, type) {

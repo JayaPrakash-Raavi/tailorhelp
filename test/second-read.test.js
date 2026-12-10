@@ -26,9 +26,9 @@ test('the model is shown the price list and today, and asked for JSON', () => {
 
 test('what the model says is checked: only real items, phones, dates and sums', () => {
   const c = cleanCard(JSON.stringify({ kind: 'order', name: 'Mrs. Kavitha', phone: '+91 98765 43210', items: [{ id: 2, qty: 2 }, { id: 99, qty: 1 }, { id: 1, qty: -1 }, { id: 2, qty: 1 }], ready: '2026-12-12', advance: 300.4 }), { services, today });
-  assert.deepEqual(c, { kind: 'order', name: 'Kavitha', phone: '9876543210', items: [{ serviceId: 2, key: 'pant', kind: 'garment', price: 550, qty: 3 }], ready: '2026-12-12', advance: 300 });
+  assert.deepEqual(c, { kind: 'order', credit: false, name: 'Kavitha', phone: '9876543210', items: [{ serviceId: 2, key: 'pant', kind: 'garment', price: 550, qty: 3 }], ready: '2026-12-12', advance: 300 });
   const bad = cleanCard('```json\n{"kind":"order","name":"x","phone":"12345","items":"many","ready":"2020-01-01","advance":"lots"}\n```', { services, today });
-  assert.deepEqual(bad, { kind: 'order', name: '', phone: '', items: [], ready: null, advance: null });
+  assert.deepEqual(bad, { kind: 'order', credit: false, name: '', phone: '', items: [], ready: null, advance: null });
   assert.equal(cleanCard('not json', { services, today }), null);
   assert.equal(cleanCard('[1,2]', { services, today }), null);
   assert.equal(cleanCard('{"kind":"weather"}', { services, today }).kind, 'other');

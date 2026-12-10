@@ -14,6 +14,7 @@ import path from 'node:path';
 import { CUSTOMERS } from './seed-data.js';
 import { businessOf } from './businesses.js';
 import { canon } from './text.js';
+import { NEW_LANGS } from './more-langs.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 mkdirSync(dataDir, { recursive: true });
@@ -148,6 +149,7 @@ addColumn('customers', 'address', "TEXT NOT NULL DEFAULT ''");
 addColumn('customers', 'notes', "TEXT NOT NULL DEFAULT ''");
 addColumn('services', 'hidden', 'INTEGER NOT NULL DEFAULT 0'); // taken off the price list by the owner; old orders keep their lines
 addColumn('services', 'name_kn', "TEXT NOT NULL DEFAULT ''"); // Kannada came later than the other four languages
+  for (const l of NEW_LANGS) addColumn('services', `name_${l}`, "TEXT NOT NULL DEFAULT ''"); // and these later still
 // A long dictation's measurements and style notes, grouped by dress: [{ category, label, value, unit, isNote }]
 addColumn('orders', 'sheet_json', "TEXT NOT NULL DEFAULT '[]'");
 // voice_bills is from the old Voice Bill tab. Its rows become orders at start-up (migrateVoiceBills),
@@ -161,19 +163,23 @@ export function localToday() {
 }
 const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
-function insertService([key, kind, price, en, te, hi, ta, kw, wear = 'all', fields = [], kn = ''], sort) {
-  db.prepare('INSERT INTO services (key, kind, price, name_en, name_te, name_hi, name_ta, name_kn, keywords, sort, wear, fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(key, kind, price, en, te, hi, ta, kn, JSON.stringify(kw), sort, wear, JSON.stringify(fields));
+// The newer languages' names sit on the row as row.more (businesses.js); each has its own column
+const MORE_COLS = NEW_LANGS.map((l) => `name_${l}`);
+const moreNames = (row) => NEW_LANGS.map((l) => String(row.more?.[l] || row[3]));
+function insertService(row, sort) {
+  const [key, kind, price, en, te, hi, ta, kw, wear = 'all', fields = [], kn = ''] = row;
+  db.prepare(`INSERT INTO services (key, kind, price, name_en, name_te, name_hi, name_ta, name_kn, ${MORE_COLS.join(', ')}, keywords, sort, wear, fields) VALUES (${Array(12 + MORE_COLS.length).fill('?').join(', ')})`)
+    .run(key, kind, price, en, te, hi, ta, kn, ...moreNames(row), JSON.stringify(kw), sort, wear, JSON.stringify(fields));
 }
 
 // A shop that started on an older version gets new garments added, and the words and fields of
 // existing ones refreshed. Its own prices are left as they are.
 function syncServices() {
   const have = new Map(db.prepare('SELECT key, id FROM services').all().map((s) => [s.key, s.id]));
-  const update = db.prepare('UPDATE services SET name_en = ?, name_te = ?, name_hi = ?, name_ta = ?, name_kn = ?, keywords = ?, sort = ?, wear = ?, fields = ? WHERE key = ?');
+  const update = db.prepare(`UPDATE services SET name_en = ?, name_te = ?, name_hi = ?, name_ta = ?, name_kn = ?, ${MORE_COLS.map((c) => `${c} = ?`).join(', ')}, keywords = ?, sort = ?, wear = ?, fields = ? WHERE key = ?`);
   catalog().forEach((row, i) => {
     const [key, , , en, te, hi, ta, kw, wear = 'all', fields = [], kn = ''] = row;
-    if (have.has(key)) update.run(en, te, hi, ta, kn, JSON.stringify(kw), i, wear, JSON.stringify(fields), key);
+    if (have.has(key)) update.run(en, te, hi, ta, kn, ...moreNames(row), JSON.stringify(kw), i, wear, JSON.stringify(fields), key);
     else insertService(row, i);
   });
 }
@@ -421,7 +427,9 @@ export function addService(name, price, keywords, names = null) {
   const key = `${OWN_ITEM}${last + 1}`;
   // From a photographed price list the item carries its name in each language; said or typed, one name serves all.
   const n = { en: name, te: name, hi: name, ta: name, kn: name, ...(names ?? {}) };
-  insertService([key, 'garment', price, n.en, n.te, n.hi, n.ta, keywords, 'all', [], n.kn], top + 1);
+  const row = [key, 'garment', price, n.en, n.te, n.hi, n.ta, keywords, 'all', [], n.kn];
+  row.more = Object.fromEntries(NEW_LANGS.map((l) => [l, n[l] || name]));
+  insertService(row, top + 1);
   return db.prepare('SELECT id FROM services WHERE key = ?').get(key).id;
 }
 // An item that is on an order (or has measurements) stays, so old orders keep their lines.

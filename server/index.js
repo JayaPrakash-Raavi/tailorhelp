@@ -23,6 +23,8 @@ import { sayFractions, isWeightWord, unitSaid } from './quantity.js';
 import { readDetails, mergeDetails, saysMore, isSecret } from './details.js';
 import { unitOf, cleanQty, lineTotal, itemsTotal, baseName } from '../public/units.js';
 import { readPriceList, pricePhotoSet } from './price-photo.js';
+import { LANG_KEYS, MODEL_FIRST } from '../public/i18n.js';
+import { allNames } from './more-langs.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -94,6 +96,7 @@ const isUnitWord = (n) => UNIT_WORDS.includes(n) || UNIT_STEMS.some((u) => n.sta
 const isCount = (n) => isNum(n) || NUMBER_WORDS.has(n);
 // "On credit", in the words shops use: the sale is saved with the money still owed.
 const CREDIT = prepare(['on credit', 'credit', 'udhar', 'udhaar', 'udhari', 'khata', 'khate', 'baki', 'baaki', 'appu', 'kadan',
+  'বাকি', 'বাকিতে', 'ধার', 'ধারে', 'খাতা', 'खाते', 'उधारी', 'ઉધાર', 'ઉધારે', 'ખાતે', 'കടം', 'പറ്റ്', 'ਉਧਾਰ', 'ਖਾਤੇ', 'ଉଧାର', 'ବାକି',
   'उधार', 'उधारी', 'खाता', 'खाते', 'बाकी', 'అప్పు', 'ఖాతా', 'అరువు', 'கடன', 'கணக்கில', 'ಸಾಲ', 'ಉದ್ರಿ', 'ಖಾತೆ', 'ಲೆಕ್ಕಕ್ಕೆ', 'saala', 'udri']);
 const WALK_IN = 'Walk-in';
 
@@ -119,7 +122,7 @@ function shopWords(text, business, customers = []) {
 function asSale(draft, words, ctx, business) {
   if (business.flow !== 'sale' || draft.intent !== 'new_order') return draft;
   const d = { ...draft, sale: true };
-  if (words.credit && !d.customer && !d.candidates?.length && !d.newCustomer?.name) {
+  if ((words.credit || d.credit) && !d.customer && !d.candidates?.length && !d.newCustomer?.name) {
     // Money owed has to be someone's: a sale on credit with no name asks who it is for
     if (!d.missing?.includes('customer')) d.missing = [...(d.missing ?? []), 'customer'];
   } else if (!d.customer && !d.candidates?.length && !d.newCustomer?.name) {
@@ -300,7 +303,9 @@ async function understand(body) {
   // are merged (second-read.js): what the rules left empty is filled, and where they disagree the card
   // shows the other reading beside the field. A short command stays with the rules alone.
   let readTwice = false;
-  if (localAiSet() && wordCount(heard) >= LONG_WORDS && (['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer')))) {
+  // In a language the built-in word lists do not know yet (Bengali, Marathi, ...), every sentence is read by the model.
+  const modelFirst = MODEL_FIRST.includes(lang);
+  if (localAiSet() && (wordCount(heard) >= LONG_WORDS || modelFirst) && (['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer')))) {
     // The latest readings the owner corrected, as examples of how this shop talks
     const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
     const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }));
@@ -312,7 +317,7 @@ async function understand(body) {
         const d = parser.parse(`${name} ${anchor}`, ctx);
         return d.customer ? { customer: d.customer } : d.candidates?.length ? { candidates: d.candidates } : { newCustomer: { name, phone: '' } };
       };
-      draft = { ...mergeCards(draft, model, whoIs), text: text.trim() };
+      draft = { ...mergeCards(draft, model, whoIs, { preferModel: modelFirst }), text: text.trim() };
       readTwice = true;
     }
   }
@@ -901,7 +906,7 @@ function commit(body) {
     // is asked for, and looked for on the list, by the name alone: "half kg ragi".
     const toks = tokenize(baseName(name));
     const same = toks.join(' ');
-    const taken = services.find((s) => [s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn].some((n) => normalize(n) === normalize(name) || normalize(baseName(n)) === same)
+    const taken = services.find((s) => allNames(s).some((n) => normalize(n) === normalize(name) || normalize(baseName(n)) === same)
       || findKw(toks, prepare(s.keywords)).some((h) => h.i === 0 && h.n === toks.length));
     // An item taken off the list earlier comes back, at the price now given
     if (taken?.hidden) {
@@ -917,7 +922,7 @@ function commit(body) {
     // From a photographed price list the item carries its name in all five languages, and how it is
     // sold ("kg"), which lives in brackets in the English name as it does for the ready-made items.
     const given = d.names && typeof d.names === 'object' && !Array.isArray(d.names) ? d.names : null;
-    const names = given && Object.fromEntries(['en', 'te', 'hi', 'ta', 'kn'].map((l) => [l, ownItemName(given[l]) || name]));
+    const names = given && Object.fromEntries(LANG_KEYS.map((l) => [l, ownItemName(given[l]) || name]));
     const unit = unitOf(`x (${String(d.unit ?? '').trim().toLowerCase()})`);
     if (names && unit) names.en = `${baseName(names.en)} (${unit})`;
     const kws = [...new Set([name, ...Object.values(names ?? {})].map((v) => tokenize(baseName(v)).join(' ')).filter(Boolean))];
@@ -1122,7 +1127,7 @@ const routes = {
     const rows = await readPriceList(image, type);
     // A name already on the list is offered as a price change, never a second copy
     const services = db.listServices().filter((s) => !s.hidden);
-    const names = (s) => [s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn].map((n) => normalize(baseName(n)));
+    const names = (s) => allNames(s).map((n) => normalize(baseName(n)));
     const match = (row) => services.find((s) => names(s).some((n) => n
       && (n === normalize(baseName(row.name)) || Object.values(row.names).some((v) => n === normalize(baseName(v))))));
     return { rows: rows.map((row) => { const s = match(row); return { ...row, ...(s ? { serviceId: s.id, now: s.price, listedAs: s.name_en } : {}) }; }) };

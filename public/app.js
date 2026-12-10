@@ -1,5 +1,5 @@
 // VyapariHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
-import { LANGS, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
+import { LANGS, LANG_KEYS, langOfScript, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
 import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
 import { plainAnswer } from './answers.js';
 import { bizIcon } from './biz-icons.js';
@@ -62,7 +62,7 @@ const fmtDate = (iso) => (iso
 const longToday = () => new Intl.DateTimeFormat(LANGS[S.lang].locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 const serviceName = (s) => (s ? s[`name_${S.lang}`] || s.name_en : '');
 // The garment itself ("Pant", "ప్యాంటు") where measurements are meant, not the stitching job ("Pant stitching").
-const STITCH_WORD = { en: /\s*\bstitching\b/i, te: /\s*కుట్టు/u, hi: /\s*सिलाई/u, ta: /\s*தையல்/u, kn: /\s*ಹೊಲಿಗೆ/u };
+const STITCH_WORD = { en: /\s*\bstitching\b/i, te: /\s*కుట్టు/u, hi: /\s*सिलाई/u, ta: /\s*தையல்/u, kn: /\s*ಹೊಲಿಗೆ/u , bn: /\s*সেলাই/u, mr: /\s*शिलाई/u, gu: /\s*સિલાઈ/u, ml: /\s*തയ്യൽ/u, pa: /\s*ਸਿਲਾਈ/u, or: /\s*ସିଲେଇ/u };
 const garmentName = (s) => { const full = serviceName(s); const short = full.replace(STITCH_WORD[S.lang] ?? STITCH_WORD.en, '').trim(); return short || full; };
 const serviceById = (id) => S.data.services.find((s) => s.id === Number(id));
 const serviceByKey = (key) => S.data.services.find((s) => s.key === key);
@@ -418,8 +418,8 @@ function voiceSpans(text) {
 }
 // The language a sentence is in, by its letters, so the right voice says it.
 function langOfText(text, fallback = S.lang) {
-  const counts = [['te', /[ఀ-౿]/g], ['hi', /[ऀ-ॿ]/g], ['ta', /[஀-௿]/g], ['kn', /[ಀ-೿]/g]].map(([l, re]) => [l, (String(text).match(re) ?? []).length]).sort((a, b) => b[1] - a[1]);
-  if (counts[0][1] >= 3) return counts[0][0];
+  const found = langOfScript(text, null);
+  if (found) return found === 'hi' && fallback === 'mr' ? 'mr' : found; // Marathi shares Hindi's letters
   return /[a-z]{3}/i.test(text) ? 'en' : fallback;
 }
 async function speak(text, opts = {}) {
@@ -2912,8 +2912,8 @@ function renderMicLang() {
 function askLanguage() {
   const dlg = $('#lang-pick');
   $('#lang-pick-title').textContent = translate(browserLang(), 'whichLang');
-  $('#lang-pick-q').innerHTML = ['te', 'hi', 'ta', 'kn', 'en'].map((k) => `<p lang="${k}">${esc(translate(k, 'whichLang'))}</p>`).join('');
-  $('#lang-pick-buttons').innerHTML = ['te', 'hi', 'ta', 'kn', 'en'].map((k) => `<button type="button" class="lang-big" data-pick-lang="${k}" lang="${k}">${esc(LANGS[k].label)}</button>`).join('');
+  $('#lang-pick-q').innerHTML = LANG_KEYS.map((k) => `<p lang="${k}">${esc(translate(k, 'whichLang'))}</p>`).join('');
+  $('#lang-pick-buttons').innerHTML = LANG_KEYS.map((k) => `<button type="button" class="lang-big" data-pick-lang="${k}" lang="${k}">${esc(LANGS[k].label)}</button>`).join('');
   dlg.addEventListener('cancel', (e) => e.preventDefault()); // a choice is needed; Escape does not skip it
   dlg.showModal();
   $(`#lang-pick [data-pick-lang="${browserLang()}"]`)?.focus();
@@ -3396,7 +3396,7 @@ function applyText() {
 }
 
 // The header's language menu: each language in its own script, with its English name beside it
-const LANG_EN = { te: 'Telugu', hi: 'Hindi', ta: 'Tamil', kn: 'Kannada', en: 'English' };
+const LANG_EN = Object.fromEntries(LANG_KEYS.map((k) => [k, LANGS[k].english]));
 const langItemHtml = (k, v, attr) => `<button type="button" ${attr}="${k}" lang="${k}" aria-checked="${k === S.lang}" role="menuitemradio">
   <span class="lang-native">${esc(v.label)}</span>${k === 'en' ? '' : `<span class="lang-en" lang="en">${LANG_EN[k]}</span>`}${icon('check', 'lang-tick')}</button>`;
 function renderLangMenu() {

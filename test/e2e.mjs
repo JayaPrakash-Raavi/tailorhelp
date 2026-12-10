@@ -57,10 +57,17 @@ try {
   ok(st.services.every((s) => !('keywords' in s)), 'keywords hidden from state');
 
   // Every on-screen example in every language gives the expected kind of draft
-  const { EXAMPLES } = await import(new URL(`file:///${path.resolve(appDir, 'public/i18n.js').replace(/\\/g, '/')}`));
+  const { EXAMPLES, MODEL_FIRST } = await import(new URL(`file:///${path.resolve(appDir, 'public/i18n.js').replace(/\\/g, '/')}`));
+  // The newer languages are read by the model first (none runs here): their examples must never fail
+  for (const lang of MODEL_FIRST) {
+    for (const [i, text] of (EXAMPLES[lang] ?? []).entries()) {
+      const r = await post('/api/parse', { text, lang });
+      ok(r.status === 200 && r.json.lang === lang && typeof r.json.draft?.intent === 'string', `example ${lang}#${i} read without the model`, `${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
+    }
+  }
   const expected = ['new_order', 'measurement', 'payment', 'status', 'question', 'question', 'new_order', 'new_order'];
   const DRESS = { en: 'Dress', te: 'డ్రెస్', hi: 'ड्रेस', ta: 'டிரஸ்', kn: 'ಡ್ರೆಸ್' };
-  for (const [lang, list] of Object.entries(EXAMPLES)) {
+  for (const [lang, list] of Object.entries(EXAMPLES).filter(([l]) => !MODEL_FIRST.includes(l))) {
     for (const [i, text] of list.entries()) {
       const r = await post('/api/parse', { text, lang });
       const d = r.json.draft;

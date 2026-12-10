@@ -1,13 +1,40 @@
 // Screen text and spoken replies. Each language a shop picks has its own set.
 // {name}-style placeholders are filled in by t().
 
+// Every language the app speaks, in the order they are offered. `english` names it for a model; `sarvam`
+// is Sarvam's code for it; `script` finds it in a sentence (Marathi shares Hindi's letters, so it is told
+// apart by the screen's language). `rules`: the built-in word lists know it; the others are read by the
+// model first (with the rules still catching numbers, dates and the price list's own names).
 export const LANGS = {
-  te: { label: 'తెలుగు', speech: 'te-IN', locale: 'te-IN' },
-  hi: { label: 'हिन्दी', speech: 'hi-IN', locale: 'hi-IN' },
-  ta: { label: 'தமிழ்', speech: 'ta-IN', locale: 'ta-IN' },
-  kn: { label: 'ಕನ್ನಡ', speech: 'kn-IN', locale: 'kn-IN' },
-  en: { label: 'English', speech: 'en-IN', locale: 'en-IN' },
+  te: { label: 'తెలుగు', speech: 'te-IN', locale: 'te-IN', sarvam: 'te-IN', english: 'Telugu', script: '[ఀ-౿]', rules: true },
+  hi: { label: 'हिन्दी', speech: 'hi-IN', locale: 'hi-IN', sarvam: 'hi-IN', english: 'Hindi', script: '[ऀ-ॿ]', rules: true },
+  ta: { label: 'தமிழ்', speech: 'ta-IN', locale: 'ta-IN', sarvam: 'ta-IN', english: 'Tamil', script: '[஀-௿]', rules: true },
+  kn: { label: 'ಕನ್ನಡ', speech: 'kn-IN', locale: 'kn-IN', sarvam: 'kn-IN', english: 'Kannada', script: '[ಀ-೿]', rules: true },
+  bn: { label: 'বাংলা', speech: 'bn-IN', locale: 'bn-IN', sarvam: 'bn-IN', english: 'Bengali', script: '[ঀ-৿]' },
+  mr: { label: 'मराठी', speech: 'mr-IN', locale: 'mr-IN', sarvam: 'mr-IN', english: 'Marathi', script: '[ऀ-ॿ]' },
+  gu: { label: 'ગુજરાતી', speech: 'gu-IN', locale: 'gu-IN', sarvam: 'gu-IN', english: 'Gujarati', script: '[઀-૿]' },
+  ml: { label: 'മലയാളം', speech: 'ml-IN', locale: 'ml-IN', sarvam: 'ml-IN', english: 'Malayalam', script: '[ഀ-ൿ]' },
+  pa: { label: 'ਪੰਜਾਬੀ', speech: 'pa-Guru-IN', locale: 'pa-IN', sarvam: 'pa-IN', english: 'Punjabi', script: '[਀-੿]' },
+  or: { label: 'ଓଡ଼ିଆ', speech: 'or-IN', locale: 'or-IN', sarvam: 'od-IN', english: 'Odia', script: '[଀-୿]' },
+  en: { label: 'English', speech: 'en-IN', locale: 'en-IN', sarvam: 'en-IN', english: 'English', script: '[a-zA-Z]', rules: true },
 };
+export const LANG_KEYS = Object.keys(LANGS);
+// The languages read by the model first (no built-in word lists yet)
+export const MODEL_FIRST = LANG_KEYS.filter((k) => !LANGS[k].rules);
+// The language a piece of text is written in, by its letters: the Indian script most of it uses. Devanagari
+// is Hindi unless the screen is in Marathi. Latin letters alone say nothing (`fallback` stands).
+export function langOfScript(text, fallback = null) {
+  const s = String(text ?? '');
+  let best = null;
+  let most = 0;
+  for (const k of LANG_KEYS) {
+    if (k === 'en' || k === 'mr') continue;
+    const n = (s.match(new RegExp(LANGS[k].script, 'g')) ?? []).length;
+    if (n > most) { most = n; best = k; }
+  }
+  if (best === 'hi' && fallback === 'mr') best = 'mr';
+  return most >= 2 ? best : fallback;
+}
 
 export const EXAMPLES = {
   en: ['Lakshmi, two blouses, one with zig zag, ready Friday, advance 300', 'Priya Reddy blouse chest 34 waist 30 length 15 shoulder 14',
@@ -1642,7 +1669,11 @@ const kn = {
   copy: "ಕಾಪಿ",
 };
 
-const STRINGS = { en, te, hi, ta, kn };
+// The languages added later live in i18n-more.js (made by scripts/translate.mjs from the English set)
+import { MORE, EXAMPLES_MORE } from './i18n-more.js';
+const STRINGS = { en, te, hi, ta, kn, ...MORE };
+for (const [k, list] of Object.entries(EXAMPLES_MORE)) EXAMPLES[k] ??= list;
+export const SOURCE_TEXT = en; // the English set, which every other language is made from
 
 // Said while a draft is open, these save it or drop it. Only a whole sentence counts,
 // so "cancel order 4" is still read as a stage change, not as "drop this draft".
@@ -1653,15 +1684,18 @@ export const VOICE = {
     'మళ్ళీ చెప్పు', 'మళ్ళీ చెప్పండి', 'మళ్లీ చెప్పు', 'మళ్లీ చెప్పండి', 'మళ్ళీ చదువు', 'మళ్ళీ చదవండి', 'ఆర్డర్ చెప్పు', 'ఆర్డర్ చెప్పండి', 'ఆర్డర్ చదువు', 'ఆర్డర్ ఏమిటి', 'ఇంకోసారి చెప్పు', 'ఇంకోసారి చెప్పండి',
     'फिर से बोलो', 'फिर से बोलिए', 'फिर से बताओ', 'दोबारा बोलो', 'दोबारा बताओ', 'ऑर्डर बताओ', 'ऑर्डर बताइए', 'ऑर्डर पढ़ो', 'ऑर्डर क्या है', 'एक बार और',
     'மறுபடி சொல்', 'மறுபடி சொல்லுங்கள்', 'மீண்டும் சொல்', 'மீண்டும் சொல்லுங்கள்', 'ஆர்டர் சொல்', 'ஆர்டர் சொல்லுங்கள்', 'ஆர்டர் என்ன', 'இன்னொரு முறை',
+    'আবার বলো', 'আবার বলুন', 'पुन्हा सांगा', 'परत सांगा', 'ફરી બોલો', 'ફરીથી કહો', 'വീണ്ടും പറയൂ', 'ਫਿਰ ਦੱਸੋ', 'ਦੁਬਾਰਾ ਦੱਸੋ', 'ପୁଣି କୁହ', 'ପୁଣି କୁହନ୍ତୁ',
     'ಮತ್ತೆ ಹೇಳಿ', 'ಮತ್ತೆ ಹೇಳು', 'ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ', 'ಇನ್ನೊಮ್ಮೆ ಹೇಳು', 'ಆರ್ಡರ್ ಹೇಳಿ', 'ಆರ್ಡರ್ ಹೇಳು', 'ಆರ್ಡರ್ ಓದಿ', 'ಆರ್ಡರ್ ಏನು'],
   save: ['save', 'save it', 'yes save', 'ok save', 'okay save', 'confirm', 'yes', 'yes please', 'yeah', 'yep', 'ok', 'okay', 'avunu', 'sare', 'aama', 'ha', 'haan ji',
     'అవును సేవ్ చేయి', 'సరే', 'ఓకే', 'हाँ जी', 'जी हाँ', 'जी हां', 'ठीक है', 'ओके', 'சரி', 'ஓகே', 'ஆமா சேவ்',
     'సేవ్', 'సేవ్ చేయి', 'సేవ్ చెయ్యి', 'సేవ్ చేయండి', 'అవును', 'అవును సేవ్', 'సరే సేవ్',
     'सेव', 'सेव करो', 'सेव कीजिए', 'सेव कर दो', 'हाँ', 'हां', 'हाँ सेव करो', 'हां सेव करो', 'save karo', 'haan', 'haan save karo',
     'சேமி', 'சேவ்', 'சேவ் பண்ணு', 'சேவ் பண்ணுங்க', 'சேமிக்கவும்', 'ஆமா', 'ஆமாம்',
+    'হ্যাঁ', 'সেভ করো', 'হ্যাঁ সেভ করো', 'ঠিক আছে', 'होय', 'हो', 'सेव कर', 'ठीक आहे', 'હા', 'સેવ કરો', 'ઠીક છે', 'അതെ', 'ശരി', 'സേവ് ചെയ്യൂ', 'ਹਾਂ', 'ਹਾਂਜੀ', 'ਸੇਵ ਕਰੋ', 'ਠੀਕ ਹੈ', 'ହଁ', 'ସେଭ୍ କର', 'ଠିକ୍ ଅଛି',
     'ಹೌದು', 'ಸೇವ್', 'ಸೇವ್ ಮಾಡಿ', 'ಸೇವ್ ಮಾಡು', 'ಹೌದು ಸೇವ್', 'ಹೌದು ಸೇವ್ ಮಾಡಿ', 'ಸರಿ', 'ಸರಿ ಸೇವ್', 'ಸರಿ ಸೇವ್ ಮಾಡಿ', 'ಆಯ್ತು', 'ಓಕೆ', 'houdu', 'haudu', 'sari', 'aytu', 'save maadi', 'save madi'],
   cancel: ['cancel', 'no', 'close', 'no no', 'dont save', 'do not save', 'vaddu', 'nahi', 'nahin', 'vendam', 'సేవ్ వద్దు', 'मत करो', 'नहीं चाहिए', 'వద్దు', 'రద్దు', 'రద్దు చేయి', 'కాదు',
     'रद्द', 'रद्द करो', 'रहने दो', 'नहीं', 'cancel karo', 'கேன்சல்', 'ரத்து', 'வேண்டாம்', 'இல்லை',
+    'না', 'বাতিল', 'থাক', 'नाही', 'नको', 'रद्द कर', 'ના', 'રદ કરો', 'വേണ്ട', 'റദ്ദാക്കൂ', 'ਨਹੀਂ', 'ਰੱਦ ਕਰੋ', 'ନା', 'ବାତିଲ କର',
     'ರದ್ದು', 'ರದ್ದು ಮಾಡಿ', 'ಬೇಡ', 'ಸೇವ್ ಬೇಡ', 'ಕ್ಯಾನ್ಸಲ್', 'ಕ್ಯಾನ್ಸಲ್ ಮಾಡಿ', 'ಇಲ್ಲ', 'beda', 'raddu', 'illa'],
 };
 

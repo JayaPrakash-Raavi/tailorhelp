@@ -9,8 +9,10 @@
 import { normalize, findKw, prepare } from './text.js';
 import { KEYWORDS, RELATIVE_DAYS, WEEKDAYS, MONTHS, NUMBER_WORDS } from './lexicon.js';
 import { isAmountWord } from './quantity.js';
+import { withMore } from './more-langs.js';
 
-const L = (en, te, hi, ta, kn) => ({ en, te, hi, ta, kn });
+// A label in every language: the first five as written here, the newer ones from the phrase dictionary
+const L = (en, te, hi, ta, kn) => withMore({ en, te, hi, ta, kn });
 const same = (w) => L(w, w, w, w, w);
 
 const PROBLEM_CUES = ['problem', 'problems', 'complaint', 'issue', 'trouble', 'fault', 'समस्या', 'शिकायत', 'दिक्कत', 'परेशानी', 'खराबी', 'प्रॉब्लम',
@@ -85,6 +87,8 @@ export const isSecret = (key) => Boolean(DEFS[key]?.secret);
 export const detailKind = (key) => DEFS[key]?.kind ?? ''; // 'text', 'flag' or 'choice'
 
 // For the page: what to show on the card. No reading rules.
+// Every English label and option of the details, for scripts/translate.mjs
+export const detailPhrases = () => [...new Set(Object.values(DEFS).flatMap((d) => [d.label?.en, ...(d.options ?? []).map((o) => o.label?.en)]))].filter(Boolean);
 export const publicDetails = (business) => detailKeys(business).map((key) => {
   const d = DEFS[key];
   return { key, kind: d.kind, label: d.label, ...(d.options ? { options: d.options.map((o) => ({ key: o.key, label: o.label })) } : {}), ...(d.secret ? { secret: true } : {}), ...(d.wide ? { wide: true } : {}) };
