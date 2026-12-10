@@ -4,6 +4,7 @@
 // then grounds all prices, IDs, and customer links strictly against the shop database.
 import { findDate, normalize, tokenize, groupNumbers, isNum, canon, similarity } from './text.js';
 import { KEYWORDS } from './lexicon.js';
+import { take } from './usage.js';
 import {
   parseVoiceBill,
   fieldKeyFor,
@@ -122,6 +123,7 @@ Spoken transcript:
 }
 
 async function callProvider(cfg, prompt) {
+  if (!take()) return null; // the day's limit for paid services: the rules read it instead
   const timeout = AbortSignal.timeout(12000);
   let raw = '';
   if (cfg.kind === 'gemini') {

@@ -32,11 +32,19 @@ export const db = new Proxy({}, {
   },
 });
 export const inShop = (shop, fn) => active.run(shop, fn);
+// A shop that is gone (a demo nobody used for a day): its database closed and its folder removed
+export function removeShopFolder(dir) {
+  if (!/^\d+(-\d+)?$/.test(String(dir ?? ''))) return;
+  const key = path.resolve(path.join(dataDir, 'shops', String(dir)));
+  const open = shops.get(key);
+  if (open) { try { open.db.close(); } catch { /* already closed */ } shops.delete(key); }
+  rmSync(key, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+}
 export function shopOf(owner) {
   // Each of an owner's businesses has a folder of its own: "7" for their first, "7-12" for one added later.
   const dir = /^\d+(-\d+)?$/.test(String(owner.dir ?? '')) ? String(owner.dir) : String(Number(owner.id));
   const shop = openShop(path.join(dataDir, 'shops', dir), owner.business, { demo: owner.demo });
-  shop.owner = { shopName: owner.shopName, phone: owner.phone };
+  shop.owner = { shopName: owner.shopName, phone: owner.phone, trial: Boolean(owner.trial) };
   return shop;
 }
 export const currentShop = () => current();

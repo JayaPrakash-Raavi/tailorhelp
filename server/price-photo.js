@@ -5,6 +5,7 @@
 //   GEMINI_MODEL  gemini-3.5-flash-lite by default
 //   GEMINI_URL    points the tests at a stand-in server
 import { unitOf } from '../public/units.js';
+import { take } from './usage.js';
 
 const KEY = (process.env.GEMINI_API_KEY || '').trim();
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -69,6 +70,7 @@ export function cleanRows(parsed) {
 
 export async function readPriceList(image, type = 'image/jpeg') {
   if (!KEY) throw fail(503, 'photo_not_set', 'Reading a photo needs GEMINI_API_KEY in .env.');
+  if (!take()) throw fail(429, 'photo_limit', 'Photos have been read enough for today. Add the items by hand, or try again tomorrow.');
   // A busy moment is tried once more; the small "-lite" model's busy hour falls back to its bigger sibling.
   const models = [MODEL, MODEL, MODEL.endsWith('-lite') ? MODEL.slice(0, -'-lite'.length) : MODEL];
   let out = null;

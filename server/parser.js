@@ -32,6 +32,8 @@ const PAID_TODAY = /(advance|pay|paid|paying|give|gave|giving|rupees|rs\.?|₹|d
 const READY_TODAY = /(ready|tayyar|taiyar|redy|రెడీ|तैयार|தயார்|ರೆಡಿ|due|deliver|delivery|kavali|chahiye|వాలి|चाहिए)\W+(?:\S+\W+){0,1}(today|aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\b|(aaj|ఈ ?రోజు|ఇవాళ|आज|இன்று|ಇಂದು)\W+(kavali|కావాలి|chahiye|चाहिए|வேண்டும்|ಬೇಕು)/i;
 const WANT_WORDS = /(wants?|wanted|needs?|chahiye|chaahiye|kavali|kaavali|kaavaali|venum|veenum|beku|karwana|karvana|kuttali|kuttinchali)|కావాలి|కుట్టాలి|चाहिए|வேண்டும்|வேணும்|ಬೇಕು/i;
 const NUMBER_WORD_SET = new Set(['one', 'two', 'three', 'four', 'five', 'a', 'an', 'ek', 'do', 'teen', 'okati', 'rendu', 'moodu', 'oru', 'rendu', 'ondu', 'eradu']);
+// Words between an item and its price: "door for 5000", "blouse ki 500", "door rupees 5000"
+const PRICE_GLUE = new Set(['for', 'at', 'ki', 'ka', 'ke', 'ku', 'rs', 'rupees', 'rupaye', 'price', 'rate', 'cost', 'charge', 'కి', 'కు', 'का', 'की', 'के']);
 const NAME_CUE_BEFORE = new Set(['for', 'named', 'customer', 'naam', 'peru', 'नाम', 'పేరు', 'ಹೆಸರು', 'hesaru'].map(normalize));
 // The word "name" itself says outright what follows, so it wins over a looser cue: in "new customer
 // details enter చెయ్. ఆ పేరు Ravi" the name is Ravi, not the word after "customer".
@@ -175,7 +177,7 @@ function mergeItems(found) {
     const prev = items.get(s.id);
     items.set(s.id, {
       serviceId: s.id, key: s.key, kind: s.kind, price: s.price, qty: (prev?.qty ?? 0) + (qty ?? 1),
-      at: prev?.at ?? hit.i, said: Boolean(prev?.said || qty),
+      at: prev?.at ?? hit.i, end: hit.i + hit.n - 1, said: Boolean(prev?.said || qty),
     });
   }
   return [...items.values()].sort((a, b) => a.at - b.at);
@@ -635,6 +637,26 @@ export function parse(raw, context) {
   const advance = advanceHit ? numberNear(tokens, advanceHit, used, 3, 2, (j) => itemStarts.has(j + 1)) : null;
   // money a known customer paid is a payment, never a quantity: "Ravi ne 100 rupaye sugar ke diye"
   const items = findItems(tokens, services, used, { bareMoney: ctx.bareMoney, money: !(paidWord && (draft.customer || draft.orderId)) });
+  // A job's own price, said with it: "door work 5000", "screen replacement 2500", "blouse 500". Only where
+  // work is taken in (a sale's "sugar 50" can be money's worth), only for one of a thing, and never a
+  // number that is the next item's count.
+  if (ctx.jobs) {
+    // "Fan repair for Sunil 300": a couple of words (the customer's name) may come between, but never
+    // another item, a number, or a money word ("advance", "paid")
+    const moneyWordAt = new Set([...hits('advance'), ...hits('paid')].flatMap((h) => [...Array(h.n).keys()].map((k) => h.i + k)));
+    for (const it of items) {
+      if (it.qty !== 1 || it.end === undefined) continue;
+      let j = it.end + 1;
+      for (let skipped = 0; j < tokens.length && !isNum(tokens[j]) && skipped < 3; j++, skipped++) {
+        if (itemStarts.has(j) || moneyWordAt.has(j) || isPhone(tokens[j])) { j = tokens.length; break; }
+      }
+      const v = Number(tokens[j]);
+      if (used.has(j) || !isNum(tokens[j]) || !Number.isInteger(v) || v < 20 || v > 500000 || itemStarts.has(j + 1)) continue;
+      it.price = v;
+      it.priced = true; // a price said with it makes it an order, not just a name and a garment
+      used.add(j);
+    }
+  }
   // "2 చీరలు ఇచ్చారు" (gave 2 sarees): a number right before a cloth word counts cloth handed in, never money.
   // It stays unused, so the card still points it out.
   const clothCount = new Set(findKw(tokens, CLOTH).map((h) => h.i - 1).filter((j) => isNum(tokens[j]) && !used.has(j)));
@@ -670,7 +692,7 @@ export function parse(raw, context) {
   // a known customer and a garment, nothing else ("Fatima ka churidar", "Fatima churidar naap"): not
   // enough for a new order. Unknown lets the screen ask instead of saving a guess.
   // (Only where measurements are taken: in any other shop "Ravi puncture" can only be an order.)
-  if (ctx.measures !== false && items.length && named && items.every((i) => i.kind === 'garment' && !i.said) && !dueDate && advance === null
+  if (ctx.measures !== false && items.length && named && items.every((i) => i.kind === 'garment' && !i.said && !i.priced) && !dueDate && advance === null
     && amount === null && !paidWord && !repeat && !priced && !trialDate && !tailorName) {
     return draft;
   }
@@ -679,7 +701,7 @@ export function parse(raw, context) {
   // on the price list was heard: the card opens with the items to fill in, never as a payment.
   if ((items.length && !payForItem) || repeat || (newOrder && !payForItem)) {
     draft.intent = 'new_order';
-    draft.items = items.map(({ at, said, ...rest }) => rest);
+    draft.items = items.map(({ at, end, said, priced, ...rest }) => rest);
     if (!items.length && !repeat) draft.missing.push('items');
     // "this week", "ఈ వారంలో", "इस हफ्ते तक", with no day said: ready by the end of the week (Saturday;
     // asked on a Saturday it is that day). The card shows the date, so it is easy to change.

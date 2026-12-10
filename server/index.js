@@ -10,6 +10,7 @@ import { parseVoiceBill } from './voice-bill.js';
 import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
 import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard } from './local-ai.js';
+import { take, roomLeft, withCaller } from './usage.js';
 import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS, cardFields, changedFields } from './second-read.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
@@ -48,7 +49,9 @@ class Problem extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
 
-const features = () => ({ localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet(), sarvamTTS: sarvamSet(), aiRefiner: aiRefinerAvailable(), agent: agentSet(), pricePhoto: pricePhotoSet() });
+// The paid cloud services are reported off a little before the day's limit (usage.js): the page then uses
+// the browser's own speech and the rules, and nothing in progress is refused.
+const features = () => { const room = roomLeft(); return { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() && room, sarvamTTS: sarvamSet() && room, aiRefiner: aiRefinerAvailable(), agent: agentSet() && room, pricePhoto: pricePhotoSet() && room }; };
 // The kind of shop, with its own words and example sentences in every language.
 function businessState() {
   const b = db.currentBusiness();
@@ -57,7 +60,7 @@ function businessState() {
 
 const state = () => ({
   business: businessState(),
-  shop: SINGLE ? null : { name: db.currentShop().owner?.shopName ?? '', phone: db.currentShop().owner?.phone ?? '' },
+  shop: SINGLE ? null : { name: db.currentShop().owner?.shopName ?? '', phone: db.currentShop().owner?.phone ?? '', demo: Boolean(db.currentShop().owner?.trial) },
   services: db.listServices().map(({ keywords, ...s }) => s),
   customers: db.listCustomers(),
   orders: db.listOrders(),
@@ -220,7 +223,7 @@ function addItemSaid(text, current) {
 function saysAnOrder(text, lang, day) {
   const business = db.currentBusiness();
   const services = db.listServices().filter((s) => !s.hidden);
-  const ctx = { lang, customers: db.listCustomers(), services, tailors: [], today: day, measures: business.measures, bareMoney: Boolean(business.bareMoney) };
+  const ctx = { lang, customers: db.listCustomers(), services, tailors: [], today: day, measures: business.measures, bareMoney: Boolean(business.bareMoney), jobs: business.flow === 'job' };
   try {
     if (addItemSaid(text, null)) return null;
     const det = readDetails(text, business, services, lang);
@@ -251,7 +254,7 @@ async function understand(body) {
   // The language the sheet is written in: the one that was spoken, else the screen's.
   const lang = spokenLang(text, body?.lang);
   const ctx = { lang, customers: db.listCustomers(), services: db.listServices().filter((s) => !s.hidden), tailors: db.listTailors().map(({ id, name }) => ({ id, name })), today: today(body),
-    measures: business.measures, bareMoney: Boolean(business.bareMoney) };
+    measures: business.measures, bareMoney: Boolean(business.bareMoney), jobs: business.flow === 'job' };
   // What this kind of shop notes on an order (the bike's number, "parcel", an address) is taken out
   // first: the counter's rules then read only the rest, and "AP 09 AB 1234" is never a quantity.
   const det = readDetails(text, business, ctx.services, lang);
@@ -1055,7 +1058,7 @@ const routes = {
     const body = await json(req);
     const text = String(body?.text ?? '').trim().slice(0, 500);
     const lang = String(body?.lang ?? 'te').toLowerCase();
-    if (!text) return { audio: null };
+    if (!text || !take()) return { audio: null }; // past the day's limit the phone's own voice says it
     try {
       const audio = await synthesizeSarvam(text, lang);
       return { audio };
@@ -1073,6 +1076,7 @@ const routes = {
   // through the same commit as every other save, with the owner PIN where a save needs it.
   'POST /api/agent': async (req, url, res) => {
     const body = await json(req);
+    if (!take()) throw new Problem(429, 'agent_limit');
     const turn = (onStep) => converse({
       key: talkKey(req), text: body?.text, answer: ['yes', 'no'].includes(body?.answer) ? body.answer : undefined,
       lang: SHEET_LANGS.includes(body?.lang) ? body.lang : 'en', day: today(body), shopName: SINGLE ? '' : db.currentShop().owner?.shopName ?? '',
@@ -1169,6 +1173,7 @@ const routes = {
     const audio = await readBody(req, 15e6);
     const lang = url.searchParams.get('lang');
     if (url.searchParams.get('engine') === 'sarvam') {
+      if (!take()) throw new Problem(429, 'speech_limit');
       const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)];
       return { text: await transcribeSarvam(audio, type, lang, hints) };
     }
@@ -1206,7 +1211,7 @@ const open = {
     const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
     return {
       single: SINGLE, signedIn: SINGLE || Boolean(owner), phone: owner?.phone ?? null,
-      shop: owner ? { name: owner.shopName, business: owner.business } : null, shops: owner ? shopList(owner) : [],
+      shop: owner ? { name: owner.shopName, business: owner.business, demo: Boolean(owner.trial) } : null, shops: owner ? shopList(owner) : [],
     };
   },
   // The businesses under the signed-in owner's mobile number: list them, add one, open another.
@@ -1231,6 +1236,14 @@ const open = {
     db.shopOf(owner); // the shop's own database, with its price list, is made now
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business } };
+  },
+  'POST /api/demo': async (req, url, res) => {
+    if (SINGLE) throw new Problem(400, 'single_shop');
+    const body = await json(req);
+    const { owner, token } = accounts.demoSignUp({ business: body?.business, shopName: body?.shopName }, callerOf(req));
+    db.shopOf(owner); // its own database, filled with the sample customers and orders, made now
+    setCookie(req, res, token, accounts.SESSION_SECONDS);
+    return { ok: true, shop: { name: owner.shopName, business: owner.business, demo: true } };
   },
   'POST /api/signin': async (req, url, res) => {
     if (SINGLE) throw new Problem(400, 'single_shop');
@@ -1280,7 +1293,9 @@ const server = http.createServer(async (req, res) => {
       return undefined;
     };
     // Everything from here on happens inside this owner's shop, and can reach no other.
-    await (SINGLE ? work() : db.inShop(db.shopOf(owner), work));
+    // ...and is counted against that shop's (and that address's) daily limit for the paid services
+    const who = { shop: SINGLE ? 'single' : owner.dir ?? String(owner.id), ip: callerOf(req) };
+    await withCaller(who, () => (SINGLE ? work() : db.inShop(db.shopOf(owner), work)));
   } catch (e) {
     // Only our own errors are shown as they are; anything else is logged and reported plainly.
     const known = e instanceof Problem || e.expose === true;
@@ -1297,6 +1312,13 @@ if (SINGLE) {
   db.listServices(); // opens the shop now, so a problem with its file shows at start and not at the first visit
   if (/^\d{4,6}$/.test(startPin) && !db.getSetting('owner_pin')) db.setSetting('owner_pin', hashPin(startPin));
   else if (startPin && !/^\d{4,6}$/.test(startPin)) console.warn('OWNER_PIN must be 4 to 6 digits; ignored.');
+}
+
+// Demo shops nobody has used for a day are removed, at start and every hour (never one in use)
+if (!SINGLE) {
+  const sweep = () => { try { for (const dir of accounts.staleDemos()) db.removeShopFolder(dir); } catch (e) { console.error('demo sweep:', e.message); } };
+  sweep();
+  setInterval(sweep, 60 * 60 * 1000).unref();
 }
 
 server.listen(PORT, () => {

@@ -58,6 +58,14 @@ Without Docker (Node 22.13 or newer, no packages to install):
 npm start
 ```
 
+## Try it without signing up
+
+**Try a demo shop** on the welcome page (or **Just try it, no sign-up** for any kind of business) opens a shop with sample customers and orders at once: nothing to fill in, which suits a hackathon judge or a curious shopkeeper. A demo never stops halfway: it is removed only after a day without use (`DEMO_IDLE_MINUTES`), and if the server restarts and loses its files (Render's free plan does), the page quietly opens a fresh demo instead of the sign-up page. While the app is open in view, it knocks every ten minutes so a free host does not fall asleep. Opening demo shops is limited per address (30 in ten minutes), so a public link cannot fill the disk.
+
+**Spending limits.** Sarvam and Gemini are paid. Each shop gets 500 cloud calls a day and each internet address 3,000 (`AI_SHOP_DAILY`, `AI_CALLER_DAILY`, and `AI_ALL_DAILY` for the whole server). A little before a limit the app reports the cloud services as off, so the page uses the browser's own speech and the built-in rules: nothing in progress fails.
+
+**A job's own price.** Where work is taken in (tailor, mechanic, carpenter, repairs), a price said with one thing is its price: *door work 5000*, *Fan repair for Sunil 300*, *Lakshmi blouse 500*. A number that belongs to *advance* stays the advance, and in a shop that sells over the counter *sugar 50* is never read as a price.
+
 ## A shop owner's first day
 
 1. **Open the link** (Chrome or Edge on a phone or computer). Pick your language at the top, then tap your kind of business, or tap **Say your business** and say it.

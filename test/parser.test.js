@@ -958,6 +958,21 @@ test('"name" says the name outright, and "this week" is ready by the end of the 
   assert.equal(p('how much came in this week').intent, 'question');
 });
 
+test('a price said with one thing is the price of that job, where work is taken in', () => {
+  const j = (text) => parse(text, { ...ctx, jobs: true });
+  const line = (d) => d.items.map((i) => `${i.qty}x${i.key}@${i.price}`).join(',');
+  assert.deepEqual([j('Lakshmi blouse 500').intent, line(j('Lakshmi blouse 500'))], ['new_order', '1xblouse@500']);
+  assert.equal(line(j('Lakshmi blouse for 450 and kurti 500 Friday')), '1xblouse@450,1xkurti@500');
+  const d = j('Lakshmi blouse 500 advance 200');
+  assert.deepEqual([line(d), d.advance], ['1xblouse@500', 200]);
+  // The advance keeps its own number, a count stays a count, and two of a thing keep the list price
+  assert.deepEqual([line(j('Lakshmi blouse 500 advance')), j('Lakshmi blouse 500 advance').advance], ['1xblouse@350', 500]);
+  assert.equal(line(j('Lakshmi blouse 2 kurti')), '1xblouse@350,2xkurti@400');
+  assert.deepEqual([line(j('Lakshmi 2 blouses 700')), j('Lakshmi 2 blouses 700').unused], ['2xblouse@350', ['700']]);
+  // Where things are sold over the counter, a number after a thing is not its price
+  assert.deepEqual([line(p('Lakshmi blouse 500')), p('Lakshmi blouse 500').unused], ['1xblouse@350', ['500']]);
+});
+
 test('"today" with money is the day it is paid, not the day the work is due', () => {
   assert.equal(p('Anjali one lehenga and two blouses, I can give 1000 advance today').dueDate, null);
   assert.equal(p('Lakshmi aaj 500 advance 2 blouse Friday').dueDate, findDate(['friday'], ctx.today));

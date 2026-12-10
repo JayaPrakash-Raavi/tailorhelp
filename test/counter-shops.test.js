@@ -252,6 +252,17 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       assert.deepEqual([order.customer, order.total, order.paid, order.balance, p.sheet(order.sheet)], ['Walk-in', 3360, 3360, 0, 'Vehicle number = AP 09 AB 1234 | [Full tank]']);
     });
 
+    await t.test('a carpenter and an electrician: the price said with a job is its price', async () => {
+      const c = await app.shop('carpenter');
+      let d = (await c.say('en', 'Raju new door 5000 advance 2000')).draft;
+      assert.deepEqual([c.line(d), d.advance, d.unused ?? []], ['1 door = 5000', 2000, []]);
+      const order = await c.commit(d);
+      assert.deepEqual([order.total, order.paid, order.balance], [5000, 2000, 3000]);
+      const e = await app.shop('electrician');
+      d = (await e.say('en', 'Fan repair for Sunil 300')).draft;
+      assert.deepEqual([e.line(d), d.newCustomer?.name], ['1 fan = 300', 'Sunil']);
+    });
+
     await t.test('a xerox shop: pages and copies multiply', async () => {
       const s = await app.shop('stationery');
       await s.all([

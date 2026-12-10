@@ -6,6 +6,8 @@
 // The model only ever rewrites a sentence or picks a question; the rules still match customers,
 // prices and dates against the shop's own data.
 
+import { take } from './usage.js';
+
 const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/$/, '');
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
@@ -26,6 +28,7 @@ export const localAiSet = () => Boolean(aiProvider());
 async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 } = {}) {
   const ai = aiProvider();
   if (!ai) return null;
+  if (ai.kind === 'gemini' && !take()) return null; // the day's limit for paid services: the rules read it alone
   try {
     if (ai.kind === 'gemini') {
       const res = await fetch(`${GEMINI_URL}/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {

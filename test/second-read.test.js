@@ -163,3 +163,40 @@ test('through the server: a long sentence is read twice, a short one only by the
     rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+test('past the day\'s limit the rules read alone, nothing fails, and the page is told the cloud is off', async () => {
+  let calls = 0;
+  const gemini = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      calls++;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"kind":"order","name":"Kavitha","items":[]}' }] } }] }));
+    });
+  });
+  await new Promise((r) => gemini.listen(0, r));
+  const PORT = 3593;
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-limit-'));
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+    cwd: path.join(import.meta.dirname, '..'),
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: 'test-key', GEMINI_URL: `http://127.0.0.1:${gemini.address().port}`, AI_SHOP_DAILY: '3', COUNTER_AI: '' },
+  });
+  const ask = async (text) => fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  try {
+    for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    for (let i = 0; i < 6; i++) {
+      const r = await ask(`Kavitha wants ${i + 1} blouses stitched and she will collect them on Friday evening`);
+      assert.equal(r.status, 200);
+      const d = (await r.json()).draft;
+      assert.deepEqual(d.items.map((x) => [x.key, x.qty]), [['blouse', i + 1]]); // the rules still read every one
+    }
+    assert.equal(calls, 3); // the model was asked only as often as the day allows
+    const st = await (await fetch(`http://localhost:${PORT}/api/state`)).json();
+    assert.equal(st.features.pricePhoto, false); // the page is told the paid services are off for today
+  } finally {
+    child.kill();
+    await new Promise((r) => child.on('exit', r));
+    gemini.close();
+    rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});

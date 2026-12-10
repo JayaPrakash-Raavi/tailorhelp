@@ -22,6 +22,7 @@ const W = {
     pickTitle: 'What is your business?', pickSub: 'Each one comes with its own price list and words. You can change prices later.',
     sayBusiness: 'Say your business', listening: 'Listening…', notHeard: 'Did not catch that. Tap a business below.', noSpeech: 'This browser cannot listen. Tap a business below.',
     heardAs: 'Heard: {text}',
+    tryDemo: "Try a demo shop", tryDemoNote: "No sign-up: a shop with sample customers opens at once.", justTry: "Just try it, no sign-up", demoWord: "demo",
     signupTitle: 'Open your {business}', shopName: 'Shop name', phone: 'Mobile number', pin: 'PIN', newPin: 'Choose a PIN (4 to 8 digits)',
     demo: 'Start with sample customers and orders (you can remove them later)', openShop: 'Open my shop', cancel: 'Cancel',
     signinTitle: 'Already have a shop? Sign in', signIn: 'Sign in',
@@ -44,6 +45,7 @@ const W = {
     pickTitle: 'మీ వ్యాపారం ఏది?', pickSub: 'ప్రతి దానికి దాని ధరల పట్టిక, దాని మాటలు ఉంటాయి. ధరలు తర్వాత మార్చుకోవచ్చు.',
     sayBusiness: 'మీ వ్యాపారం చెప్పండి', listening: 'వింటున్నాను…', notHeard: 'అర్థం కాలేదు. కింద ఒక వ్యాపారాన్ని నొక్కండి.', noSpeech: 'ఈ బ్రౌజర్ వినలేదు. కింద ఒక వ్యాపారాన్ని నొక్కండి.',
     heardAs: 'విన్నది: {text}',
+    tryDemo: "డెమో షాప్ ప్రయత్నించండి", tryDemoNote: "సైన్ అప్ అక్కర్లేదు: నమూనా కస్టమర్లతో షాప్ వెంటనే తెరుచుకుంటుంది.", justTry: "సైన్ అప్ లేకుండా ప్రయత్నించండి", demoWord: "డెమో",
     signupTitle: 'మీ {business} తెరవండి', shopName: 'షాప్ పేరు', phone: 'మొబైల్ నంబర్', pin: 'పిన్', newPin: 'పిన్ ఎంచుకోండి (4 నుంచి 8 అంకెలు)',
     demo: 'నమూనా కస్టమర్లు, ఆర్డర్లతో మొదలుపెట్టండి (తర్వాత తీసేయవచ్చు)', openShop: 'నా షాప్ తెరవండి', cancel: 'రద్దు',
     signinTitle: 'ఇప్పటికే షాప్ ఉందా? సైన్ ఇన్ చేయండి', signIn: 'సైన్ ఇన్',
@@ -66,6 +68,7 @@ const W = {
     pickTitle: 'आपका काम क्या है?', pickSub: 'हर काम की अपनी रेट लिस्ट और अपने शब्द हैं। रेट बाद में बदल सकते हैं।',
     sayBusiness: 'अपना काम बोलिए', listening: 'सुन रहा हूँ…', notHeard: 'समझ नहीं आया। नीचे से चुन लीजिए।', noSpeech: 'यह ब्राउज़र सुन नहीं सकता। नीचे से चुन लीजिए।',
     heardAs: 'सुना: {text}',
+    tryDemo: "डेमो दुकान आज़माएँ", tryDemoNote: "साइन अप की ज़रूरत नहीं: नमूना ग्राहकों वाली दुकान तुरंत खुलती है।", justTry: "बिना साइन अप आज़माएँ", demoWord: "डेमो",
     signupTitle: '{business}: अपनी दुकान खोलिए', shopName: 'दुकान का नाम', phone: 'मोबाइल नंबर', pin: 'पिन', newPin: 'पिन चुनिए (4 से 8 अंक)',
     demo: 'नमूना ग्राहकों और ऑर्डर के साथ शुरू करें (बाद में हटा सकते हैं)', openShop: 'मेरी दुकान खोलें', cancel: 'रद्द',
     signinTitle: 'पहले से दुकान है? साइन इन कीजिए', signIn: 'साइन इन',
@@ -88,6 +91,7 @@ const W = {
     pickTitle: 'உங்கள் தொழில் எது?', pickSub: 'ஒவ்வொன்றுக்கும் அதன் விலைப் பட்டியலும் சொற்களும் உண்டு. விலைகளைப் பிறகு மாற்றலாம்.',
     sayBusiness: 'உங்கள் தொழிலைச் சொல்லுங்கள்', listening: 'கேட்கிறேன்…', notHeard: 'புரியவில்லை. கீழே ஒரு தொழிலைத் தட்டுங்கள்.', noSpeech: 'இந்த உலாவியால் கேட்க முடியாது. கீழே ஒரு தொழிலைத் தட்டுங்கள்.',
     heardAs: 'கேட்டது: {text}',
+    tryDemo: "டெமோ கடையை முயற்சிக்கவும்", tryDemoNote: "பதிவு தேவையில்லை: மாதிரி வாடிக்கையாளர்களுடன் கடை உடனே திறக்கும்.", justTry: "பதிவு இல்லாமல் முயற்சிக்கவும்", demoWord: "டெமோ",
     signupTitle: 'உங்கள் {business} திறக்கவும்', shopName: 'கடையின் பெயர்', phone: 'மொபைல் எண்', pin: 'பின்', newPin: 'பின் தேர்வு செய்யுங்கள் (4 முதல் 8 இலக்கங்கள்)',
     demo: 'மாதிரி வாடிக்கையாளர்கள், ஆர்டர்களுடன் தொடங்கு (பிறகு நீக்கலாம்)', openShop: 'என் கடையைத் திற', cancel: 'ரத்து',
     signinTitle: 'ஏற்கனவே கடை உள்ளதா? உள்நுழையுங்கள்', signIn: 'உள்நுழை',
@@ -110,6 +114,7 @@ const W = {
     pickTitle: 'ನಿಮ್ಮ ವ್ಯಾಪಾರ ಯಾವುದು?', pickSub: 'ಪ್ರತಿಯೊಂದಕ್ಕೂ ಅದರದೇ ಬೆಲೆ ಪಟ್ಟಿ, ಅದರದೇ ಮಾತುಗಳು ಇರುತ್ತವೆ. ಬೆಲೆಗಳನ್ನು ಆಮೇಲೆ ಬದಲಿಸಬಹುದು.',
     sayBusiness: 'ನಿಮ್ಮ ವ್ಯಾಪಾರ ಹೇಳಿ', listening: 'ಕೇಳುತ್ತಿದ್ದೇನೆ…', notHeard: 'ಅರ್ಥವಾಗಲಿಲ್ಲ. ಕೆಳಗೆ ಒಂದು ವ್ಯಾಪಾರವನ್ನು ಒತ್ತಿ.', noSpeech: 'ಈ ಬ್ರೌಸರ್ ಕೇಳಲಾರದು. ಕೆಳಗೆ ಒಂದು ವ್ಯಾಪಾರವನ್ನು ಒತ್ತಿ.',
     heardAs: 'ಕೇಳಿಸಿದ್ದು: {text}',
+    tryDemo: "ಡೆಮೊ ಅಂಗಡಿ ಪ್ರಯತ್ನಿಸಿ", tryDemoNote: "ಸೈನ್ ಅಪ್ ಬೇಡ: ಮಾದರಿ ಗ್ರಾಹಕರಿರುವ ಅಂಗಡಿ ತಕ್ಷಣ ತೆರೆಯುತ್ತದೆ.", justTry: "ಸೈನ್ ಅಪ್ ಇಲ್ಲದೆ ಪ್ರಯತ್ನಿಸಿ", demoWord: "ಡೆಮೊ",
     signupTitle: '{business}: ನಿಮ್ಮ ಅಂಗಡಿ ತೆರೆಯಿರಿ', shopName: 'ಅಂಗಡಿ ಹೆಸರು', phone: 'ಮೊಬೈಲ್ ನಂಬರ್', pin: 'ಪಿನ್', newPin: 'ಪಿನ್ ಆರಿಸಿ (4 ರಿಂದ 8 ಅಂಕಿಗಳು)',
     demo: 'ಮಾದರಿ ಕಸ್ಟಮರ್‌ಗಳು, ಆರ್ಡರ್‌ಗಳೊಂದಿಗೆ ಶುರು ಮಾಡಿ (ಆಮೇಲೆ ತೆಗೆಯಬಹುದು)', openShop: 'ನನ್ನ ಅಂಗಡಿ ತೆರೆಯಿರಿ', cancel: 'ರದ್ದು',
     signinTitle: 'ಈಗಾಗಲೇ ಅಂಗಡಿ ಇದೆಯೇ? ಸೈನ್ ಇನ್ ಮಾಡಿ', signIn: 'ಸೈನ್ ಇನ್',
@@ -148,12 +153,16 @@ function render() {
     return list.length ? `<div class="w-group"><h3>${esc(w(title))}</h3><div class="w-list">${list.map(row).join('')}</div></div>` : '';
   }).join('');
   const signedIn = Boolean(me?.shop);
+  const owner = signedIn && !me.shop.demo; // in a demo shop the page is still the way to sign up for real
   $('#continue').hidden = !signedIn;
-  $('#signin-section').hidden = signedIn;
+  $('#signin-section').hidden = owner;
+  $('#demo-row').hidden = owner;
   if (signedIn) {
     $('#continue-text').textContent = w('continueTo', { shop: me.shop.name });
     $('#continue-go').textContent = w('goShop');
     $('#signout').textContent = w('signOut');
+  }
+  if (owner) {
     // Signed in already: choosing a business here adds it under the same mobile number
     $('#pick-title').textContent = w('addHero');
     $('#pick-sub').textContent = w('addNote', { phone: fmtPhone(me.phone) });
@@ -167,7 +176,8 @@ function render() {
 
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : ''; };
 function fillSignup() {
-  const adding = Boolean(me?.shop); // signed in: the number and PIN are known, only the new shop's name is asked
+  const adding = Boolean(me?.shop && !me.shop.demo); // signed in: the number and PIN are known, only the new shop's name is asked
+  $('#signup-demo').hidden = adding;
   $('#signup-title').innerHTML = `<span class="w-icon">${bizIcon(chosen.key)}</span><span>${esc(w(adding ? 'addTitle' : 'signupTitle', { business: chosen.name[lang] }))}</span>`;
   $('#signup-line').textContent = adding ? `${chosen.line[lang]} ${w('addNote', { phone: fmtPhone(me.phone) })}` : chosen.line[lang];
   const f = $('#signup-form').elements;
@@ -211,6 +221,7 @@ function problem(e, form) {
 // show in it, not the card left unsaved (its customer and item numbers are that shop's) nor the questions asked
 const forgetCard = () => { try { sessionStorage.removeItem('draft'); sessionStorage.removeItem('askThread'); } catch { /* nothing kept */ } };
 const enter = () => { remember('lang', lang); forgetCard(); location.href = '/'; };
+const endDemo = () => { try { localStorage.removeItem('demoBusiness'); } catch { /* private window */ } };
 
 async function submit(form, path, extra, errorEl) {
   const btn = form.querySelector('button[type=submit]');
@@ -220,6 +231,7 @@ async function submit(form, path, extra, errorEl) {
   try {
     const f = form.elements;
     await post(path, { ...(f.phone && !f.phone.disabled ? { phone: f.phone.value, pin: f.pin.value } : {}), ...extra() });
+    if (path !== '/api/shops') endDemo(); // signed up or in for real: no demo to bring back
     enter();
   } catch (e) {
     errorEl.textContent = problem(e, form);
@@ -284,11 +296,27 @@ document.addEventListener('click', (e) => {
     });
   }
 });
+// A demo shop: one tap, nothing to fill in. This browser remembers it, so if the shop is ever gone (the free
+// server restarted) the app opens a fresh one by itself instead of stopping.
+async function openDemo(key, errorEl) {
+  const b = businesses.find((x) => x.key === key) ?? businesses[0];
+  try {
+    await post('/api/demo', { business: b.key, shopName: `${b.name[lang]} (${w('demoWord')})` });
+    remember('demoBusiness', b.key);
+    enter();
+  } catch (e) {
+    errorEl.textContent = e?.body?.error === 'signin_locked' ? w('e_signin_locked', { minutes: Math.ceil((e.body.seconds ?? 600) / 60) }) : w('e_other');
+  }
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#try-demo')) openDemo('tailor', $('#heard'));
+  if (e.target.closest('#signup-demo')) openDemo(chosen?.key, $('#signup-error'));
+});
 $('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) $('#signup').close(); }); // a tap outside closes it
 $('#signup-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target.elements;
-  submit(e.target, me?.shop ? '/api/shops' : '/api/signup', () => ({ shopName: f.shopName.value, business: chosen?.key, demo: f.demo.checked }), $('#signup-error'));
+  submit(e.target, me?.shop && !me.shop.demo ? '/api/shops' : '/api/signup', () => ({ shopName: f.shopName.value, business: chosen?.key, demo: f.demo.checked }), $('#signup-error'));
 });
 $('#signin-form').addEventListener('submit', (e) => {
   e.preventDefault();

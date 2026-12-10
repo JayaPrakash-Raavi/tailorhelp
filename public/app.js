@@ -232,7 +232,15 @@ const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'rule
 // ---------------------------------------------------------------- talking to the server
 // fetch() only throws when the server could not be reached at all (stopped, or the network is down).
 async function reach(path, init) {
-  try { return await fetch(path, init); } catch (e) { throw Object.assign(e, { offline: true }); }
+  let res;
+  try { res = await fetch(path, init); } catch (e) { throw Object.assign(e, { offline: true }); }
+  // The day's limit for the paid cloud services: from now on this phone's own speech and voice are used
+  if (res.status === 429 && path.startsWith('/api/')) {
+    const code = (await res.clone().json().catch(() => ({}))).error;
+    if (S.data?.features && code === 'speech_limit') { S.data.features.sarvam = false; S.data.features.sarvamTTS = false; }
+    if (S.data?.features && code === 'agent_limit') S.data.features.agent = false;
+  }
+  return res;
 }
 
 // The owner PIN, once given, is sent with every request for 10 minutes. A request the server
@@ -242,7 +250,7 @@ const pinHeader = () => (S.pin && Date.now() < S.pinUntil ? { 'x-owner-pin': S.p
 async function request(path, init = {}, tries = 0) {
   const res = await reach(path, { ...init, headers: { ...(init.headers ?? {}), ...pinHeader() } });
   // Signed out (here or on another tab), or the sign-in has run out: back to the door
-  if (res.status === 401 && path.startsWith('/api/')) { forgetShop(); location.replace('/welcome.html'); return new Promise(() => {}); }
+  if (res.status === 401 && path.startsWith('/api/')) { forgetShop(); if (!(await demoAgain())) location.replace('/welcome.html'); return new Promise(() => {}); }
   if (![403, 429].includes(res.status) || tries >= 3) return res;
   const body = await res.clone().json().catch(() => ({}));
   if (!(await pinAsked(res.status, body))) return res;
@@ -613,7 +621,12 @@ function renderToday() {
 
 // Home: the way in to the counter, today's money, the day's work as counts, who owes, and what just happened.
 function renderHome() {
-  $('#sample-note').hidden = !S.data?.sample;
+  // A demo shop says so, with the way to a shop of one's own; a real shop with sample data offers to start for real
+  const demo = Boolean(S.data?.shop?.demo);
+  $('#sample-note').hidden = !S.data?.sample && !demo;
+  $('#sample-note p').textContent = t(demo ? 'demoNote' : 'sampleNote');
+  $('#start-fresh-home').hidden = demo;
+  $('#demo-signup').hidden = !demo;
   $('#home-money').textContent = t('moneyCollected', { amount: num(moneyToday()) });
   $('#home-split').textContent = moneySplit();
   const tiles = [['late', 'late'], ['dueToday', 'dueToday'], ['ready', 'readyCollect'], ['tomorrow', 'tomorrow']];
@@ -3224,10 +3237,24 @@ function forgetShop() {
   try { sessionStorage.removeItem('draft'); sessionStorage.removeItem('askThread'); } catch { /* nothing kept */ }
 }
 const postJson = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+// A demo shop that is gone (the free server restarted and lost its files) never stops a demo halfway:
+// a fresh one of the same kind is opened and the page reloads. Not more than once a minute.
+async function demoAgain() {
+  const kind = remember('demoBusiness');
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('demoAgainAt')) || 0; } catch { /* private window */ }
+  if (!kind || Date.now() - last < 60000) return false;
+  try { sessionStorage.setItem('demoAgainAt', String(Date.now())); } catch { /* private window */ }
+  const res = await postJson('/api/demo', { business: kind, shopName: S.data?.shop?.name || undefined });
+  if (!res?.ok) return false;
+  location.reload();
+  return true;
+}
 async function signOut() {
   const res = await postJson('/api/signout');
   if (!res?.ok) { toast(t('offline')); return; } // still signed in: say so instead of pretending
   forgetShop();
+  try { localStorage.removeItem('demoBusiness'); } catch { /* private window */ } // signed out on purpose: no demo to bring back
   location.replace('/welcome.html');
 }
 // The businesses under this owner's mobile number. The open one is marked; a tap on another opens it.
@@ -3889,6 +3916,11 @@ function wire() {
       (code === 'pin_wrong' ? now : next).focus();
     }
   });
+
+  // A free host puts the server to sleep after 15 quiet minutes, and the next visit then waits for it to
+  // wake. While the app is open and in view, a light knock every 10 minutes keeps it awake, so a demo or
+  // a slow afternoon at the counter never comes back to a sleeping server.
+  setInterval(() => { if (document.visibilityState === 'visible') fetch('/api/health', { cache: 'no-store' }).catch(() => {}); }, 10 * 60 * 1000);
 
   // The bottom tab bar on a phone grows when a label takes two lines; Save sits just above it.
   if (window.ResizeObserver) {

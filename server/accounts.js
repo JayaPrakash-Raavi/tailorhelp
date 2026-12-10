@@ -35,6 +35,10 @@ function db() {
   const has = (table, column) => handle.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
   if (!has('sessions', 'shop_id')) handle.exec('ALTER TABLE sessions ADD COLUMN shop_id INTEGER');
   if (!has('owners', 'last_shop')) handle.exec('ALTER TABLE owners ADD COLUMN last_shop INTEGER');
+  // A demo shop: opened with one tap and no details, and removed once it has gone unused for a day
+  // (owners.demo is something else: whether the first shop began with sample data)
+  if (!has('owners', 'trial')) handle.exec('ALTER TABLE owners ADD COLUMN trial INTEGER NOT NULL DEFAULT 0');
+  if (!has('owners', 'last_seen')) handle.exec('ALTER TABLE owners ADD COLUMN last_seen INTEGER');
   // An owner from before there could be several businesses: their one shop, in the folder it already has.
   handle.exec(`INSERT INTO shops (owner_id, name, business, demo, dir)
     SELECT id, shop_name, business, demo, CAST(id AS TEXT) FROM owners WHERE id NOT IN (SELECT owner_id FROM shops)`);
@@ -58,6 +62,7 @@ const tokenHash = (token) => createHash('sha256').update(String(token)).digest('
 // The owner as the rest of the server sees them: who they are, and which of their shops is open.
 const asOwner = (o, s) => (o && s ? {
   id: o.id, phone: o.phone, shopId: s.id, shopName: s.name, business: s.business, demo: Boolean(s.demo), dir: s.dir,
+  trial: o.trial === 1, // a demo shop, opened without signing up
 } : null);
 const shopsOf = (ownerId) => db().prepare('SELECT * FROM shops WHERE owner_id = ? ORDER BY id').all(ownerId);
 // The shop asked for when it is this owner's; otherwise the one they used last; otherwise their first.
@@ -71,7 +76,7 @@ function shopFor(o, wanted) {
 // far more: many people share one (a market's Wi-Fi, a hackathon hall, a phone company's network), and
 // one of them mistyping must not lock out the rest. Asking which numbers already have a shop (sign-up
 // with a taken number) is counted apart from wrong PINs.
-const TRIES = { phone: 5, ip: 30, probe: 20 };
+const TRIES = { phone: 5, ip: 30, probe: 20, demo: 30 };
 const WINDOW_MS = 10 * 60 * 1000;
 const wrong = new Map(); // key -> { n, until }
 function guard(keys) {
@@ -145,6 +150,9 @@ export function ownerFor(token) {
   if (!token) return null;
   const row = db().prepare(`SELECT o.*, s.shop_id AS open_shop FROM sessions s JOIN owners o ON o.id = s.owner_id
     WHERE s.token_hash = ? AND s.expires_at > ?`).get(tokenHash(token), Date.now());
+  if (row?.trial === 1 && Date.now() - (row.last_seen ?? 0) > 5 * 60 * 1000) {
+    db().prepare('UPDATE owners SET last_seen = ? WHERE id = ?').run(Date.now(), row.id); // still in use: not removed
+  }
   return row ? asOwner(row, shopFor(row, row.open_shop)) : null;
 }
 
@@ -202,6 +210,42 @@ export function changePin(token, { current, next }) {
   });
   return { ok: true };
 }
+// A demo shop of the kind asked for, with its sample customers and orders, and nothing to fill in. Limited
+// per caller (30 in ten minutes), so a public link cannot be used to fill the disk.
+// removed after a day unused (DEMO_IDLE_MINUTES to change it), never while in use
+export const DEMO_IDLE_MS = (Number(process.env.DEMO_IDLE_MINUTES) > 0 ? Number(process.env.DEMO_IDLE_MINUTES) : 24 * 60) * 60 * 1000;
+export function demoSignUp({ business, shopName }, caller = '') {
+  if (!isBusiness(business)) throw fail(400, 'missing', { fields: ['business'] });
+  guard([`demo:${caller}`]);
+  countWrong([`demo:${caller}`]);
+  const tag = `demo-${randomBytes(6).toString('hex')}`; // not a phone number: a demo cannot be signed in to from elsewhere
+  const name = cleanName(shopName) || 'Demo shop';
+  const { id, shopId } = together(() => {
+    const ownerId = Number(db().prepare('INSERT INTO owners (phone, pin_hash, shop_name, business, demo, trial, last_seen) VALUES (?, ?, ?, ?, 1, 1, ?)')
+      .run(tag, hashPin(randomBytes(8).toString('hex')), name, business, Date.now()).lastInsertRowid);
+    const sid = Number(db().prepare('INSERT INTO shops (owner_id, name, business, demo, dir) VALUES (?, ?, ?, 1, ?)')
+      .run(ownerId, name, business, String(ownerId)).lastInsertRowid);
+    db().prepare('UPDATE owners SET last_seen = ?, last_shop = ? WHERE id = ?').run(Date.now(), sid, ownerId);
+    return { id: ownerId, shopId: sid };
+  });
+  const o = db().prepare('SELECT * FROM owners WHERE id = ?').get(id);
+  return { owner: asOwner(o, shopFor(o, shopId)), token: startSession(id, shopId) };
+}
+// Demo shops nobody has used for a day: their folders (to be removed by the caller) once they are gone here
+export function staleDemos(now = Date.now()) {
+  const old = db().prepare('SELECT id FROM owners WHERE trial = 1 AND COALESCE(last_seen, 0) < ?').all(now - DEMO_IDLE_MS);
+  const dirs = [];
+  for (const { id } of old) {
+    dirs.push(...shopsOf(id).map((s) => s.dir));
+    together(() => {
+      db().prepare('DELETE FROM sessions WHERE owner_id = ?').run(id);
+      db().prepare('DELETE FROM shops WHERE owner_id = ?').run(id);
+      db().prepare('DELETE FROM owners WHERE id = ?').run(id);
+    });
+  }
+  return dirs;
+}
+
 export const signOut = (token) => { if (token) db().prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token)); };
 export const ownerCount = () => db().prepare('SELECT COUNT(*) AS n FROM owners').get().n;
 export const SESSION_SECONDS = SESSION_DAYS * 86400;

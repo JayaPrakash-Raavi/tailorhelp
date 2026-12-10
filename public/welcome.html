@@ -41,6 +41,8 @@
     @keyframes w-pulse { 50% { box-shadow: 0 0 0 10px rgb(163 38 31 / .15); } }
     @media (prefers-reduced-motion: reduce) { .w-mic.listening { animation: none; } }
     .w-heard { color: var(--muted); min-height: 1.5em; }
+    .w-demo { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 4px; }
+    .w-demo[hidden] { display: none; }
     /* the businesses: two plain lists, each row a name and what its price list starts with */
     .w-grid { display: grid; gap: 28px; margin-top: 4px; }
     .w-group h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -91,6 +93,10 @@
         <div class="w-continue" id="continue" hidden><span id="continue-text"></span><span><a class="btn primary" href="/" id="continue-go"></a> <button type="button" class="btn" id="signout"></button></span><span class="w-shops" id="continue-shops" hidden></span></div>
         <h1 id="hero-title"></h1>
         <p id="hero-sub"></p>
+        <div class="w-demo" id="demo-row">
+          <button type="button" class="w-mic" id="try-demo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span data-w="tryDemo"></span></button>
+          <span class="w-note" data-w="tryDemoNote"></span>
+        </div>
         <ol class="w-steps">
           <li><b>1</b><span data-w="step1"></span><small data-w="step1d"></small></li>
           <li><b>2</b><span data-w="step2"></span><small data-w="step2d"></small></li>
@@ -132,6 +138,7 @@
       <label class="check"><input name="demo" type="checkbox" checked><span data-w="demo"></span></label>
       <p class="w-error" id="signup-error" role="alert"></p>
       <div class="actions">
+        <button type="button" class="btn" id="signup-demo" data-w="justTry"></button>
         <button type="button" class="btn" id="signup-cancel" data-w="cancel"></button>
         <button type="submit" class="btn primary" data-w="openShop"></button>
       </div>
