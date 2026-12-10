@@ -141,7 +141,15 @@ The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before pr
 
 VyapariHelp installs as an app on a phone or computer (a web app manifest and a service worker). The screen opens without a connection; saving needs the shop computer running the server.
 
-**With Wispr Flow or any dictation app:** click the typing box, dictate, and press Enter. The box takes whatever a dictation tool types, so a shop that already dictates with Wispr Flow can use it instead of the browser's speech recognition.
+## Works with Wispr Flow
+
+[Wispr Flow](https://wisprflow.ai) types what is said into any box, on a computer and through its keyboard on a phone. VyapariHelp is built to take that as speech:
+
+- **Hands-free.** A whole phrase arriving at once (as Flow, or any voice keyboard, puts it in) is taken as said: a bar runs along the box ("Reading it in a moment…") and it is sent by itself, no Enter. With the card open, a dictated **"Yes."** saves it, and the box is emptied for the next sentence. Typing letter by letter is never sent by itself, and any key pressed during the moment waits instead. This works in the Counter, the Assistant and the question box.
+- **Flow as the way of listening.** *Settings → Listening → Wispr Flow*: every microphone button then puts the cursor in the box for Flow (with a one-line hint) instead of opening the browser's listening, and the card no longer listens for the yes itself.
+- **Flow's polished writing reads right.** Flow adds punctuation, capitals and formatting, so the counter reads `₹1,000.` and `₹1,50,000.` as the amounts they are, a spoken list turned into `1. Two kurtis 2. One lehenga` or `- 2 shirts` lines without taking the line numbers for quantities, `+91 98765-43210` as a phone, and Hinglish or Telugu-English written in English letters (*Lakshmi ke liye do blouse, Friday tak chahiye*). These are in `test/real-sentences.json`, so they stay right.
+
+Why it fits: Flow's next step in India is beyond Hindi and beyond the office. A small shop's counter is where voice earns its keep every day, in all eleven of VyapariHelp's languages, mixed with English, and often on a phone.
 
 ## How it works
 

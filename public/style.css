@@ -1285,3 +1285,10 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .also-heard h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--wine-ink); }
 .also-heard p { margin: 2px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .also-heard .link-btn { margin-inline-start: auto; font-weight: 700; color: var(--wine-ink); }
+
+/* Text a dictation app put in the box is about to be sent: a bar runs along it and says so */
+form.sending-soon { position: relative; }
+form.sending-soon::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--wine); transform-origin: left; animation: soon 1.5s linear forwards; }
+form.sending-soon::after { content: attr(data-soon); position: absolute; left: 14px; top: calc(100% + 4px); font-size: 12px; color: var(--wine-ink); white-space: nowrap; }
+@keyframes soon { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { form.sending-soon::before { animation: none; } }

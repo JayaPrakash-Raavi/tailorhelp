@@ -973,6 +973,17 @@ test('a price said with one thing is the price of that job, where work is taken 
   assert.deepEqual([line(p('Lakshmi blouse 500')), p('Lakshmi blouse 500').unused], ['1xblouse@350', ['500']]);
 });
 
+test('amounts and lists as a dictation app writes them: ₹1,000. and ₹1,50,000. and numbered lines', () => {
+  assert.equal(tokenize('Advance ₹1,000.').join(' '), 'advance 1000');
+  assert.equal(tokenize('Fatima paid ₹1,50,000.').join(' '), 'fatima paid 150000');
+  assert.equal(p('Fatima paid ₹1,500 on UPI.').amount, 1500);
+  assert.equal(tokenize('1. Two kurtis 2. One lehenga').join(' '), 'two kurtis one lehenga');
+  // ...and nothing else loses its numbers
+  assert.equal(tokenize('chest 34, waist 30').join(' '), 'chest 34 waist 30');
+  assert.equal(tokenize('Lakshmi 2 blouses. 3 kurtis').join(' '), 'lakshmi 2 blouses 3 kurtis');
+  assert.equal(tokenize('1.5 kg 2.5 kg').join(' '), '1.5 kg 2.5 kg');
+});
+
 test('"today" with money is the day it is paid, not the day the work is due', () => {
   assert.equal(p('Anjali one lehenga and two blouses, I can give 1000 advance today').dueDate, null);
   assert.equal(p('Lakshmi aaj 500 advance 2 blouse Friday').dueDate, findDate(['friday'], ctx.today));

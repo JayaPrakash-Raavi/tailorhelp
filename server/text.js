@@ -18,7 +18,11 @@ export function normalize(raw) {
   s = s.replace(/'s\b/g, '').replace(/₹|\brs\b|\brupees?\b/g, ' ');
   // Thousands separators, Western (1,500,000) or Indian (1,50,000), are dropped. Other commas stay
   // and split the numbers: "34,30" is two numbers.
-  s = s.replace(/(?<![\d.])\d{1,3}(?:,\d{2,3})+(?![\d.])/g, (m) => {
+  // A numbered list, as a dictation app (Wispr Flow) writes one: "1. Two kurtis 2. One lehenga". The numbers
+  // that count the lines are not quantities, so they go when a "1." and a "2." both start lines or phrases.
+  if (/(^|[\s:;])1[.)]\s+[^\d\s]/.test(s) && /(^|\s)2[.)]\s+[^\d\s]/.test(s)) s = s.replace(/(^|[\s:;])\d{1,2}[.)](?=\s+[^\d\s])/g, '$1');
+  // (a full stop just after the number, ending a sentence as "₹1,000." does, is not a decimal point)
+  s = s.replace(/(?<![\d.])\d{1,3}(?:,\d{2,3})+(?!\d|\.\d)/g, (m) => {
     const g = m.split(',');
     const western = g.slice(1).every((x) => x.length === 3);
     const indian = g.at(-1).length === 3 && g.slice(1, -1).every((x) => x.length === 2);

@@ -1,50 +1,246 @@
 [
   {
     "note": "Sarvam's writing of a Telugu order: 'customer details' is not the name, 'ఆ వారంలో' is by Saturday",
-    "business": "tailor", "today": "2026-12-09",
+    "business": "tailor",
+    "today": "2026-12-09",
     "said": "కొత్త customer details enter చెయ్. ఆ పేరు Ravi Shankar, mobile number 9000000001. ఆ రెండు pant-లు ఇచ్చాడు. ఆ వారంలో కావాలంట.",
-    "expect": { "name": "Ravi Shankar", "phone": "9000000001", "items": [["pant", 2]], "dueDate": "2026-12-12" }
+    "expect": {
+      "name": "Ravi Shankar",
+      "phone": "9000000001",
+      "items": [
+        [
+          "pant",
+          2
+        ]
+      ],
+      "dueDate": "2026-12-12"
+    }
   },
   {
     "note": "the order verb is not the name",
-    "business": "tailor", "today": "2026-12-09",
+    "business": "tailor",
+    "today": "2026-12-09",
     "said": "Take a new order for Sarita",
-    "expect": { "name": "Sarita", "items": [] }
+    "expect": {
+      "name": "Sarita",
+      "items": []
+    }
   },
   {
     "note": "a count of sarees is not the next item's count",
-    "business": "tailor", "today": "2026-12-09",
+    "business": "tailor",
+    "today": "2026-12-09",
     "said": "Kavya 3 blouses, 2 saree, chudidar by 15th, she will pay later",
-    "expect": { "name": "Kavya Rao", "items": [["blouse", 3], ["churidar", 1]], "dueDate": "2026-12-15" }
+    "expect": {
+      "name": "Kavya Rao",
+      "items": [
+        [
+          "blouse",
+          3
+        ],
+        [
+          "churidar",
+          1
+        ]
+      ],
+      "dueDate": "2026-12-15"
+    }
   },
   {
     "note": "'today' with money is the day it is paid",
-    "business": "tailor", "today": "2026-12-09",
+    "business": "tailor",
+    "today": "2026-12-09",
     "said": "Hello sir, Anjali here, I want one lehenga and two blouses, and I can give 1000 advance today",
-    "expect": { "name": "Anjali Verma", "items": [["lehenga", 1], ["blouse", 2]], "dueDate": null, "advance": 1000 }
+    "expect": {
+      "name": "Anjali Verma",
+      "items": [
+        [
+          "lehenga",
+          1
+        ],
+        [
+          "blouse",
+          2
+        ]
+      ],
+      "dueDate": null,
+      "advance": 1000
+    }
   },
   {
     "note": "a natural English order with a time said loosely",
-    "business": "tailor", "today": "2026-12-09",
+    "business": "tailor",
+    "today": "2026-12-09",
     "said": "Lakshmi wants two blouses stitched and she will collect them on Friday evening",
-    "expect": { "name": "Lakshmi Devi", "items": [["blouse", 2]], "dueDate": "2026-12-11" }
+    "expect": {
+      "name": "Lakshmi Devi",
+      "items": [
+        [
+          "blouse",
+          2
+        ]
+      ],
+      "dueDate": "2026-12-11"
+    }
   },
   {
     "note": "a flower measure, not a customer called Mora",
-    "business": "flowers", "today": "2026-12-09",
+    "business": "flowers",
+    "today": "2026-12-09",
     "said": "2 mora jasmine",
-    "expect": { "name": "", "items": [["jasmine", 2]] }
+    "expect": {
+      "name": "",
+      "items": [
+        [
+          "jasmine",
+          2
+        ]
+      ]
+    }
   },
   {
     "note": "credit said in Telugu is not part of the name",
-    "business": "kirana", "today": "2026-12-09",
+    "business": "kirana",
+    "today": "2026-12-09",
     "said": "రమేష్ రెండు కిలోల బియ్యం అప్పు",
-    "expect": { "name": "రమేష్", "items": [["rice", 2]] }
+    "expect": {
+      "name": "రమేష్",
+      "items": [
+        [
+          "rice",
+          2
+        ]
+      ]
+    }
   },
   {
     "note": "a mechanic's job with a day",
-    "business": "mechanic", "today": "2026-12-09",
+    "business": "mechanic",
+    "today": "2026-12-09",
     "said": "Ravi bike service and oil change, ready tomorrow, advance 200",
-    "expect": { "name": "Ravi", "items": [["service", 1], ["oil_change", 1]], "dueDate": "2026-12-10", "advance": 200 }
+    "expect": {
+      "name": "Ravi",
+      "items": [
+        [
+          "service",
+          1
+        ],
+        [
+          "oil_change",
+          1
+        ]
+      ],
+      "dueDate": "2026-12-10",
+      "advance": 200
+    }
+  },
+  {
+    "note": "as Wispr Flow writes a dictated order: punctuation, a ₹ amount with a comma, a full stop after it",
+    "business": "tailor",
+    "today": "2026-12-09",
+    "said": "Lakshmi wants two blouses, ready by Friday. She paid ₹300 advance.",
+    "expect": {
+      "name": "Lakshmi Devi",
+      "items": [
+        [
+          "blouse",
+          2
+        ]
+      ],
+      "dueDate": "2026-12-11",
+      "advance": 300
+    }
+  },
+  {
+    "note": "Wispr Flow turns a spoken list into a numbered list: the line numbers are not quantities",
+    "business": "tailor",
+    "today": "2026-12-09",
+    "said": "Order for Meena:\n1. Two kurtis\n2. One lehenga\nAdvance ₹1,000.",
+    "expect": {
+      "name": "Meena Iyer",
+      "items": [
+        [
+          "kurti",
+          2
+        ],
+        [
+          "lehenga",
+          1
+        ]
+      ],
+      "advance": 1000
+    }
+  },
+  {
+    "note": "Wispr Flow's bullet list",
+    "business": "tailor",
+    "today": "2026-12-09",
+    "said": "New order for Ravi Kumar:\n- 2 shirts\n- 1 pant\nReady on Saturday, advance ₹500.",
+    "expect": {
+      "name": "Ravi Kumar",
+      "items": [
+        [
+          "shirt",
+          2
+        ],
+        [
+          "pant",
+          1
+        ]
+      ],
+      "dueDate": "2026-12-12",
+      "advance": 500
+    }
+  },
+  {
+    "note": "Hinglish as Wispr Flow writes it, in English letters",
+    "business": "tailor",
+    "today": "2026-12-09",
+    "said": "Lakshmi ke liye do blouse, Friday tak chahiye, 300 advance diya hai.",
+    "expect": {
+      "name": "Lakshmi Devi",
+      "items": [
+        [
+          "blouse",
+          2
+        ]
+      ],
+      "dueDate": "2026-12-11",
+      "advance": 300
+    }
+  },
+  {
+    "note": "Telugu-English in English letters",
+    "business": "tailor",
+    "today": "2026-12-09",
+    "said": "Lakshmi ki rendu blouses, Friday ki ready, advance 300.",
+    "expect": {
+      "name": "Lakshmi Devi",
+      "items": [
+        [
+          "blouse",
+          2
+        ]
+      ],
+      "dueDate": "2026-12-11",
+      "advance": 300
+    }
+  },
+  {
+    "note": "a phone number as Wispr Flow formats it",
+    "business": "tailor",
+    "today": "2026-12-09",
+    "said": "New customer Sunita, phone +91 98765-43210, one blouse, ready Monday.",
+    "expect": {
+      "name": "Sunita",
+      "phone": "9876543210",
+      "items": [
+        [
+          "blouse",
+          1
+        ]
+      ],
+      "dueDate": "2026-12-14"
+    }
   }
 ]

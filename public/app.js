@@ -1265,6 +1265,7 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
 
 // Hands-free: listen, answer, listen again. Ends on "stop", a tap, leaving the page, or three silences.
 async function agentLoop() {
+  if (flowMode()) { flowFocus($('#agent-input')); return; }
   if (AG.on || AG.busy) return;
   AG.on = true;
   AG.silent = 0;
@@ -2242,6 +2243,7 @@ const ANSWER_TRIES = 2;
 let answerTries = 0;
 function listenForAnswer(d) {
   if (S.draft !== d || !SAVABLE.includes(d.intent) || S.listening || S.busy || S.saving || S.tab !== 'counter' || document.hidden) return;
+  if (S.mode === 'flow') { $('#type-input')?.focus({ preventScroll: true }); return; } // the yes comes through Flow, typed into the box
   if (answerTries >= ANSWER_TRIES) return;
   answerTries++;
   S.listenFor = 'counter';
@@ -2847,7 +2849,51 @@ function counterStop() {
   counterShow();
 }
 
+// Typing adds a letter at a time; a dictation app (Wispr Flow on a computer, its keyboard or any voice
+// keyboard on a phone) puts in a whole phrase at once. Three or more words arriving together are taken as
+// said: after a short pause the box is sent by itself, so speaking needs no Enter key. The box shows
+// that it is about to go, and any key pressed in it, or more text, waits instead.
+const DICTATED_WAIT_MS = 1500;
+function sendWhenDictated(input) {
+  if (!input) return;
+  const form = input.closest('form');
+  let before = input.value;
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; form?.classList.remove('sending-soon'); };
+  input.addEventListener('keydown', (e) => { if (timer && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) stop(); });
+  // what the box held just before this change (the box may have been emptied in between without an input event)
+  input.addEventListener('beforeinput', () => { if (!timer) before = input.value; });
+  input.addEventListener('input', (e) => {
+    const now = input.value;
+    const added = now.length - before.length;
+    const words = (s) => s.trim().split(/\s+/).filter(Boolean).length;
+    const kind = e.inputType ?? '';
+    const atOnce = /^(insertFromPaste|insertReplacementText|insertText|insertFromDrop|insertFromYank|)$/.test(kind);
+    // a phrase arriving whole, or (with a card open) a whole "Yes." / "నో" / "read it back" said into an empty box
+    const chunk = atOnce && ((added >= 12 && words(now) - words(before) >= 3)
+      || (added >= 2 && !before.trim() && S.draft && Boolean(voiceCommand(now))));
+    before = now;
+    if (!chunk) { if (timer) stop(); return; }
+    stop();
+    form?.setAttribute('data-soon', t('dictSending'));
+    form?.classList.add('sending-soon');
+    timer = setTimeout(() => {
+      stop();
+      // sent, then emptied: the next thing said through Flow ("Yes.") starts a fresh box
+      if (input.value.trim()) { form?.requestSubmit(); input.value = ''; before = ''; }
+    }, DICTATED_WAIT_MS);
+  });
+  form?.addEventListener('submit', () => { stop(); setTimeout(() => { before = input.value; }, 0); });
+}
+// Wispr Flow (or any dictation app, or a phone's voice keyboard) types what is said into a box. With it chosen
+// as the way of listening, a mic button opens the box for it instead of the browser's own listening.
+const flowMode = () => S.mode === 'flow';
+function flowFocus(input) {
+  input?.focus({ preventScroll: false });
+  toast(t('flowHint'));
+}
 function toggleMic() {
+  if (flowMode()) { flowFocus(S.listenFor === 'ask' ? ($('#ask-panel-input')?.offsetParent ? $('#ask-panel-input') : $('#ask-input')) : $('#type-input')); return; }
   if (S.listening) { S.rec?.stop(); return; }
   hush();
   if (RECORDED[S.mode]) listenRecorded(RECORDED[S.mode]);
@@ -3578,6 +3624,7 @@ function wire() {
   $('#mic').addEventListener('click', () => {
     if (CT.on) return counterFinish();
     S.listenFor = 'counter';
+    if (flowMode()) { flowFocus($('#type-input')); return; }
     if (counterCanTalk() && !S.listening) counterLoop(); else toggleMic();
   });
   // Ask: open from Home or the Counter; chips, typing and the mic all ask
@@ -3626,6 +3673,9 @@ function wire() {
     const text = $('#type-input').value.trim();
     if (text) understand(text, { typed: true });
   });
+
+  // What a dictation app types into a box is sent by itself, a moment after it lands
+  for (const id of ['#type-input', '#agent-input', '#ask-input', '#ask-panel-input']) sendWhenDictated($(id));
 
   // An order by hand, with no sentence at all
   $('#new-order-btn').addEventListener('click', blankOrder);

@@ -79,7 +79,7 @@ Rules:
 - Keep every key exactly. Reply with only the JSON object, values translated.
 - Keep every {placeholder} exactly as it is, e.g. {name}, {amount}.
 - Keep markup like <em>...</em> and symbols like ₹ as they are; keep numbers as digits.
-- Keep these names unchanged: VyapariHelp, Sarvam, Gemini, Whisper, Ollama, Chrome, Edge.
+- Keep these names unchanged: VyapariHelp, Wispr Flow, Sarvam, Gemini, Whisper, Ollama, Chrome, Edge.
 - A person's name in an example (Lakshmi, Ravi, Fatima...) is written in ${LANGS[lang].english} script.
 - Keep it about as short as the English. Do not add explanations.
 ${what}

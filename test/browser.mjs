@@ -123,6 +123,36 @@ try {
   const toast = await evalJs(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent`);
   ok(toast.length > 0, 'refused save shows a toast', toast);
 
+  // Wispr Flow (or a phone's voice keyboard) puts a whole phrase into the box at once: it is sent by itself,
+  // and a dictated "Yes." then saves the card. Typing letter by letter is never sent by itself.
+  await open(`${BASE}/?lang=en`);
+  await evalJs(`document.querySelector('.tabs [data-tab="counter"]').click()`);
+  await sleep(200);
+  const flowBefore = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.length)`);
+  const flow = await evalJs(`(async () => {
+    const w = (ms) => new Promise((r) => setTimeout(r, ms));
+    const i = document.querySelector('#type-input'); i.focus();
+    document.execCommand('insertText', false, 'Meena wants two kurtis, ready by Saturday. She paid ₹300 advance.');
+    const soon = document.querySelector('#type-form').classList.contains('sending-soon');
+    await w(2400);
+    const card = document.querySelector('#draft [data-k=advance]')?.value;
+    i.focus(); document.execCommand('insertText', false, 'Yes.');
+    await w(2400);
+    return { soon, card, box: i.value };
+  })()`);
+  await sleep(500);
+  ok(flow.soon && flow.card === '300' && await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.length)`) === flowBefore + 1,
+    'a phrase dictated into the box (Wispr Flow) is read by itself, and a dictated "Yes." saves it', JSON.stringify(flow));
+  const typed = await evalJs(`(async () => {
+    document.querySelector('.tabs [data-tab="counter"]').click();
+    const i = document.querySelector('#type-input'); i.focus(); i.value = '';
+    for (const ch of 'Ravi two shirts Friday') document.execCommand('insertText', false, ch);
+    await new Promise((r) => setTimeout(r, 2200));
+    return { value: i.value, soon: document.querySelector('#type-form').classList.contains('sending-soon') };
+  })()`);
+  ok(typed.value === 'Ravi two shirts Friday' && !typed.soon, 'typing letter by letter waits for Enter', JSON.stringify(typed));
+  await evalJs(`document.querySelector('#type-input').value = ''`);
+
   // Save tapped twice quickly makes one order, not two
   const orderCount = () => evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.length)`);
   n = await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
