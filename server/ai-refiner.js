@@ -43,7 +43,7 @@ export function getAiRefinerConfig() {
     return {
       kind: 'gemini',
       key: geminiKey,
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', // 2.5 is retired: new keys get 404 from it
       url: (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, ''),
     };
   }
