@@ -2,7 +2,7 @@
 <html lang="en" data-page="home">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <!-- One page, two addresses: the server sends the home page (/, /signin, /signup) or the businesses (/businesses),
        keeping only that page's blocks (marked page:home and page:businesses) and setting data-page above
        (server/index.js, frontDoor) -->
@@ -197,7 +197,8 @@
     .w-form { display: grid; gap: 14px; max-width: 420px; }
     .w-form .field input { font-size: 17px; height: 48px; }
     .w-form .check { display: flex; gap: 10px; align-items: center; font-weight: 600; }
-    .w-form .check input { width: 20px; height: 20px; accent-color: var(--wine); }
+    .w-form .check { min-height: 44px; cursor: pointer; }
+    .w-form .check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--wine); }
     .w-error { margin: 0; color: var(--owed); font-weight: 600; min-height: 1.5em; }
     .w-note { margin: 0; color: var(--muted); font-size: 14px; }
     #signup { width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 18px; padding: 22px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sheet, 0 24px 60px -16px rgb(0 0 0 / .4)); }
@@ -215,10 +216,28 @@
     @keyframes w-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
     .w-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .w-dialog h2 { margin: 0; font-size: 22px; }
-    .w-x { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+    .w-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
     .w-x:hover { background: var(--hover); color: var(--ink); }
     .w-wide { width: 100%; justify-content: center; min-height: 48px; }
-    .w-error .w-to-signin { margin-inline-start: 8px; padding: 0; border: 0; background: none; color: var(--wine-ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .w-error .w-to-signin { margin: -10px 0 -10px 2px; padding: 10px 6px; font-weight: 700; border: 0; background: none; color: var(--wine-ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    /* The two windows on a phone: never taller than the screen left above the keyboard (they scroll
+       inside), the main button first and full width, the other two side by side under it */
+    #signup, .w-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+    @media (max-width: 520px) {
+      #signup, .w-dialog { padding: 18px 16px; border-radius: 16px; }
+      #signup h2, .w-dialog h2 { font-size: 20px; }
+      #signup .actions { gap: 8px; }
+      #signup .actions .btn { white-space: normal; line-height: 1.25; padding-block: 6px; }
+      #signup .actions button[type=submit] { flex: 1 0 100%; order: -1; min-height: 48px; }
+      #signup-demo, #signup-cancel { flex: 1 1 auto; }
+    }
+    /* A short screen (a phone with its keyboard open, or turned sideways): tighter, so more fits */
+    @media (max-height: 560px) {
+      #signup, .w-dialog { padding-block: 14px; }
+      #signup .w-form, .w-dialog .w-form { gap: 10px; }
+      #signup h2, .w-dialog h2 { font-size: 19px; }
+      #signup .w-note, .w-dialog .w-note { font-size: 13px; }
+    }
     /* The section being read is marked in the bar */
     .w-links a[aria-current] { color: var(--wine-ink); background: var(--wine-soft); }
     .w-sheet a[aria-current="page"] { color: var(--wine-ink); background: var(--wine-soft); }
