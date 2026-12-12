@@ -170,7 +170,7 @@ function measureFieldsFor(d) {
 const STAGES = ['received', 'cutting', 'stitching', 'ready', 'delivered'];
 // A shop that sells over the counter has no workshop: its sale is taken, ready, or handed over
 const stagesFor = (current) => (S.data?.business?.flow === 'sale' ? STAGES.filter((s) => !['cutting', 'stitching'].includes(s) || s === current) : STAGES);
-const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service', 'set_price', 'undo_order', 'undo_payment'];
+const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service', 'set_price', 'undo_order', 'undo_payment', 'remove_service', 'restore_service', 'rename_service'];
 const HAS_ITEMS = ['new_order', 'edit_order'];
 
 // "save" / "సేవ్" / "रद्द" said on its own while a draft is open. Anything longer is a new sentence.
@@ -237,7 +237,7 @@ const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) =
   el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.icon] ?? ''}</svg>`;
 });
 
-const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', add_service: 'tag', set_price: 'tag',
+const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', add_service: 'tag', set_price: 'tag', remove_service: 'tag', restore_service: 'tag', rename_service: 'pencil',
   undo_order: 'reset', undo_payment: 'reset', question: 'speaker', unknown: 'help' };
 
 // ---------------------------------------------------------------- talking to the server
@@ -554,7 +554,7 @@ function replyText({ key, params = {} }) {
   else if (Number(params.n) === 0 && hasText(`${key}0`)) key = `${key}0`;
   else if (key === 'rGarmentCount' && Number(params.n) > 1 && Number(params.orders) === 1) key = 'rGarmentCountOne';
   else if (SINGULAR.includes(key) && Number(params.n) === 1) key = `${key}1`;
-  if (['rPrice', 'rItemAdded', 'rItemRemoved', 'rItemRestored'].includes(key) && params.key) p.name = serviceName(serviceByKey(params.key)) || p.name;
+  if (['rPrice', 'rItemAdded', 'rItemRemoved', 'rItemRestored', 'priceAlready', 'itemAlreadyOn', 'itemAlreadyOff'].includes(key) && params.key) p.name = serviceName(serviceByKey(params.key)) || p.name;
   if (key === 'rTailor' && !params.tailor) key = 'tlUntailor';
   return t(key, p);
 }
@@ -2019,6 +2019,40 @@ function useDoubt(field) {
   }
 }
 
+// ---------------------------------------------------------------- the price list said at the Counter
+// The item a price-list card is about, by its name in the screen's language
+const listedName = (d) => serviceName(serviceById(d.serviceId)) || d.name || '';
+// "Maggi noodles is already on your list at ₹12": add this as a new item anyway, or change that one's price
+const lookalike = (sim, i = '') => `<div class="callout warn lookalike" role="note">${icon('alert')}<span>${esc(t('itemLooksLike', { name: serviceName(serviceById(sim.serviceId)) || sim.name, price: num(sim.price) }))}</span>
+  <span class="lookalike-acts"><button type="button" class="link-btn" data-action="list-new" data-row="${i}">${esc(t('addAsNew'))}</button>
+  <button type="button" class="link-btn" data-action="list-reprice" data-row="${i}">${esc(t('changeItsPrice'))}</button></span></div>`;
+// Several items said in one sentence: each line its name and price (an item already on the list: its price now,
+// and the new one), saved together after the yes
+function priceListRows(d) {
+  return `<ul class="price-rows">${d.list.map((r, i) => `<li data-row="${i}">
+      ${r.restores ? callout(t('itemComesBack', { name: r.restores.name })) : ''}${r.similar ? lookalike(r.similar, i) : ''}
+      <div class="grid-2">
+        ${r.serviceId ? `<div class="field"><span>${esc(t('priceNowOf', { price: num(r.from ?? serviceById(r.serviceId)?.price ?? 0) }))}</span><p class="who-line">${esc(serviceName(serviceById(r.serviceId)) || r.name)}</p></div>`
+    : fieldWrap(t('itemName'), `<input data-k="itemName_${i}" type="text" maxlength="40" value="${esc(r.name)}">`)}
+        ${fieldWrap(r.serviceId ? t('newPrice') : t('itemPrice'), `<input data-k="price_${i}" type="number" min="1" inputmode="numeric" value="${esc(r.price)}">`)}
+      </div>
+      ${d.list.length > 1 ? `<button type="button" class="link-btn" data-action="list-drop" data-row="${i}">${icon('x')}${esc(t('removeItem', { name: r.name }))}</button>` : ''}
+    </li>`).join('')}</ul>`;
+}
+const priceRowsSaid = (d) => d.list.map((r) => `${r.serviceId ? serviceName(serviceById(r.serviceId)) || r.name : r.name} ${money(r.price ?? 0)}`).join(', ');
+// The look-alike's two answers, and a line taken off the list card
+function priceListTap(action, row) {
+  const d = S.draft;
+  const r = d.list ? d.list[row] : d;
+  if (!r) return;
+  if (action === 'list-drop' && d.list) { d.list.splice(row, 1); if (d.list.length === 1 && !d.list[0].serviceId) { const [one] = d.list; delete d.list; Object.assign(d, one); } return; }
+  if (action === 'list-new') { delete r.similar; return; }
+  if (action !== 'list-reprice' || !r.similar) return;
+  const sim = r.similar;
+  if (d.list) { Object.assign(r, { serviceId: sim.serviceId, key: sim.key, name: sim.name, from: sim.price }); delete r.similar; return; }
+  S.draft = { intent: 'set_price', serviceId: sim.serviceId, key: sim.key, name: sim.name, price: d.price, from: sim.price, fromAdd: true, text: d.text, nonce: d.nonce, missing: [] };
+}
+
 function bodyFor(d) {
   if (d.intent === 'new_order') {
     return `${repeatNote(d)}${doubtsHtml(d)}${customerField()}${itemsField()}
@@ -2045,16 +2079,24 @@ function bodyFor(d) {
         ${fieldWrap(t('method'), select('method', ['cash', 'upi', 'card'], d.method ?? 'cash', (m) => t(`m_${m}`)))}
       </div>`;
   }
+  if (d.intent === 'add_service' && d.list) return priceListRows(d);
   if (d.intent === 'add_service') {
-    return `<div class="grid-2">
+    return `${d.restores ? callout(t('itemComesBack', { name: d.restores.name })) : ''}${d.similar ? lookalike(d.similar) : ''}<div class="grid-2">
         ${fieldWrap(t('itemName'), `<input data-k="itemName" type="text" maxlength="40" value="${esc(d.name)}">`)}
         ${fieldWrap(t('itemPrice'), `<input data-k="price" type="number" min="1" inputmode="numeric" value="${esc(d.price)}">`)}
       </div>`;
   }
+  // "Stop selling maggi", "sell maggi again", "rename maggi to maggi noodles": what the yes will do, said plainly
+  if (d.intent === 'remove_service') return `<p class="answer">${esc(t('hideLine', { name: listedName(d), price: num(d.price ?? 0) }))}</p>`;
+  if (d.intent === 'restore_service') return `<p class="answer">${esc(t('restoreLine', { name: listedName(d), price: num(d.price ?? 0) }))}</p>`;
+  if (d.intent === 'rename_service') {
+    return `<div class="field"><span>${esc(t('renameFrom'))}</span><p class="who-line">${esc(listedName(d))}</p></div>
+      ${fieldWrap(t('renameTo'), `<input data-k="itemName" type="text" maxlength="40" value="${esc(d.name)}">`)}`;
+  }
   // A new price said at the Counter ("blouse price 600"): the item, its price today, and the new one
   if (d.intent === 'set_price') {
     const s = serviceById(d.serviceId);
-    return `${d.undoing ? callout(t('undoCardNote')) : ''}${fieldWrap(t('itemName'), select('priceItem', liveServices().map((x) => String(x.id)), String(d.serviceId), (v) => serviceName(serviceById(Number(v)))))}
+    return `${d.undoing ? callout(t('undoCardNote')) : ''}${d.fromAdd ? `<p class="answer">${esc(t('addIsPriceChange', { name: serviceName(s) || d.name, from: num(s?.price ?? d.from ?? 0), price: num(d.price ?? 0) }))}</p>` : ''}${fieldWrap(t('itemName'), select('priceItem', liveServices().map((x) => String(x.id)), String(d.serviceId), (v) => serviceName(serviceById(Number(v)))))}
       <div class="grid-2">
         <div class="field"><span>${esc(t('priceNow'))}</span><p class="who-line">${esc(money(s?.price ?? d.from ?? 0))}</p></div>
         ${fieldWrap(t('newPrice'), `<input data-k="price" type="number" min="1" inputmode="numeric" value="${esc(d.price)}">`)}
@@ -2114,8 +2156,11 @@ function draftSummary(d) {
   if (d.intent === 'payment') parts.push(d.amount ? money(d.amount) : '', d.method ? t(`m_${d.method}`) : '', d.orderId ? `#${d.orderId}` : '');
   if (d.intent === 'status') parts.push(d.orderId ? `#${d.orderId}` : '', d.status ? t(`st_${d.status}`) : '');
   if (d.intent === 'assign_tailor') parts.push(d.orderId ? `#${d.orderId}` : '', d.tailorName ?? '');
-  if (d.intent === 'add_service') parts.push(d.name ?? '', d.price ? money(d.price) : '');
+  if (d.intent === 'add_service' && d.list) parts.push(priceRowsSaid(d));
+  else if (d.intent === 'add_service') parts.push(d.name ?? '', d.price ? money(d.price) : '');
   if (d.intent === 'set_price') parts.push(serviceName(serviceById(d.serviceId)), d.price ? money(d.price) : '');
+  if (['remove_service', 'restore_service'].includes(d.intent)) parts.push(listedName(d));
+  if (d.intent === 'rename_service') parts.push(`${listedName(d)} → ${d.name ?? ''}`);
   if (d.intent === 'undo_order') parts.push(`#${d.orderId}`, money(d.total ?? 0));
   if (d.intent === 'undo_payment') parts.push(money(d.amount ?? 0), `#${d.orderId}`);
   return parts.filter(Boolean);
@@ -2124,6 +2169,7 @@ function draftSummary(d) {
 function draftTitle(d) {
   if (d.intent === 'edit_order') return t('edit_order', { id: d.orderId });
   if (d.undoing) return t('undoTitle');
+  if (d.intent === 'add_service' && d.list) return t('addToList');
   if (d.intent === 'assign_tailor' && d.orderId && d.tailorName) return t('giveOrderTo', { id: d.orderId, name: d.tailorName });
   return t(d.intent);
 }
@@ -2366,6 +2412,13 @@ function readDraft() {
   if (d.intent === 'status') d.status = val('status');
   if (d.intent === 'set_price' && val('priceItem') !== undefined) { d.serviceId = Number(val('priceItem')); d.price = Math.round(Number(val('price'))) || null; }
   if (d.intent === 'add_service' && val('itemName') !== undefined) { d.name = val('itemName').trim(); d.price = Math.round(Number(val('price'))) || null; }
+  if (d.intent === 'add_service' && d.list) {
+    d.list.forEach((r, i) => {
+      if (val(`itemName_${i}`) !== undefined) r.name = val(`itemName_${i}`).trim();
+      if (val(`price_${i}`) !== undefined) r.price = Math.round(Number(val(`price_${i}`))) || null;
+    });
+  }
+  if (d.intent === 'rename_service' && val('itemName') !== undefined) d.name = val('itemName').trim();
   if (d.intent === 'assign_tailor' && val('tailorId') !== undefined) {
     d.tailorId = val('tailorId') ? Number(val('tailorId')) : null;
     d.tailorName = tailors().find((x) => x.id === d.tailorId)?.name ?? null;
@@ -2668,8 +2721,13 @@ function cardWords(d, changed, prev) {
   else if (d.intent === 'measurement') parts = [`${name} ${part.garment}`.trim(), valuesSaid(false)];
   else if (d.intent === 'status') parts = [d.orderId ? t('rbStatus', { id: d.orderId, status: part.status }) : `${name} ${part.status}`];
   else if (d.intent === 'assign_tailor') parts = [draftTitle(d)];
-  else if (d.intent === 'add_service') parts = [t('add_service'), part.itemName, part.price];
+  else if (d.intent === 'add_service' && d.list) parts = [t('addToList'), priceRowsSaid(d)];
+  else if (d.intent === 'add_service') parts = [t('add_service'), part.itemName, part.price, d.similar ? t('itemLooksLike', { name: serviceName(serviceById(d.similar.serviceId)) || d.similar.name, price: num(d.similar.price) }) : ''];
+  else if (d.intent === 'set_price' && d.fromAdd) parts = [t('addIsPriceChange', { name: serviceName(serviceById(d.serviceId)) || d.name, from: num(serviceById(d.serviceId)?.price ?? d.from ?? 0), price: num(d.price ?? 0) })];
   else if (d.intent === 'set_price') parts = [t('setPriceSay', { name: serviceName(serviceById(d.serviceId)), price: num(d.price ?? 0) })];
+  else if (d.intent === 'remove_service') parts = [t('hideSay', { name: listedName(d) })];
+  else if (d.intent === 'restore_service') parts = [t('restoreSay', { name: listedName(d), price: num(d.price ?? 0) })];
+  else if (d.intent === 'rename_service') parts = [t('renameSay', { from: listedName(d), name: d.name ?? '' })];
   else if (d.intent === 'undo_order') parts = [t('undoOrderSay', { id: d.orderId, name: d.customer?.name ?? '' })];
   else if (d.intent === 'undo_payment') parts = [t('undoPaymentSay', { amount: num(d.amount ?? 0), name: d.customer?.name ?? '' })];
   else return '';
@@ -3826,7 +3884,7 @@ function navigate(d, spoken) {
 // ---------------------------------------------------------------- said instead of tapped
 // The server's answers that are not a card: a change of language, a page, supplies, an undo with
 // nothing to take back. True when the sentence was one of these (and has been done).
-const SAY_BACK = ['set_price', 'undo_order', 'undo_payment', 'edit_order'];
+const SAY_BACK = ['set_price', 'undo_order', 'undo_payment', 'edit_order', 'add_service', 'remove_service', 'restore_service', 'rename_service'];
 function sayInstead(draft, prev, { spoken, mic }) {
   const keep = () => { S.draft = prev ?? null; renderDraft(); };
   const tell = (said) => { toast(said, 6000); if (spoken) speak(said); announce(said); };
@@ -4737,6 +4795,7 @@ function wire() {
     const full = paidInFull(S.draft);
     readDraft();
     if (action === 'use-doubt') useDoubt(btn.dataset.field);
+    if (['list-new', 'list-reprice', 'list-drop'].includes(action)) priceListTap(action, Number(btn.dataset.row) || 0);
     if (action === 'add-item') S.draft.items.push({ serviceId: liveServices()[0].id, qty: 1 });
     if (action === 'add-discount') S.draft.showDiscount = true;
     if (action === 'add-trial') S.draft.showTrial = true;

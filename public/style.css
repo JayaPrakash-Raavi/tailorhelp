@@ -1643,3 +1643,13 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 /* Moving between pages: a short cross-fade instead of a blank flash (browsers that support it; none with reduced motion) */
 @view-transition { navigation: auto; }
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* The price list said at the Counter: a look-alike's two answers, and several new items on one card */
+.lookalike { flex-wrap: wrap; }
+.lookalike > span:first-of-type { flex: 1 1 200px; }
+.lookalike-acts { display: flex; flex-wrap: wrap; gap: 4px 16px; width: 100%; padding-inline-start: 24px; }
+.lookalike-acts .link-btn { padding: 4px 0; font-weight: 700; }
+.price-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.price-rows > li { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); }
+.price-rows > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.price-rows .link-btn { justify-self: start; font-size: 14px; }

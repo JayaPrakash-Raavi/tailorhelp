@@ -429,6 +429,29 @@ try {
   const priced = await state();
   ok(priced.services[0].price === 999 && (await orderOf(1)).items[0].price === kurtiBefore && await evalJs(`document.querySelector('#prices-table').textContent.includes('₹999')`), 'price edit saves', String(priced.services[0].price));
 
+  // "Add maggi 14 rupees", typed at the Counter: an add card (never an order or a payment), and after Save the
+  // Prices tab lists it. Several in one sentence are one card, saved together.
+  await evalJs(`document.querySelector('[data-tab="counter"]').click()`);
+  await evalJs(`document.querySelector('#type-input').value = 'add maggi 14 rupees'; document.querySelector('#type-form').requestSubmit()`);
+  await sleep(900);
+  const addCard = await evalJs(`({ title: document.querySelector('#draft h2')?.textContent, name: document.querySelector('#draft [data-k="itemName"]')?.value, price: document.querySelector('#draft [data-k="price"]')?.value, save: Boolean(document.querySelector('#draft button[type=submit]')) })`);
+  ok(addCard.title === 'New item' && addCard.name === 'Maggi' && addCard.price === '14' && addCard.save, '"add maggi 14 rupees" opens an add card', JSON.stringify(addCard));
+  ok(!(await state()).services.some((s) => s.name_en === 'Maggi'), 'nothing is on the list before Save');
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  await evalJs(`document.querySelector('[data-tab="prices"]').click()`);
+  await sleep(300);
+  ok(await evalJs(`document.querySelector('#prices-table').textContent.includes('Maggi') && document.querySelector('#prices-table').textContent.includes('₹14')`), 'after Save the Prices tab lists Maggi at ₹14');
+  await evalJs(`document.querySelector('[data-tab="counter"]').click()`);
+  await evalJs(`document.querySelector('#type-input').value = 'add parle-g 10 and maggi 16'; document.querySelector('#type-form').requestSubmit()`);
+  await sleep(900);
+  const listCard = await evalJs(`({ title: document.querySelector('#draft h2')?.textContent, rows: document.querySelectorAll('#draft .price-rows > li').length, body: document.querySelector('#draft .price-rows')?.textContent ?? '' })`);
+  ok(listCard.title === 'Add to price list' && listCard.rows === 2 && /Now ₹14/.test(listCard.body), 'several items: one card, the one on the list shown with its price now', JSON.stringify(listCard));
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  const listed = (await state()).services;
+  ok(listed.some((s) => s.name_en === 'Parle-g' && s.price === 10) && listed.some((s) => s.name_en === 'Maggi' && s.price === 16), 'both saved together');
+
   // The look: no capitals-only labels, no letter-spacing, no " · " strings
   const shouting = await evalJs(`[...document.querySelectorAll('body *')].filter(e => { const c = getComputedStyle(e); return c.textTransform === 'uppercase' || (c.letterSpacing !== 'normal' && c.letterSpacing !== '0px'); }).map(e => e.className || e.tagName).slice(0, 10)`);
   ok(!shouting.length, 'no uppercase or letter-spaced text', JSON.stringify(shouting));
