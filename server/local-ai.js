@@ -135,7 +135,7 @@ const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn', bn: 'bn
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
 // Audio from the browser's recorder in, text out. Nothing is stored.
-export async function transcribe(audio, contentType, lang) {
+export async function transcribe(audio, contentType, lang, { timeout = 60000 } = {}) {
   if (!WHISPER_URL) throw fail(503, 'local_speech_not_set', 'Local speech is not set. Set WHISPER_URL to use it.');
   const form = new FormData();
   form.append('audio_file', new Blob([audio], { type: contentType || 'audio/webm' }), 'speech.webm');
@@ -143,8 +143,9 @@ export async function transcribe(audio, contentType, lang) {
   if (WHISPER_LANG[lang]) params.set('language', WHISPER_LANG[lang]);
   let res;
   try {
-    res = await fetch(`${WHISPER_URL}/asr?${params}`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
-  } catch {
+    res = await fetch(`${WHISPER_URL}/asr?${params}`, { method: 'POST', body: form, signal: AbortSignal.timeout(timeout) });
+  } catch (e) {
+    if (e?.name === 'TimeoutError') throw fail(502, 'local_speech_slow', `Local Whisper did not answer within ${timeout / 1000} seconds.`);
     throw fail(502, 'local_speech_unreachable', 'Could not reach local Whisper. Is its container running? Or switch speech to Browser.');
   }
   if (!res.ok) throw fail(502, 'local_speech_error', `Local Whisper answered ${res.status}.`);

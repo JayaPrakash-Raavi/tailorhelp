@@ -1,0 +1,201 @@
+// Drives headless Chrome (or Edge) through a spoken sentence when cloud speech fails: the page says so in a
+// few words, this phone's own speech listens at once, the owner only repeats it, and the card's "How this
+// was understood" says who heard it and why. A stand-in plays a Sarvam that never answers (no Whisper is
+// set), and the page's microphone, recorder and speech recognition are stand-ins too: headless has no mic.
+// Usage: npm run test:browser   (or: node test/browser-speech.mjs [appDir] [port])
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
+const PORT = Number(process.argv[3] || 3462);
+const DEBUG_PORT = Number(process.env.DEBUG_PORT || 9336); // another run at the same time can set its own
+const CHROME = [process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+].find((p) => p && existsSync(p));
+if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
+const BASE = `http://localhost:${PORT}`;
+const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-speech-ui-'));
+const profile = mkdtempSync(path.join(tmpdir(), 'vyapari-chrome-'));
+let pass = 0, fail = 0;
+const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The stand-in Sarvam: speech-to-text never answers (the server gives up after its timeout); its voice fails.
+const sarvam = { stt: 0 };
+const standIn = http.createServer((req, res) => {
+  req.on('data', () => {});
+  req.on('end', () => {
+    if (req.url.includes('/speech-to-text')) { sarvam.stt++; return; } // hangs
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end('{}');
+  });
+});
+await new Promise((r) => standIn.listen(0, r));
+
+const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', OLLAMA_URL: '', GEMINI_API_KEY: '',
+    SARVAM_API_KEY: 'test-key', SARVAM_URL: `http://127.0.0.1:${standIn.address().port}`, SARVAM_STT_TIMEOUT_MS: '800' },
+});
+const chrome = spawn(CHROME, [
+  '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
+  ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank',
+]);
+
+// Before the page's own scripts: a microphone that hears a voice for 0.6 s, a recorder that gives a clip,
+// a meter that follows that voice, a voice that finishes at once, and the browser's speech recognition
+// saying the next of window.__says. ?norec: a browser with no speech recognition at all.
+const STUBS = `(() => {
+  window.__log = { recognised: 0, recorded: 0 };
+  window.__says = [];
+  window.__loudUntil = 0;
+  const stream = { getTracks: () => [{ stop() {} }] };
+  try { Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => { window.__loudUntil = performance.now() + 600; return stream; } }, configurable: true }); } catch {}
+  window.MediaRecorder = class {
+    constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+    start() { this.state = 'recording'; window.__log.recorded++; }
+    stop() {
+      if (this.state !== 'recording') return;
+      this.state = 'inactive';
+      setTimeout(() => { this.ondataavailable?.({ data: new Blob([new Uint8Array(900).fill(7)], { type: 'audio/webm' }) }); this.onstop?.(); }, 10);
+    }
+  };
+  window.AudioContext = window.webkitAudioContext = class {
+    createAnalyser() { return { fftSize: 512, getByteTimeDomainData(buf) { buf.fill(window.__loudUntil > performance.now() ? 220 : 128); } }; }
+    createMediaStreamSource() { return { connect() {} }; }
+    close() { return Promise.resolve(); }
+  };
+  speechSynthesis.speak = (u) => setTimeout(() => u.onend?.(), 20);
+  if (location.search.includes('norec')) { window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined; return; }
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    // One sentence each time it is started. Kept open (continuous) it waits to be stopped, as Chrome does.
+    start() {
+      window.__log.recognised++;
+      const said = window.__says.shift() ?? '';
+      this.ended = false;
+      setTimeout(() => {
+        this.onspeechstart?.();
+        if (said) this.onresult?.({ results: [Object.assign([{ transcript: said }], { isFinal: true })] });
+        this.onspeechend?.();
+        if (!this.continuous) this.end();
+      }, 60);
+    }
+    end() { if (!this.ended) { this.ended = true; setTimeout(() => this.onend?.(), 10); } }
+    stop() { this.end(); }
+    abort() { this.end(); }
+  };
+})();`;
+
+let ws, id = 0;
+const pending = new Map();
+const events = [];
+const send = (method, params = {}, sessionId) => new Promise((res) => {
+  const i = ++id; pending.set(i, res);
+  ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+});
+
+try {
+  await sleep(1500);
+  let wsUrl;
+  for (let i = 0; i < 60 && !wsUrl; i++) {
+    try { wsUrl = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
+  }
+  if (!wsUrl) throw new Error(`Chrome did not start (${CHROME})`);
+  ws = new WebSocket(wsUrl);
+  await new Promise((r) => ws.addEventListener('open', r));
+  ws.addEventListener('message', (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg.result ?? msg); pending.delete(msg.id); } else events.push(msg);
+  });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await send('Runtime.enable', {}, s);
+  await send('Page.enable', {}, s);
+  await send('Log.enable', {}, s);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' }, s);
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: STUBS }, s);
+  const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, s)).result?.value;
+  // The failing stand-in answers 502 for speech and voice: those are expected; anything else is a page error.
+  const errorsSince = (n) => events.slice(n).filter((e) => e.method === 'Runtime.exceptionThrown'
+    || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')
+    || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/api\/(speech|transcriptions)/.test(e.params.entry.url ?? '')));
+  const open = async (url) => {
+    const n = events.length;
+    await send('Page.navigate', { url }, s);
+    await sleep(1000);
+    for (let i = 0; i < 40 && !(await evalJs(`document.querySelector('#speech-mode')?.value === 'sarvam'`)); i++) await sleep(200); // the page has its data
+    return n;
+  };
+  const until = async (expr, ms = 15000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(200)) if (await evalJs(expr)) return true; return false; };
+
+  for (let i = 0; i < 40; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { await sleep(250); } }
+
+  // 1. The Counter's mic, with cloud speech chosen: the cloud never answers, so the phone listens and the owner repeats it
+  let n = await open(`${BASE}/?lang=en#counter`);
+  ok(await until(`document.querySelector('#speech-mode')?.value === 'sarvam'`, 8000), 'cloud speech is the chosen engine', await evalJs(`document.querySelector('#speech-mode')?.value`));
+  const ordersBefore = (await (await fetch(`${BASE}/api/state`)).json()).orders.length;
+  await evalJs(`window.__says = ['Lakshmi 2 blouses Friday advance 300', 'stop']; document.querySelector('#mic').click()`);
+  ok(await until(`!!document.querySelector('#notice-counter-speech')`), 'a notice says the cloud did not answer');
+  const notice = await evalJs(`document.querySelector('#notice-counter-speech')?.textContent ?? ''`);
+  ok(/Cloud speech didn't answer \(no reply in time\)/.test(notice) && /this phone's own speech is listening/i.test(notice), 'in plain words, with the reason', notice);
+  ok(await until(`!document.querySelector('#draft').hidden && /Lakshmi/.test(document.querySelector('#draft').textContent)`), 'the sentence said once more becomes the card');
+  const log = await evalJs(`window.__log`);
+  // the sentence, the stop, and then the yes it listens for after reading the card back: all by the phone
+  ok(log.recorded === 1 && log.recognised >= 2, 'one recording went to the cloud; the phone heard the sentence and the stop', JSON.stringify(log));
+  ok(sarvam.stt === 1, 'the cloud was asked once', String(sarvam.stt));
+  const how = await evalJs(`document.querySelector('#draft').textContent`);
+  ok(how.includes('Heard by this phone: cloud speech did not answer (no reply in time)'), 'the card says the phone heard it, and why', how.slice(-600));
+  ok((await (await fetch(`${BASE}/api/state`)).json()).orders.length === ordersBefore, 'nothing is saved before the yes');
+  ok(!errorsSince(n).length, 'counter: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+
+  // 2. Within the rest, the Supplies mic goes straight to the phone: the failing cloud is not asked again
+  await evalJs(`document.querySelector('[data-tab="supplies"]')?.click()`);
+  await sleep(800);
+  await evalJs(`window.__says = ['2 reels black thread']; document.querySelector('#supply-mic').click()`);
+  await sleep(800);
+  await evalJs(`document.querySelector('#supply-mic').click()`); // the owner taps the mic to finish, as with the phone's own speech always
+  ok(await until(`/Black thread/i.test(document.querySelector('#supplies-cart')?.textContent ?? '')`), 'the supplies said reach the order');
+  ok(sarvam.stt === 1 && (await evalJs(`window.__log.recorded`)) === 1, 'heard by the phone, without a recording to the cloud', JSON.stringify([sarvam.stt, await evalJs(`window.__log`)]));
+
+  // 3. A fresh page (no rest yet), the Supplies mic: it records for the cloud, which fails, so the phone hears it, said in a toast there
+  n = await open(`${BASE}/supplies?lang=en`);
+  await evalJs(`window.__says = ['3 reels white thread']; document.querySelector('#supply-mic').click()`);
+  ok(await until(`/didn't answer/.test(document.querySelector('#toast .toast-text')?.textContent ?? '')`, 12000), 'away from the Counter, a toast says it', await evalJs(`document.querySelector('#toast .toast-text')?.textContent`));
+  ok(await until(`window.__log.recognised === 1`), 'the phone listens by itself');
+  await sleep(500);
+  await evalJs(`document.querySelector('#supply-mic').click()`);
+  ok(await until(`/White thread/i.test(document.querySelector('#supplies-cart')?.textContent ?? '')`), 'and hears what was said', await evalJs(`document.querySelector('#supplies-heard')?.textContent`));
+  const log3 = await evalJs(`window.__log`);
+  ok(log3.recognised >= 1 && log3.recorded >= 1, 'after one try on the server (the cloud is resting there now, so it answers at once)', JSON.stringify([sarvam.stt, log3]));
+  ok(!errorsSince(n).length, 'supplies: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+
+  // 4. A browser with no speech recognition of its own: the type box is ready, with the same few words
+  await evalJs(`sessionStorage.clear()`); // the card from the first part is kept in the tab: a fresh Counter
+  n = await open(`${BASE}/?lang=en&norec=1#counter`);
+  await evalJs(`document.querySelector('#mic').click()`);
+  ok(await until(`/Speech didn't come through/.test(document.querySelector('#notice-counter-speech')?.textContent ?? '')`), 'it says speech did not come through',
+    await evalJs(`JSON.stringify([document.querySelector('#notice-counter')?.textContent, document.querySelector('#toast')?.textContent, window.__log, document.querySelector('#transcript')?.textContent, typeof window.webkitSpeechRecognition])`));
+  ok(await until(`document.activeElement?.id === 'type-input'`), 'and the type box is ready', await evalJs(`document.activeElement?.id`));
+  ok(!errorsSince(n).length, 'no recognition: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+
+  // 5. In Telugu, the words are Telugu
+  await evalJs(`sessionStorage.clear()`);
+  n = await open(`${BASE}/?lang=te#counter`);
+  await evalJs(`window.__says = ['లక్ష్మి రెండు బ్లౌజులు శుక్రవారం', 'ఆపు']; document.querySelector('#mic').click()`);
+  ok(await until(`/జవాబివ్వలేదు/.test(document.querySelector('#notice-counter-speech')?.textContent ?? '')`), 'the notice is in Telugu', await evalJs(`document.querySelector('#notice-counter-speech')?.textContent`));
+  ok(await until(`/ఈ ఫోన్ విన్నది/.test(document.querySelector('#draft')?.textContent ?? '')`), "and so is the card's disclosure");
+} catch (e) {
+  fail++;
+  console.log('FAIL browser run:', e.stack ?? e);
+} finally {
+  try { ws?.close(); } catch { /* already closed */ }
+  chrome.kill(); server.kill(); standIn.closeAllConnections?.(); standIn.close();
+  await sleep(700);
+  for (const dir of [dataDir, profile]) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held by the browser */ } }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
