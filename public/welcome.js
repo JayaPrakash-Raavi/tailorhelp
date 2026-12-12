@@ -45,8 +45,17 @@ function render() {
     const list = businesses.filter((b) => b.flow === flow);
     return list.length ? `<div class="w-group"><h3>${esc(w(title))}</h3><div class="w-list">${list.map(row).join('')}</div></div>` : '';
   }).join('');
+  renderPicker();
+  $('#pick-find').placeholder = w('findHint');
   const signedIn = Boolean(me?.shop);
   const owner = signedIn && !me.shop.demo; // in a demo shop the page is still the way to sign up for real
+  // Signing up: Sign up in the bar (until a shop is open, when the bar leads back to it), the phone menu, the
+  // hero, the sign-in card and the footer; an owner already has a shop, so they see Add a business instead
+  $('#nav-signup').hidden = signedIn;
+  $('#sheet-signup').hidden = owner;
+  $$('.w-foot-signup, .w-su-signin-line').forEach((a) => { a.hidden = owner; });
+  $('#pick-step').textContent = owner ? '' : w('stepOf', { n: 1 });
+  $('#form-step').textContent = owner ? '' : w('stepOf', { n: 2 });
   $('#continue').hidden = !signedIn;
   // The bar's ways in: signed in, straight back to the shop; otherwise sign in, or a demo with no sign-up
   $('#nav-go').hidden = !signedIn;
@@ -84,11 +93,57 @@ function fillSignup() {
   $('#signup-form button[type=submit]').textContent = w(adding ? 'addShop' : 'openShop');
 }
 
+// The sign-up window's first step, when no business has been chosen yet: the fifteen, grouped as on the page,
+// found by typing any part of the name in any language, or said, or tapped
+function renderPicker() {
+  const item = (b) => `<button type="button" class="w-pick-item" data-pick="${esc(b.key)}" aria-current="${b.key === chosen?.key}"><span class="w-icon">${bizIcon(b.key)}</span><span>${esc(b.name[lang])}</span></button>`;
+  $('#pick-list').innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
+    const list = businesses.filter((b) => b.flow === flow);
+    return list.length ? `<div class="w-pick-group" role="group" aria-label="${esc(w(title))}"><h3 aria-hidden="true">${esc(w(title))}</h3><div class="w-pick-items">${list.map(item).join('')}</div></div>` : '';
+  }).join('') + `<p class="w-pick-empty" id="pick-empty" hidden>${esc(w('noMatch'))}</p>`;
+  filterPicker();
+}
+const fold = (x) => String(x ?? '').toLowerCase().normalize('NFC');
+function filterPicker() {
+  const words = fold($('#pick-find').value).split(/[\s/,]+/).filter(Boolean);
+  let shown = 0;
+  for (const btn of $$('#pick-list [data-pick]')) {
+    const b = businesses.find((x) => x.key === btn.dataset.pick);
+    const hay = fold([b.key, ...Object.values(b.name ?? {})].join(' '));
+    btn.hidden = !words.every((x) => hay.includes(x));
+    if (!btn.hidden) shown++;
+  }
+  $$('#pick-list .w-pick-group').forEach((g) => { g.hidden = !g.querySelector('[data-pick]:not([hidden])'); });
+  if ($('#pick-empty')) $('#pick-empty').hidden = shown > 0;
+}
+// One window, two steps: which business, then the shop's name, number and PIN
+function showStep(step) {
+  const pick = step === 'pick';
+  $('#signup-pick').hidden = !pick;
+  $('#signup-form').hidden = pick;
+  $('#signup').setAttribute('aria-labelledby', pick ? 'pick-dlg-title' : 'signup-title');
+  $('#signup').classList.toggle('w-picking', pick);
+}
+function showPicker() {
+  showStep('pick');
+  $('#pick-heard').textContent = '';
+  const dlg = $('#signup');
+  if (!dlg.open) dlg.showModal();
+  // The business chosen before keeps the focus; on a phone the keyboard would cover the list, so the window's
+  // heading takes it there; with a keyboard and mouse, the search box
+  const current = $('#pick-list [aria-current="true"]:not([hidden])');
+  if (current) current.focus();
+  else if (matchMedia('(pointer: coarse)').matches) { $('#pick-dlg-title').tabIndex = -1; $('#pick-dlg-title').focus(); }
+  else $('#pick-find').focus();
+}
+
 function choose(key) {
   chosen = businesses.find((b) => b.key === key) ?? null;
   if (!chosen) return;
   fillSignup();
+  $$('#pick-list [data-pick]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.pick === key)));
   $('#signup-error').textContent = '';
+  showStep('form');
   const dlg = $('#signup');
   if (!dlg.open) dlg.showModal();
   $('#signup-form [name=shopName]').focus();
@@ -155,10 +210,8 @@ function matchBusiness(text) {
   return best;
 }
 
-function listen() {
+function listen(btn = $('#say'), heard = $('#heard')) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const heard = $('#heard');
-  const btn = $('#say');
   if (!Recognition) { heard.textContent = w('noSpeech'); return; }
   if (btn.classList.contains('listening')) return;
   const rec = new Recognition();
@@ -188,7 +241,11 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#menu-btn')) { toggleMenu('#sheet', '#menu-btn'); return; }
   if (!e.target.closest('#langs')) toggleMenu('#langs', '#lang-btn', false);
   if (e.target.closest('#sheet a')) toggleMenu('#sheet', '#menu-btn', false);
-  if (e.target.closest('#signin-close')) { closeSignin(); return; }
+  if (e.target.closest('#signin-close, #signup-close')) { closeWindow(); return; }
+  const pick = e.target.closest('[data-pick]');
+  if (pick) { choose(pick.dataset.pick); return; }
+  if (e.target.closest('#signup-change')) { showPicker(); return; }
+  if (e.target.closest('#pick-say')) { listen($('#pick-say'), $('#pick-heard')); return; }
   // "This number already has a shop": straight to signing in, with the number filled in
   const toSignin = e.target.closest('.w-to-signin');
   if (toSignin) {
@@ -201,7 +258,7 @@ document.addEventListener('click', (e) => {
   const card = e.target.closest('[data-business]');
   if (card) { choose(card.dataset.business); return; }
   if (e.target.closest('#say')) { listen(); return; }
-  if (e.target.closest('#signup-cancel')) { $('#signup').close(); return; }
+  if (e.target.closest('#signup-cancel')) { closeWindow(); return; }
   const other = e.target.closest('[data-open-shop]');
   if (other) { post('/api/me/shop', { id: Number(other.dataset.openShop) }, 'PUT').then(enter).catch(() => { $('#heard').textContent = w('e_other'); }); return; }
   if (e.target.closest('#signout')) {
@@ -227,7 +284,15 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#try-demo, #nav-demo, #sheet-demo')) openDemo('tailor', $('#heard'));
   if (e.target.closest('#signup-demo')) openDemo(chosen?.key, $('#signup-error'));
 });
-$('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) $('#signup').close(); }); // a tap outside closes it
+$('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) closeWindow(); }); // a tap outside closes it
+$('#signup').addEventListener('cancel', (e) => { e.preventDefault(); closeWindow(); }); // Escape
+$('#pick-find').addEventListener('input', filterPicker);
+// Enter takes the first business found; the down arrow moves into the list
+$('#pick-find').addEventListener('keydown', (e) => {
+  const first = $('#pick-list [data-pick]:not([hidden])');
+  if (e.key === 'Enter' && first && $('#pick-find').value.trim()) { e.preventDefault(); choose(first.dataset.pick); }
+  if (e.key === 'ArrowDown' && first) { e.preventDefault(); first.focus(); }
+});
 $('#signup-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target.elements;
@@ -238,41 +303,67 @@ $('#signin-form').addEventListener('submit', (e) => {
   submit(e.target, '/api/session', () => ({}), $('#signin-error'));
 });
 
-// Signing in is a window with its own address, /signin: Back closes it, and a link to it opens it.
-// The page underneath is the front door (/), or /add-business for an owner adding one.
-const HOME_PATH = location.pathname === '/add-business' ? '/add-business' : '/';
-let signinPushed = false; // opened by a tap on this page (so Back is the way to close it), not by arriving at /signin
+// Signing in and signing up are windows with their own addresses, /signin and /signup: Back closes them, and a
+// link to one opens it. The page underneath is the front door (/), or /add-business for an owner adding one.
+let HOME_PATH = location.pathname === '/add-business' ? '/add-business' : '/';
+const WINDOWS = ['/signin', '/signup'];
+let windowPushed = false; // opened by a tap on this page (so Back is the way to close it), not by arriving at its address
 function route() {
-  const dlg = $('#signin-dlg');
-  if (location.pathname === '/signin') {
-    if (me?.shop && !me.shop.demo) { history.replaceState(null, '', HOME_PATH + location.search); return; }
-    toggleMenu('#sheet', '#menu-btn', false);
-    if (!dlg.open) { dlg.showModal(); $('#signin-error').textContent = ''; }
+  const p = location.pathname;
+  const si = $('#signin-dlg');
+  const su = $('#signup');
+  if (WINDOWS.includes(p) && me?.shop && !me.shop.demo) {
+    // Signed in already: no signing in again, and signing up is adding a business under the same number
+    if (p === '/signup') HOME_PATH = '/add-business';
+    history.replaceState(null, '', HOME_PATH + location.search);
+    windowPushed = false;
+    route();
+    if (p === '/signup') $('#pick-title').scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (WINDOWS.includes(p)) toggleMenu('#sheet', '#menu-btn', false);
+  if (p === '/signin') {
+    if (su.open) su.close();
+    if (!si.open) { si.showModal(); $('#signin-error').textContent = ''; }
     const f = $('#signin-form').elements;
     (f.phone.value ? f.pin : f.phone).focus();
+  } else if (p === '/signup') {
+    if (si.open) si.close();
+    if (!su.open) { $('#signup-error').textContent = ''; $('#pick-find').value = ''; filterPicker(); showPicker(); }
   } else {
-    signinPushed = false;
-    if (dlg.open) dlg.close();
+    windowPushed = false;
+    if (si.open) si.close();
+    if (su.open) su.close();
   }
 }
-function openSignin() {
-  if (location.pathname !== '/signin') { history.pushState(null, '', `/signin${location.search}`); signinPushed = true; }
+function openWindow(path) {
+  if (location.pathname !== path) {
+    if (WINDOWS.includes(location.pathname)) history.replaceState(null, '', path + location.search); // one window gives way to the other; Back still closes it
+    else { history.pushState(null, '', path + location.search); windowPushed = true; }
+  }
   route();
 }
-function closeSignin() {
-  if (location.pathname !== '/signin') { $('#signin-dlg').close(); return; }
-  if (signinPushed) history.back(); // back to the page it was opened from, where it was
+const openSignin = () => openWindow('/signin');
+const openSignup = () => openWindow('/signup');
+function closeWindow() {
+  if (!WINDOWS.includes(location.pathname)) { // the sign-up form opened from a business on the page
+    if ($('#signin-dlg').open) $('#signin-dlg').close();
+    if ($('#signup').open) $('#signup').close();
+    return;
+  }
+  if (windowPushed) history.back(); // back to the page it was opened from, where it was
   else { history.replaceState(null, '', HOME_PATH + location.search); route(); }
 }
 addEventListener('popstate', route);
-$('#signin-dlg').addEventListener('cancel', (e) => { e.preventDefault(); closeSignin(); }); // Escape
-$('#signin-dlg').addEventListener('click', (e) => { if (e.target === $('#signin-dlg')) closeSignin(); }); // a tap outside
-// Links within the page: Sign in opens its window; the sections scroll into view and the address stays clean
+$('#signin-dlg').addEventListener('cancel', (e) => { e.preventDefault(); closeWindow(); }); // Escape
+$('#signin-dlg').addEventListener('click', (e) => { if (e.target === $('#signin-dlg')) closeWindow(); }); // a tap outside
+// Links within the page: Sign in and Sign up open their windows; the sections scroll into view and the address stays clean
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
   if (!a || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
   const href = a.getAttribute('href');
   if (href === '/signin') { e.preventDefault(); toggleMenu('#sheet', '#menu-btn', false); openSignin(); return; }
+  if (href === '/signup') { e.preventDefault(); toggleMenu('#sheet', '#menu-btn', false); openSignup(); return; }
   if (href === '/' && a.classList.contains('w-brand') && HOME_PATH === '/' && location.pathname === '/') { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (href.startsWith('#')) {
     const el = document.getElementById(href.slice(1));

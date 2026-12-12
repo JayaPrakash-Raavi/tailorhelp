@@ -1456,7 +1456,7 @@ function send(res, status, body) {
 }
 
 // The pages people see at clean addresses: the shop app at / and its tabs (/orders), the front door for anyone
-// not signed in (also at /signin and /add-business), and the suppliers' and VyapariHelp's own pages.
+// not signed in (also at /signin, /signup and /add-business), and the suppliers' and VyapariHelp's own pages.
 const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
 const PAGE_FILES = { '/suppliers': '/seller.html', '/admin': '/admin.html', '/under-the-hood': '/under-the-hood.html' };
 // Old addresses lead to the new ones, so links already shared keep working
@@ -1905,8 +1905,10 @@ const server = http.createServer(async (req, res) => {
         return redirect(res, (signedIn && !SINGLE ? '/add-business' : add ? '/add-business' : '/') + (url.search === '?' ? '' : url.search), 301);
       }
       if (PAGE_FILES[p]) return await serveStatic(req, res, PAGE_FILES[p]);
-      if (p === '/signin' || p === '/add-business') {
+      if (p === '/signin' || p === '/signup' || p === '/add-business') {
         if (SINGLE || (owner && p === '/signin')) return redirect(res, '/');
+        // Signing up when signed in already is adding a business under the same number (a demo shop still signs up)
+        if (owner && !owner.trial && p === '/signup') return redirect(res, `/add-business${url.search}`);
         return await serveStatic(req, res, '/welcome.html');
       }
       if (p === '/') return await serveStatic(req, res, signedIn ? '/index.html' : '/welcome.html');

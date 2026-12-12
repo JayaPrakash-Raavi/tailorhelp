@@ -24,7 +24,7 @@ const stop = () => new Promise((r) => { if (child.exitCode !== null) r(); else {
 const browser = () => {
   let cookie = '';
   return async (method, p, body) => {
-    const r = await fetch(B + p, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(B + p, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' });
     const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: r.status, json: await r.json().catch(() => ({})) };
   };
@@ -39,6 +39,8 @@ test('a demo shop opens with one tap, is its own, and is removed after going unu
     let st = (await judge('GET', '/api/state')).json;
     assert.deepEqual([st.business.key, st.shop.demo, st.sample, st.customers.length > 0], ['kirana', true, true, true]);
     assert.equal((await judge('GET', '/api/me')).json.shop.demo, true);
+    // Still a visitor who may sign up for real: /signup is the front door's sign-up, not Add a business
+    assert.equal((await judge('GET', '/signup')).status, 200);
     // It works like any shop: a sale is saved
     const d = (await judge('POST', '/api/counter/understand', { text: '2 kg rice' })).json.draft;
     assert.equal((await judge('POST', '/api/counter/save', { draft: d })).status, 200);

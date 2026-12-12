@@ -1,7 +1,7 @@
 // VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'vyaparihelp-shell-v57';
+const CACHE = 'vyaparihelp-shell-v58';
 // The files the pages are made of. The pages themselves are kept as they are opened, by what they are
 // (the server says: x-page app or welcome), since / is the shop app for an owner and the front door for anyone else.
 const SHELL = ['/app.js', '/style.css', '/i18n.js', '/i18n-more.js', '/welcome-text.js', '/units.js', '/answers.js', '/biz-icons.js', '/supply-icons.js', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
@@ -28,8 +28,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/photos/')) return;
   if (e.request.mode === 'navigate') {
-    // Offline: the shop app for its own addresses (else the front door), the front door for /signin and /add-business
-    const kinds = APP_PATHS.includes(url.pathname) ? ['app', 'welcome'] : ['/signin', '/add-business'].includes(url.pathname) ? ['welcome'] : [];
+    // Offline: the shop app for its own addresses (else the front door), the front door for /signin, /signup and /add-business
+    const kinds = APP_PATHS.includes(url.pathname) ? ['app', 'welcome'] : ['/signin', '/signup', '/add-business'].includes(url.pathname) ? ['welcome'] : [];
     e.respondWith(fetch(e.request).then((res) => { caches.open(CACHE).then((c) => keepPage(c, res)); return res; })
       .catch(async () => { for (const k of kinds) { const hit = await caches.match(pageKey(k)); if (hit) return hit; } return Response.error(); }));
     return;

@@ -168,6 +168,69 @@
     @media (max-width: 760px) { .w-footer-in { grid-template-columns: 1fr; gap: 22px; padding: 28px 16px; } }
     .w-seller { color: var(--wine-ink); font-weight: 600; }
     @media (max-width: 700px) { .w-steps { grid-template-columns: 1fr; gap: 12px; } .w-hero p { font-size: 16px; } .w-list { grid-template-columns: 1fr; } }
+    /* Signing up, everywhere a visitor looks: the bar, the phone menu, the hero, the sign-in card, the sign-in window and the footer */
+    a.w-mic { text-decoration: none; }
+    .w-mic-2nd { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+    .w-mic-2nd:hover { background: var(--hover); }
+    .w-mic-2nd svg { color: var(--wine-ink); }
+    .w-mic:focus-visible, .w-cta:focus-visible, .w-ghost:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
+    .w-demo .w-note { flex-basis: 100%; }
+    .w-nav-signup, .w-signin-link, .w-links a { white-space: nowrap; }
+    /* Sign in and Sign up are the bar's two ways in; the demo is the hero's second button (and in the phone menu) */
+    .w-actions .w-nav-demo { display: none; }
+    @media (max-width: 860px) {
+      .w-actions .w-cta.w-nav-signup { display: inline-flex; min-height: 38px; padding: 0 14px; font-size: 14px; }
+      .w-brand { min-width: 0; flex: 0 1 auto; }
+      .w-brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .w-sheet a.w-cta { color: var(--on-wine); }
+      .w-sheet .w-ghost.w-sheet-demo { justify-content: center; min-height: 48px; border-color: var(--line); }
+    }
+    @media (max-width: 420px) {
+      .w-nav-in { gap: 8px; }
+      .w-actions { gap: 4px; }
+      .w-brand { font-size: 18px; gap: 8px; }
+      .w-brand img { width: 28px; height: 28px; }
+      #lang-btn { padding: 0 8px; }
+      #lang-btn > svg:last-child { display: none; }
+    }
+    .w-switch { margin: 0; color: var(--muted); font-size: 15px; }
+    .w-switch a { color: var(--wine-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+    .w-signin .w-switch { margin-top: 10px; }
+    .w-dialog .w-switch, #signup .w-switch { padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
+    /* The sign-up window's first step, when no business is chosen yet: find it, say it, or tap it */
+    .w-pick { display: grid; gap: 12px; }
+    .w-pick[hidden], #signup-form[hidden] { display: none; }
+    .w-pick-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .w-pick-head h2 { margin: 0; }
+    .w-step { margin: 0 0 2px; color: var(--wine-ink); font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+    .w-step:empty { display: none; }
+    .w-pick-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+    .w-find { position: relative; flex: 1 1 200px; display: flex; align-items: center; min-width: 0; }
+    .w-find > svg { position: absolute; inset-inline-start: 12px; color: var(--muted); pointer-events: none; }
+    .w-find input { width: 100%; min-width: 0; height: 48px; padding: 0 12px 0 40px; border: 1px solid var(--line); border-radius: var(--r-ctl, 10px); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+    .w-find input:focus { outline: none; border-color: var(--wine-ink); box-shadow: 0 0 0 3px var(--wine-soft); }
+    .w-find input::placeholder { color: var(--muted); }
+    .w-pick-say { flex: none; }
+    #pick-heard { margin: 0; min-height: 0; font-size: 14px; }
+    .w-pick-list { display: grid; gap: 14px; }
+    .w-pick-group h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    :lang(te) .w-pick-group h3, :lang(hi) .w-pick-group h3, :lang(ta) .w-pick-group h3, :lang(kn) .w-pick-group h3 { font-size: 14px; letter-spacing: 0; text-transform: none; }
+    .w-pick-group[hidden] { display: none; }
+    .w-pick-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+    .w-pick-item { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.25; text-align: start; cursor: pointer; transition: border-color .12s, background .12s; }
+    .w-pick-item[hidden] { display: none; }
+    .w-pick-item .w-icon { grid-row: auto; flex: none; width: 36px; height: 36px; border-radius: 9px; }
+    .w-pick-item .w-icon svg { width: 20px; height: 20px; }
+    .w-pick-item:hover, .w-pick-item:focus-visible, .w-pick-item[aria-current="true"] { border-color: var(--wine-ink); background: var(--wine-soft); }
+    .w-pick-item:hover .w-icon, .w-pick-item:focus-visible .w-icon, .w-pick-item[aria-current="true"] .w-icon { background: var(--wine); color: var(--on-wine); }
+    .w-pick-item:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 1px; }
+    .w-pick-empty { margin: 0; color: var(--muted); }
+    #signup.w-picking { width: min(620px, calc(100vw - 24px)); }
+    .w-su-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .w-su-head h2 { min-width: 0; }
+    .w-change { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--wine-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .w-change:hover { background: var(--wine-soft); border-color: var(--wine-ink); }
+    .w-change:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -186,7 +249,8 @@
         </div>
         <a class="w-ghost w-signin-link" href="/signin" id="nav-signin" data-w="signIn"></a>
         <a class="w-cta" href="/" id="nav-go" hidden><span data-w="goShop"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-        <button type="button" class="w-cta" id="nav-demo"><span data-w="tryDemo"></span></button>
+        <button type="button" class="w-ghost w-nav-demo" id="nav-demo"><span data-w="tryDemo"></span></button>
+        <a class="w-cta w-nav-signup" href="/signup" id="nav-signup"><span data-w="signUp"></span></a>
         <button type="button" class="w-ghost w-menu-btn" id="menu-btn" aria-expanded="false" aria-controls="sheet"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="sr-only" data-w="navMenu"></span></button>
       </div>
     </div>
@@ -195,7 +259,8 @@
       <a href="#businesses" data-w="navBusinesses"></a>
       <a href="/suppliers" data-w="navSellers"></a>
       <a href="/signin" class="w-sheet-signin" data-w="signIn"></a>
-      <button type="button" class="w-cta" id="sheet-demo"><span data-w="tryDemo"></span></button>
+      <a href="/signup" class="w-cta w-sheet-signup" id="sheet-signup"><span data-w="signUp"></span></a>
+      <button type="button" class="w-ghost w-sheet-demo" id="sheet-demo"><span data-w="tryDemo"></span></button>
     </div>
   </header>
   <div class="w-page" id="top">
@@ -208,7 +273,8 @@
         <h1 id="hero-title"></h1>
         <p id="hero-sub"></p>
         <div class="w-demo" id="demo-row">
-          <button type="button" class="w-mic" id="try-demo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span data-w="tryDemo"></span></button>
+          <a class="w-mic" href="/signup" id="hero-signup"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/></svg><span data-w="openYourShop"></span></a>
+          <button type="button" class="w-mic w-mic-2nd" id="try-demo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span data-w="tryDemo"></span></button>
           <span class="w-note" data-w="tryDemoNote"></span>
         </div>
         </div>
@@ -241,7 +307,7 @@
       </section>
 
       <section class="w-signin w-reveal" id="signin-section" aria-labelledby="signin-card-title">
-        <div><h2 id="signin-card-title" data-w="signinCard"></h2><p data-w="signinCardSub"></p></div>
+        <div><h2 id="signin-card-title" data-w="signinCard"></h2><p data-w="signinCardSub"></p><p class="w-switch"><span data-w="newHere"></span> <a href="/signup" class="w-card-signup" data-w="openYourShop"></a></p></div>
         <a class="w-cta" href="/signin" data-w="signIn"></a>
       </section>
 
@@ -254,7 +320,7 @@
         <a class="w-brand" href="/"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
         <p data-w="footTag"></p>
       </div>
-      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="#how" data-w="navHow"></a><a href="#businesses" data-w="navBusinesses"></a><a href="/signin" class="w-foot-signin" data-w="signIn"></a><a href="/under-the-hood" data-w="footHood"></a></div>
+      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="#how" data-w="navHow"></a><a href="#businesses" data-w="navBusinesses"></a><a href="/signup" class="w-foot-signup" data-w="signUp"></a><a href="/signin" class="w-foot-signin" data-w="signIn"></a><a href="/under-the-hood" data-w="footHood"></a></div>
       <div class="w-footer-col"><h3 data-w="footPartners"></h3><a href="/suppliers" class="w-seller" data-w="sellerLink"></a></div>
       <p class="w-footer-note" data-w="privacy"></p>
     </div>
@@ -268,12 +334,28 @@
       <label class="field"><span data-w="pin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
       <p class="w-error" id="signin-error" role="alert"></p>
       <button type="submit" class="btn primary w-wide" data-w="signIn"></button>
+      <p class="w-switch"><span data-w="newTo"></span> <a href="/signup" id="signin-to-signup" data-w="signUp"></a></p>
     </form>
   </dialog>
 
   <dialog id="signup" aria-labelledby="signup-title">
+    <div class="w-pick" id="signup-pick" hidden>
+      <div class="w-pick-head">
+        <div><p class="w-step" id="pick-step"></p><h2 id="pick-dlg-title" data-w="pickTitle"></h2></div>
+        <button type="button" class="w-x" id="signup-close" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <p class="w-note" data-w="pickSub"></p>
+      <div class="w-pick-tools">
+        <label class="w-find"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only" data-w="findBusiness"></span><input id="pick-find" type="search" autocomplete="off" enterkeyhint="go"></label>
+        <button type="button" class="w-mic w-pick-say" id="pick-say"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span data-w="sayBusiness"></span></button>
+      </div>
+      <p class="w-heard" id="pick-heard" role="status" aria-live="polite"></p>
+      <div class="w-pick-list" id="pick-list"></div>
+      <p class="w-switch w-su-signin-line"><span data-w="signinCard"></span> <a href="/signin" data-w="signIn"></a></p>
+    </div>
     <form class="w-form" id="signup-form" novalidate>
-      <h2 id="signup-title"></h2>
+      <p class="w-step w-form-step" id="form-step"></p>
+      <div class="w-su-head"><h2 id="signup-title"></h2><button type="button" class="w-change" id="signup-change" data-w="changeBusiness"></button></div>
       <p class="w-note" id="signup-line"></p>
       <label class="field"><span data-w="shopName"></span><input name="shopName" type="text" autocomplete="organization" maxlength="60" required></label>
       <label class="field"><span data-w="phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required></label>
@@ -285,6 +367,7 @@
         <button type="button" class="btn" id="signup-cancel" data-w="cancel"></button>
         <button type="submit" class="btn primary" data-w="openShop"></button>
       </div>
+      <p class="w-switch w-su-signin-line"><span data-w="signinCard"></span> <a href="/signin" data-w="signIn"></a></p>
     </form>
   </dialog>
 
