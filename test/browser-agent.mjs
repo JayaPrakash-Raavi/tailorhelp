@@ -32,7 +32,11 @@ const model = http.createServer((req, res) => {
     const body = JSON.parse(raw);
     const last = body.messages.at(-1);
     let message;
-    if (last.role === 'tool') message = { role: 'assistant', content: /"saved"/.test(last.content) ? 'Ravi is saved as a customer.' : /cancelled/.test(last.content) ? 'Okay, I have dropped it.'
+    // supplies: the read-back the tool gives is said as it is; after the yes, a bare "Okay." (the app says the order's number)
+    if (last.role === 'tool' && /"readBack"/.test(last.content)) message = { role: 'assistant', content: JSON.parse(last.content).readBack };
+    else if (last.role === 'tool' && /"supplyOrderNumbers"/.test(last.content)) message = { role: 'assistant', content: 'Okay.' };
+    else if (/black thread/.test(last.content)) message = { role: 'assistant', content: '', tool_calls: [{ id: 'c2', type: 'function', function: { name: 'order_supplies', arguments: JSON.stringify({ items: [{ name: 'black thread', qty: 2 }, { name: 'hooks', qty: 1 }] }) } }] };
+    else if (last.role === 'tool') message = { role: 'assistant', content: /"saved"/.test(last.content) ? 'Ravi is saved as a customer.' : /cancelled/.test(last.content) ? 'Okay, I have dropped it.'
       : /"customers"/.test(last.content) ? 'Yes, Kavya Rao is one of your customers.' : 'I will add Ravi, phone 98765 43210. Shall I save it?' };
     else if (/Is Kavya/.test(last.content)) message = { role: 'assistant', content: '', tool_calls: [{ id: 'c0', type: 'function', function: { name: 'search_customers', arguments: JSON.stringify({ query: 'Kavya' }) } }] };
     else if (/Ravi|రవి/.test(last.content)) message = { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'add_customer', arguments: JSON.stringify({ name: 'Ravi', phone: '98765 43210' }) } }] };
@@ -175,6 +179,35 @@ try {
   ok(p.msgs.join(' / ') === 'ME ఈ రోజు ఎంత డబ్బు వచ్చింది? / BOT ఈ రోజు వెయ్యి రూపాయలు వచ్చాయి.', 'a tap on a suggestion asks it, and the answer is Telugu', JSON.stringify(p.msgs));
   ok(await evalJs(`document.querySelector('#agent-log .agent-msg.bot').lang === 'te'`), 'marked as Telugu for the voice');
   ok(!errorsSince(n).length, 'Telugu: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // 4b. Supplies for the shop: the order waits as a card with Yes and No, and once placed a chip opens the Supplies page
+  n = await open(`${BASE}/?lang=en#assistant`);
+  const until = async (expr) => { for (let i = 0; i < 40 && !(await evalJs(expr)); i++) await sleep(250); };
+  await until(`Boolean(document.querySelector('#agent-lede').textContent)`);
+  await type('Order 2 reels black thread and a packet of hooks');
+  await until(`Boolean(document.querySelector('#agent-pending [data-supply-card]'))`);
+  p = await page();
+  const card = await evalJs(`(() => { const c = document.querySelector('#agent-pending [data-supply-card]'); return c && { head: c.querySelector('.as-head').textContent.trim(),
+    lines: [...c.querySelectorAll('.cart-line')].map(l => l.textContent.replace(/\s+/g, ' ').trim()), total: c.querySelector('.cart-total').textContent.replace(/\s+/g, ' ').trim(),
+    pay: c.querySelector('.as-pay').textContent.trim() }; })()`);
+  ok(p.msgs.at(-1) === 'BOT 2 Black thread, 1 Blouse hooks from Sri Lakshmi Tailoring Materials, 100 rupees in all, cash on delivery. Shall I place the order?', 'a supplies order is read back with the seller, the total and the payment', JSON.stringify(p.msgs.slice(-2)));
+  ok(card?.head === 'Supplies from Sri Lakshmi Tailoring Materials' && card.lines.length === 2 && card.total === 'Total₹100' && card.pay === 'Cash on delivery', 'it waits as a supplies card', JSON.stringify(card));
+  ok(p.buttons === 'Yes, place order|No' && p.pending?.length === 0, 'with Yes and No', JSON.stringify([p.buttons, p.pending]));
+  ok((await evalJs(`fetch('/api/supplies').then(r => r.json())`)).orders.length === 0, 'nothing is ordered before the yes');
+  await evalJs(`document.querySelector('[data-agent-answer="yes"]').click()`);
+  await until(`Boolean(document.querySelector('#agent-log .agent-msg.bot:last-child [data-open-supplies]'))`);
+  p = await page();
+  const sup = await evalJs(`fetch('/api/supplies').then(r => r.json())`);
+  const placedId = sup.orders[0]?.id;
+  ok(sup.orders.length === 1 && sup.orders[0].total === 100 && sup.orders[0].status === 'placed', 'Yes places it with the seller', JSON.stringify(sup.orders));
+  ok(p.pending === null && p.msgs.at(-2) === 'ME Yes, place order' && p.msgs.at(-1) === `BOT Order ${placedId} is placed with Sri Lakshmi Tailoring Materials. They will call before delivering.Open Supplies #${placedId}`,
+    'and the answer says its number and that the seller will call', JSON.stringify(p.msgs.slice(-2)));
+  const supChip = await evalJs(`(() => { const b = document.querySelector('#agent-log .agent-msg.bot:last-child [data-open-supplies]'); if (!b) return null; const t = b.textContent; b.click(); return t; })()`);
+  await until(`document.querySelectorAll('#supplies-orders .supply-order').length > 0`);
+  ok(supChip === `Open Supplies #${placedId}`, 'an Open Supplies chip is under the answer', String(supChip));
+  ok(await evalJs(`location.pathname === '/supplies' && !document.querySelector('#tab-supplies').hidden && [...document.querySelectorAll('#supplies-orders .supply-order')].some(o => o.textContent.includes('#${placedId}'))`),
+    'and it opens the Supplies page, with the new order on it', await evalJs(`location.pathname + ' ' + document.querySelector('#supplies-orders')?.textContent.slice(0, 200)`));
+  ok(!errorsSince(n).length, 'supplies in the conversation: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
 
   // 5. On a phone the page fits, and the Assistant can be reached
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true }, s);

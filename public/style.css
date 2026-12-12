@@ -570,6 +570,14 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .agent-pending ul { margin: 0 0 10px; padding-left: 18px; }
 .agent-pending li { line-height: 1.5; overflow-wrap: anywhere; }
 .agent-pending .actions { display: flex; gap: 8px; }
+/* A supplies order waiting for the yes, shown as the order it will be */
+.agent-supply { margin: 0 0 10px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); }
+.agent-supply .as-head { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.agent-supply .as-lines { display: grid; gap: 8px; }
+.agent-supply .cart-line { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.agent-supply .cart-line .sup-mark { width: 30px; height: 30px; font-size: 13px; border-radius: 9px; }
+.agent-supply .cart-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 8px; margin-top: 8px; border-top: 1px dashed var(--line); font-weight: 800; font-variant-numeric: tabular-nums; }
+.agent-supply .as-pay { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--muted); }
 /* The stage. The mic sits in a halo that moves with the voice it hears (--level, 0 to 1, set by the
    page many times a second); beside it, the three steps of a turn and what it is doing now. */
 .agent-stage { --level: 0; display: flex; align-items: center; gap: 12px 20px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-surface); background: var(--hover); }
