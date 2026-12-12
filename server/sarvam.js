@@ -8,6 +8,9 @@ const KEY = process.env.SARVAM_API_KEY || '';
 const MODEL = process.env.SARVAM_MODEL || 'saaras:v4';
 const MODE = process.env.SARVAM_MODE || 'codemix';
 const URL_BASE = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/$/, ''); // tests point this at a stand-in
+// How long one sentence may take to come back. Sarvam answers in a second or two; a hung request is given
+// up on so the sentence can go to Whisper or the phone's own speech instead of spinning (server/index.js).
+const STT_TIMEOUT = Math.max(200, Number(process.env.SARVAM_STT_TIMEOUT_MS) || 12000);
 
 export const sarvamSet = () => Boolean(KEY);
 
@@ -35,9 +38,10 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
       method: 'POST',
       headers: { 'api-subscription-key': KEY },
       body: form,
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(STT_TIMEOUT),
     });
-  } catch {
+  } catch (e) {
+    if (e?.name === 'TimeoutError') throw fail(502, 'sarvam_slow', `Sarvam did not answer within ${STT_TIMEOUT / 1000} seconds.`);
     throw fail(502, 'sarvam_unreachable', 'Could not reach Sarvam. Check the internet, or switch Listening to the browser.');
   }
   const body = await res.json().catch(() => ({}));
@@ -45,8 +49,11 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
     if (res.status === 403) throw fail(502, 'sarvam_key', 'Sarvam refused the key. Check SARVAM_API_KEY in .env.');
     if (res.status === 402 || res.status === 429) throw fail(502, 'sarvam_quota', 'Sarvam credit or rate limit reached. Switch Listening to the browser for now.');
     const said = body.error?.message || body.detail || `status ${res.status}`;
-    throw fail(502, 'sarvam_error', `Sarvam could not read that: ${String(said).slice(0, 200)}`);
+    throw Object.assign(fail(502, 'sarvam_error', `Sarvam could not read that: ${String(said).slice(0, 200)}`), { upstream: res.status });
   }
+  // Audio with a voice in it (the page sends nothing else) that comes back with no words at all is a miss,
+  // not a silence. (Words that are only Sarvam's noise, cut below, are a silence: '' is returned.)
+  if (!String(body.transcript ?? '').trim()) throw fail(502, 'sarvam_empty', 'Sarvam sent back no words.');
   return cleanTranscript(body.transcript, lang);
 }
 

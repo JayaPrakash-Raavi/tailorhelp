@@ -360,7 +360,7 @@ function hideToast() {
 // Server problems that already have words of their own elsewhere.
 const ERR_ALIAS = {
   local_speech_not_set: 'localNotSet', sarvam_not_set: 'sarvamNotSet',
-  sarvam_unreachable: 'speechFailed', sarvam_key: 'speechFailed', sarvam_quota: 'speechFailed', sarvam_error: 'speechFailed',
+  sarvam_unreachable: 'speechFailed', sarvam_key: 'speechFailed', sarvam_quota: 'speechFailed', sarvam_error: 'speechFailed', sarvam_slow: 'speechFailed', sarvam_empty: 'speechFailed',
 };
 const hasText = (key) => translate('en', key) !== key; // t() gives the key back when there is no text for it
 
@@ -472,8 +472,9 @@ async function speak(text, opts = {}) {
   if (!text) return true;
   const seq = ++speakSeq;
   const lang = opts.lang || S.lang || 'en';
-  // Use natural human AI voice (Sarvam bulbul:v3) when available
-  if (S.data?.features?.sarvam) {
+  // Use natural human AI voice (Sarvam bulbul:v3) when available. Not while cloud speech is resting after a
+  // failure (the same service would keep the words waiting), nor for `device`: words that must be heard now.
+  if (S.data?.features?.sarvam && !opts.device && !(SP.until > Date.now() && SP.from === 'sarvam')) {
     try {
       // Sentence by sentence, all asked for at once: the first is heard while the others are still coming
       const parts = voiceSpans(text);
@@ -1380,9 +1381,11 @@ async function agentSay(text, answer, { wait = true, spoken = false } = {}) {
 // onLevel(level, voiced): how loud the microphone is right now (0 to 1) and whether a voice has
 // begun, many times a second, so the screen can show that it hears. onHeard(): the voice has stopped
 // and its words are being written down.
-async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {}) {
-  const viaSarvam = Boolean(S.data?.features?.sarvam);
-  if (!viaSarvam) {
+// use: the engine to hear with this once ({ engine, fellFrom, why }), when cloud speech has just failed.
+async function agentHear({ speaking = null, onLevel = null, onHeard = null, use = null } = {}) {
+  const f = S.data?.features ?? {};
+  const pick = use ?? speechPick(S.mode === 'local' && f.localSpeech ? 'local' : f.sarvam ? 'sarvam' : 'browser');
+  if (pick.engine === 'browser') {
     if (!Recognition) return null;
     if (speaking) await speaking;
     return new Promise((resolve) => {
@@ -1394,7 +1397,7 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
       rec.onspeechend = () => { onLevel?.(0, true); onHeard?.(); };
       rec.onresult = (e) => { text = [...e.results].map((r) => r[0]?.transcript ?? '').join(' ').trim(); };
       rec.onerror = (e) => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) finish(null); };
-      rec.onend = () => finish(text);
+      rec.onend = () => { if (text) S.heardBy = { engine: 'browser', fellFrom: pick.fellFrom ?? null, why: pick.why ?? null }; finish(text); };
       const timer = setTimeout(() => { try { rec.stop(); } catch { finish(text); } }, 15000);
       const quiet = setTimeout(() => { if (!spoke) { try { rec.abort(); } catch { finish(''); } } }, SILENCE_MS); // nobody spoke: a silence
       AG.rec = { stop: () => { try { rec.abort(); } catch { /* already stopped */ } finish(''); } };
@@ -1443,9 +1446,18 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
         try {
           const blob = new Blob(mine, { type: r.mimeType || 'audio/webm' });
           // The language chosen at the top is the language heard, as on the Counter; "Any language" lets Sarvam pick
-          const res = await reach(`/api/transcriptions?lang=${S.anyLang ? 'auto' : S.lang}&engine=cloud`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
-          resolve(res.ok ? String((await res.json().catch(() => ({}))).text ?? '').trim() : '');
-        } catch { resolve(''); }
+          const got = await transcribeVia(blob, pick.engine, pick);
+          if (got.text) S.heardBy = got;
+          resolve(got.text);
+        } catch (e) {
+          // No engine on the server could write it down: this phone hears it once more, after saying so
+          const fell = speechFellBack(e, (p, said) => resolve(agentHear({ speaking: said, onLevel, onHeard, use: p })));
+          if (fell && !Recognition) { // nothing here can listen either: what was said so far becomes the card, and the box waits
+            if (CT.on) counterFinish();
+            if (AG.on) { AG.on = false; agentState('idle'); }
+          }
+          if (!fell || !Recognition) resolve('');
+        }
       };
       try { r.stop(); } catch { cleanup(); resolve(''); }
     };
@@ -2176,7 +2188,7 @@ const HOW_FIELD = { customer: 'customer', name: 'name', phone: 'phone', items: '
   sheet: 'measured', values: 'measured', garment: 'garment', price: 'amount', itemName: 'itemName' };
 const howFields = (list) => [...new Set((list ?? []).map((f) => HOW_FIELD[f]).filter(Boolean))].map((k) => t(k)).join(', ');
 const HOW_ENGINE = { sarvam: 'howEngCloud', local: 'howEngLocal', browser: 'howEngBrowser', flow: 'howEngFlow', typed: 'howEngTyped' };
-const HOW_MISS = { limit: 'howMissLimit', resting: 'howMissResting', slow: 'howMissSlow', down: 'howMissDown', none: 'howMissNone' };
+const HOW_MISS = { limit: 'howMissLimit', resting: 'howMissResting', slow: 'howMissSlow', down: 'howMissDown', none: 'howMissNone', empty: 'howMissEmpty', off: 'howMissOff' };
 const aiName = (kind) => (kind === 'gemini' ? 'Gemini' : kind === 'sarvam' ? 'Sarvam AI' : kind === 'ollama' ? t('howAiLocal') : 'AI');
 function howHtml(d) {
   const h = d.how;
@@ -2200,7 +2212,9 @@ function howHtml(d) {
   const engine = t(HOW_ENGINE[h.engine] ?? 'howEngTyped');
   const lang = h.lang ? t(h.langFrom === 'words' ? 'howLangWords' : 'howLangScreen', { lang: langName(h.lang) }) : '';
   row(h.engine === 'typed' ? 'keyboard' : 'mic', t('howRowHeard'), [[engine, lang].filter(Boolean).join(', '),
-    h.fellFrom && t('howFellBack', { from: t(HOW_ENGINE[h.fellFrom] ?? 'howEngCloud') })]);
+    h.fellFrom && (h.fellWhy // "Heard by this phone: cloud speech did not answer (no reply in time)"
+      ? t('howFellBackWhy', { by: t(h.engine === 'local' ? 'howByLocal' : 'howByPhone'), from: t(h.fellFrom === 'local' ? 'howFromLocal' : 'howFromCloud'), why: t(HOW_MISS[h.fellWhy] ?? 'howMissDown') })
+      : t('howFellBack', { from: t(HOW_ENGINE[h.fellFrom] ?? 'howEngCloud') }))]);
   // The shop's own rules, for this kind of shop
   const biz = S.data?.business?.name?.[S.lang] ?? S.data?.business?.name?.en ?? '';
   const listed = (S.data?.services ?? []).filter((x) => !x.hidden).length;
@@ -2650,11 +2664,12 @@ function listenForAnswer(d) {
   if (answerTries >= ANSWER_TRIES) return;
   answerTries++;
   S.listenFor = 'counter';
-  if (RECORDED[S.mode]?.ready()) answerRecorded(RECORDED[S.mode]);
-  else if (Recognition) answerInBrowser();
+  answerBySpeech();
 }
 
-function answerInBrowser() {
+// by: when this phone listens in place of another engine ({ fellFrom, why }); wait: words being said first
+async function answerInBrowser(by = null, wait = null) {
+  if (wait) await wait;
   const rec = new Recognition();
   rec.continuous = false;
   rec.interimResults = false;
@@ -2667,7 +2682,7 @@ function answerInBrowser() {
     clearTimeout(timer);
     S.rec = null;
     setListening(false);
-    if (text) heard(text);
+    if (text) { S.heardBy = { engine: 'browser', fellFrom: by?.fellFrom ?? null, why: by?.why ?? null }; heard(text); }
   };
   rec.onresult = (e) => { text = [...e.results].map((r) => r[0]?.transcript ?? '').join(' ').trim(); };
   rec.onerror = () => { /* silence, or no mic: the card simply stays, with its buttons */ };
@@ -2679,8 +2694,15 @@ function answerInBrowser() {
   try { rec.start(); } catch { finish(); }
 }
 
+// A short answer ("yes"), heard by the engine in use now: the chosen one, or the one standing in for it
+function answerBySpeech() {
+  const pick = speechPick(RECORDED[S.mode]?.ready() ? S.mode : 'browser');
+  if (pick.engine !== 'browser') answerRecorded(RECORDED[pick.engine], pick);
+  else if (Recognition) answerInBrowser(pick);
+}
+
 // For Sarvam and local Whisper: records until the speaker stops (or says nothing), then sends it.
-async function answerRecorded(engine) {
+async function answerRecorded(engine, pick = {}) {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -2726,16 +2748,16 @@ async function answerRecorded(engine) {
     if (!spokeAt) return;
     setConsole('working');
     $('#mic-label').textContent = t('micWorking');
-    let text = '';
+    let text = '', fell = false;
     try {
-      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      const res = await reach(`/api/transcriptions?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
-        method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob,
-      });
-      if (res.ok) text = String((await res.json().catch(() => ({}))).text ?? '').trim();
-    } catch { /* the card stays as it is */ }
+      const got = await transcribeVia(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), engine.kind, pick);
+      text = got.text;
+      if (text) S.heardBy = got;
+    } catch (e) { // the card stays as it is; when the server says so, this phone hears the answer once more
+      fell = speechFellBack(e, (p, said) => answerInBrowser(p, said));
+    }
     setConsole('idle');
-    $('#mic-label').textContent = t('micIdle');
+    if (!fell) $('#mic-label').textContent = t('micIdle');
     if (text) heard(text);
   };
   S.rec = { stop };
@@ -2845,9 +2867,13 @@ async function understandNow(text, { spoken = false, typed = false, mic = false,
     $('#mic-label').textContent = t('micIdle');
   }
   if (!draft) { renderDraft(); return; } // put back whatever was on the card before
+  // Which engine wrote these words down, and whether it stood in for another (and why)
+  const by = typed ? null : S.heardBy;
+  S.heardBy = null;
   if (draft.how) {
-    draft.how.engine = typed ? 'typed' : S.mode;
-    if (!typed && S.mode === 'browser' && S.fellFrom) draft.how.fellFrom = S.fellFrom;
+    draft.how.engine = typed ? 'typed' : by?.engine ?? S.mode;
+    if (by?.fellFrom) { draft.how.fellFrom = by.fellFrom; if (by.why) draft.how.fellWhy = by.why; }
+    else if (!typed && draft.how.engine === 'browser' && S.fellFrom) draft.how.fellFrom = S.fellFrom;
   }
   $('#type-input').value = '';
   // The reply is in the language that was spoken: a Telugu sentence on an English screen turns the screen,
@@ -2948,7 +2974,9 @@ function updateMicTimer(elapsedSec) {
   if ($('#mic-label')) $('#mic-label').textContent = t('micListening') + suffix;
 }
 
-function listenInBrowser() {
+// by: when this phone listens in place of another engine ({ fellFrom, why }); wait: words being said first
+async function listenInBrowser(by = null, wait = null) {
+  if (wait) await wait;
   if (!Recognition) {
     noticeMic('counter', 'nNoSpeechBody');
     $('#type-input')?.focus();
@@ -2993,7 +3021,7 @@ function listenInBrowser() {
     commitSession();
     setListening(false);
     const text = committedText.trim() || txEl?.textContent.trim() || '';
-    if (text) heard(text);
+    if (text) { S.heardBy = { engine: 'browser', fellFrom: by?.fellFrom ?? null, why: by?.why ?? null }; heard(text); }
   };
 
   const startSession = () => {
@@ -3092,9 +3120,69 @@ function listenInBrowser() {
 
 // Engines that record here and send the audio to the server: local Whisper, or Sarvam (cloud).
 const RECORDED = {
-  local: { ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
-  sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=cloud' },
+  local: { kind: 'local', ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
+  sarvam: { kind: 'sarvam', ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=cloud' },
 };
+
+// ---------------------------------------------------------------- when a speech engine fails
+// The server tries cloud speech and, when it fails and this computer has Whisper, the same audio once on
+// Whisper; its answer says which engine wrote the words down (engine) and why the cloud did not (fellFrom,
+// why). When no engine there could, the server says the phone should listen (fallback: 'browser'): the page
+// says so in a few words and listens again at once with the browser's own speech, so the owner only repeats
+// the sentence. The engine that worked is kept for a while, as the AI readers rest (server/local-ai.js): a
+// failing cloud is not asked first on every turn. 2 minutes when it was down or slow, 10 when out of credit.
+// A miss on one clip (no words came back) is not rested: only that turn is heard here.
+const SPEECH_REST_MS = { limit: 10 * 60 * 1000, down: 2 * 60 * 1000, slow: 2 * 60 * 1000, resting: 2 * 60 * 1000 };
+const SP = { until: 0, use: null, from: null, why: null }; // the engine standing in, until when, for which, and why
+const ENGINE_OF = { cloud: 'sarvam', local: 'local' }; // the server's names for them, and the page's
+// The engine to hear with now: the chosen one, or the one standing in for it while it rests. { engine, fellFrom?, why? }
+function speechPick(chosen) {
+  const usable = SP.use === 'browser' ? Boolean(Recognition) : SP.use === 'local' ? Boolean(S.data?.features?.localSpeech) : false;
+  if (SP.until > Date.now() && usable && SP.from === chosen) return { engine: SP.use, fellFrom: SP.from, why: SP.why };
+  return { engine: chosen };
+}
+function speechRest(use, from, why) {
+  const ms = SPEECH_REST_MS[why];
+  if (ms) Object.assign(SP, { until: Date.now() + ms, use, from, why });
+}
+// One recording to the server. { text, engine, fellFrom, why }, or it throws with the server's answer in e.body.
+async function transcribeVia(blob, engine, pick = {}) {
+  const cloud = engine === 'sarvam';
+  const res = await reach(`/api/transcriptions?lang=${cloud && S.anyLang ? 'auto' : S.lang}${cloud ? '&engine=cloud' : ''}`, {
+    method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
+  const got = { text: String(body.text ?? '').trim(), engine: ENGINE_OF[body.engine] ?? engine,
+    fellFrom: ENGINE_OF[body.fellFrom] ?? pick.fellFrom ?? null, why: body.why ?? pick.why ?? null };
+  // The server's Whisper heard it in the cloud's place: for a while it is asked directly
+  if (body.fellFrom) speechRest('local', got.fellFrom, got.why);
+  return got;
+}
+// Where this listening's words could be typed instead
+const typeBox = () => (S.listenFor === 'ask' ? askInput() : S.listenFor === 'supplies' ? $('#supply-input') : S.tab === 'assistant' ? $('#agent-input') : $('#type-input'));
+// The server said no engine there could write it down (e.body.fallback === 'browser'). The owner is told in a
+// few words, in the shop's language, and again(pick, said) listens once more with this phone's own speech once
+// those words are said. With no speech in this browser, the type box is focused instead. True when handled.
+function speechFellBack(e, again) {
+  const b = e?.body;
+  if (b?.fallback !== 'browser') return false;
+  const from = b.from === 'local' ? 'local' : 'sarvam';
+  const why = b.why || 'down';
+  const words = { from: t(from === 'local' ? 'spFromLocal' : 'spFromCloud'), why: t(HOW_MISS[why] ?? 'howMissDown') };
+  const where = S.tab === 'assistant' ? 'assistant' : 'counter';
+  const box = typeBox();
+  const note = Recognition
+    ? showNotice(where, { key: 'speech', kind: 'speech', title: t('nSpeechTitle'), body: t('nSpeechFellBody', words) })
+    : showNotice(where, { key: 'speech', kind: 'speech', title: t('nSpeechFailTitle'), body: t('nSpeechTypeBody', words), action: { label: t('nTypeInstead'), run: () => box?.focus() } });
+  const say = t(Recognition ? 'spFellSay' : 'spFellType', words);
+  if (!note?.offsetParent) toast(say, 7000); // the notice is on another page (Supplies): said in a toast too
+  const said = speak(say, { device: true });
+  if (!Recognition) { box?.focus({ preventScroll: true }); return true; }
+  speechRest('browser', from, why);
+  again({ engine: 'browser', fellFrom: from, why }, said);
+  return true;
+}
 // Rotate rolling audio segments every 22s so Sarvam's 30s single-clip limit never cuts off long speeches.
 const SEGMENT_MS = 22000;
 // A short pause closes the segment so far (its words appear while the mic keeps listening); only a long
@@ -3102,7 +3190,7 @@ const SEGMENT_MS = 22000;
 const SEG_QUIET_MS = 1200;
 const END_QUIET_MS = 3500;
 
-async function listenRecorded(engine) {
+async function listenRecorded(engine, pick = {}) {
   if (!engine.ready()) {
     noticeSpeech('nSpeechBody');
     S.fellFrom = S.mode; // the card's "How this was understood" says the browser listened in its place
@@ -3169,18 +3257,14 @@ async function listenRecorded(engine) {
     }, 80);
   } catch { /* no meter: every segment is sent, and the tap stops it */ }
 
+  let heardBy = null; // the engine that wrote the words down, and whether it stood in for another
   const uploadSegment = async (idx, blob) => {
     if (!blob || blob.size < 100) return;
     try {
-      const res = await reach(`/api/transcriptions?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
-        method: 'POST',
-        headers: { 'content-type': blob.type || 'audio/webm' },
-        body: blob,
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
-      const segText = String(body.text ?? '').trim();
+      const got = await transcribeVia(blob, engine.kind, pick);
+      const segText = got.text;
       if (segText) {
+        if (!heardBy || got.fellFrom) heardBy = { engine: got.engine, fellFrom: got.fellFrom, why: got.why };
         transcriptParts[idx] = segText;
         if (txEl) txEl.textContent = transcriptParts.filter(Boolean).join(' ');
       }
@@ -3205,9 +3289,11 @@ async function listenRecorded(engine) {
       const fullText = transcriptParts.filter(Boolean).join(' ').trim();
       if (txEl && fullText) txEl.textContent = fullText;
       if (fullText) {
+        S.heardBy = heardBy;
         await heard(fullText);
       } else if (fatalErr) {
-        throw fatalErr;
+        // no engine on the server could write it down: this phone listens once more, after saying so
+        if (!speechFellBack(fatalErr, (p, said) => listenInBrowser(p, said))) throw fatalErr;
       }
     } catch (e) {
       const msg = e.status === 502 && !ERR_ALIAS[e.body?.error] ? t('speechFailed') : problemText(e);
@@ -3293,7 +3379,7 @@ function counterStopIn(text) {
   const kept = said.slice(0, cut).join(' ').replace(/[\s,]*(okay|ok|and then|and|ah|uh|సరే|ठीक है|சரி|ಸರಿ)[\s,.]*$/i, '').trim();
   return { stop: true, before: at <= 1 ? '' : kept };
 }
-const counterCanTalk = () => Boolean(window.__hear || S.data?.features?.sarvam || Recognition);
+const counterCanTalk = () => Boolean(window.__hear || S.data?.features?.sarvam || (S.mode === 'local' && S.data?.features?.localSpeech) || Recognition);
 function counterShow() {
   $('#mic').setAttribute('aria-pressed', String(CT.on));
   if (CT.said.length) $('#transcript').textContent = CT.said.join(' ');
@@ -3398,8 +3484,9 @@ function toggleMic() {
   if (flowMode()) { flowFocus(S.listenFor === 'ask' ? ($('#ask-panel-input')?.offsetParent ? $('#ask-panel-input') : $('#ask-input')) : $('#type-input')); return; }
   if (S.listening) { S.rec?.stop(); return; }
   hush();
-  if (RECORDED[S.mode]) listenRecorded(RECORDED[S.mode]);
-  else listenInBrowser();
+  const pick = speechPick(RECORDED[S.mode] ? S.mode : 'browser');
+  if (pick.engine !== 'browser') listenRecorded(RECORDED[pick.engine], pick);
+  else listenInBrowser(pick);
 }
 
 function setMode(mode) {
@@ -3767,8 +3854,7 @@ function listenForSupplyYes() {
   if (S.listening || S.tab !== 'supplies' || document.hidden || !SUP.cart.size) return;
   if (S.mode === 'flow') { $('#supply-input')?.focus({ preventScroll: true }); return; }
   S.listenFor = 'supplies';
-  if (RECORDED[S.mode]?.ready()) answerRecorded(RECORDED[S.mode]);
-  else if (Recognition) answerInBrowser();
+  answerBySpeech();
 }
 // "Place the order", "send it", "ऑर्डर भेज दो", "ఆర్డర్ పంపు": the supplies order is sent
 const PLACE_SUPPLIES = /^(place|send|confirm|book)( the| my| this)? ?(order|it)?( now| please)?$|^(order )?(bhejo|bhej do|place karo|kar do)$|^(ऑर्डर )?(भेजो|भेज दो|भेजिए|कर दो|प्लेस करो)$|^(ఆర్డర్ )?(పంపు|పంపండి|పెట్టు|పెట్టండి|చేయి|చేయండి)$|^(ஆர்டர் )?(அனுப்பு|அனுப்புங்க|போடு)$|^(ಆರ್ಡರ್ )?(ಕಳುಹಿಸಿ|ಕಳಿಸಿ|ಮಾಡಿ)$/;
@@ -4335,7 +4421,7 @@ function wire() {
   $('#speech-mode').value = S.mode;
   $('#speech-mode').addEventListener('change', (e) => {
     setMode(e.target.value);
-    S.fellFrom = null; // chosen here: no longer a fallback
+    S.fellFrom = null; SP.until = 0; // chosen here: no longer a fallback, and no engine stands in for it
     const engine = RECORDED[S.mode];
     // Said here on Settings at once, and again on the Counter's page, where the mic is
     if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody'); setMode('browser'); }

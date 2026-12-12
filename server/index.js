@@ -58,6 +58,16 @@ class Problem extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
 
+// Why a speech engine did not write a sentence down, in the words the card uses ("How this was understood"):
+// 'slow' no answer in time, 'down' unreachable or failing, 'limit' out of credit, 'empty' no words came back,
+// 'off' not set up. The cloud rests like the AI readers (local-ai.js): out of credit or refused for 10 minutes,
+// down or slow for 2, so later sentences do not wait on a dead call first. A miss on one clip does not rest it.
+const SPEECH_WHY = { sarvam_slow: 'slow', local_speech_slow: 'slow', sarvam_quota: 'limit', sarvam_key: 'down', sarvam_unreachable: 'down',
+  local_speech_unreachable: 'down', sarvam_error: 'down', local_speech_error: 'down', sarvam_empty: 'empty', sarvam_not_set: 'off', local_speech_not_set: 'off' };
+const speechWhy = (e) => SPEECH_WHY[e?.code] ?? 'down';
+const SPEECH_REST_MS = { limit: 10 * 60 * 1000, slow: 2 * 60 * 1000, down: 2 * 60 * 1000 };
+const cloudSpeechRest = { until: 0, cause: null };
+
 // The paid cloud services are reported off a little before the day's limit (usage.js): the page then uses
 // the browser's own speech and the rules, and nothing in progress is refused.
 const features = () => { const room = roomLeft(); return { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() && room, sarvamTTS: sarvamSet() && room, aiRefiner: aiRefinerAvailable(), agent: agentSet() && room, pricePhoto: pricePhotoSet() && room }; };
@@ -1669,12 +1679,39 @@ const routes = {
     if (!/^audio\//i.test(type)) throw new Problem(415, 'audio_only');
     const audio = await readBody(req, 15e6);
     const lang = url.searchParams.get('lang');
-    if (url.searchParams.get('engine') === 'cloud') { // the cloud speech service (Sarvam), else this computer's own
-      if (!take()) throw new Problem(429, 'speech_limit');
-      const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)];
-      return { text: await transcribeSarvam(audio, type, lang, hints) };
+    // This computer's own Whisper, chosen in Settings: it writes it down, or the page is told to let the phone listen
+    if (url.searchParams.get('engine') !== 'cloud') {
+      try { return { text: await transcribe(audio, type, lang), engine: 'local' }; } catch (e) {
+        throw Object.assign(new Problem(e.status ?? 502, e.code ?? 'local_speech_error', { fallback: 'browser', from: 'local', why: speechWhy(e) }), e.expose ? { message: e.message } : {});
+      }
     }
-    return { text: await transcribe(audio, type, lang) };
+    // The cloud speech service (Sarvam). When it fails, the same audio goes once to this computer's Whisper if
+    // there is one (free: not counted against the day's paid limit), and the answer says which engine wrote it
+    // down and why the cloud did not. With no Whisper, the page is told to let the phone's own speech listen.
+    let why, cause, failed = null; // failed: the cloud's own error, whose status and words are kept
+    if (cloudSpeechRest.until > Date.now()) [why, cause] = ['resting', cloudSpeechRest.cause];
+    else if (!take()) [why, cause] = ['limit', 'speech_limit'];
+    else {
+      try {
+        const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)];
+        return { text: await transcribeSarvam(audio, type, lang, hints), engine: 'cloud' };
+      } catch (e) {
+        [why, cause, failed] = [speechWhy(e), e.code ?? 'sarvam_error', e.expose ? e : null];
+        // A refused key will not mend itself in 2 minutes; a clip Sarvam could not read (a 4xx) says nothing about Sarvam
+        const rest = cause === 'sarvam_key' ? SPEECH_REST_MS.limit : cause === 'sarvam_error' && !(e.upstream >= 500) ? 0 : SPEECH_REST_MS[why] ?? 0;
+        if (rest) {
+          Object.assign(cloudSpeechRest, { until: Date.now() + rest, cause });
+          console.warn(`cloud speech: ${cause}; resting it for ${rest / 60000} minutes${localSpeechSet() ? ', Whisper hears in its place' : ''}`);
+        }
+      }
+    }
+    if (localSpeechSet()) {
+      try {
+        return { text: await transcribe(audio, type, lang, { timeout: 30000 }), engine: 'local', fellFrom: 'cloud', why };
+      } catch (e) { cause = `${cause}+${e.code ?? 'local_speech_error'}`; }
+    }
+    if (cause === 'speech_limit') throw new Problem(429, 'speech_limit', { fallback: 'browser', from: 'cloud', why });
+    throw Object.assign(new Problem(failed?.status ?? 502, String(cause).split('+')[0], { fallback: 'browser', from: 'cloud', why, cause }), failed ? { message: failed.message } : {});
   },
 };
 
