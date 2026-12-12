@@ -1643,3 +1643,103 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 /* Moving between pages: a short cross-fade instead of a blank flash (browsers that support it; none with reduced motion) */
 @view-transition { navigation: auto; }
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* ---------------------------------------------------------------- skeletons (loading)
+   While a page's words and data are on their way it shows their shape: soft rounded bars where the text
+   will be, in the colour of that text, so they suit light, dark, muted text and filled buttons alike.
+   Two switches: html.sk-loading (set in the page's <head>, taken off by its script once drawn, or after a
+   few seconds whatever happens) shows the page's own placeholders; a region loading later has
+   aria-busy="true" and its placeholders are replaced by what it loads. Placeholders are aria-hidden. */
+:root { --sk-glow: color-mix(in srgb, var(--surface) 70%, transparent); }
+.sk, .sk-static, .sk-row, .sk-wrap { pointer-events: none; }
+.sk {
+  display: inline-block; vertical-align: middle; width: var(--w, 70%); max-width: 100%; height: .8em; border-radius: 999px;
+  color: var(--ink);
+}
+/* The bar itself: a tint of the text colour with a slow light passing over it */
+.sk, html.sk-loading :is([data-t], [data-w], [data-s], [data-sk]):empty::before {
+  background-color: color-mix(in srgb, currentColor 13%, transparent);
+  background-image: linear-gradient(100deg, transparent 35%, var(--sk-glow) 50%, transparent 65%);
+  background-size: 250% 100%; background-repeat: no-repeat;
+  animation: sk-sweep 1.6s ease-in-out infinite;
+}
+@keyframes sk-sweep { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk, html.sk-loading :is([data-t], [data-w], [data-s], [data-sk]):empty::before { animation: none; background-image: none; }
+}
+/* Words not here yet: a bar where they will be, the length of a few words */
+html.sk-loading :is([data-t], [data-w], [data-s], [data-sk]):empty::before {
+  content: ''; display: inline-block; vertical-align: middle; width: var(--sk-w, 5.5em); max-width: 100%; height: .8em; border-radius: 999px;
+}
+html.sk-loading h1:is([data-t], [data-w], [data-s], [data-sk]):empty { --sk-w: 9em; }
+html.sk-loading :is(h2, h3):is([data-t], [data-w], [data-s], [data-sk]):empty { --sk-w: 8em; }
+html.sk-loading p:is([data-t], [data-w], [data-s], [data-sk]):empty { --sk-w: 18em; }
+html.sk-loading :is(small, label > span, legend, .tab-label):is([data-t], [data-w], [data-s], [data-sk]):empty { --sk-w: 4.5em; }
+html.sk-loading h1:is([data-t], [data-w], [data-s], [data-sk]):empty::before { height: .62em; }
+html.sk-loading :is(.sr-only, option):empty::before { content: none; }
+/* A placeholder written into the page shows only while the page (or the region round it) loads; what is drawn
+   replaces it anyway */
+html:not(.sk-loading) .sk-static:not([aria-busy="true"] *) { display: none !important; }
+.sk-static, .sk-wrap { cursor: default; }
+/* Rows of a list or table while it loads */
+.sk-row { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sk-row:last-child { border-bottom: 0; }
+.sk-row > .sk { flex: 0 0 auto; }
+.sk-row .sk-grow { flex: 1 1 auto; }
+.sk-stack { display: grid; gap: 8px; flex: 1 1 auto; min-width: 0; }
+h1 .sk { height: .62em; } /* a big heading's lines: lighter than its letters' full height */
+.sk-block { display: block; height: auto; border-radius: var(--r-ctl); }
+.sk-circle { border-radius: 999px; }
+.sk-ink { color: var(--ink); }
+.sk-soft { color: var(--muted); }
+/* The Assistant waiting for its answer: the dots, over the lines of a reply still being written */
+.agent-wait.agent-wait-sk { display: grid; gap: 9px; width: min(72%, 360px); padding: 12px 16px 14px; }
+.agent-wait-sk .agent-wait-dots { display: inline-flex; gap: 5px; padding: 2px 0 3px; }
+.agent-wait-sk .sk { height: 9px; color: var(--muted); }
+/* The Counter's card while a sentence is understood: the card's own outline, with its rows coming */
+.skeleton.sk-card { padding: 8px 24px 24px; }
+.skeleton.sk-card span { border: 0; height: 44px; border-radius: var(--r-ctl); background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  background-image: linear-gradient(100deg, transparent 35%, var(--sk-glow) 50%, transparent 65%); background-size: 250% 100%; background-repeat: no-repeat; animation: sk-sweep 1.6s ease-in-out infinite; }
+.skeleton.sk-card span.sk-title { height: 22px; width: 55%; border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .skeleton.sk-card span { animation: none; background-image: none; } }
+/* Supplies: an item's name and price, coming */
+.sk-sup-text { grid-area: text; display: grid; gap: 8px; }
+/* The shop app's tables: a row the height of a real one; on a phone, a card of three lines as the real rows become */
+.sk-row.sk-table { padding: 20px 16px; }
+.sk-row.sk-cust { padding: 16px; }
+.sk-row.sk-thead { padding: 15px 16px; }
+.sk-row.sk-thead .sk, .sk-row.sk-thead .sk-stack > .sk + .sk { height: .55em; color: var(--muted); }
+.sk-row.sk-thead .sk-stack > .sk + .sk { display: none; }
+@media (max-width: 860px) {
+  .sk-row.sk-thead { display: none !important; }
+  .sk-row.sk-table { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; padding: 16px; }
+  .sk-row.sk-table > :nth-child(1) { grid-area: 1 / 1; }
+  .sk-row.sk-table > :nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
+  .sk-row.sk-table > :nth-child(3) { grid-area: 3 / 2; justify-self: end; }
+  .sk-row.sk-table > :nth-child(4), .sk-row.sk-table > :nth-child(6) { display: none; }
+  .sk-row.sk-table > :nth-child(5) { grid-area: 3 / 1; }
+  .sk-row.sk-table > :last-child { display: inline-block; grid-area: 1 / 2; justify-self: end; }
+}
+/* A part of the page kept hidden until its script knows it is wanted, shown (as its skeleton) while it loads */
+html.sk-loading [data-sk-show][hidden] { display: block !important; }
+html.sk-loading .setting[data-sk-show][hidden] { display: flex !important; }
+/* The shop app's header while it loads: the line under the title on the tabs that have one; today's money on the Counter only */
+html.sk-loading .app:is(:not([data-tab]), [data-tab="home"], [data-tab="counter"], [data-tab="orders"]) #page-sub:empty { display: block; }
+html.sk-loading .app:not([data-tab="counter"]) #money-today { display: none; }
+html.sk-loading .app[data-tab="counter"] #lang-wrap { display: none; }
+/* The shop app's Today column: only the lists every day has, while it loads */
+html.sk-loading :is(#sec-late, #sec-trial, #sec-tomorrow) { display: none; }
+/* Partner sellers' page: the page for signing in with its demo sellers, or, for a seller signed in last time
+   on this phone, the board (data-sk-seller is set in seller.html's <head>) */
+html.sk-loading[data-sk-seller="out"] :is(#signed-out, #demo-card)[hidden] { display: block !important; }
+html.sk-loading[data-sk-seller="out"] #demo[hidden] { display: grid !important; }
+html.sk-loading[data-sk-seller="in"] #signed-in[hidden] { display: grid !important; }
+html.sk-loading[data-sk-seller="in"] :is(#nav-signin, #nav-signup, #sheet-signin, #sheet-signup) { display: none; }
+html.sk-loading .s-gets small[data-s]:empty { --sk-w: 15em; }
+@media (max-width: 860px) { html.sk-loading[data-sk-seller="out"] #demo[hidden] { display: flex !important; } }
+/* The dashboard's tables */
+.a-card .sk-row { padding: 13px 0; }
+/* The Counter's words round the mic, at their own lengths */
+html.sk-loading p:is(.mic-label, .type-open-label):empty { --sk-w: 7em; }
+html.sk-loading p.ways-or:empty { --sk-w: 1.5em; }
+html.sk-loading p.mic-hint:empty { --sk-w: 16em; }

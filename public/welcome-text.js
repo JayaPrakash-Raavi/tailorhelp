@@ -29,7 +29,7 @@ export const W = {
     privacy: 'Each owner signs in to a shop of their own. Your customers, orders and money are kept apart from every other shop and are seen only with your sign-in.',
     e_phone: 'Enter a 10-digit mobile number.', e_pin: 'The PIN must be 4 to 8 digits.', e_shopName: 'Enter your shop’s name.', e_business: 'Choose a business.',
     e_phone_taken: 'This number already has a shop. Sign in below.', e_signin_wrong: 'The number or the PIN is not right.',
-    e_signin_locked: 'Too many tries. Try again in {minutes} minutes.', e_other: 'Could not do that just now. Try again.',
+    e_signin_locked: 'Too many tries. Try again in {minutes} minutes.', e_other: 'Could not do that just now. Try again.', loading: 'Loading…',
   },
   te: {
     signUp: 'సైన్ అప్', openYourShop: 'మీ షాప్ తెరవండి', newHere: 'కొత్తగా వచ్చారా?', newTo: 'VyapariHelp కి కొత్తా?', changeBusiness: 'మార్చండి', stepOf: 'దశ {n} / 2',
@@ -56,7 +56,7 @@ export const W = {
     privacy: 'ప్రతి యజమాని తన సొంత షాప్‌లోకి సైన్ ఇన్ అవుతారు. మీ కస్టమర్లు, ఆర్డర్లు, డబ్బు వివరాలు మిగతా షాపుల నుంచి వేరుగా ఉంటాయి; మీ సైన్ ఇన్‌తో మాత్రమే కనిపిస్తాయి.',
     e_phone: '10 అంకెల మొబైల్ నంబర్ ఇవ్వండి.', e_pin: 'పిన్ 4 నుంచి 8 అంకెలు ఉండాలి.', e_shopName: 'మీ షాప్ పేరు ఇవ్వండి.', e_business: 'ఒక వ్యాపారాన్ని ఎంచుకోండి.',
     e_phone_taken: 'ఈ నంబర్‌కు ఇప్పటికే షాప్ ఉంది. కింద సైన్ ఇన్ చేయండి.', e_signin_wrong: 'నంబర్ లేదా పిన్ సరిగ్గా లేదు.',
-    e_signin_locked: 'చాలా సార్లు ప్రయత్నించారు. {minutes} నిమిషాల తర్వాత మళ్ళీ ప్రయత్నించండి.', e_other: 'ఇప్పుడు కుదరలేదు. మళ్ళీ ప్రయత్నించండి.',
+    e_signin_locked: 'చాలా సార్లు ప్రయత్నించారు. {minutes} నిమిషాల తర్వాత మళ్ళీ ప్రయత్నించండి.', e_other: 'ఇప్పుడు కుదరలేదు. మళ్ళీ ప్రయత్నించండి.', loading: 'లోడ్ అవుతోంది…',
   },
   hi: {
     signUp: 'साइन अप', openYourShop: 'अपनी दुकान खोलिए', newHere: 'नए हैं?', newTo: 'VyapariHelp पर नए हैं?', changeBusiness: 'बदलें', stepOf: 'चरण {n} / 2',
@@ -83,7 +83,7 @@ export const W = {
     privacy: 'हर मालिक अपनी दुकान में साइन इन करता है। आपके ग्राहक, ऑर्डर और पैसे बाकी दुकानों से अलग रहते हैं और सिर्फ आपके साइन इन से दिखते हैं।',
     e_phone: '10 अंकों का मोबाइल नंबर डालिए।', e_pin: 'पिन 4 से 8 अंकों का होना चाहिए।', e_shopName: 'अपनी दुकान का नाम डालिए।', e_business: 'एक काम चुनिए।',
     e_phone_taken: 'इस नंबर की दुकान पहले से है। नीचे साइन इन कीजिए।', e_signin_wrong: 'नंबर या पिन सही नहीं है।',
-    e_signin_locked: 'बहुत बार कोशिश हुई। {minutes} मिनट बाद फिर कोशिश कीजिए।', e_other: 'अभी नहीं हो पाया। फिर कोशिश कीजिए।',
+    e_signin_locked: 'बहुत बार कोशिश हुई। {minutes} मिनट बाद फिर कोशिश कीजिए।', e_other: 'अभी नहीं हो पाया। फिर कोशिश कीजिए।', loading: 'लोड हो रहा है…',
   },
   ta: {
     heroTitle: 'உங்கள் கடையை <em>குரலால்</em> நடத்துங்கள்.',
@@ -108,7 +108,7 @@ export const W = {
     privacy: 'ஒவ்வொரு உரிமையாளரும் தம் சொந்தக் கடையில் உள்நுழைகிறார். உங்கள் வாடிக்கையாளர்கள், ஆர்டர்கள், பணம் மற்ற கடைகளிலிருந்து தனியாக இருக்கும்; உங்கள் உள்நுழைவில் மட்டுமே தெரியும்.',
     e_phone: '10 இலக்க மொபைல் எண்ணை உள்ளிடுங்கள்.', e_pin: 'பின் 4 முதல் 8 இலக்கங்கள் இருக்க வேண்டும்.', e_shopName: 'உங்கள் கடையின் பெயரை உள்ளிடுங்கள்.', e_business: 'ஒரு தொழிலைத் தேர்வு செய்யுங்கள்.',
     e_phone_taken: 'இந்த எண்ணுக்கு ஏற்கனவே கடை உள்ளது. கீழே உள்நுழையுங்கள்.', e_signin_wrong: 'எண் அல்லது பின் சரியில்லை.',
-    e_signin_locked: 'பல முறை முயன்றீர்கள். {minutes} நிமிடங்களுக்குப் பிறகு முயலுங்கள்.', e_other: 'இப்போது முடியவில்லை. மீண்டும் முயலுங்கள்.',
+    e_signin_locked: 'பல முறை முயன்றீர்கள். {minutes} நிமிடங்களுக்குப் பிறகு முயலுங்கள்.', e_other: 'இப்போது முடியவில்லை. மீண்டும் முயலுங்கள்.', loading: 'ஏற்றுகிறது…',
   },
   kn: {
     heroTitle: 'ನಿಮ್ಮ ಅಂಗಡಿಯನ್ನು <em>ಮಾತಿನಿಂದ</em> ನಡೆಸಿ.',
@@ -133,6 +133,6 @@ export const W = {
     privacy: 'ಪ್ರತಿ ಮಾಲೀಕರು ತಮ್ಮದೇ ಅಂಗಡಿಗೆ ಸೈನ್ ಇನ್ ಆಗುತ್ತಾರೆ. ನಿಮ್ಮ ಕಸ್ಟಮರ್‌ಗಳು, ಆರ್ಡರ್‌ಗಳು, ಹಣದ ವಿವರಗಳು ಬೇರೆ ಅಂಗಡಿಗಳಿಂದ ಬೇರೆಯಾಗಿ ಇರುತ್ತವೆ; ನಿಮ್ಮ ಸೈನ್ ಇನ್‌ನಿಂದ ಮಾತ್ರ ಕಾಣಿಸುತ್ತವೆ.',
     e_phone: '10 ಅಂಕಿಗಳ ಮೊಬೈಲ್ ನಂಬರ್ ಹಾಕಿ.', e_pin: 'ಪಿನ್ 4 ರಿಂದ 8 ಅಂಕಿಗಳು ಇರಬೇಕು.', e_shopName: 'ನಿಮ್ಮ ಅಂಗಡಿ ಹೆಸರು ಹಾಕಿ.', e_business: 'ಒಂದು ವ್ಯಾಪಾರವನ್ನು ಆರಿಸಿ.',
     e_phone_taken: 'ಈ ನಂಬರ್‌ಗೆ ಈಗಾಗಲೇ ಅಂಗಡಿ ಇದೆ. ಕೆಳಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.', e_signin_wrong: 'ನಂಬರ್ ಅಥವಾ ಪಿನ್ ಸರಿಯಿಲ್ಲ.',
-    e_signin_locked: 'ತುಂಬಾ ಸಲ ಪ್ರಯತ್ನಿಸಿದ್ದೀರಿ. {minutes} ನಿಮಿಷಗಳ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', e_other: 'ಈಗ ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    e_signin_locked: 'ತುಂಬಾ ಸಲ ಪ್ರಯತ್ನಿಸಿದ್ದೀರಿ. {minutes} ನಿಮಿಷಗಳ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', e_other: 'ಈಗ ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', loading: 'ಲೋಡ್ ಆಗುತ್ತಿದೆ…',
   },
 };

@@ -405,6 +405,7 @@ $('#price-form').addEventListener('submit', async (e) => {
 
 async function refresh() {
   try { me = await call('GET', '/api/supplier'); } catch { me = null; }
+  remember('sellerSignedIn', me ? '1' : '0'); // the next visit sketches the board, or the page for signing in
   if (me) announceNew();
   await openBoard();
   render();
@@ -739,6 +740,8 @@ $('#su-say').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pre
 sendWhenDictated($('#su-say'), { soonText: () => t('dictSending'), send: (text) => { fillSignup(text); setTimeout(() => { $('#su-say').value = text; }, 0); } });
 // ================================================================ (end of the board by voice)
 
+
+$('#sk-status').textContent = t('loading'); // skeleton loading: said once while the page's data comes
 [demo, kinds] = await Promise.all([
   call('GET', '/api/supplier/demo-accounts').catch(() => null),
   call('GET', '/api/businesses').then((r) => r.businesses).catch(() => []),
@@ -747,5 +750,6 @@ await refresh();
 renderPrices();
 route();
 document.documentElement.dataset.ready = '1'; // drawn: for the browser test
+window.skDone?.(); // and the skeletons go (seller.html)
 // New orders (and VyapariHelp's approval) arrive without a reload, also while the page is in the background
 setInterval(() => { if (me) refresh(); }, 10000);

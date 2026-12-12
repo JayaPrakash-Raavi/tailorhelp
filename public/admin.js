@@ -50,7 +50,10 @@ const NOTES = {
   admin_pin_not_set: 'This dashboard opens only on the server\'s own computer until ADMIN_PIN is set on the server (on Render: Environment → ADMIN_PIN, a passphrase of 8 or more characters).',
   admin_pin_weak: 'ADMIN_PIN on the server is shorter than 8 characters, so signing in from here is turned off. Set a passphrase of 8 or more characters and restart the server.',
 };
+// Skeleton loading: the first look shows the dashboard's shape; it ends at the first answer, and a refresh never shows it
+const loaded = () => window.skDone?.();
 function showSignIn(why = null, msg = '') {
+  loaded();
   signedIn = false;
   $('#main').hidden = true;
   $('#signout').hidden = true;
@@ -83,7 +86,7 @@ async function call(path, opts = {}) {
 async function start() {
   const res = await fetch('/api/admin/session', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
   const s = res?.ok ? await res.json() : null;
-  if (!s) return;
+  if (!s) { loaded(); $('#when').textContent = 'Could not reach the server. Reload to try again.'; return; }
   if (!s.signedIn) { showSignIn(s.remote ? null : s.reason); return; }
   showSignedIn(s.local);
   load();
@@ -113,7 +116,9 @@ $('#signout').addEventListener('click', async () => {
 
 async function load() {
   const res = await call('/api/admin/stats');
+  loaded();
   if (res?.ok) { render(await res.json()); loadSellers(); }
+  else if (!res && !signedIn) $('#when').textContent = 'Could not reach the server. Trying again…';
 }
 
 // ---- New partner sellers: each one is checked (a call to the number, a look at the price list) and approved
@@ -143,13 +148,18 @@ function renderSellers(d) {
       <td>${esc(day(s.createdAt))}${decided(s)}</td>
       <td class="n"><div class="a-act">${act(s)}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
-async function loadSellers() {
+const SELLER_ROWS = $('#new-sellers').innerHTML; // its skeleton, shown again while another list comes
+async function loadSellers({ sketch = false } = {}) {
+  const box = $('#new-sellers');
+  if (sketch) { box.setAttribute('aria-busy', 'true'); box.innerHTML = SELLER_ROWS; }
   const res = await call(`/api/admin/sellers?status=${sellerTab}`);
   if (res?.ok) renderSellers(await res.json());
+  else if (box.hasAttribute('aria-busy')) box.innerHTML = '<p class="a-empty">Could not load the sellers. Try again.</p>';
+  box.removeAttribute('aria-busy');
 }
 document.addEventListener('click', async (e) => {
   const tab = e.target.closest('#seller-tabs [data-status]');
-  if (tab) { sellerTab = tab.dataset.status; loadSellers(); return; }
+  if (tab) { sellerTab = tab.dataset.status; loadSellers({ sketch: true }); return; }
   const b = e.target.closest('[data-decide]');
   if (!b) return;
   b.disabled = true;
@@ -162,5 +172,6 @@ document.addEventListener('click', async (e) => {
 });
 
 // The kinds of shop by their English names, for the sellers' table
+$('#sk-status').textContent = 'Loading…';
 fetch('/api/businesses').then((r) => r.json()).then((d) => { kindNames = Object.fromEntries(d.businesses.map((b) => [b.key, b.name.en])); }).catch(() => {}).finally(start);
 setInterval(() => { if (signedIn && document.visibilityState === 'visible') load(); }, 30000);

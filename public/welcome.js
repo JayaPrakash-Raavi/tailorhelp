@@ -41,7 +41,8 @@ function render() {
   const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
   const row = (b) => `<button type="button" class="w-card" data-business="${esc(b.key)}"><span class="w-icon">${bizIcon(b.key)}</span><strong>${esc(b.name[lang])}</strong>
     <small>${(b.sample?.[lang] ?? []).map((x) => `<span>${esc(x.name)} <b>${money(x.price)}${x.unit ? `/${esc(x.unit)}` : ''}</b></span>`).join('')}</small></button>`;
-  $('#grid').innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
+  // (while the list is on its way, its skeleton stays: see the end of this file)
+  if (businesses.length || !$('#grid').hasAttribute('aria-busy')) $('#grid').innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
     const list = businesses.filter((b) => b.flow === flow);
     return list.length ? `<div class="w-group"><h3>${esc(w(title))}</h3><div class="w-list">${list.map(row).join('')}</div></div>` : '';
   }).join('');
@@ -425,10 +426,14 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
 }
 
 render();
+// Skeleton loading: a screen reader hears "Loading…" once, in the page's language, while the list comes
+if ($('#grid').hasAttribute('aria-busy')) $('#sk-status').textContent = w('loading');
+const skDone = () => { $('#grid').removeAttribute('aria-busy'); window.skDone?.(); };
 try {
   const [list, who] = await Promise.all([fetch('/api/businesses').then((r) => r.json()), fetch('/api/me').then((r) => r.json())]);
   businesses = list.businesses ?? [];
   me = who;
+  skDone();
   if (who.single) location.replace('/');
   render();
   route();
@@ -439,5 +444,7 @@ try {
   if (query.get('business')) choose(query.get('business'));
   else if (HOME_PATH === '/add-business' && me?.shop) $('#pick-title').scrollIntoView({ block: 'start' });
 } catch {
+  skDone();
+  render();
   $('#heard').textContent = w('e_other');
 }

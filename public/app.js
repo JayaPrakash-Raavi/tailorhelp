@@ -992,7 +992,7 @@ function showTab(tab, { history: how = 'push' } = {}) {
 // What the shop buys to do its work (thread, engine oil, rice by the bag) from partner sellers, who deliver
 // and collect on delivery, and pay VyapariHelp a commission on the sale. Said, typed, tapped or suggested
 // from the shop's own orders ("running low"); each order is followed from sent to delivered.
-const SUP = { data: null, cart: new Map(), pay: 'upi', said: '', busy: false };
+const SUP = { data: null, cart: new Map(), pay: 'upi', said: '', busy: false, drawn: false };
 const supplyById = (id) => SUP.data?.items.find((i) => i.id === Number(id));
 const supplyName = (it) => it?.names?.[S.lang] || it?.names?.en || '';
 const sellerById = (id) => SUP.data?.sellers.find((s) => s.id === Number(id));
@@ -1001,8 +1001,22 @@ setInterval(async () => {
   if (!SUP.data?.orders?.some((o) => ['placed', 'accepted', 'out'].includes(o.status))) return;
   try { SUP.data = await api('/api/supplies'); renderSupplies(); } catch { /* the next look will try again */ }
 }, 10000);
+// Skeleton loading: until Supplies is first drawn, it shows the shape of the sellers and their list
+// (written in index.html, kept here to show again if the first look failed) and is aria-busy
+const SUP_SKELETON = Object.fromEntries(['from', 'list', 'cart', 'orders'].map((k) => [k, $(`#supplies-${k}`).innerHTML]));
 async function loadSupplies() {
-  try { SUP.data = await api('/api/supplies'); } catch (e) { toast(problemText(e)); return; }
+  const first = !SUP.drawn;
+  const busy = (on) => {
+    if (on) $('#tab-supplies').setAttribute('aria-busy', 'true'); else $('#tab-supplies').removeAttribute('aria-busy');
+    $('#sk-status').textContent = on ? t('loading') : '';
+    if (on) for (const [k, html] of Object.entries(SUP_SKELETON)) $(`#supplies-${k}`).innerHTML = html;
+  };
+  if (first) busy(true);
+  try { SUP.data = await api('/api/supplies'); } catch (e) {
+    if (first && !SUP.drawn) { busy(false); for (const k of Object.keys(SUP_SKELETON)) $(`#supplies-${k}`).innerHTML = ''; }
+    toast(problemText(e)); return;
+  }
+  if (first) busy(false);
   renderSupplies();
 }
 function addToCart(id, qty = 1) {
@@ -1020,6 +1034,7 @@ const initials = (name) => String(name ?? '').split(/\s+/).filter(Boolean).slice
 function renderSupplies() {
   const d = SUP.data;
   if (!d) return;
+  SUP.drawn = true; // (no skeleton from now on: loadSupplies)
   if (!d.items.length) {
     $('#supplies-from').innerHTML = `<p class="muted">${esc(t('suppliesSoon'))}</p>`;
     for (const id of ['#supplies-low', '#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = true;
@@ -1227,7 +1242,7 @@ function renderAgent() {
   $('#agent-send').textContent = t('agentSend');
   const log = $('#agent-log');
   // While it works, what it has done so far shows under what was said, with a row of dots for the answer to come
-  const working = AG.busy ? `${AG.steps.length ? `<div class="agent-note bot">${agentSteps(AG.steps)}</div>` : ''}<div class="agent-wait" aria-hidden="true"><i></i><i></i><i></i></div>` : '';
+  const working = AG.busy ? `${AG.steps.length ? `<div class="agent-note bot">${agentSteps(AG.steps)}</div>` : ''}<div class="agent-wait agent-wait-sk" aria-hidden="true"><span class="agent-wait-dots"><i></i><i></i><i></i></span><span class="sk" style="--w:92%"></span><span class="sk" style="--w:60%"></span></div>` : '';
   log.innerHTML = AG.log.length
     ? AG.log.map(agentLine).join('') + working
     : `<div class="agent-tries">${['agentTry1', 'agentTry2', 'agentTry3', 'agentTry4'].map((k) => `<button type="button" class="chip" data-agent-try>${esc(t(k))}</button>`).join('')}</div>`;
@@ -2509,7 +2524,7 @@ function setBusy(on) {
   if (!on) { el.removeAttribute('aria-busy'); return; }
   el.setAttribute('aria-busy', 'true');
   el.innerHTML = `<div class="loading"><span class="spinner"></span><span>${esc(t('micWorking'))}</span></div>
-    <div class="skeleton"><span></span><span></span><span class="short"></span></div>`;
+    <div class="skeleton sk-card" aria-hidden="true"><span class="sk-title"></span><span></span><span></span><span class="short"></span></div>`;
   el.hidden = false;
 }
 
@@ -3962,6 +3977,9 @@ const shortDay = (at) => {
 };
 async function loadHistory(details) {
   const list = $('.tl', details);
+  // Skeleton loading: the shape of the timeline while it comes
+  list.setAttribute('aria-busy', 'true');
+  list.innerHTML = ['70%', '52%', '62%'].map((w) => `<li aria-hidden="true"><span class="sk sk-soft" style="--w:6em"></span><span class="sk" style="--w:${w}"></span></li>`).join('');
   try {
     const { events = [] } = await api(`/api/orders/${Number(details.dataset.history)}/history`);
     const lines = events.map((e) => {
@@ -3974,6 +3992,7 @@ async function loadHistory(details) {
   } catch (e) {
     list.innerHTML = `<li class="muted">${esc(problemText(e))}</li>`;
   }
+  list.removeAttribute('aria-busy');
 }
 
 // "Read this to me": who, what, where it has got to, when it is ready, and what is still due.
@@ -4758,9 +4777,11 @@ const needWelcome = !remember('welcomed') && !query.has('lang') && !query.has('s
 if (LANGS[query.get('lang')]) S.lang = query.get('lang');
 
 wire();
+$('#sk-status').textContent = t('loading'); // skeleton loading: said once while the shop's data comes
 try {
   S.data = await api('/api/state');
 } catch (e) {
+  window.skDone?.();
   applyText();
   toast(problemText(e), 600000);
   throw e;
@@ -4779,6 +4800,7 @@ placeAsk();
 if (query.get('say')) { try { sessionStorage.removeItem('draft'); } catch { /* nothing kept */ } } else {
   try { const kept = JSON.parse(sessionStorage.getItem('draft') ?? 'null'); if (kept && SAVABLE.includes(kept.intent)) { S.draft = kept; renderDraft(); } } catch { /* nothing kept */ }
 }
+window.skDone?.(); // drawn: the skeletons go (index.html)
 showTab(query.get('say') ? 'counter' : tabFromHash() ?? 'home', { history: 'replace' });
 if (firstRun) askLanguage();
 else if (needWelcome) showWelcome();
