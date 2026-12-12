@@ -2,6 +2,8 @@
 // page (live order status for customers). Both are reached by a share token that proves the link
 // was given by the shop owner — no session cookie, no sign-in.
 import { lineTotal, baseName, unitOf, qtyText } from '../public/units.js';
+// Amounts the Indian way: ₹1,25,000
+const inr = (n) => Number(n || 0).toLocaleString('en-IN');
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -86,18 +88,18 @@ ${STYLE}
 
   <table>
     <tr><th>Item</th><th>Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
-    ${items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.qty)}</td><td class="r">₹${it.price}</td><td class="r">₹${it.total}</td></tr>`).join('\n    ')}
-    ${order.discount ? `<tr class="discount"><td colspan="3">Discount</td><td class="r">−₹${order.discount}</td></tr>` : ''}
-    <tr class="total-row"><td colspan="3">Total</td><td class="r">₹${order.total}</td></tr>
+    ${items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.qty)}</td><td class="r">₹${inr(it.price)}</td><td class="r">₹${inr(it.total)}</td></tr>`).join('\n    ')}
+    ${order.discount ? `<tr class="discount"><td colspan="3">Discount</td><td class="r">−₹${inr(order.discount)}</td></tr>` : ''}
+    <tr class="total-row"><td colspan="3">Total</td><td class="r">₹${inr(order.total)}</td></tr>
   </table>
 
   ${order.payments.length ? `<div class="payments">
     <h3>Payments</h3>
-    ${order.payments.map((p) => `<div class="pay-line"><span>${formatDate(p.paid_on)} · ${METHOD[p.method] || p.method}</span><span>₹${p.amount}</span></div>`).join('\n    ')}
+    ${order.payments.map((p) => `<div class="pay-line"><span>${formatDate(p.paid_on)} · ${METHOD[p.method] || p.method}</span><span>₹${inr(p.amount)}</span></div>`).join('\n    ')}
   </div>` : ''}
 
   <div class="balance ${order.balance > 0 ? 'due' : 'paid'}">
-    ${order.balance > 0 ? `Balance due: ₹${order.balance}` : 'Fully paid'}
+    ${order.balance > 0 ? `Balance due: ₹${inr(order.balance)}` : 'Fully paid'}
   </div>
 
   ${order.dueDate ? `<div class="due-date">Due date: ${formatDate(order.dueDate)}</div>` : ''}
@@ -153,13 +155,13 @@ ${STYLE}
 
   <table>
     <tr><th>Item</th><th>Qty</th><th class="r">Amount</th></tr>
-    ${items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.qty)}</td><td class="r">₹${it.total}</td></tr>`).join('\n    ')}
-    ${order.discount ? `<tr class="discount"><td colspan="2">Discount</td><td class="r">−₹${order.discount}</td></tr>` : ''}
-    <tr class="total-row"><td colspan="2">Total</td><td class="r">₹${order.total}</td></tr>
+    ${items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.qty)}</td><td class="r">₹${inr(it.total)}</td></tr>`).join('\n    ')}
+    ${order.discount ? `<tr class="discount"><td colspan="2">Discount</td><td class="r">−₹${inr(order.discount)}</td></tr>` : ''}
+    <tr class="total-row"><td colspan="2">Total</td><td class="r">₹${inr(order.total)}</td></tr>
   </table>
 
   <div class="balance ${order.balance > 0 ? 'due' : 'paid'}">
-    ${order.balance > 0 ? `Balance due: ₹${order.balance}` : 'Fully paid'}
+    ${order.balance > 0 ? `Balance due: ₹${inr(order.balance)}` : 'Fully paid'}
   </div>
 
   ${order.dueDate ? `<div class="due-date">Expected by: ${formatDate(order.dueDate)}</div>` : ''}

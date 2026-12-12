@@ -47,7 +47,14 @@ function render(d) {
 async function load() {
   const res = await fetch('/api/admin/stats', { headers: pin ? { 'x-admin-pin': pin } : {} }).catch(() => null);
   if (!res) return;
-  if (res.status === 403) { $('#main').hidden = true; $('#pin-form').hidden = false; $('#pin').focus(); return; }
+  if (res.status === 403) {
+    const why = (await res.clone().json().catch(() => ({}))).error;
+    $('#main').hidden = true;
+    $('#pin-form').hidden = false;
+    $('#pin-note').hidden = why !== 'admin_pin_not_set';
+    $('#pin').focus();
+    return;
+  }
   if (res.ok) render(await res.json());
 }
 $('#pin-form').addEventListener('submit', (e) => { e.preventDefault(); pin = $('#pin').value; try { sessionStorage.setItem('adminPin', pin); } catch { /* private window */ } load(); });

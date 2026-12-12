@@ -1200,18 +1200,21 @@ function send(res, status, body) {
 const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
 const PAGE_FILES = { '/suppliers': '/seller.html', '/admin': '/admin.html' };
 // Old addresses lead to the new ones, so links already shared keep working
-const MOVED = { '/seller.html': '/suppliers', '/admin.html': '/admin', '/index.html': '/', '/welcome': '/', '/home': '/' };
+const MOVED = { '/favicon.ico': '/icon.svg', '/seller.html': '/suppliers', '/admin.html': '/admin', '/index.html': '/', '/welcome': '/', '/home': '/' };
 async function serveStatic(req, res, as = null) {
   const url = new URL(req.url, 'http://x');
   let rel;
-  try { rel = as ?? decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return send(res, 404, { error: 'not_found' }); }
+  try { rel = as ?? decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return notFound(req, res); }
   // Which page this is, so the offline copy of the app and of the front door are never mixed up
-  if (rel === '/index.html' || rel === '/welcome.html') res.setHeader('x-page', rel === '/index.html' ? 'app' : 'welcome');
+  if (rel === '/index.html' || rel === '/welcome.html') {
+    res.setHeader('x-page', rel === '/index.html' ? 'app' : 'welcome');
+    res.setHeader('cache-control', 'no-store'); // never shown again from the browser's memory (Back after signing out)
+  }
   // Order photos live beside the database, not in public/.
   const photo = rel.startsWith('/photos/');
   const root = photo ? db.photoDir() : PUBLIC;
   const file = path.normalize(path.join(root, photo ? rel.slice('/photos'.length) : rel));
-  if (!file.startsWith(root + path.sep)) return send(res, 404, { error: 'not_found' });
+  if (!file.startsWith(root + path.sep)) return notFound(req, res);
   try {
     const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
     const enc = !photo && COMPRESSIBLE.test(type) ? encodingOf(res) : null;
@@ -1223,8 +1226,18 @@ async function serveStatic(req, res, as = null) {
       ...(enc ? { 'content-encoding': enc, vary: 'Accept-Encoding' } : {}) });
     res.end(body);
   } catch {
-    send(res, 404, { error: 'not_found' });
+    notFound(req, res);
   }
+}
+// A mistyped address in a browser gets a page with the way back; anything else, a short JSON answer
+function notFound(req, res) {
+  if (!/text\/html/.test(String(req.headers.accept ?? ''))) return send(res, 404, { error: 'not_found' });
+  res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page not found · VyapariHelp</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
+<style>body{display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box;text-align:center;background:var(--bg);color:var(--ink)}main{max-width:420px;display:grid;gap:14px;justify-items:center}h1{margin:0;font-size:28px}p{margin:0;color:var(--muted)}.links{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:6px}</style>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')==='dark'?'dark':'light'}catch(e){}</script></head>
+<body><main><img src="/icon.svg" alt="" width="56" height="56"><h1>Page not found</h1><p>This address is not part of VyapariHelp. It may have been mistyped, or the page has moved.</p>
+<div class="links"><a class="btn primary" href="/">Go to VyapariHelp</a><a class="btn" href="/signin">Sign in</a></div></main></body></html>`);
 }
 
 function serveSharePage(res, kind, token) {
@@ -1472,7 +1485,12 @@ const sellerState = (s) => ({ seller: s, orders: market.sellerOrders(s.id), ledg
 // with the commission it earns. With ADMIN_PIN set, the page asks for it; without, it is open (a demo).
 const ADMIN_PIN = String(process.env.ADMIN_PIN ?? '').trim();
 function adminAllowed(req) {
-  if (!ADMIN_PIN) return true;
+  // No ADMIN_PIN: only from the computer the server runs on (never through a host's proxy, like Render's)
+  if (!ADMIN_PIN) {
+    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress ?? '');
+    if (local && !req.headers['x-forwarded-for']) return true;
+    throw new Problem(403, 'admin_pin_not_set');
+  }
   const given = Buffer.from(String(req.headers['x-admin-pin'] ?? ''));
   const want = Buffer.from(ADMIN_PIN);
   return given.length === want.length && timingSafeEqual(given, want);

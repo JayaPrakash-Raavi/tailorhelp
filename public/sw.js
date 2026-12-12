@@ -1,7 +1,7 @@
 // VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'vyaparihelp-shell-v56';
+const CACHE = 'vyaparihelp-shell-v57';
 // The files the pages are made of. The pages themselves are kept as they are opened, by what they are
 // (the server says: x-page app or welcome), since / is the shop app for an owner and the front door for anyone else.
 const SHELL = ['/app.js', '/style.css', '/i18n.js', '/i18n-more.js', '/welcome-text.js', '/units.js', '/answers.js', '/biz-icons.js', '/supply-icons.js', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];

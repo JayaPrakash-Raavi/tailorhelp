@@ -1026,6 +1026,11 @@ const SUP = { data: null, cart: new Map(), pay: 'upi', said: '', busy: false };
 const supplyById = (id) => SUP.data?.items.find((i) => i.id === Number(id));
 const supplyName = (it) => it?.names?.[S.lang] || it?.names?.en || '';
 const sellerById = (id) => SUP.data?.sellers.find((s) => s.id === Number(id));
+setInterval(async () => {
+  if (S.tab !== 'supplies' || document.visibilityState !== 'visible' || SUP.busy) return;
+  if (!SUP.data?.orders?.some((o) => ['placed', 'accepted', 'out'].includes(o.status))) return;
+  try { SUP.data = await api('/api/supplies'); renderSupplies(); } catch { /* the next look will try again */ }
+}, 10000);
 async function loadSupplies() {
   try { SUP.data = await api('/api/supplies'); } catch (e) { toast(problemText(e)); return; }
   renderSupplies();
@@ -1172,7 +1177,7 @@ function agentBillChip(r) {
   const text = shareText(o, r.bill);
   return phone10(r.bill.phone)
     ? `<a class="chip wa" href="${waLink(r.bill.phone, text)}" target="_blank" rel="noopener">${icon('chat')}${esc(t('openWhatsApp'))}</a>`
-    : `<button type="button" class="chip" data-agent-copy="${esc(text)}">📋 ${esc(t('copyLinks'))}</button>`;
+    : `<button type="button" class="chip" data-agent-copy="${esc(text)}">${icon('link')}${esc(t('copyLinks'))}</button>`;
 }
 // What a turn saved, as something to tap: the order or the customer opens, so it can be seen.
 function agentRefs(refs) {
@@ -1634,12 +1639,12 @@ function orderSheet(o, owedAsk) {
       <div class="share-links" data-share-for="${o.id}">
         <button type="button" class="btn small share-btn" data-share-open="receipt">${icon('link')}${esc(t('receiptPage'))}</button>
         <button type="button" class="btn small share-btn" data-share-open="track">${icon('link')}${esc(t('trackPage'))}</button>
-        <button type="button" class="btn small share-btn" data-share-copy="both">📋 ${esc(t('copyLinks'))}</button>
+        <button type="button" class="btn small share-btn" data-share-copy="both">${icon('link')}${esc(t('copyLinks'))}</button>
       </div>
     </div>
     <div class="sheet-section sheet-foot">
       <button type="button" class="btn small" data-action="read-order">${icon('speaker')}${esc(t('readToMe'))}</button>
-      <button type="button" class="btn small" data-action="invoice">🧾 ${esc(t('vbGenerateBill'))}</button>
+      <button type="button" class="btn small" data-action="invoice">${icon('orders')}${esc(t('vbGenerateBill'))}</button>
       ${o.status !== 'cancelled' ? `<button type="button" class="btn small" data-action="edit-order">${icon('pencil')}${esc(t('edit'))}</button>` : ''}
       ${isOpen(o) ? `<button type="button" class="link-btn quiet danger" data-set-stage="cancelled">${icon('x')}<span class="label">${esc(t('cancelOrder'))}</span></button>` : ''}
     </div>`;
@@ -1885,7 +1890,7 @@ function sheetField(d) {
   const plain = (f) => !isDetail(f); // the shop's own details have their own boxes (detailsField)
   if (!d.sheet?.some(plain)) return '';
   return `<div class="sheet-fields">
-    <h3>${esc(t('sheetTitle'))}${d.sheetBy ? ` <span class="vb-refined-tag">✨ ${esc(t('vbRefinedLabel'))}</span>` : ''}</h3>
+    <h3>${esc(t('sheetTitle'))}${d.sheetBy ? ` <span class="vb-refined-tag">${icon('spark')}${esc(t('vbRefinedLabel'))}</span>` : ''}</h3>
     ${sheetGroups(d.sheet, plain).map(([cat, rows]) => `<div class="sheet-group">${cat ? `<h4>${esc(cat)}</h4>` : ''}
       ${rows.map(([f, i]) => `<div class="sheet-row${f.isNote ? ' note' : ''}">
         ${f.isNote ? `<span class="sheet-note">${esc(noteText(f))}</span>`
@@ -2124,7 +2129,7 @@ function storyHtml(d) {
   const byAi = Boolean(d.sheetBy) || d.via === 'local-ai';
   return `<div class="story">
     <p class="heard story-line"><span class="story-tag">${icon('mic')}${esc(t('heard'))}</span><q>${esc(d.text)}</q></p>
-    ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${byAi ? '✨ ' : icon('check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
+    ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${byAi ? icon('spark') : icon('check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
     ${howHtml(d)}
   </div>`;
 }
@@ -2354,7 +2359,7 @@ function openInvoice(o) {
     </div>
     <div class="vb-invoice-actions">
       <button type="button" class="btn small" data-invoice="print">🖨️ ${esc(t('print'))}</button>
-      <button type="button" class="btn small" data-invoice="copy">📋 ${esc(t('copy'))}</button>
+      <button type="button" class="btn small" data-invoice="copy">${icon('link')}${esc(t('copy'))}</button>
       ${phone10(o.phone) ? `<a class="btn small wa" href="${waLink(o.phone, invoiceText(o))}" target="_blank" rel="noopener">${icon('chat')}WhatsApp</a>` : ''}
     </div>
     <div class="vb-invoice-share" data-share-for="${o.id}">
@@ -2362,7 +2367,7 @@ function openInvoice(o) {
       <div class="share-links">
         <button type="button" class="btn small share-btn" data-share-open="receipt">${icon('link')}${esc(t('receiptPage'))}</button>
         <button type="button" class="btn small share-btn" data-share-open="track">${icon('link')}${esc(t('trackPage'))}</button>
-        <button type="button" class="btn small share-btn" data-share-copy="both">📋 ${esc(t('copyLinks'))}</button>
+        <button type="button" class="btn small share-btn" data-share-copy="both">${icon('link')}${esc(t('copyLinks'))}</button>
       </div>
     </div>
   </div>`;
@@ -4457,3 +4462,6 @@ if (firstRun) askLanguage();
 else if (needWelcome) showWelcome();
 // A sentence in the link is treated as said aloud: the card is read back, as it would be at the counter.
 if (query.get('say')) understand(query.get('say').slice(0, 500), { spoken: true });
+
+// Shown again from the browser's back/forward memory (Back after signing out): load it fresh from the server
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
