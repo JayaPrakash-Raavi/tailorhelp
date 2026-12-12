@@ -184,7 +184,7 @@ test('the routes: a seller session, their own orders only, nothing changed befor
     for (let i = 0; i < 100 && !out.includes('running on'); i++) await new Promise((r) => setTimeout(r, 100));
     // a tailor shop orders thread from the demo tailoring seller
     const shop = browser();
-    assert.equal((await shop('POST', '/api/accounts', { phone: '9123400091', pin: '1234', shopName: 'Lakshmi Tailors', business: 'tailor', demo: true })).status, 200);
+    assert.equal((await shop('POST', '/api/demo-shops', { shopName: 'Lakshmi Tailors', business: 'tailor' })).status, 200);
     const thread = (await shop('GET', '/api/supplies')).json.items.find((it) => it.names.en === 'Black thread (reel)');
     const N = (await shop('POST', '/api/supply-orders', { lines: [{ supplyId: thread.id, qty: 4 }], pay: 'cod' })).json.ids[0];
 

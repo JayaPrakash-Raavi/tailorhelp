@@ -158,7 +158,7 @@ try {
   for (let i = 0; i < 40; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { await sleep(250); } }
 
   // A tailor shop orders from the demo tailoring seller (Sri Lakshmi Tailoring Materials): three orders
-  const shop = await fetch(`${BASE}/api/accounts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9123400081', pin: '1234', shopName: 'Lakshmi Tailors', business: 'tailor', demo: true }) });
+  const shop = await fetch(`${BASE}/api/demo-shops`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ shopName: 'Lakshmi Tailors', business: 'tailor' }) });
   const cookie = shop.headers.get('set-cookie').split(';')[0];
   const sup = await (await fetch(`${BASE}/api/supplies`, { headers: { cookie } })).json();
   const thread = sup.items.find((it) => it.names.en === 'Black thread (reel)');
@@ -241,10 +241,11 @@ try {
   await type('no');
   ok(await until(`/left it as it was/.test(document.querySelector('#sv-reply').textContent)`), '"no" drops it', await reply());
   ok((await statusOf(N2)) === 'placed', 'and nothing changed');
-  // "call Lakshmi Tailors": the card has the Call button (a phone dials only on a tap)
+  // "call Lakshmi Tailors": a demo shop's orders carry no phone (demo and real are kept apart), so it says so and
+  // offers no Call button (the tap-to-call card for a shop with a number is covered in test/seller-voice.test.js)
   await type('call Lakshmi Tailors');
-  ok(await until(`document.querySelector('#sv-call')?.getAttribute('href') === 'tel:+919123400081'`), 'a call card with the tap-to-call link', await evalJs(`document.querySelector('#sv-actions').innerHTML`));
-  ok(/Tap the Call button/.test(await reply()), 'and it says a tap is needed');
+  ok(await until(`/gave no phone number/.test(document.querySelector('#sv-reply').textContent)`), 'a shop with no number: it says so', await reply());
+  ok(!(await evalJs(`!!document.querySelector('#sv-call')`)), 'and offers no Call button');
 
   // 6. New orders read aloud as they come, once asked for (by tap here; "read new orders aloud" does the same)
   await evalJs(`document.querySelector('#sv-no')?.click()`);
