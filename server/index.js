@@ -343,6 +343,11 @@ async function readSentence(body, how) {
   const det = readDetails(text, business, ctx.services, lang);
   if (det.rows.length) how.details = det.rows.length;
   let heard = det.rest;
+  // What any AI reader may see: the sentence with a secret said in it (a phone's lock code) masked. The shop's
+  // own rules, on this computer, read the real words; nothing secret ever leaves for a model.
+  const forModel = det.hidden?.length
+    ? [...det.hidden].sort((a, b) => b.start - a.start).reduce((t, s) => `${t.slice(0, s.start)}[hidden]${t.slice(s.end)}`, text)
+    : text;
   let words = shopWords(heard, business, ctx.customers);
   let said = words.said;
   // With a card open, a short sentence like "advance 500" or "Friday" changes just that field.
@@ -380,7 +385,7 @@ async function readSentence(body, how) {
   how.rules = draft.intent;
   // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
   // order that also carries its measurements and style notes, grouped by dress.
-  const dictated = business.measures ? await dictation(text, draft, ctx) : null;
+  const dictated = business.measures ? await dictation(text, draft, ctx, forModel) : null;
   if (dictated) {
     how.dictation = dictated.sheet?.length ?? 0;
     how.why = 'dictation';
@@ -397,6 +402,8 @@ async function readSentence(body, how) {
   // (no key, the day's limit, a quota spent, no internet), the rules' reading stands and the card says so.
   let readTwice = false;
   let modelKind = null;
+  // The words a model is given: what the rules read, with any secret masked when that is the whole sentence
+  const modelHeard = heard === text ? forModel : heard;
   const modelFirst = MODEL_FIRST.includes(lang); // a language the built-in word lists do not know yet (Bengali, Marathi, ...)
   const orderLike = ['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer'));
   // Nothing to read into (a blank, digits alone, "hello", "thank you") is not sent to a model: it would only make something up
@@ -412,7 +419,7 @@ async function readSentence(body, how) {
     // The latest readings the owner corrected, as examples of how this shop talks
     const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
     const note = {};
-    const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }), note);
+    const reply = await readCard(cardPrompt(modelHeard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }), note);
     const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today }) : null;
     modelKind = model?.kind ?? null;
     // Who answered, and whether its reading is shown over the rules' own (Gemini) or beside it (Sarvam, Ollama)
@@ -442,7 +449,7 @@ async function readSentence(body, how) {
   // (not when the rules read nothing and the model has already read it as none of the shop's business: a rewrite would only repeat that, slowly)
   if (!readTwice && gaps(draft, sale) > 0 && localAiSet() && worthAsking && !(modelKind === 'other' && draft.intent === 'unknown')) {
     const note = {};
-    const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note);
+    const plain = await rephrase(modelHeard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note);
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
     const second = plain ? parser.parse(shopWords(plain, business, ctx.customers).said, ctx) : null;
     how.rewrite = { by: note.by ?? aiProvider()?.kind ?? null, kept: false, ...(!plain && note.miss ? { miss: note.miss } : {}) };
@@ -454,7 +461,7 @@ async function readSentence(body, how) {
     }
   }
   if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet() && worthAsking) {
-    draft = await askModel(text, draft, ctx);
+    draft = await askModel(forModel, draft, ctx);
     how.rewrite = { by: aiProvider()?.kind ?? null, kept: draft.via === 'local-ai', ...(draft.rephrased ? { as: draft.rephrased } : {}) };
   }
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
@@ -526,7 +533,7 @@ const MEASURE_SAID = prepare([...MEASURE_FIELDS.flatMap((f) => KEYWORDS[f] ?? []
   'పొడవు', 'చేతులు', 'మెడ', 'కొలతలు', 'లంబాయి', 'लंबाई', 'बाजू', 'गला', 'நீளம்', 'கை', 'கழுத்து', 'ಉದ್ದ', 'ತೋಳು', 'ಕುತ್ತಿಗೆ']);
 const saysMeasures = (text) => findKw(tokenize(text), MEASURE_SAID).length > 0;
 
-async function dictation(text, rules, ctx) {
+async function dictation(text, rules, ctx, forModel = text) {
   if (!['new_order', 'measurement', 'unknown'].includes(rules.intent)) return null;
   // Numbers read out with no names ("blouse 4, 5, 34") are a dictation too, without a body part said
   if (rules.intent !== 'measurement' && !saysMeasures(text) && !/\d+\s*,\s*\d+\s*,\s*\d+/.test(text)) return null;
@@ -546,7 +553,7 @@ async function dictation(text, rules, ctx) {
   if (!use) return null;
   // With a model set up, it cleans up the dictation first; the rules' reading is kept if it fails.
   const ruleBill = bill;
-  if (aiRefinerAvailable()) bill = await refineVoiceBill(text, ctx);
+  if (aiRefinerAvailable()) bill = await refineVoiceBill(forModel, ctx); // a model never sees a secret
   bill = { ...bill, fields: placeBySpeech(text, bill.fields) };
   // The customer: the counter's own matching (names across scripts, "two people match, which one?")
   // on the whole sentence, or else on the name the dictation reader found.
