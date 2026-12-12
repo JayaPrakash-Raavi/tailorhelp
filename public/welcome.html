@@ -1,10 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page="home">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>VyapariHelp</title>
-  <meta name="description" content="Orders, sales, credit and payments for any small shop in India, by voice, in Telugu, Hindi, Tamil or English.">
+  <!-- One page, two addresses: the server sends the home page (/, /signin, /signup) or the businesses (/businesses),
+       keeping only that page's blocks (marked page:home and page:businesses) and setting data-page above
+       (server/index.js, frontDoor) -->
+  <!--page:home--><title>VyapariHelp: run your shop by voice, in your language</title>
+  <meta name="description" content="Orders, sales, credit and payments for any small shop in India, by voice, in Telugu, Hindi, Tamil, English and 7 more languages. Nothing is saved until you say yes.">
+  <link rel="canonical" href="/"><!--/page:home-->
+  <!--page:businesses--><title>Businesses: tailor, kirana, mechanic and 12 more · VyapariHelp</title>
+  <meta name="description" content="Fifteen kinds of Indian shop, each with its own price list, words and order details: tailor, kirana, petrol bunk, bike mechanic, laundry, milk booth, tiffin centre, medical shop and more. Open yours or try a demo.">
+  <link rel="canonical" href="/businesses"><!--/page:businesses-->
   <meta name="theme-color" content="#F5F3F4">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
@@ -60,7 +67,7 @@
     .w-hero-text { display: grid; gap: 16px; align-content: start; }
     .w-eyebrow { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--wine-soft); color: var(--wine-ink); font-size: 13px; font-weight: 700; }
     .w-eyebrow svg { width: 16px; height: 16px; }
-    .w-hero .w-steps, .w-hero .w-continue { grid-column: 1 / -1; }
+    .w-hero .w-how { grid-column: 1 / -1; }
     /* A look at the app: what was said, the order it became, and the question before saving */
     .w-preview { position: relative; padding: 18px; border-radius: 22px; background: linear-gradient(160deg, var(--wine-soft), color-mix(in srgb, var(--wine-soft) 30%, var(--surface))); border: 1px solid var(--line); }
     .w-said { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px 16px 16px 4px; background: var(--surface); box-shadow: 0 6px 20px -14px rgb(0 0 0 / .4); font-size: 15px; line-height: 1.45; }
@@ -98,7 +105,6 @@
     .w-section { padding-top: 40px; display: grid; gap: 14px; }
     .w-section h2 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
     .w-section > p { margin: 0; color: var(--muted); }
-    .w-say { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .w-mic { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--wine); color: var(--on-wine); font: inherit; font-weight: 700; cursor: pointer; }
     .w-mic.listening { background: var(--owed); animation: w-pulse 1.2s ease-in-out infinite; }
     @keyframes w-pulse { 50% { box-shadow: 0 0 0 10px rgb(163 38 31 / .15); } }
@@ -106,28 +112,88 @@
     .w-heard { color: var(--muted); min-height: 1.5em; }
     .w-demo { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 4px; }
     .w-demo[hidden] { display: none; }
-    /* the businesses: two plain lists, each row a name and what its price list starts with */
-    .w-grid { display: grid; gap: 28px; margin-top: 4px; }
-    .w-group h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-    :lang(te) .w-group h3, :lang(hi) .w-group h3, :lang(ta) .w-group h3, :lang(kn) .w-group h3 { font-size: 15px; letter-spacing: 0; text-transform: none; }
-    .w-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 28px; border-top: 1px solid var(--line); }
-    .w-card { display: grid; grid-template-columns: 44px 1fr; gap: 3px 14px; align-content: start; align-items: start; text-align: start; padding: 14px 10px 14px 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); font: inherit; cursor: pointer; }
-    .w-card > strong, .w-card > small { grid-column: 2; }
-    .w-icon { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--wine-soft); color: var(--wine-ink); transition: background .12s, color .12s; }
+    /* /businesses: two groups of cards, each a business with its price list, what it notes, and the ways to start */
+    .w-grid { display: grid; gap: 40px; margin-top: 4px; }
+    .w-group > h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .w-group > h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .w-group[hidden] { display: none; }
+    :lang(te) .w-group > h2, :lang(hi) .w-group > h2, :lang(ta) .w-group > h2, :lang(kn) .w-group > h2 { font-size: 15px; letter-spacing: 0; text-transform: none; }
+    .w-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+    .w-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+    .w-card[hidden] { display: none; }
+    .w-card:hover { border-color: color-mix(in srgb, var(--wine-ink) 45%, var(--line)); box-shadow: 0 16px 36px -26px rgb(0 0 0 / .5); }
+    .w-card:focus-within { border-color: var(--wine-ink); }
+    .w-card-top { display: flex; gap: 14px; align-items: flex-start; min-width: 0; }
+    .w-card-top > div { min-width: 0; }
+    .w-card h3 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3; }
+    .w-card-line { margin: 3px 0 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
+    .w-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--wine-soft); color: var(--wine-ink); transition: background .12s, color .12s; }
     .w-icon svg { width: 24px; height: 24px; }
-    .w-card:hover .w-icon, .w-card:focus-visible .w-icon, .w-card.match .w-icon { background: var(--wine); color: var(--on-wine); }
+    .w-card:hover .w-icon, .w-card:focus-within .w-icon, .w-card.match .w-icon { background: var(--wine); color: var(--on-wine); }
+    .w-card.match { border-color: var(--wine-ink); box-shadow: 0 0 0 3px var(--wine-soft); }
+    .w-facts { margin: 0; display: grid; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--line); }
+    .w-facts dt { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+    :lang(te) .w-facts dt, :lang(hi) .w-facts dt, :lang(ta) .w-facts dt, :lang(kn) .w-facts dt { font-size: 13px; letter-spacing: 0; text-transform: none; }
+    .w-facts dd { margin: 3px 0 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+    .w-prices { display: flex; flex-wrap: wrap; gap: 6px; }
+    .w-prices span { padding: 2px 10px; border-radius: 999px; background: var(--hover); border: 1px solid var(--line); font-size: 14px; }
+    .w-prices b { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .w-card-go { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+    .w-card-go .w-cta { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+    .w-card-go .w-ghost { flex: 1 1 auto; justify-content: center; min-height: 44px; border-color: var(--line); }
+    .w-card-go .w-ghost:hover { border-color: var(--wine-ink); }
     #signup h2 .w-icon { width: 38px; height: 38px; border-radius: 10px; flex: none; }
     #signup h2 .w-icon svg { width: 21px; height: 21px; }
     .w-shop-btn { display: inline-flex; align-items: center; gap: 8px; }
     .w-shop-btn svg { width: 18px; height: 18px; color: var(--wine-ink); }
-    .w-card strong { font-size: 17px; font-weight: 700; }
-    .w-card small { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
-    .w-card small b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .w-card:hover strong, .w-card:focus-visible strong { color: var(--wine-ink); text-decoration: underline; text-underline-offset: 3px; }
-    .w-card:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
-    .w-card.match { background: var(--wine-soft); padding-inline-start: 10px; }
-    .w-card.match .w-icon { background: var(--wine); }
-    .w-card.match strong { color: var(--wine-ink); }
+    /* The businesses page's own top: what it is, the search and the mic */
+    .w-bhero { display: grid; gap: 14px; justify-items: start; padding: 40px 0 8px; }
+    .w-bhero h1 { margin: 0; font-size: clamp(30px, 5.4vw, 46px); line-height: 1.12; letter-spacing: -.02em; max-width: 22ch; text-wrap: balance; }
+    :lang(te) .w-bhero h1, :lang(hi) .w-bhero h1, :lang(ta) .w-bhero h1, :lang(kn) .w-bhero h1 { line-height: 1.35; letter-spacing: 0; }
+    .w-bhero > p { margin: 0; font-size: 18px; color: var(--muted); max-width: 64ch; }
+    .w-biz-tools { display: flex; gap: 10px; flex-wrap: wrap; width: 100%; max-width: 680px; margin-top: 6px; }
+    .w-biz-tools .w-find { flex: 1 1 260px; }
+    .w-biz-tools .w-find input { height: 50px; border-radius: 12px; }
+    .w-dir { padding-top: 20px; }
+    .w-dir .w-pick-empty { margin-top: 8px; font-size: 16px; }
+    .w-linkish { padding: 0; border: 0; background: none; color: var(--wine-ink); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    /* The home page: why voice, every kind of shop, and the way to start */
+    .w-why, .w-kinds { padding-top: 72px; gap: 22px; }
+    .w-why-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+    .w-why-list li { display: grid; gap: 6px; align-content: start; }
+    .w-why-ico { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 6px; border-radius: 12px; background: var(--wine-soft); color: var(--wine-ink); }
+    .w-why-ico svg { width: 22px; height: 22px; }
+    .w-why-list h3 { margin: 0; font-size: 17px; line-height: 1.35; }
+    .w-why-list p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+    @media (max-width: 960px) { .w-why-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) {
+      .w-why-list { grid-template-columns: 1fr; gap: 20px; } .w-why, .w-kinds { padding-top: 52px; }
+      .w-why-list li { grid-template-columns: 42px minmax(0, 1fr); column-gap: 14px; row-gap: 2px; }
+      .w-why-ico { grid-row: span 2; margin: 0; }
+    }
+    .w-kinds-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
+    .w-kinds-head h2 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+    .w-kinds-head p { margin: 6px 0 0; color: var(--muted); max-width: 62ch; }
+    .w-see-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--wine-ink); font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .w-see-all:hover span, .w-see-all:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
+    .w-see-all:focus-visible, .w-kind:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; border-radius: 10px; }
+    .w-kinds-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .w-kind { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px 10px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-weight: 600; line-height: 1.3; text-decoration: none; transition: border-color .12s, background .12s; }
+    .w-kind > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+    a.w-kind:hover { border-color: var(--wine-ink); background: var(--wine-soft); }
+    a.w-kind:hover .w-icon { background: var(--wine); color: var(--on-wine); }
+    @media (max-width: 860px) { .w-kinds-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 400px) { .w-kind { gap: 10px; padding: 8px 10px 8px 8px; font-size: 15px; } .w-kind .w-icon { width: 38px; height: 38px; } }
+    .w-start { display: flex; align-items: center; justify-content: space-between; gap: 18px 32px; flex-wrap: wrap; margin-top: 72px; padding: 30px 32px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(160deg, var(--wine-soft), color-mix(in srgb, var(--wine-soft) 30%, var(--surface))); }
+    .w-start h2 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+    .w-start p { margin: 6px 0 0; color: var(--muted); max-width: 56ch; }
+    .w-start-go { display: flex; gap: 10px; flex-wrap: wrap; }
+    .w-start + .w-signin { margin-top: 20px; }
+    @media (max-width: 600px) { .w-start { padding: 22px 18px; } .w-start-go { width: 100%; } .w-start-go > * { flex: 1 1 100%; justify-content: center; } }
+    .w-continue { margin-top: 16px; }
+    /* Skip to the page's content: shown when a keyboard reaches it */
+    .w-skip:focus { position: fixed; top: 10px; inset-inline-start: 10px; z-index: 60; width: auto; height: auto; padding: 10px 14px; clip: auto; overflow: visible; border-radius: 10px; background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 8px 24px -10px rgb(0 0 0 / .4); outline: 2px solid var(--wine-ink); }
+    main:focus { outline: none; }
     .w-form { display: grid; gap: 14px; max-width: 420px; }
     .w-form .field input { font-size: 17px; height: 48px; }
     .w-form .check { display: flex; gap: 10px; align-items: center; font-weight: 600; }
@@ -154,7 +220,9 @@
     .w-wide { width: 100%; justify-content: center; min-height: 48px; }
     .w-error .w-to-signin { margin-inline-start: 8px; padding: 0; border: 0; background: none; color: var(--wine-ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     /* The section being read is marked in the bar */
-    .w-links a[aria-current="true"] { color: var(--wine-ink); background: var(--wine-soft); }
+    .w-links a[aria-current] { color: var(--wine-ink); background: var(--wine-soft); }
+    .w-sheet a[aria-current="page"] { color: var(--wine-ink); background: var(--wine-soft); }
+    .w-footer-col a[aria-current="page"] { color: var(--wine-ink); font-weight: 700; }
     /* Sections ease in as they come into view (only once the script is running, and never with reduced motion) */
     .js-reveal .w-reveal { opacity: 0; transform: translateY(14px); transition: opacity .5s ease, transform .5s ease; }
     .js-reveal .w-reveal.in { opacity: 1; transform: none; }
@@ -170,14 +238,15 @@
     .w-footer-note { grid-column: 1 / -1; margin: 8px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
     @media (max-width: 760px) { .w-footer-in { grid-template-columns: 1fr; gap: 22px; padding: 28px 16px; } }
     .w-seller { color: var(--wine-ink); font-weight: 600; }
-    @media (max-width: 700px) { .w-steps { grid-template-columns: 1fr; gap: 12px; } .w-hero p { font-size: 16px; } .w-list { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) { .w-steps { grid-template-columns: 1fr; gap: 12px; } .w-hero p { font-size: 16px; } }
     /* Signing up, everywhere a visitor looks: the bar, the phone menu, the hero, the sign-in card, the sign-in window and the footer */
     a.w-mic { text-decoration: none; }
     .w-mic-2nd { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
     .w-mic-2nd:hover { background: var(--hover); }
     .w-mic-2nd svg { color: var(--wine-ink); }
     .w-mic:focus-visible, .w-cta:focus-visible, .w-ghost:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
-    .w-demo .w-note { flex-basis: 100%; }
+    .w-demo .w-note, .w-demo .w-heard { flex-basis: 100%; }
+    .w-demo .w-heard:empty { display: none; }
     .w-nav-signup, .w-signin-link, .w-links a { white-space: nowrap; }
     /* Sign in and Sign up are the bar's two ways in; the demo is the hero's second button (and in the phone menu) */
     .w-actions .w-nav-demo { display: none; }
@@ -238,12 +307,13 @@
 </head>
 <body>
   <p class="sr-only" id="sk-status" role="status"></p> <!-- says "Loading…" once, in the page's language -->
+  <a class="sr-only w-skip" href="#main" data-w="skipToMain"></a>
   <header class="w-nav" id="nav">
     <div class="w-nav-in">
       <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
       <nav class="w-links" aria-label="Main">
-        <a href="#how" data-w="navHow"></a>
-        <a href="#businesses" data-w="navBusinesses"></a>
+        <a href="/#how" class="w-to-how" data-w="navHow"></a>
+        <a href="/businesses" data-nav="businesses" data-w="navBusinesses"></a>
         <a href="/suppliers" data-w="navSellers"></a>
       </nav>
       <div class="w-actions">
@@ -259,8 +329,8 @@
       </div>
     </div>
     <div class="w-sheet" id="sheet" hidden>
-      <a href="#how" data-w="navHow"></a>
-      <a href="#businesses" data-w="navBusinesses"></a>
+      <a href="/#how" class="w-to-how" data-w="navHow"></a>
+      <a href="/businesses" data-nav="businesses" data-w="navBusinesses"></a>
       <a href="/suppliers" data-w="navSellers"></a>
       <a href="/signin" class="w-sheet-signin" data-w="signIn"></a>
       <a href="/signup" class="w-cta w-sheet-signup" id="sheet-signup"><span data-w="signUp"></span></a>
@@ -269,9 +339,10 @@
   </header>
   <div class="w-page" id="top">
 
-    <main>
-      <section class="w-hero">
-        <div class="w-continue" id="continue" hidden><span id="continue-text"></span><span><a class="btn primary" href="/" id="continue-go"></a> <button type="button" class="btn" id="signout"></button></span><span class="w-shops" id="continue-shops" hidden></span></div>
+    <main id="main" tabindex="-1">
+      <div class="w-continue" id="continue" hidden><span id="continue-text"></span><span><a class="btn primary" href="/" id="continue-go"></a> <button type="button" class="btn" id="signout"></button></span><span class="w-shops" id="continue-shops" hidden></span></div>
+      <!--page:home-->
+      <section class="w-hero" aria-labelledby="hero-title">
         <div class="w-hero-text">
         <span class="w-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg><span data-w="footLangs"></span></span>
         <h1 id="hero-title"><!-- skeleton --><span class="sk-static" aria-hidden="true"><span class="sk" style="--w:100%"></span><br><span class="sk" style="--w:62%"></span></span></h1>
@@ -280,6 +351,7 @@
           <a class="w-mic" href="/signup" id="hero-signup"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/></svg><span data-w="openYourShop"></span></a>
           <button type="button" class="w-mic w-mic-2nd" id="try-demo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span data-w="tryDemo"></span></button>
           <span class="w-note" data-w="tryDemoNote"></span>
+          <span class="w-heard" id="heard" role="status" aria-live="polite"></span>
         </div>
         </div>
         <div class="w-preview w-reveal" aria-hidden="true">
@@ -293,32 +365,72 @@
           </div>
           <div class="w-ask"><span data-w="mockAsk"></span><b data-w="mockYes"></b></div>
         </div>
-        <ol class="w-steps w-reveal" id="how">
-          <li><b>1</b><span data-w="step1"></span><small data-w="step1d"></small></li>
-          <li><b>2</b><span data-w="step2"></span><small data-w="step2d"></small></li>
-          <li><b>3</b><span data-w="step3"></span><small data-w="step3d"></small></li>
-        </ol>
+        <div class="w-how w-reveal" id="how">
+          <h2 class="sr-only" data-w="navHow"></h2>
+          <ol class="w-steps">
+            <li><b>1</b><span data-w="step1"></span><small data-w="step1d"></small></li>
+            <li><b>2</b><span data-w="step2"></span><small data-w="step2d"></small></li>
+            <li><b>3</b><span data-w="step3"></span><small data-w="step3d"></small></li>
+          </ol>
+        </div>
       </section>
 
-      <section class="w-section w-reveal" id="businesses" aria-labelledby="pick-title">
-        <h2 id="pick-title" data-w="pickTitle"></h2>
-        <p id="pick-sub" data-w="pickSub"></p>
-        <div class="w-say">
-          <button type="button" class="w-mic" id="say"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span data-w="sayBusiness"></span></button>
-          <span class="w-heard" id="heard" role="status" aria-live="polite"></span>
+      <section class="w-section w-why w-reveal" id="why" aria-labelledby="why-title">
+        <h2 id="why-title" data-w="whyTitle"></h2>
+        <ul class="w-why-list">
+          <li><span class="w-why-ico"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><h3 data-w="why1"></h3><p data-w="why1d"></p></li>
+          <li><span class="w-why-ico"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></span><h3 data-w="why2"></h3><p data-w="why2d"></p></li>
+          <li><span class="w-why-ico"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><h3 data-w="why3"></h3><p data-w="why3d"></p></li>
+          <li><span class="w-why-ico"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M9 7h6"/><path d="M9 11h4"/></svg></span><h3 data-w="why4"></h3><p data-w="why4d"></p></li>
+        </ul>
+      </section>
+
+      <section class="w-section w-kinds w-reveal" id="kinds" aria-labelledby="kinds-title">
+        <div class="w-kinds-head">
+          <div><h2 id="kinds-title" data-w="kindsTitle"></h2><p data-w="kindsSub"></p></div>
+          <a class="w-see-all" href="/businesses" id="see-all"><span id="see-all-text"></span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
-        <div class="w-grid" id="grid" aria-busy="true" data-sk-region>
-          <!-- skeleton: the list of businesses until it arrives (replaced by welcome.js) -->
-          <div class="w-grid sk-static" aria-hidden="true"><div class="w-group"><h3><span class="sk sk-soft" style="--w:9em"></span></h3><div class="w-list"><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:8em"></span></strong><small><span class="sk sk-soft" style="--w:15em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:10em"></span></strong><small><span class="sk sk-soft" style="--w:12em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:7em"></span></strong><small><span class="sk sk-soft" style="--w:16em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:9em"></span></strong><small><span class="sk sk-soft" style="--w:13em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:11em"></span></strong><small><span class="sk sk-soft" style="--w:14em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:8em"></span></strong><small><span class="sk sk-soft" style="--w:11em"></span></small></div></div></div><div class="w-group"><h3><span class="sk sk-soft" style="--w:9em"></span></h3><div class="w-list"><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:8em"></span></strong><small><span class="sk sk-soft" style="--w:15em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:10em"></span></strong><small><span class="sk sk-soft" style="--w:12em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:7em"></span></strong><small><span class="sk sk-soft" style="--w:16em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:9em"></span></strong><small><span class="sk sk-soft" style="--w:13em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:11em"></span></strong><small><span class="sk sk-soft" style="--w:14em"></span></small></div><div class="w-card"><span class="w-icon"></span><strong><span class="sk" style="--w:8em"></span></strong><small><span class="sk sk-soft" style="--w:11em"></span></small></div></div></div></div>
+        <ul class="w-kinds-list" id="kinds-list" aria-busy="true" data-sk-region>
+          <!-- skeleton: a few kinds of shop until the list arrives (replaced by welcome.js) -->
+          <li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:6em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:5em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:7em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:6em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:5em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:7em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:6em"></span></span></li><li class="sk-static" aria-hidden="true"><span class="w-kind"><span class="w-icon"></span><span class="sk" style="--w:5em"></span></span></li>
+        </ul>
+      </section>
+
+      <section class="w-start w-reveal" id="start" aria-labelledby="start-title">
+        <div><h2 id="start-title" data-w="startTitle"></h2><p data-w="startSub"></p></div>
+        <div class="w-start-go">
+          <a class="w-mic" href="/signup" id="end-signup"><span data-w="openYourShop"></span></a>
+          <button type="button" class="w-mic w-mic-2nd" id="end-demo"><span data-w="tryDemo"></span></button>
         </div>
       </section>
+      <!--/page:home-->
+      <!--page:businesses-->
+      <section class="w-bhero" aria-labelledby="pick-title">
+        <span class="w-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/></svg><span data-w="bizEyebrow"></span></span>
+        <h1 id="pick-title" data-w="bizTitle"></h1>
+        <p id="pick-sub" data-w="bizSub"></p>
+        <div class="w-biz-tools" role="search">
+          <label class="w-find"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only" data-w="findBusiness"></span><input id="biz-find" type="search" autocomplete="off" enterkeyhint="search" aria-controls="grid"></label>
+          <button type="button" class="w-mic" id="say"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span data-w="sayBusiness"></span></button>
+        </div>
+        <p class="w-heard" id="heard" role="status" aria-live="polite"></p>
+      </section>
+
+      <div class="w-dir" id="businesses">
+        <div class="w-grid" id="grid" aria-busy="true" data-sk-region>
+          <!-- skeleton: the businesses until they arrive (replaced by welcome.js) -->
+          <div class="w-grid sk-static" aria-hidden="true"><div class="w-group"><h2><span class="sk sk-soft" style="--w:9em"></span></h2><div class="w-list"><div class="w-card"><div class="w-card-top"><span class="w-icon"></span><div><h3><span class="sk" style="--w:8em"></span></h3><p class="w-card-line"><span class="sk sk-soft" style="--w:15em"></span></p></div></div><p class="w-card-line"><span class="sk sk-soft" style="--w:12em"></span></p></div><div class="w-card"><div class="w-card-top"><span class="w-icon"></span><div><h3><span class="sk" style="--w:10em"></span></h3><p class="w-card-line"><span class="sk sk-soft" style="--w:13em"></span></p></div></div><p class="w-card-line"><span class="sk sk-soft" style="--w:11em"></span></p></div><div class="w-card"><div class="w-card-top"><span class="w-icon"></span><div><h3><span class="sk" style="--w:7em"></span></h3><p class="w-card-line"><span class="sk sk-soft" style="--w:14em"></span></p></div></div><p class="w-card-line"><span class="sk sk-soft" style="--w:10em"></span></p></div><div class="w-card"><div class="w-card-top"><span class="w-icon"></span><div><h3><span class="sk" style="--w:9em"></span></h3><p class="w-card-line"><span class="sk sk-soft" style="--w:12em"></span></p></div></div><p class="w-card-line"><span class="sk sk-soft" style="--w:13em"></span></p></div></div></div></div>
+        </div>
+        <p class="w-pick-empty" id="biz-empty" hidden><span data-w="noMatch"></span> <button type="button" class="w-linkish" id="biz-clear" data-w="showAll"></button></p>
+      </div>
+      <!--/page:businesses-->
 
       <section class="w-signin w-reveal" id="signin-section" aria-labelledby="signin-card-title">
         <div><h2 id="signin-card-title" data-w="signinCard"></h2><p data-w="signinCardSub"></p><p class="w-switch"><span data-w="newHere"></span> <a href="/signup" class="w-card-signup" data-w="openYourShop"></a></p></div>
         <a class="w-cta" href="/signin" data-w="signIn"></a>
       </section>
 
-      <p class="w-foot w-flow" data-w="flowNote"></p>
+      <!--page:home--><p class="w-foot w-flow" data-w="flowNote"></p><!--/page:home-->
     </main>
   </div>
   <footer class="w-footer">
@@ -327,7 +439,7 @@
         <a class="w-brand" href="/"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
         <p data-w="footTag"></p>
       </div>
-      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="#how" data-w="navHow"></a><a href="#businesses" data-w="navBusinesses"></a><a href="/signup" class="w-foot-signup" data-w="signUp"></a><a href="/signin" class="w-foot-signin" data-w="signIn"></a><a href="/under-the-hood" data-w="footHood"></a></div>
+      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="/#how" class="w-to-how" data-w="navHow"></a><a href="/businesses" data-nav="businesses" data-w="navBusinesses"></a><a href="/signup" class="w-foot-signup" data-w="signUp"></a><a href="/signin" class="w-foot-signin" data-w="signIn"></a><a href="/under-the-hood" data-w="footHood"></a></div>
       <div class="w-footer-col"><h3 data-w="footPartners"></h3><a href="/suppliers" class="w-seller" data-w="sellerLink"></a></div>
       <p class="w-footer-note" data-w="privacy"></p>
     </div>

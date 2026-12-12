@@ -1568,12 +1568,14 @@ function send(res, status, body) {
   res.end(out);
 }
 
-// The pages people see at clean addresses: the shop app at / and its tabs (/orders), the front door for anyone
-// not signed in (also at /signin, /signup and /add-business), and the suppliers' and VyapariHelp's own pages.
+// The pages people see at clean addresses: the shop app at / and its tabs (/orders), the front door's home page
+// for anyone not signed in (also under the /signin and /signup windows), its businesses at /businesses (where an
+// owner adds another business), and the suppliers' and VyapariHelp's own pages.
 const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
 const PAGE_FILES = { '/suppliers': '/seller.html', '/suppliers/signup': '/seller.html', '/admin': '/admin.html', '/under-the-hood': '/under-the-hood.html' };
 // Old addresses lead to the new ones, so links already shared keep working
-const MOVED = { '/favicon.ico': '/icon.svg', '/seller.html': '/suppliers', '/admin.html': '/admin', '/under-the-hood.html': '/under-the-hood', '/index.html': '/', '/welcome': '/', '/home': '/' };
+const MOVED = { '/favicon.ico': '/icon.svg', '/seller.html': '/suppliers', '/admin.html': '/admin', '/under-the-hood.html': '/under-the-hood', '/index.html': '/', '/welcome': '/', '/home': '/',
+  '/add-business': '/businesses' }; // adding a business is choosing one on /businesses (the shop app still links here)
 // Moving between pages must not wait on the network. Each page's scripts and stylesheet are given an address
 // with a fingerprint of their content (/i18n.js?v=3f9a12c0), which the browser keeps for good: a file is
 // fetched again only once it has changed. The scripts' own imports ('./i18n.js') follow the same addresses
@@ -1634,13 +1636,23 @@ function strictCsp(html) {
     `img-src 'self' data:`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`].join('; ');
 }
 
-async function serveStatic(req, res, as = null) {
+// The front door is one page with two addresses: welcome.html holds both the home page and the businesses, each
+// part marked <!--page:home--> or <!--page:businesses-->; the page sent keeps only its own parts, and says which it is.
+const FRONT_PAGES = ['home', 'businesses'];
+function frontDoor(html, page) {
+  let out = html;
+  for (const other of FRONT_PAGES.filter((p) => p !== page)) out = out.replace(new RegExp(`<!--page:${other}-->[\\s\\S]*?<!--/page:${other}-->`, 'g'), '');
+  return out.replace(/<!--\/?page:\w+-->/g, '').replace('data-page="home"', `data-page="${page}"`);
+}
+
+// as: the file to send in place of the address's own; front: which part of the front door (home or businesses)
+async function serveStatic(req, res, as = null, front = 'home') {
   const url = new URL(req.url, 'http://x');
   let rel;
   try { rel = as ?? decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return notFound(req, res); }
-  // Which page this is, so the offline copy of the app and of the front door are never mixed up
+  // Which page this is, so the offline copies of the app, the home page and the businesses are never mixed up
   if (rel === '/index.html' || rel === '/welcome.html') {
-    res.setHeader('x-page', rel === '/index.html' ? 'app' : 'welcome');
+    res.setHeader('x-page', rel === '/index.html' ? 'app' : front === 'businesses' ? 'businesses' : 'welcome');
     res.setHeader('cache-control', 'no-store'); // never shown again from the browser's memory (Back after signing out)
   }
   // Order photos live beside the database, not in public/.
@@ -1655,7 +1667,8 @@ async function serveStatic(req, res, as = null) {
     const page = !photo && file.endsWith('.html');
     if (page) {
       // A page is made fresh each time (it names the current fingerprints), and packed quickly
-      const made = await withAssets((await readFile(file)).toString('utf8'));
+      const read = (await readFile(file)).toString('utf8');
+      const made = await withAssets(rel === '/welcome.html' ? frontDoor(read, FRONT_PAGES.includes(front) ? front : 'home') : read);
       if (rel === '/admin.html') {
         // The dashboard: never kept by the browser or a cache, never indexed, and only its own scripts run
         res.setHeader('cache-control', 'no-store');
@@ -2267,15 +2280,17 @@ const server = http.createServer(async (req, res) => {
       if (p === '/welcome.html') {
         const add = url.searchParams.get('add');
         url.searchParams.delete('add');
-        return redirect(res, (signedIn && !SINGLE ? '/add-business' : add ? '/add-business' : '/') + (url.search === '?' ? '' : url.search), 301);
+        return redirect(res, (signedIn && !SINGLE ? '/businesses' : add ? '/businesses' : '/') + (url.search === '?' ? '' : url.search), 301);
       }
       if (PAGE_FILES[p]) return await serveStatic(req, res, PAGE_FILES[p]);
-      if (p === '/signin' || p === '/signup' || p === '/add-business') {
+      if (p === '/signin' || p === '/signup') {
         if (SINGLE || (owner && p === '/signin')) return redirect(res, '/');
         // Signing up when signed in already is adding a business under the same number (a demo shop still signs up)
-        if (owner && !owner.trial && p === '/signup') return redirect(res, `/add-business${url.search}`);
-        return await serveStatic(req, res, '/welcome.html');
+        if (owner && !owner.trial && p === '/signup') return redirect(res, `/businesses${url.search}`);
+        return await serveStatic(req, res, '/welcome.html', 'home');
       }
+      // Every kind of business: a visitor opens a shop for theirs (or its demo); an owner adds another
+      if (p === '/businesses') return SINGLE ? redirect(res, '/') : await serveStatic(req, res, '/welcome.html', 'businesses');
       if (p === '/') return await serveStatic(req, res, signedIn ? '/index.html' : '/welcome.html');
       if (APP_TABS.includes(p.slice(1))) return signedIn ? await serveStatic(req, res, '/index.html') : redirect(res, '/');
     }

@@ -56,6 +56,13 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
   r = await A.call('GET', '/welcome.html'); ok(r.status === 301 && r.location === '/', 'the old address leads to /', `${r.status} ${r.location}`);
   r = await A.call('GET', '/signin'); ok(r.status === 200 && r.text.includes('signin-dlg'), 'signing in has its own address');
   r = await A.call('GET', '/signup'); ok(r.status === 200 && r.headers.get('x-page') === 'welcome' && r.text.includes('signup-pick'), 'and signing up has its own: the front door, opening at the choice of business', `${r.status} ${r.location}`);
+  ok(r.text.includes('data-page="home"') && r.text.includes('id="kinds-list"') && !r.text.includes('id="grid"') && !r.text.includes('page:businesses-->'), '/signup opens over the home page, sent without the businesses page', '');
+  r = await A.call('GET', '/'); ok(r.text.includes('<link rel="canonical" href="/">') && !r.text.includes('id="grid"') && r.text.includes('href="/businesses"'), 'home has its own title and leads to /businesses');
+  r = await A.call('GET', '/businesses');
+  ok(r.status === 200 && r.headers.get('x-page') === 'businesses' && r.text.includes('data-page="businesses"') && r.text.includes('id="grid"') && r.text.includes('id="biz-find"') && r.text.includes('id="say"') && !r.text.includes('id="kinds-list"') && !/<!--\/?page:/.test(r.text),
+    'a stranger at /businesses gets the businesses page, without the home page parts', `${r.status}`);
+  ok(/<title>Businesses[^<]*<\/title>/.test(r.text) && r.text.includes('<link rel="canonical" href="/businesses">') && (r.text.match(/<title>/g) ?? []).length === 1, 'with its own title, description and canonical address');
+  r = await A.call('GET', '/add-business'); ok(r.status === 301 && r.location === '/businesses', 'the old /add-business leads to /businesses', `${r.status} ${r.location}`);
   r = await A.call('GET', '/orders'); ok(r.status === 302 && r.location === '/', 'a shop page sends a stranger to the front door', `${r.status} ${r.location}`);
   r = await A.call('GET', '/suppliers'); ok(r.status === 200 && r.text.includes('Partner sellers'), 'the suppliers page is at /suppliers');
   r = await A.call('GET', '/seller.html'); ok(r.status === 301 && r.location === '/suppliers', 'and its old address leads there');
@@ -76,8 +83,10 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
   ok(r.json?.signedIn && r.json.phone === '9876543210' && r.json.shop?.name === 'Ravi Kirana', 'signed in as the cleaned number and name', JSON.stringify(r.json));
   r = await A.call('GET', '/');
   ok(r.status === 200 && r.text.includes('app.js'), 'home now opens the app');
-  r = await A.call('GET', '/signup'); ok(r.status === 302 && r.location === '/add-business', 'signed in, /signup is adding a business', `${r.status} ${r.location}`);
-  r = await A.call('GET', '/signup?lang=te'); ok(r.status === 302 && r.location === '/add-business?lang=te', 'keeping the language asked for', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/signup'); ok(r.status === 302 && r.location === '/businesses', 'signed in, /signup is adding a business, on /businesses', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/signup?lang=te'); ok(r.status === 302 && r.location === '/businesses?lang=te', 'keeping the language asked for', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/businesses'); ok(r.status === 200 && r.headers.get('x-page') === 'businesses' && r.text.includes('data-page="businesses"') && r.text.includes('id="grid"'), 'an owner at /businesses gets the businesses, to add one', `${r.status}`);
+  r = await A.call('GET', '/add-business?lang=te'); ok(r.status === 301 && r.location === '/businesses?lang=te', 'and /add-business, which the shop links to, leads there', `${r.status} ${r.location}`);
 
   note('3. A shop started without sample data is empty but has its price list');
   let st = (await A.call('GET', '/api/state')).json;

@@ -1,4 +1,4 @@
-// Drives headless Chrome (or Edge) through the front door: the page of businesses, opening a shop,
+// Drives headless Chrome (or Edge) through the front door: the home page and the businesses page, opening a shop,
 // a sale said in the shop's own words, signing out, and signing back in.
 // Usage: npm run test:browser   (or: node test/browser-shops.mjs [appDir] [port])
 // Set CHROME_PATH if Chrome or Edge is not in a usual place.
@@ -91,20 +91,67 @@ try {
     for (const [k, v] of Object.entries(${JSON.stringify(values)})) f.elements[k].value = v;
     f.requestSubmit(); })()`);
 
-  // 1. Nobody is signed in: the app's address leads to the front door, with every business on it
+  // 1. Nobody is signed in: the app's address leads to the home page, which shows a few kinds of shop and leads to all of them
   let n = await open(`${BASE}/`);
   // The very first page of a fresh browser and server can take a while on a busy machine: wait for it to be ready
-  for (let i = 0; i < 60 && !(await evalJs(`document.querySelectorAll('.w-card').length`)); i++) await sleep(250);
+  for (let i = 0; i < 60 && !(await evalJs(`document.querySelectorAll('.w-kind').length`)); i++) await sleep(250);
   ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'unsigned visit lands on the front door', await evalJs('location.href'));
-  const cards = await evalJs(`[...document.querySelectorAll('.w-card')].map(c => c.dataset.business)`);
-  ok(cards?.length >= 15 && cards.includes('kirana') && cards.includes('petrol') && cards.includes('mechanic'), 'the businesses are listed', JSON.stringify(cards));
-  for (const lang of ['te', 'hi', 'ta', 'kn', 'en']) {
-    await evalJs(`document.querySelector('[data-lang="${lang}"]').click()`);
-    const empty = await evalJs(`[...document.querySelectorAll('[data-w]')].filter(e => !e.textContent.trim()).map(e => e.dataset.w)`);
-    ok(!empty.length, `${lang} front door fully worded`, JSON.stringify(empty));
-    ok((await evalJs(`document.querySelector('#hero-title').textContent.trim().length`)) > 5, `${lang} front door has its heading`);
-    ok((await evalJs('document.documentElement.scrollWidth <= window.innerWidth')), `${lang} front door does not scroll sideways`);
+  const teaser = await evalJs(`({ kinds: [...document.querySelectorAll('#kinds-list a.w-kind')].map(a => [a.getAttribute('href'), !!a.querySelector('svg'), a.textContent.trim().length > 3]),
+    all: document.querySelector('#see-all')?.getAttribute('href'), allText: document.querySelector('#see-all')?.textContent.trim(), cards: document.querySelectorAll('.w-card').length,
+    why: document.querySelectorAll('#why li').length, how: document.querySelectorAll('#how li').length, page: document.documentElement.dataset.page, title: document.title,
+    nav: document.querySelector('.w-links [data-nav="businesses"]').getAttribute('href'), current: document.querySelectorAll('[aria-current="page"]').length,
+    toHow: document.querySelector('.w-links .w-to-how').getAttribute('href') })`);
+  ok(teaser.page === 'home' && teaser.kinds.length === 8 && teaser.kinds.every(([href, svg, named]) => href.startsWith('/businesses?show=') && svg && named) && teaser.cards === 0,
+    'home shows a handful of businesses, each leading to its card on /businesses, and not the whole list', JSON.stringify(teaser));
+  ok(teaser.all === '/businesses' && teaser.allText === 'See all 15 businesses' && teaser.nav === '/businesses' && teaser.toHow === '/#how' && teaser.current === 0,
+    'with See all 15 businesses, and the bar leading to /businesses (no page marked current on home)', JSON.stringify(teaser));
+  ok(teaser.why === 4 && teaser.how === 3 && /by voice/.test(teaser.title), 'home has how it works, why voice and its own title', JSON.stringify(teaser));
+  // Every word on both pages, in every language, and nothing scrolls sideways
+  for (const page of ['/', '/businesses']) {
+    await open(`${BASE}${page}`);
+    for (let i = 0; i < 40 && !(await evalJs(`document.querySelectorAll('.w-kind, .w-card').length`)); i++) await sleep(250);
+    for (const lang of ['te', 'hi', 'ta', 'kn', 'bn', 'en']) {
+      await evalJs(`document.querySelector('[data-lang="${lang}"]').click()`);
+      const empty = await evalJs(`[...document.querySelectorAll('[data-w]')].filter(e => !e.textContent.trim()).map(e => e.dataset.w)`);
+      ok(!empty.length, `${lang} ${page} fully worded`, JSON.stringify(empty));
+      ok((await evalJs(`document.querySelector('#hero-title, #pick-title').textContent.trim().length`)) > 5, `${lang} ${page} has its heading`);
+      ok((await evalJs('document.documentElement.scrollWidth <= window.innerWidth')), `${lang} ${page} does not scroll sideways`);
+    }
   }
+  // /businesses: its own top, every business with its price list and the ways to start, a search in any language, and the mic
+  n = await open(`${BASE}/businesses?lang=en`);
+  const dir = await evalJs(`({ page: document.documentElement.dataset.page, title: document.title, h1: document.querySelector('h1')?.textContent,
+    cards: [...document.querySelectorAll('.w-card[data-business]')].map(c => c.dataset.business),
+    full: [...document.querySelectorAll('.w-card[data-business]')].every(c => c.querySelector('.w-prices span') && c.querySelector('[data-choose]') && c.querySelector('[data-demo]') && c.querySelector('h3 + .w-card-line')),
+    groups: [...document.querySelectorAll('.w-group > h2')].map(h => h.textContent), mic: !!document.querySelector('#say'), find: !!document.querySelector('#biz-find'),
+    current: [...document.querySelectorAll('[data-nav="businesses"]')].map(a => a.getAttribute('aria-current')),
+    bike: document.querySelector('.w-card[data-business="mechanic"] .w-facts')?.textContent ?? '', tailor: document.querySelector('.w-card[data-business="tailor"] .w-facts')?.textContent ?? '',
+    hero: !!document.querySelector('.w-hero'), kinds: !!document.querySelector('#kinds-list') })`);
+  ok(dir.page === 'businesses' && dir.h1 === 'Which business do you run?' && /^Businesses/.test(dir.title) && !dir.hero && !dir.kinds, '/businesses is its own page, with its own heading and title', JSON.stringify(dir).slice(0, 300));
+  ok(dir.cards.length === 15 && dir.cards.includes('kirana') && dir.cards.includes('petrol') && dir.cards.includes('mechanic') && dir.full, 'all 15 businesses, each with its price list, what it does, Open and Try its demo', JSON.stringify(dir.cards));
+  ok(dir.groups.join('|') === 'Work taken in, handed back later|Sold over the counter' && dir.bike.includes('Vehicle number') && dir.tailor.includes('Measurements'), 'grouped by how the shop works, each saying what it notes', JSON.stringify([dir.groups, dir.bike, dir.tailor]));
+  ok(dir.mic && dir.find && dir.current.length === 3 && dir.current.every((c) => c === 'page'), 'with the search and the mic; the bar, menu and footer mark Businesses as the page', JSON.stringify(dir.current));
+  const findCards = async (text) => evalJs(`(() => { const i = document.querySelector('#biz-find'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input'));
+    return [...document.querySelectorAll('#grid .w-card[data-business]:not([hidden])')].map(b => b.dataset.business).join(); })()`);
+  ok((await findCards('puncture')) === 'mechanic', 'the search finds a business by what it sells');
+  ok((await findCards('కిరాణా')) === 'kirana' && (await findCards('दूध')) === 'dairy', 'in any language');
+  ok((await findCards('zzzz')) === '' && await evalJs(`!document.querySelector('#biz-empty').hidden && document.querySelectorAll('#grid .w-group:not([hidden])').length === 0`), 'and says so when nothing matches');
+  await evalJs(`document.querySelector('#biz-clear').click()`);
+  ok((await evalJs(`document.querySelectorAll('#grid .w-card:not([hidden])').length`)) === 15, 'Show all brings them all back');
+  // A kind of shop tapped on home opens /businesses at its card, the address clean again
+  await open(`${BASE}/?lang=en`);
+  await evalJs(`document.querySelector('#kinds-list a[href="/businesses?show=dairy"]').click()`);
+  await sleep(1800);
+  const shownCard = await evalJs(`({ path: location.pathname + location.search, match: [...document.querySelectorAll('.w-card.match')].map(c => c.dataset.business), focus: document.activeElement?.dataset.choose })`);
+  ok(shownCard.path === '/businesses' && shownCard.match.join() === 'dairy' && shownCard.focus === 'dairy', 'a kind of shop on home opens its card on /businesses', JSON.stringify(shownCard));
+  // How it works, from /businesses, goes back to that part of home
+  await evalJs(`document.querySelector('.w-links .w-to-how').click()`);
+  await sleep(1800);
+  ok((await evalJs('location.pathname + location.hash')) === '/' && (await evalJs(`document.querySelector('#how').getBoundingClientRect().top < innerHeight`)), 'How it works on /businesses opens home at it, the address clean', await evalJs('location.href'));
+  // An old link to the list on home (/#businesses) goes to the businesses page
+  await open(`${BASE}/#businesses`);
+  await sleep(800);
+  ok((await evalJs('location.pathname + location.hash')) === '/businesses', 'an old /#businesses link opens /businesses', await evalJs('location.href'));
 
   // 1b. Sign up is everywhere a visitor looks, and has its own address, /signup: first the business, then the shop
   const signupNow = () => evalJs(`({ path: location.pathname, open: document.querySelector('#signup').open, signin: document.querySelector('#signin-dlg').open,
@@ -142,10 +189,26 @@ try {
   su = await signupNow();
   ok(su.path === '/' && !su.open, 'Escape closes it', JSON.stringify(su));
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  // From /businesses too: Sign up opens /signup over it, and Back returns there
+  await open(`${BASE}/businesses?lang=en`);
+  await evalJs(`document.querySelector('#nav-signup').click()`);
+  await sleep(500);
+  su = await signupNow();
+  ok(su.path === '/signup' && su.open && su.picking && su.items === 15, 'Sign up on /businesses opens /signup at the choice of business', JSON.stringify(su));
+  await evalJs('history.back()');
+  await sleep(600);
+  su = await signupNow();
+  ok(su.path === '/businesses' && !su.open, 'Back closes it, staying on /businesses', JSON.stringify(su));
+  // Open this shop on a card: the form for that business, the address staying /businesses; Cancel closes it
+  await evalJs(`document.querySelector('.w-card[data-business="laundry"] [data-choose]').click()`);
+  su = await signupNow();
+  ok(su.path === '/businesses' && su.open && su.form && su.title.includes('Laundry'), 'Open this shop on a card opens the form for that business', JSON.stringify(su));
+  await evalJs(`document.querySelector('#signup-cancel').click()`);
+  ok(!(await signupNow()).open, 'and Cancel closes it');
   // A link to /signup, pasted: the businesses to choose from, found by typing, then the form with the one chosen
   n = await open(`${BASE}/signup`);
   su = await signupNow();
-  ok(su.path === '/signup' && su.open && su.picking && su.items === 15, 'a pasted /signup opens the choice of business', JSON.stringify(su));
+  ok(su.path === '/signup' && su.open && su.picking && su.items === 15 && (await evalJs('document.documentElement.dataset.page')) === 'home', 'a pasted /signup opens the choice of business, over the home page', JSON.stringify(su));
   const findBiz = async (text) => evalJs(`(() => { const i = document.querySelector('#pick-find'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input'));
     return [...document.querySelectorAll('#pick-list [data-pick]:not([hidden])')].map(b => b.dataset.pick).join(); })()`);
   ok((await findBiz('medic')) === 'pharmacy', 'typing finds the business');
@@ -179,19 +242,22 @@ try {
   const rose = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => ({ shop: s.shop?.name, business: s.business?.key }))`);
   ok((await evalJs('location.pathname')) === '/' && rose.shop === 'Rose Flowers' && rose.business === 'flowers', 'signing up from /signup lands in the new shop', JSON.stringify(rose));
   await open(`${BASE}/signup`);
-  ok((await evalJs('location.pathname')) === '/add-business' && !(await evalJs(`document.querySelector('#signup').open`)) && (await evalJs(`document.querySelector('#pick-title').textContent`)) === 'Add another business',
-    'a signed-in owner at /signup is sent to Add a business', await evalJs('location.href'));
+  ok((await evalJs('location.pathname')) === '/businesses' && !(await evalJs(`document.querySelector('#signup').open`)) && (await evalJs(`document.querySelector('#pick-title').textContent`)) === 'Add another business',
+    'a signed-in owner at /signup is sent to the businesses, to add one', await evalJs('location.href'));
+  const ownerView = await evalJs(`({ add: [...document.querySelectorAll('.w-card [data-choose]')].every(b => b.textContent === 'Add this business'), demos: document.querySelectorAll('.w-card [data-demo]').length,
+    how: [...document.querySelectorAll('.w-to-how')].every(a => a.hidden), go: !document.querySelector('#nav-go').hidden })`);
+  ok(ownerView.add && ownerView.demos === 0 && ownerView.how && ownerView.go, 'each business offers Add this business (no demo), and the bar leads back to the shop', JSON.stringify(ownerView));
   ok(!errorsSince(n).length, 'no page errors while signing up', JSON.stringify(errorsSince(n)).slice(0, 400));
   await evalJs(`fetch('/api/session', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
-  await open(`${BASE}/?lang=en`);
+  await open(`${BASE}/businesses?lang=en`);
 
-  // 2. Open a kirana shop: wrong details are refused with a message, right ones open the shop
+  // 2. Open a kirana shop from /businesses: wrong details are refused with a message, right ones open the shop
   await evalJs(`document.querySelector('.w-card[data-business="kirana"]').click()`);
   ok(await evalJs(`document.querySelector('#signup').open`), 'choosing a business opens the form');
   await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '12345', pin: '12' });
   await sleep(600);
   ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3, 'a bad phone or PIN is explained');
-  ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'and the shop is not opened');
+  ok((await evalJs('location.pathname')) === '/businesses' && (await evalJs('!!document.querySelector(".w-bhero")')), 'and the shop is not opened');
   await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '9876500011', pin: '4321' });
   await sleep(2500);
   ok((await evalJs('location.pathname')) === '/', 'a new owner lands in their shop', await evalJs('location.href'));
@@ -306,7 +372,7 @@ try {
 
   // 6. A second owner, in another kind of shop, sees none of the first shop's customers
   await evalJs(`fetch('/api/session', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
-  await open(`${BASE}/`);
+  await open(`${BASE}/businesses`);
   await evalJs(`document.querySelector('.w-card[data-business="mechanic"]').click()`);
   await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);
   await fill('#signup-form', { shopName: 'Ravi Bike Works', phone: '9876500022', pin: '8765' });
@@ -539,7 +605,7 @@ try {
   ok(listed.open && listed.lede.includes('98765 00022') && JSON.stringify(listed.rows) === JSON.stringify([['Ravi Bike Works', 'true']]), 'My businesses lists the shop under the mobile number', JSON.stringify(listed));
   await evalJs(`document.querySelector('#shops-add').click()`);
   await sleep(1500);
-  ok((await evalJs('location.pathname + location.search')) === '/add-business', 'Add a business leads to the list of businesses');
+  ok((await evalJs('location.pathname + location.search')) === '/businesses', 'Add a business (/add-business) leads to the businesses page');
   const adding = await evalJs(`({ title: document.querySelector('#pick-title').textContent, signin: document.querySelector('#signin-section').hidden,
     sub: document.querySelector('#pick-sub').textContent })`);
   ok(adding.title === 'Add another business' && adding.signin && adding.sub.includes('98765 00022'), 'which now offers to add one under the same number', JSON.stringify(adding));
@@ -549,7 +615,7 @@ try {
   ok(form.open && form.phoneHidden && form.pinHidden && form.button === 'Add this business', 'the form asks only for the new shop, not the number or PIN again', JSON.stringify(form));
   await fill('#signup-form', { shopName: 'Ravi Bike Works' });
   await sleep(700);
-  ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3 && (await evalJs('location.pathname')) === '/add-business', 'a name already used is explained');
+  ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3 && (await evalJs('location.pathname')) === '/businesses', 'a name already used is explained');
   await fill('#signup-form', { shopName: 'Ravi Hair Studio' });
   await sleep(2500);
   let now = await evalJs(`fetch('/api/state').then(r => r.json())`);
@@ -579,6 +645,7 @@ try {
   await sleep(2500);
   ok((await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.business.key)`)) === 'mechanic', 'signing in returns to the business used last');
   await open(`${BASE}/add-business`);
+  ok((await evalJs('location.pathname')) === '/businesses' && (await evalJs(`document.querySelector('#pick-title').textContent`)) === 'Add another business', "an owner's /add-business still opens the businesses, to add one");
   const chips = await evalJs(`[...document.querySelectorAll('#continue-shops [data-open-shop]')].map(b => b.textContent.trim())`);
   ok(chips.length === 1 && chips[0].includes('Ravi Hair Studio'), 'the front door offers the other business', JSON.stringify(chips));
   await evalJs(`document.querySelector('#continue-shops [data-open-shop]').click()`);

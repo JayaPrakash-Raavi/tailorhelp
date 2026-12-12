@@ -145,7 +145,7 @@ A link can open the counter with a sentence already said, which is useful for de
 
 ## The app
 
-On the first visit VyapariHelp asks which language you speak and shows a short welcome once. Every page has a clean address: the front door and the shop are both at `/` (which one depends on being signed in), signing in is `/signin`, and the shop's pages are `/orders`, `/customers`, `/supplies` and so on, so Back works and a refresh stays put. Old `.html` and `#tab` links still lead to the right page.
+On the first visit VyapariHelp asks which language you speak and shows a short welcome once. Every page has a clean address: the front door's home page and the shop are both at `/` (which one depends on being signed in), the fifteen kinds of shop are at `/businesses`, signing in is `/signin`, and the shop's pages are `/orders`, `/customers`, `/supplies` and so on, so Back works and a refresh stays put. Old `.html` and `#tab` links still lead to the right page.
 
 - **Home**: today's money, split into cash, UPI and card; counts of late, due-today, ready and tomorrow's orders; who still owes; ready orders the customer has not been told about, each with a WhatsApp Send; the latest orders and payments. **Take an order** goes to the Counter and starts listening.
 - **Counter**: the microphone (with the listening language beside it), the card to check, and today's work alongside. Tap **₹X today** to see the day's payments and undo one taken by mistake. The mic keeps listening through pauses until it is tapped again, so a tailor can dictate a whole order in one go: *"Swathi, two dresses. First dress top length 15, waist 30, sleeve 10, back neck deep. Second dress top length 40, shoulder 14."* The card then also shows the measurements and style notes grouped by dress (Dress 1, Dress 2, Top, Pant), each one correctable or removable before Save.
@@ -317,7 +317,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 
 ## Addresses and API
 
-Pages: `/` (the front door, or the shop once signed in), `/signin`, `/add-business`, the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers` (and its sign-up window, `/suppliers/signup`), the business dashboard `/admin`, how it works inside `/under-the-hood`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
+Pages: `/` (the front door's home page, or the shop once signed in), `/signin` and `/signup` (windows over the home page), `/businesses` (every kind of shop, to open one or try its demo; for an owner, to add another; the old `/add-business` leads there), the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers` (and its sign-up window, `/suppliers/signup`), the business dashboard `/admin`, how it works inside `/under-the-hood`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
 
 The JSON API. Every request with a body sends `content-type: application/json`, and a request from another website that would change anything is refused.
 
@@ -376,7 +376,7 @@ scripts/
   db.js          one SQLite database per shop, its tables, queries and demo orders
   seed-data.js   the demo price list and made-up customers
 public/
-  welcome.html, welcome.js                                the front door: the businesses, opening a shop, signing in
+  welcome.html, welcome.js                                the front door: home (/) and the businesses (/businesses), opening a shop, signing in
   index.html, app.js, i18n.js, style.css                  pages, the customer bill, and screen text in five languages
   units.js, answers.js                                    used by the page and the server alike: units and line totals; what counts as a yes or a no
   voice.js                                                speaking and hearing, shared by the shop app and the sellers' page: voices, the speech fallback chain, dictation

@@ -1,5 +1,7 @@
-// The door of the app: choose your kind of business (by tapping it or saying it), open a shop with a
-// mobile number and a PIN, or sign in to the one you have. In Telugu, Hindi, Tamil, Kannada and English.
+// The door of the app, in two pages served from welcome.html: the home page (/, and the /signin and /signup
+// windows over it), which tells what the app does; and the businesses (/businesses), where a visitor finds
+// their kind of shop (by typing or saying it) and opens a shop for it or tries its demo, and an owner adds
+// another. Both have the same bar, language menu, footer and sign-in and sign-up windows. In eleven languages.
 import { LANGS, LANG_KEYS } from './i18n.js';
 import { WELCOME_MORE } from './i18n-more.js';
 import { W as WORDS } from './welcome-text.js';
@@ -17,14 +19,29 @@ const remember = (k, v) => {
 // scripts/translate.mjs (i18n-more.js). A word missing in a language falls back to English.
 const W = Object.fromEntries(LANG_KEYS.map((k) => [k, { ...(WELCOME_MORE[k] ?? {}), ...(WORDS[k] ?? {}) }]));
 
+// Which page this is (the server sets it), and the address the sign-in and sign-up windows close back to
+const PAGE = document.documentElement.dataset.page === 'businesses' ? 'businesses' : 'home';
+const HOME = PAGE === 'businesses' ? '/businesses' : '/';
+// An old link to the businesses on the home page (/#businesses) now goes to their own page
+const toBusinesses = () => { if (PAGE === 'home' && location.hash === '#businesses') location.replace(`/businesses${location.search}`); };
+toBusinesses();
+addEventListener('hashchange', toBusinesses);
+// The home page shows a few kinds of shop, and leads to all of them
+const TEASER = ['tailor', 'kirana', 'mechanic', 'dairy', 'tiffin', 'pharmacy', 'salon', 'mobile'];
+
 const query = new URLSearchParams(location.search);
 const browserLang = () => { const l = String(navigator.language ?? '').slice(0, 2).toLowerCase(); return LANGS[l] ? l : 'en'; };
 let lang = LANGS[query.get('lang')] ? query.get('lang') : LANGS[remember('lang')] ? remember('lang') : browserLang();
 let businesses = [];
 let chosen = null;
+let matched = null; // the business last said, marked on the page
 let me = null;
 
 const w = (key, params = {}) => String(W[lang][key] ?? W.en[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => params[k] ?? '');
+const signedIn = () => Boolean(me?.shop);
+const isOwner = () => signedIn() && !me.shop.demo; // in a demo shop the page is still the way to sign up for real
+const setText = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+const show = (sel, on) => { const el = $(sel); if (el) el.hidden = !on; };
 
 function render() {
   document.documentElement.lang = lang;
@@ -33,54 +50,123 @@ function render() {
   $('#langs').innerHTML = LANG_KEYS.map((k) => `<button type="button" data-lang="${k}" lang="${k}" aria-pressed="${k === lang}">${esc(LANGS[k].label)}<small>${esc(LANGS[k].english)}</small></button>`).join('');
   $('#lang-name').textContent = LANGS[lang].label;
   $('#lang-btn').setAttribute('aria-label', `${w('navLanguage')}: ${LANGS[lang].english}`);
-  $('#mock-av').textContent = [...w('mockCustomer')][0] ?? '';
-  $('#hero-title').innerHTML = w('heroTitle'); // our own text, with one <em>
-  $('#hero-sub').textContent = w('heroSub');
+  setText('#mock-av', [...w('mockCustomer')][0] ?? '');
+  if ($('#hero-title')) $('#hero-title').innerHTML = w('heroTitle'); // our own text, with one <em>
+  setText('#hero-sub', w('heroSub'));
   $$('[data-w]').forEach((el) => { el.textContent = w(el.dataset.w); });
-  // Two plain lists, by how the shop works; each business shows what its price list starts with
-  const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-  const row = (b) => `<button type="button" class="w-card" data-business="${esc(b.key)}"><span class="w-icon">${bizIcon(b.key)}</span><strong>${esc(b.name[lang])}</strong>
-    <small>${(b.sample?.[lang] ?? []).map((x) => `<span>${esc(x.name)} <b>${money(x.price)}${x.unit ? `/${esc(x.unit)}` : ''}</b></span>`).join('')}</small></button>`;
-  // (while the list is on its way, its skeleton stays: see the end of this file)
-  if (businesses.length || !$('#grid').hasAttribute('aria-busy')) $('#grid').innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
-    const list = businesses.filter((b) => b.flow === flow);
-    return list.length ? `<div class="w-group"><h3>${esc(w(title))}</h3><div class="w-list">${list.map(row).join('')}</div></div>` : '';
-  }).join('');
+  // The page being looked at is marked in the bar, the phone menu and the footer
+  $$('[data-nav]').forEach((a) => { if (a.dataset.nav === PAGE) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (PAGE === 'home') renderKinds(); else renderGrid();
   renderPicker();
   $('#pick-find').placeholder = w('findHint');
-  const signedIn = Boolean(me?.shop);
-  const owner = signedIn && !me.shop.demo; // in a demo shop the page is still the way to sign up for real
+  if ($('#biz-find')) $('#biz-find').placeholder = w('bizFindHint');
+  const owner = isOwner();
   // Signing up: Sign up in the bar (until a shop is open, when the bar leads back to it), the phone menu, the
   // hero, the sign-in card and the footer; an owner already has a shop, so they see Add a business instead
-  $('#nav-signup').hidden = signedIn;
+  $('#nav-signup').hidden = signedIn();
   $('#sheet-signup').hidden = owner;
   $$('.w-foot-signup, .w-su-signin-line').forEach((a) => { a.hidden = owner; });
   $('#pick-step').textContent = owner ? '' : w('stepOf', { n: 1 });
   $('#form-step').textContent = owner ? '' : w('stepOf', { n: 2 });
-  $('#continue').hidden = !signedIn;
+  $('#continue').hidden = !signedIn();
   // The bar's ways in: signed in, straight back to the shop; otherwise sign in, or a demo with no sign-up
-  $('#nav-go').hidden = !signedIn;
-  $('#nav-demo').hidden = signedIn;
+  $('#nav-go').hidden = !signedIn();
+  $('#nav-demo').hidden = signedIn();
   $('#nav-signin').hidden = owner;
-  $('#sheet-demo').hidden = signedIn;
+  $('#sheet-demo').hidden = signedIn();
   $$('.w-sheet-signin').forEach((a) => { a.hidden = owner; });
   $('#signin-section').hidden = owner;
-  $('#demo-row').hidden = owner;
-  if (signedIn) {
+  show('#demo-row', !owner);
+  // Signed in, / is the shop itself, so How it works is not offered from the businesses
+  $$('.w-to-how').forEach((a) => { a.hidden = PAGE !== 'home' && signedIn(); });
+  if (signedIn()) {
     $('#continue-text').textContent = w('continueTo', { shop: me.shop.name });
     $('#continue-go').textContent = w('goShop');
     $('#signout').textContent = w('signOut');
   }
   if (owner) {
     // Signed in already: choosing a business here adds it under the same mobile number
-    $('#pick-title').textContent = w('addHero');
-    $('#pick-sub').textContent = w('addNote', { phone: fmtPhone(me.phone) });
+    if (PAGE === 'businesses') {
+      $('#pick-title').textContent = w('addHero');
+      $('#pick-sub').textContent = w('addNote', { phone: fmtPhone(me.phone) });
+    }
     // The owner's other businesses, one tap away
     const others = (me.shops ?? []).filter((s) => !s.current);
     $('#continue-shops').hidden = !others.length;
     $('#continue-shops').innerHTML = others.map((s) => `<button type="button" class="btn w-shop-btn" data-open-shop="${s.id}">${bizIcon(s.business)}${esc(s.name)}</button>`).join('');
   }
   if (chosen) fillSignup();
+}
+
+// The home page's few kinds of shop: each leads to its card on /businesses
+function renderKinds() {
+  setText('#see-all-text', w('seeAll', { n: businesses.length || 15 }));
+  const list = $('#kinds-list');
+  if (!list || !businesses.length) return; // its skeleton stays until the businesses come
+  list.innerHTML = TEASER.map((k) => businesses.find((b) => b.key === k)).filter(Boolean)
+    .map((b) => `<li><a class="w-kind" href="/businesses?show=${esc(b.key)}"><span class="w-icon">${bizIcon(b.key)}</span><span>${esc(b.name[lang])}</span></a></li>`).join('');
+}
+
+// The businesses page: two groups, by how the shop works. Each business shows what its price list starts
+// with, what it notes on an order, how its work goes, and the two ways to start: open a shop, or its demo.
+const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+function card(b, owner) {
+  const id = `b-${b.key}`;
+  const prices = (b.sample?.[lang] ?? b.sample?.en ?? []).map((x) => `<span>${esc(x.name)} <b>${money(x.price)}${x.unit ? `/${esc(x.unit)}` : ''}</b></span>`).join('');
+  const notes = [...(b.measures ? [w('factMeasures')] : []), ...(b.details ?? []).map((d) => d.label?.[lang] ?? d.label?.en)].filter(Boolean);
+  const flow = `${w(b.flow === 'job' ? 'flowJob' : 'flowSale')}${b.byMoney ? ` ${w('flowByMoney')}` : ''}`;
+  return `<article class="w-card${b.key === matched ? ' match' : ''}" data-business="${esc(b.key)}" aria-labelledby="${id}">
+    <div class="w-card-top"><span class="w-icon">${bizIcon(b.key)}</span><div><h3 id="${id}">${esc(b.name[lang])}</h3><p class="w-card-line">${esc(b.line?.[lang] ?? b.line?.en ?? '')}</p></div></div>
+    <dl class="w-facts">
+      <div><dt>${esc(w('factPrices'))}</dt><dd class="w-prices">${prices}</dd></div>
+      ${notes.length ? `<div><dt>${esc(w('factNotes'))}</dt><dd>${notes.map(esc).join(' · ')}</dd></div>` : ''}
+      <div><dt>${esc(w('factFlow'))}</dt><dd>${esc(flow)}</dd></div>
+    </dl>
+    <div class="w-card-go">
+      <button type="button" class="w-cta" data-choose="${esc(b.key)}" aria-describedby="${id}">${esc(w(owner ? 'addShop' : 'openThis'))}</button>
+      ${owner ? '' : `<button type="button" class="w-ghost" data-demo="${esc(b.key)}" aria-describedby="${id}">${esc(w('tryThis'))}</button>`}
+    </div>
+  </article>`;
+}
+function renderGrid() {
+  const grid = $('#grid');
+  // (while the list is on its way, its skeleton stays: see the end of this file)
+  if (!grid || (!businesses.length && grid.hasAttribute('aria-busy'))) return;
+  const owner = isOwner();
+  grid.innerHTML = [['job', 'groupJob'], ['sale', 'groupSale']].map(([flow, title]) => {
+    const list = businesses.filter((b) => b.flow === flow);
+    return list.length ? `<section class="w-group" aria-labelledby="g-${flow}"><h2 id="g-${flow}">${esc(w(title))}</h2><div class="w-list">${list.map((b) => card(b, owner)).join('')}</div></section>` : '';
+  }).join('');
+  filterGrid();
+}
+// Found by any part of its name, what it does, or what it sells, in any language
+const fold = (x) => String(x ?? '').toLowerCase().normalize('NFC');
+const haystack = (b) => fold([b.key, ...Object.values(b.name ?? {}), ...Object.values(b.line ?? {}),
+  ...Object.values(b.sample ?? {}).flat().map((x) => x.name)].join(' '));
+function filterGrid() {
+  const input = $('#biz-find');
+  if (!input) return 0;
+  const words = fold(input.value).split(/[\s/,]+/).filter(Boolean);
+  let shown = 0;
+  for (const el of $$('#grid .w-card[data-business]')) {
+    const b = businesses.find((x) => x.key === el.dataset.business);
+    el.hidden = !b || !words.every((x) => haystack(b).includes(x));
+    if (!el.hidden) shown++;
+  }
+  $$('#grid .w-group').forEach((g) => { g.hidden = !g.querySelector('.w-card:not([hidden])'); });
+  $('#biz-empty').hidden = shown > 0 || !businesses.length;
+  return shown;
+}
+// The business said or linked to: shown and marked on the page
+function mark(key) {
+  const el = () => $(`#grid .w-card[data-business="${CSS.escape(key)}"]`);
+  if (!el()) return null;
+  matched = key;
+  if (el().hidden) { $('#biz-find').value = ''; filterGrid(); }
+  $$('#grid .w-card.match').forEach((c) => c.classList.remove('match'));
+  el().classList.add('match');
+  el().scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
+  return el();
 }
 
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : ''; };
@@ -104,7 +190,6 @@ function renderPicker() {
   }).join('') + `<p class="w-pick-empty" id="pick-empty" hidden>${esc(w('noMatch'))}</p>`;
   filterPicker();
 }
-const fold = (x) => String(x ?? '').toLowerCase().normalize('NFC');
 function filterPicker() {
   const words = fold($('#pick-find').value).split(/[\s/,]+/).filter(Boolean);
   let shown = 0;
@@ -226,10 +311,9 @@ function listen(btn = $('#say'), heard = $('#heard')) {
   rec.onend = () => {
     btn.classList.remove('listening');
     const b = text ? matchBusiness(text) : null;
-    $$('.w-card.match').forEach((c) => c.classList.remove('match'));
     if (!b) { heard.textContent = text ? `${w('heardAs', { text })} · ${w('notHeard')}` : w('notHeard'); return; }
     heard.textContent = w('heardAs', { text });
-    $(`.w-card[data-business="${b.key}"]`)?.classList.add('match');
+    if (PAGE === 'businesses') mark(b.key); // marked on the page too, under the window
     choose(b.key);
   };
   try { rec.start(); } catch { btn.classList.remove('listening'); heard.textContent = w('notHeard'); }
@@ -256,8 +340,12 @@ document.addEventListener('click', (e) => {
     openSignin();
     return;
   }
-  const card = e.target.closest('[data-business]');
-  if (card) { choose(card.dataset.business); return; }
+  // A business on /businesses: its demo, or a shop for it (its button, or a tap anywhere else on its card)
+  const demo = e.target.closest('[data-demo]');
+  if (demo) { openDemo(demo.dataset.demo, cardError(demo)); return; }
+  const card = e.target.closest('[data-choose], .w-card[data-business]');
+  if (card) { choose(card.dataset.choose ?? card.dataset.business); return; }
+  if (e.target.closest('#biz-clear')) { $('#biz-find').value = ''; filterGrid(); setText('#heard', ''); $('#biz-find').focus(); return; }
   if (e.target.closest('#say')) { listen(); return; }
   if (e.target.closest('#signup-cancel')) { closeWindow(); return; }
   const other = e.target.closest('[data-open-shop]');
@@ -281,13 +369,26 @@ async function openDemo(key, errorEl) {
     errorEl.textContent = e?.body?.error === 'signin_locked' ? w('e_signin_locked', { minutes: Math.ceil((e.body.seconds ?? 600) / 60) }) : w('e_other');
   }
 }
+// A demo that could not open says so where the tap was: on the business's card, or the band at the foot of home
+function cardError(btn) {
+  const box = btn.closest('.w-card, .w-start') ?? document.body;
+  let el = box.querySelector(':scope > .w-error');
+  if (!el) { el = document.createElement('p'); el.className = 'w-error'; el.setAttribute('role', 'alert'); box.append(el); }
+  return el;
+}
 document.addEventListener('click', (e) => {
   if (e.target.closest('#try-demo, #nav-demo, #sheet-demo')) openDemo('tailor', $('#heard'));
+  if (e.target.closest('#end-demo')) openDemo('tailor', cardError(e.target.closest('#end-demo')));
   if (e.target.closest('#signup-demo')) openDemo(chosen?.key, $('#signup-error'));
 });
 $('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) closeWindow(); }); // a tap outside closes it
 $('#signup').addEventListener('cancel', (e) => { e.preventDefault(); closeWindow(); }); // Escape
 $('#pick-find').addEventListener('input', filterPicker);
+// The search on /businesses: the cards narrow as it is typed, and a screen reader hears how many are left
+$('#biz-find')?.addEventListener('input', () => {
+  const shown = filterGrid();
+  setText('#heard', $('#biz-find').value.trim() && businesses.length ? w('bizShown', { n: shown, total: businesses.length }) : '');
+});
 // Enter takes the first business found; the down arrow moves into the list
 $('#pick-find').addEventListener('keydown', (e) => {
   const first = $('#pick-list [data-pick]:not([hidden])');
@@ -305,21 +406,20 @@ $('#signin-form').addEventListener('submit', (e) => {
 });
 
 // Signing in and signing up are windows with their own addresses, /signin and /signup: Back closes them, and a
-// link to one opens it. The page underneath is the front door (/), or /add-business for an owner adding one.
-let HOME_PATH = location.pathname === '/add-business' ? '/add-business' : '/';
+// link to one opens it. The page underneath is the one they were opened from: home (/) when arrived at
+// by their address, or /businesses.
 const WINDOWS = ['/signin', '/signup'];
 let windowPushed = false; // opened by a tap on this page (so Back is the way to close it), not by arriving at its address
 function route() {
   const p = location.pathname;
   const si = $('#signin-dlg');
   const su = $('#signup');
-  if (WINDOWS.includes(p) && me?.shop && !me.shop.demo) {
-    // Signed in already: no signing in again, and signing up is adding a business under the same number
-    if (p === '/signup') HOME_PATH = '/add-business';
-    history.replaceState(null, '', HOME_PATH + location.search);
+  if (WINDOWS.includes(p) && isOwner()) {
+    // Signed in already: no signing in again (/ is the shop), and signing up is adding a business, on /businesses
+    if (PAGE !== 'businesses') { location.replace((p === '/signup' ? '/businesses' : '/') + location.search); return; }
+    history.replaceState(null, '', HOME + location.search);
     windowPushed = false;
     route();
-    if (p === '/signup') $('#pick-title').scrollIntoView({ block: 'start' });
     return;
   }
   if (WINDOWS.includes(p)) toggleMenu('#sheet', '#menu-btn', false);
@@ -353,7 +453,7 @@ function closeWindow() {
     return;
   }
   if (windowPushed) history.back(); // back to the page it was opened from, where it was
-  else { history.replaceState(null, '', HOME_PATH + location.search); route(); }
+  else { history.replaceState(null, '', HOME + location.search); route(); }
 }
 addEventListener('popstate', route);
 $('#signin-dlg').addEventListener('cancel', (e) => { e.preventDefault(); closeWindow(); }); // Escape
@@ -365,14 +465,17 @@ document.addEventListener('click', (e) => {
   const href = a.getAttribute('href');
   if (href === '/signin') { e.preventDefault(); toggleMenu('#sheet', '#menu-btn', false); openSignin(); return; }
   if (href === '/signup') { e.preventDefault(); toggleMenu('#sheet', '#menu-btn', false); openSignup(); return; }
-  if (href === '/' && a.classList.contains('w-brand') && HOME_PATH === '/' && location.pathname === '/') { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  if (href.startsWith('#')) {
-    const el = document.getElementById(href.slice(1));
-    if (!el) return;
-    e.preventDefault();
-    toggleMenu('#sheet', '#menu-btn', false);
-    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
-  }
+  const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  // The page's own address (the brand on home, Businesses on /businesses): back to its top
+  if (href === location.pathname && (href === HOME) && (href !== '/' || a.classList.contains('w-brand'))) { e.preventDefault(); toggleMenu('#sheet', '#menu-btn', false); scrollTo({ top: 0, behavior: smooth }); return; }
+  // A section of this page (#main, or /#how on home)
+  const id = href.startsWith('#') ? href.slice(1) : PAGE === 'home' && href.startsWith('/#') ? href.slice(2) : null;
+  const el = id && document.getElementById(id);
+  if (!el) return;
+  e.preventDefault();
+  toggleMenu('#sheet', '#menu-btn', false);
+  el.scrollIntoView({ behavior: smooth, block: 'start' });
+  if (id === 'main') el.focus({ preventScroll: true });
 });
 
 // Menus open and close from their button; Escape closes them and gives the focus back
@@ -396,21 +499,18 @@ $('#langs').addEventListener('keydown', (e) => {
   const at = items.indexOf(document.activeElement);
   items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
 });
-// The bar gets a line under it once the page is scrolled, and marks the section being read
-const SECTIONS = ['how', 'businesses'];
+// The bar gets a line under it once the page is scrolled; on home, How it works is marked while it is read
+const SECTIONS = PAGE === 'home' ? ['how', 'why', 'kinds', 'start'] : [];
 let spyQueued = false;
 function onScroll() {
   $('#nav').classList.toggle('scrolled', scrollY > 8);
-  if (spyQueued) return;
+  if (spyQueued || !SECTIONS.length) return;
   spyQueued = true;
   requestAnimationFrame(() => {
     spyQueued = false;
-    const line = 120;
-    const nearEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
     let at = '';
-    for (const id of SECTIONS) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= line && !el.closest('[hidden]')) at = id; }
-    if (nearEnd && !at) at = SECTIONS.at(-1);
-    $$('.w-links a').forEach((a) => { if (a.getAttribute('href') === `#${at}`) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    for (const id of SECTIONS) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= 120) at = id; }
+    $$('.w-links a.w-to-how').forEach((a) => { if (at === 'how') a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
   });
 }
 addEventListener('scroll', onScroll, { passive: true });
@@ -426,9 +526,10 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
 }
 
 render();
-// Skeleton loading: a screen reader hears "Loading…" once, in the page's language, while the list comes
-if ($('#grid').hasAttribute('aria-busy')) $('#sk-status').textContent = w('loading');
-const skDone = () => { $('#grid').removeAttribute('aria-busy'); window.skDone?.(); };
+// Skeleton loading: a screen reader hears "Loading…" once, in the page's language, while the businesses come
+const region = $('#grid') ?? $('#kinds-list');
+if (region?.hasAttribute('aria-busy')) $('#sk-status').textContent = w('loading');
+const skDone = () => { region?.removeAttribute('aria-busy'); window.skDone?.(); };
 try {
   const [list, who] = await Promise.all([fetch('/api/businesses').then((r) => r.json()), fetch('/api/me').then((r) => r.json())]);
   businesses = list.businesses ?? [];
@@ -437,14 +538,20 @@ try {
   if (who.single) location.replace('/');
   render();
   route();
-  // An old link to a section (…#businesses) still opens there; the address is then put back clean
+  // A link to a section of home (/#how) opens there; the address is then put back clean
   const opened = SECTIONS.find((id) => location.hash === `#${id}`);
   if (opened) { document.getElementById(opened).scrollIntoView({ behavior: 'instant' }); history.replaceState(null, '', location.pathname + location.search); }
   onScroll();
+  // A kind of shop chosen on home (/businesses?show=dairy): its card, marked; the address is then put back clean
+  const shown = PAGE === 'businesses' && query.get('show');
+  if (shown) {
+    mark(shown)?.querySelector('[data-choose]')?.focus({ preventScroll: true });
+    query.delete('show');
+    history.replaceState(null, '', location.pathname + (query.size ? `?${query}` : ''));
+  }
   if (query.get('business')) choose(query.get('business'));
-  else if (HOME_PATH === '/add-business' && me?.shop) $('#pick-title').scrollIntoView({ block: 'start' });
 } catch {
   skDone();
   render();
-  $('#heard').textContent = w('e_other');
+  setText('#heard', w('e_other'));
 }
