@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import path from 'node:path';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
+import { isBusiness } from './businesses.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 const DEMO_PIN = String(process.env.SUPPLIER_DEMO_PIN || '1234'); // the made-up sellers' PIN, for the demo
@@ -31,7 +32,24 @@ function db() {
       items_json TEXT NOT NULL, total INTEGER NOT NULL, commission INTEGER NOT NULL, pay TEXT NOT NULL, status TEXT NOT NULL,
       said TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS seller_sessions (token_hash TEXT PRIMARY KEY, seller_id INTEGER NOT NULL, expires_at INTEGER NOT NULL);`);
+  // Sellers who sign up themselves: who runs it, their UPI ID, every kind of shop they supply (businesses,
+  // comma-separated; business stays the first of them), and whether VyapariHelp has approved them yet.
+  // The sellers made before this are the demo ones, and count as approved.
+  const has = (table, column) => handle.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  const add = (table, column, type) => { if (!has(table, column)) handle.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); };
+  add('sellers', 'status', "TEXT NOT NULL DEFAULT 'approved'");
+  add('sellers', 'owner_name', "TEXT NOT NULL DEFAULT ''");
+  add('sellers', 'upi', "TEXT NOT NULL DEFAULT ''");
+  add('sellers', 'businesses', "TEXT NOT NULL DEFAULT ''");
+  add('sellers', 'created_at', 'INTEGER NOT NULL DEFAULT 0');
+  add('sellers', 'decided_at', 'INTEGER');
+  // An item on a seller's list is for one of their kinds of shop (business; '' for all of them), and is
+  // either from the usual list for that kind (own = 0: its price can change, its name stays, so it is
+  // named in every language) or one the seller added (own = 1: name, unit and price all theirs).
+  add('supplies', 'business', "TEXT NOT NULL DEFAULT ''");
+  add('supplies', 'own', 'INTEGER NOT NULL DEFAULT 0');
   seedSellers();
+  handle.exec("UPDATE sellers SET businesses = business WHERE businesses = ''");
   return handle;
 }
 
@@ -49,8 +67,8 @@ function seedSellers() {
   for (const s of SELLERS) {
     let row = handle.prepare('SELECT id FROM sellers WHERE key = ?').get(s.key);
     if (!row) {
-      const id = Number(handle.prepare('INSERT INTO sellers (key, business, name, area, phone, pin_hash, commission_pct) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(s.key, s.business, s.name, s.area, s.phone, hashPin(DEMO_PIN), COMMISSION_PCT).lastInsertRowid);
+      const id = Number(handle.prepare("INSERT INTO sellers (key, business, businesses, name, area, phone, pin_hash, commission_pct, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?)")
+        .run(s.key, s.business, s.business, s.name, s.area, s.phone, hashPin(DEMO_PIN), COMMISSION_PCT, Date.now()).lastInsertRowid);
       row = { id };
     }
     for (const [key, name, price, use] of s.items) {
@@ -61,17 +79,37 @@ function seedSellers() {
   }
 }
 
-const sellerOf = (row) => row && ({ id: row.id, key: row.key, business: row.business, name: row.name, area: row.area, phone: row.phone, commissionPct: row.commission_pct });
-const supplyOf = (row) => ({ id: row.id, sellerId: row.seller_id, key: row.key, name: row.name_en, price: row.price, use: JSON.parse(row.use_json) });
+const kindsOf = (row) => String(row.businesses || row.business).split(',').filter(Boolean);
+const sellerOf = (row) => row && ({
+  id: row.id, key: row.key, business: row.business, businesses: kindsOf(row), name: row.name, ownerName: row.owner_name ?? '', area: row.area, phone: row.phone,
+  upi: row.upi ?? '', status: row.status ?? 'approved', createdAt: row.created_at ?? 0, commissionPct: row.commission_pct,
+});
+// A new seller's usual items are kept as "tailor.thread_black" (one seller may supply two kinds of shop that
+// both buy rice); the item itself is "thread_black", which is what its drawing and the shop's page know.
+const itemKey = (key) => String(key).slice(String(key).indexOf('.') + 1);
+const supplyOf = (row) => ({ id: row.id, sellerId: row.seller_id, key: itemKey(row.key), name: row.name_en, price: row.price, use: JSON.parse(row.use_json),
+  business: row.business ?? '', own: Boolean(row.own), active: Boolean(row.active) });
+// The same thing from two sellers: the same name, whatever its case and spacing
+const sameItem = (it) => it.name.toLowerCase().replace(/\s+/g, ' ').trim();
 const orderOf = (row) => ({
   id: row.id, shopName: row.shop_name, shopPhone: row.shop_phone, sellerId: row.seller_id, items: JSON.parse(row.items_json),
   total: row.total, commission: row.commission, pay: row.pay, status: row.status, said: row.said ?? '', createdAt: row.created_at, updatedAt: row.updated_at,
 });
 
-// The sellers and price lists for a kind of shop
+// The sellers and price lists for a kind of shop. Only sellers VyapariHelp has approved are ever shown to shops.
+// More than one seller for the same kind of shop: the shop still sees one list, not one per seller. Each item
+// comes from the seller who asks the least for it (on a tie, the one who joined first), and the sellers named
+// on the page are those with something on that list. So the Supplies page stays one short list, an order is
+// split per seller as before (placeOrder), and a new seller wins a shop's orders with a better price.
 export function catalogFor(business) {
-  const sellers = db().prepare('SELECT * FROM sellers WHERE business = ? ORDER BY id').all(business).map(sellerOf);
-  const items = sellers.flatMap((s) => db().prepare('SELECT * FROM supplies WHERE seller_id = ? AND active = 1 ORDER BY id').all(s.id).map(supplyOf));
+  const approved = db().prepare("SELECT * FROM sellers WHERE status = 'approved' AND (',' || businesses || ',') LIKE ? ORDER BY id")
+    .all(`%,${String(business).replace(/[%_,]/g, '')},%`).map(sellerOf);
+  const offers = approved.flatMap((s) => db().prepare("SELECT * FROM supplies WHERE seller_id = ? AND active = 1 AND (business = '' OR business = ?) ORDER BY id")
+    .all(s.id, business).map(supplyOf));
+  const best = new Map();
+  for (const it of offers) { const b = best.get(sameItem(it)); if (!b || it.price < b.price) best.set(sameItem(it), it); }
+  const items = offers.filter((it) => best.get(sameItem(it)) === it);
+  const sellers = approved.filter((s) => items.some((it) => it.sellerId === s.id));
   return { sellers, items };
 }
 
@@ -82,7 +120,7 @@ export function runningLow(business, shop, soldItems) {
   const recent = db().prepare("SELECT items_json, status, updated_at FROM supply_orders WHERE shop = ? AND status != 'cancelled'").all(shop)
     .filter((o) => o.status !== 'delivered' || Date.now() - o.updated_at < 7 * 864e5)
     .flatMap((o) => JSON.parse(o.items_json).map((i) => i.supplyId));
-  return items.map((it) => {
+  return items.filter((it) => it.use?.per > 0).map((it) => { // a seller's own item has no rate of use
     const used = soldItems.filter((s) => it.use.of === 'all' || it.use.of.includes(s.key)).reduce((n, s) => n + Number(s.qty || 0), 0);
     const need = Math.floor(used / it.use.per);
     return { supplyId: it.id, qty: need, used };
@@ -153,6 +191,139 @@ export function sellerFor(token) {
   return s ? sellerOf(db().prepare('SELECT * FROM sellers WHERE id = ?').get(s.seller_id)) : null;
 }
 export const sellerSignOut = (token) => { if (token) db().prepare('DELETE FROM seller_sessions WHERE token_hash = ?').run(tokenHash(token)); };
+const startSellerSession = (sellerId) => {
+  const token = randomBytes(32).toString('base64url');
+  db().prepare('INSERT INTO seller_sessions (token_hash, seller_id, expires_at) VALUES (?, ?, ?)').run(tokenHash(token), sellerId, Date.now() + 30 * 864e5);
+  return token;
+};
+
+// ------------------------------------------------------------------ a seller signs up
+// The usual items for a kind of shop, from the demo sellers' lists: a new seller's list starts from these
+export const usualItems = (business) => SELLERS.filter((s) => s.business === business).flatMap((s) => s.items);
+const clean = (v, most = 60) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, most);
+const goodPhone = (p) => /^[6-9]\d{9}$/.test(p);
+const goodPin = (v) => /^\d{4,8}$/.test(String(v ?? ''));
+const goodUpi = (v) => /^[a-z0-9][a-z0-9._-]{1,255}@[a-z][a-z0-9]{1,63}$/i.test(v);
+// Sign-ups are limited per caller (an internet address): SELLER_SIGNUPS_PER_HOUR new sellers an hour, so a
+// script cannot fill the approval list. Asking which numbers are already sellers (a sign-up with a taken
+// number) counts toward the same lockout as wrong sign-ins, per caller.
+const SIGNUPS_PER_HOUR = Number(process.env.SELLER_SIGNUPS_PER_HOUR) > 0 ? Number(process.env.SELLER_SIGNUPS_PER_HOUR) : 5;
+const PROBES = 20;
+const signups = new Map(); // caller -> { n, until }
+function locked(map, key, most) {
+  const w = map.get(key);
+  if (w && w.until > Date.now() && w.n >= most) throw fail(429, 'signin_locked', { seconds: Math.ceil((w.until - Date.now()) / 1000) });
+}
+function counted(map, key, ms) {
+  const w = map.get(key);
+  map.set(key, w && w.until > Date.now() ? { n: w.n + 1, until: w.until } : { n: 1, until: Date.now() + ms });
+  if (map.size > 5000) for (const [k, v] of map) if (v.until <= Date.now()) map.delete(k);
+}
+
+// A new partner seller: waits for VyapariHelp's approval before any shop sees them; their price list starts
+// as the usual items for the kinds of shop they supply, which they then price and trim (setPriceList).
+export function sellerSignUp(body, caller = '') {
+  const b = body ?? {};
+  locked(signups, caller, SIGNUPS_PER_HOUR);
+  const phone = String(b.phone ?? '').replace(/\D/g, '').slice(-10);
+  const name = clean(b.name);
+  const ownerName = clean(b.ownerName);
+  const area = clean(b.area, 80);
+  const kinds = [...new Set(Array.isArray(b.businesses) ? b.businesses.map(String) : [])].filter(isBusiness);
+  const upi = clean(b.upi, 120).replace(/\s/g, '');
+  const fields = [
+    ...(name.length >= 2 ? [] : ['name']), ...(ownerName.length >= 2 ? [] : ['ownerName']), ...(goodPhone(phone) ? [] : ['phone']),
+    ...(goodPin(b.pin) ? [] : ['pin']), ...(b.pinAgain === undefined || String(b.pinAgain) === String(b.pin) ? [] : ['pinAgain']),
+    ...(area.length >= 2 ? [] : ['area']), ...(kinds.length ? [] : ['businesses']), ...(!upi || goodUpi(upi) ? [] : ['upi']), ...(b.agree === true ? [] : ['agree']),
+  ];
+  if (fields.length) throw fail(400, 'missing', { fields });
+  locked(tries, `probe|${caller}`, PROBES);
+  if (db().prepare('SELECT id FROM sellers WHERE phone = ?').get(phone)) {
+    counted(tries, `probe|${caller}`, 600000);
+    throw fail(409, 'phone_taken');
+  }
+  const now = Date.now();
+  db().exec('BEGIN');
+  let id;
+  try {
+    id = Number(db().prepare(`INSERT INTO sellers (key, business, businesses, name, owner_name, area, phone, pin_hash, commission_pct, upi, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(`p-${randomBytes(6).toString('hex')}`, kinds[0], kinds.join(','), name, ownerName, area, phone, hashPin(b.pin), COMMISSION_PCT, upi, now).lastInsertRowid);
+    for (const kind of kinds) {
+      for (const [key, itemName, price, use] of usualItems(kind)) {
+        db().prepare('INSERT INTO supplies (seller_id, key, name_en, price, use_json, business, own) VALUES (?, ?, ?, ?, ?, ?, 0)')
+          .run(id, `${kind}.${key}`, itemName, price, JSON.stringify(use), kind);
+      }
+    }
+    db().exec('COMMIT');
+  } catch (e) { db().exec('ROLLBACK'); throw e; }
+  counted(signups, caller, 3600000);
+  return { seller: sellerOf(db().prepare('SELECT * FROM sellers WHERE id = ?').get(id)), token: startSellerSession(id) };
+}
+
+// ------------------------------------------------------------------ a seller's own price list
+export const priceList = (sellerId) => db().prepare('SELECT * FROM supplies WHERE seller_id = ? ORDER BY id').all(sellerId).map(supplyOf);
+
+// The whole list as the seller left it: [{ id, price, on }] for what is on it already (an own item may also
+// change its name and unit), and [{ name, unit, price, business }] for an item of their own. A usual item
+// left out is switched off (never removed: its name and rate of use stay); an own item left out is removed.
+// Nothing is saved unless every row is right; the rows that are not are named.
+export function setPriceList(seller, rows) {
+  if (!Array.isArray(rows) || rows.length > 300) throw fail(400, 'missing', { fields: ['items'] });
+  const mine = new Map(priceList(seller.id).map((it) => [it.id, it]));
+  const bad = [];
+  const plan = rows.map((r, i) => {
+    const price = Math.round(Number(r?.price));
+    const was = r?.id != null ? mine.get(Number(r.id)) : null;
+    if (r?.id != null && !was) { bad.push(i); return null; }
+    const naming = !was || (was.own && r?.name !== undefined); // an own item sent without a name keeps the one it has
+    const name = clean(r?.name, 60).replace(/[()（）]/g, '');
+    const unit = clean(r?.unit, 24).replace(/[()（）]/g, '');
+    if (!(price >= 1 && price <= 1e7) || (naming && name.length < 2)) { bad.push(i); return null; }
+    const business = seller.businesses.includes(String(r?.business)) ? String(r.business) : (was?.business ?? '');
+    return { was, price, on: r?.on !== false, nameEn: naming ? (unit ? `${name} (${unit})` : name) : null, business };
+  });
+  if (bad.length) throw fail(400, 'missing', { fields: ['items'], rows: bad });
+  db().exec('BEGIN');
+  try {
+    const kept = new Set();
+    for (const p of plan) {
+      if (p.was) {
+        kept.add(p.was.id);
+        db().prepare('UPDATE supplies SET price = ?, active = ?, name_en = COALESCE(?, name_en) WHERE id = ?').run(p.price, p.on ? 1 : 0, p.nameEn, p.was.id);
+      } else {
+        db().prepare("INSERT INTO supplies (seller_id, key, name_en, price, use_json, active, business, own) VALUES (?, ?, ?, ?, 'null', ?, ?, 1)")
+          .run(seller.id, `own-${randomBytes(5).toString('hex')}`, p.nameEn, p.price, p.on ? 1 : 0, p.business);
+      }
+    }
+    for (const it of mine.values()) {
+      if (kept.has(it.id)) continue;
+      if (it.own) db().prepare('DELETE FROM supplies WHERE id = ?').run(it.id);
+      else db().prepare('UPDATE supplies SET active = 0 WHERE id = ?').run(it.id);
+    }
+    db().exec('COMMIT');
+  } catch (e) { db().exec('ROLLBACK'); throw e; }
+  return priceList(seller.id);
+}
+
+// ------------------------------------------------------------------ VyapariHelp approves new sellers
+export const SELLER_STATUSES = ['pending', 'approved', 'rejected'];
+export function sellersByStatus(status) {
+  if (!SELLER_STATUSES.includes(status)) throw fail(400, 'missing', { fields: ['status'] });
+  return db().prepare('SELECT * FROM sellers WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 200').all(status).map((row) => {
+    const items = priceList(row.id).filter((it) => it.active);
+    const { phone, ...rest } = sellerOf(row);
+    return { ...rest, phone, decidedAt: row.decided_at ?? null, demo: SELLERS.some((s) => s.key === row.key), items: items.map(({ name, price, business, own }) => ({ name, price, business, own })) };
+  });
+}
+export function setSellerStatus(id, status) {
+  if (!SELLER_STATUSES.includes(status) || status === 'pending') throw fail(400, 'missing', { fields: ['status'] });
+  const row = db().prepare('SELECT * FROM sellers WHERE id = ?').get(Number(id));
+  if (!row) throw fail(404, 'not_found');
+  db().prepare('UPDATE sellers SET status = ?, decided_at = ? WHERE id = ?').run(status, Date.now(), row.id);
+  return sellerOf(db().prepare('SELECT * FROM sellers WHERE id = ?').get(row.id));
+}
+export const sellerCounts = () => Object.fromEntries(SELLER_STATUSES.map((st) => [st, db().prepare('SELECT COUNT(*) AS n FROM sellers WHERE status = ?').get(st).n]));
 export const sellerOrders = (sellerId) => db().prepare('SELECT * FROM supply_orders WHERE seller_id = ? ORDER BY id DESC LIMIT 100').all(sellerId).map(orderOf);
 
 // An order moves on one step at a time; delivered means delivered and paid
@@ -194,7 +365,7 @@ export function marketStats() {
     monthSales: sum(delivered.filter((r) => r.updated_at >= month.getTime()), 'total'),
     monthCommission: sum(delivered.filter((r) => r.updated_at >= month.getTime()), 'commission'),
     pipeline: sum(open, 'total'), pipelineCommission: sum(open, 'commission'),
-    sellers,
+    sellers, partners: sellerCounts(),
     recent: rows.slice(0, 8).map((r) => ({ id: r.id, shop: r.shop_name, seller: r.seller_name, total: r.total, commission: r.commission, status: r.status, at: r.created_at })),
   };
 }

@@ -1480,7 +1480,7 @@ function send(res, status, body) {
 // The pages people see at clean addresses: the shop app at / and its tabs (/orders), the front door for anyone
 // not signed in (also at /signin, /signup and /add-business), and the suppliers' and VyapariHelp's own pages.
 const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
-const PAGE_FILES = { '/suppliers': '/seller.html', '/admin': '/admin.html', '/under-the-hood': '/under-the-hood.html' };
+const PAGE_FILES = { '/suppliers': '/seller.html', '/suppliers/signup': '/seller.html', '/admin': '/admin.html', '/under-the-hood': '/under-the-hood.html' };
 // Old addresses lead to the new ones, so links already shared keep working
 const MOVED = { '/favicon.ico': '/icon.svg', '/seller.html': '/suppliers', '/admin.html': '/admin', '/under-the-hood.html': '/under-the-hood', '/index.html': '/', '/welcome': '/', '/home': '/' };
 async function serveStatic(req, res, as = null) {
@@ -1803,6 +1803,11 @@ const setSellerCookie = (req, res, token, seconds) => res.setHeader('set-cookie'
   `${SELLER_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
 const signedSeller = (req) => { const s = market.sellerFor(sellerCookie(req)); if (!s) throw new Problem(401, 'signin_needed'); return s; };
 const sellerState = (s) => ({ seller: s, orders: market.sellerOrders(s.id), ledger: market.sellerLedger(s.id), demoPin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null });
+// A seller's own price list, each usual item named in every language (an item of their own, as they wrote it)
+const priceListOf = (s, items = market.priceList(s.id)) => ({
+  businesses: s.businesses,
+  items: items.map(({ id, key, name, price, business, own, active }) => ({ id, key, price, business, own, on: active, names: own ? { en: name } : supplyNames(name) })),
+});
 
 // ---------------------------------------------------------------- VyapariHelp's own dashboard
 // How the business is doing: shops signed up, the work going through them, and the supplies marketplace
@@ -1856,6 +1861,29 @@ const open = {
   // Counts of what the counter did today across the server, for /under-the-hood: nothing about any one shop
   'GET /api/under-the-hood': () => underTheHood(),
   'GET /api/admin/stats': (req) => { if (!adminAllowed(req)) throw new Problem(403, 'pin_needed'); return adminStats(); },
+  // New partner sellers wait here until VyapariHelp approves (or rejects) them; only approved ones reach shops
+  'GET /api/admin/sellers': (req, url) => {
+    if (!adminAllowed(req)) throw new Problem(403, 'pin_needed');
+    return { sellers: market.sellersByStatus(url.searchParams.get('status') || 'pending'), counts: market.sellerCounts() };
+  },
+  'PATCH /api/admin/sellers/:id': async (req) => {
+    if (!adminAllowed(req)) throw new Problem(403, 'pin_needed');
+    const body = await json(req);
+    return { seller: market.setSellerStatus(req.params.id, body?.status), counts: market.sellerCounts() };
+  },
+  // ---- A new partner seller signs up: pending until approved, signed in at once to set their price list
+  'POST /api/suppliers': async (req, url, res) => {
+    const body = await json(req);
+    const { seller, token } = market.sellerSignUp(body, callerOf(req));
+    setSellerCookie(req, res, token, 30 * 86400);
+    return { ...sellerState(seller), priceList: priceListOf(seller) };
+  },
+  'GET /api/supplier/price-list': (req) => priceListOf(signedSeller(req)),
+  'PUT /api/supplier/price-list': async (req) => {
+    const s = signedSeller(req);
+    const body = await json(req);
+    return priceListOf(s, market.setPriceList(s, body?.items));
+  },
   // ---- Partner sellers: sign in, see the orders sent to them, move them along, and what they owe in commission
   'POST /api/supplier/session': async (req, url, res) => {
     const body = await json(req);
@@ -1864,7 +1892,7 @@ const open = {
     return sellerState(seller);
   },
   // The made-up demo sellers, listed on the sellers' page only while their PIN is still the demo one
-  'GET /api/supplier/demo-accounts': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null,
+  'GET /api/supplier/demo-accounts': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null, commissionPct: COMMISSION_PCT,
     sellers: market.DEMO_SELLER_PIN === '1234' ? SELLERS.map((s) => ({ name: s.name, business: s.business, phone: s.phone })) : [] }),
   'GET /api/supplier': (req) => sellerState(signedSeller(req)),
   'PATCH /api/supplier/orders/:id': async (req) => { const s = signedSeller(req); const body = await json(req); market.sellerMove(s.id, req.params.id, body?.status); return sellerState(s); },

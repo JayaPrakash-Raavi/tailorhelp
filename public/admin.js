@@ -55,8 +55,54 @@ async function load() {
     $('#pin').focus();
     return;
   }
-  if (res.ok) render(await res.json());
+  if (res.ok) { render(await res.json()); loadSellers(); }
 }
+
+// ---- New partner sellers: each one is checked (a call to the number, a look at the price list) and approved
+// here before any shop is shown them; a rejected seller is never shown to shops.
+let sellerTab = 'pending';
+let kindNames = {};
+const day = (ms) => (ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const phone = (p) => (String(p).length === 10 ? `${p.slice(0, 5)} ${p.slice(5)}` : p);
+function renderSellers(d) {
+  for (const st of ['pending', 'approved', 'rejected']) $(`#n-${st}`).textContent = count(d.counts[st]);
+  for (const b of document.querySelectorAll('#seller-tabs button')) b.setAttribute('aria-pressed', String(b.dataset.status === sellerTab));
+  if (!d.sellers.length) {
+    $('#new-sellers').innerHTML = `<p class="a-empty">${{ pending: 'No new sellers waiting.', approved: 'No approved sellers.', rejected: 'No rejected sellers.' }[sellerTab]}</p>`;
+    return;
+  }
+  const act = (s) => [
+    s.status !== 'approved' && `<button type="button" class="btn small primary" data-decide="${s.id}" data-to="approved" aria-label="Approve ${esc(s.name)}">Approve</button>`,
+    s.status !== 'rejected' && `<button type="button" class="btn small danger" data-decide="${s.id}" data-to="rejected" aria-label="Reject ${esc(s.name)}">Reject</button>`,
+  ].filter(Boolean).join('');
+  const decided = (s) => (s.status === 'pending' ? '<small class="a-pending">Waiting</small>' : s.decidedAt ? `<small>${s.status === 'approved' ? 'Approved' : 'Rejected'} ${esc(day(s.decidedAt))}</small>` : '');
+  $('#new-sellers').innerHTML = `<div class="a-scroll"><table><thead><tr><th>Seller</th><th>Supplies</th><th>Price list</th><th>Signed up</th><th class="n">Decide</th></tr></thead><tbody>${
+    d.sellers.map((s) => `<tr>
+      <td><b>${esc(s.name)}</b>${s.demo ? ' <small>demo seller</small>' : ''}<small>${esc([s.ownerName, phone(s.phone)].filter(Boolean).join(' · '))}</small><small>${esc(s.area)}</small>${s.upi ? `<small>UPI ${esc(s.upi)}</small>` : ''}</td>
+      <td>${esc(s.businesses.map((k) => kindNames[k] ?? k).join(', '))}</td>
+      <td>${count(s.items.length)} items on sale<div class="a-items">${esc(s.items.slice(0, 6).map((i) => `${i.name} ${money(i.price)}`).join(' · '))}${s.items.length > 6 ? ' …' : ''}</div></td>
+      <td>${esc(day(s.createdAt))}${decided(s)}</td>
+      <td class="n"><div class="a-act">${act(s)}</div></td></tr>`).join('')}</tbody></table></div>`;
+}
+async function loadSellers() {
+  const res = await fetch(`/api/admin/sellers?status=${sellerTab}`, { headers: pin ? { 'x-admin-pin': pin } : {} }).catch(() => null);
+  if (res?.ok) renderSellers(await res.json());
+}
+document.addEventListener('click', async (e) => {
+  const tab = e.target.closest('#seller-tabs [data-status]');
+  if (tab) { sellerTab = tab.dataset.status; loadSellers(); return; }
+  const b = e.target.closest('[data-decide]');
+  if (!b) return;
+  b.disabled = true;
+  const res = await fetch(`/api/admin/sellers/${Number(b.dataset.decide)}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json', ...(pin ? { 'x-admin-pin': pin } : {}) }, body: JSON.stringify({ status: b.dataset.to }),
+  }).catch(() => null);
+  if (!res?.ok) { b.disabled = false; return; }
+  await loadSellers();
+  $('#new-title').focus(); // the row is gone from this list: the focus goes back to the heading
+});
+
 $('#pin-form').addEventListener('submit', (e) => { e.preventDefault(); pin = $('#pin').value; try { sessionStorage.setItem('adminPin', pin); } catch { /* private window */ } load(); });
-load();
+// The kinds of shop by their English names, for the sellers' table
+fetch('/api/businesses').then((r) => r.json()).then((d) => { kindNames = Object.fromEntries(d.businesses.map((b) => [b.key, b.name.en])); }).catch(() => {}).finally(load);
 setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
