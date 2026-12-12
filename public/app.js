@@ -1,5 +1,6 @@
 // VyapariHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
 import { LANGS, LANG_KEYS, langOfScript, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
+import { supplyIcon } from './supply-icons.js';
 import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
 import { plainAnswer, stopSaid } from './answers.js';
 import { bizIcon } from './biz-icons.js';
@@ -1028,7 +1029,8 @@ const supplyParts = (it) => { const n = supplyName(it); const m = n.match(/^(.*?
 // A soft colour per item, the same each time, so the list is easy to scan
 const SUPPLY_TINTS = ['wine', 'ready', 'owed', 'late', 'ink'];
 const supplyTint = (it) => SUPPLY_TINTS[[...String(it.key ?? it.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SUPPLY_TINTS.length];
-const supplyMark = (it) => `<span class="sup-mark t-${supplyTint(it)}" aria-hidden="true">${esc([...supplyParts(it).name.trim()][0] ?? '')}</span>`;
+// A drawing of the item where there is one, else its first letter
+const supplyMark = (it) => { const svg = supplyIcon(it.key); return `<span class="sup-mark t-${supplyTint(it)}" aria-hidden="true">${svg ? `<svg viewBox="0 0 24 24">${svg}</svg>` : esc([...supplyParts(it).name.trim()][0] ?? '')}</span>`; };
 const initials = (name) => String(name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 function renderSupplies() {
   const d = SUP.data;
@@ -1086,7 +1088,7 @@ function renderSupplies() {
     return `<div class="supply-order st-${o.status}">
       <div class="so-head"><span class="so-title"><strong>${esc(sellerById(o.sellerId)?.name ?? '')}</strong><small>#${o.id}${o.createdAt ? ` · ${esc(when(o.createdAt))}` : ''} · ${esc(t(o.pay === 'upi' ? 'payUpi' : 'payCod'))}</small></span>
         <span class="so-right"><b>${money(o.total)}</b><span class="so-chip">${esc(t(`supplyStatus_${o.status}`))}</span></span></div>
-      <div class="so-items">${o.items.map((i) => `<span>${esc(i.names?.[S.lang] || i.name)} <b>× ${i.qty}</b></span>`).join('')}</div>
+      <div class="so-items">${o.items.map((i) => `<span>${supplyIcon(i.key) ? `<svg viewBox="0 0 24 24" aria-hidden="true">${supplyIcon(i.key)}</svg>` : ''}${esc(i.names?.[S.lang] || i.name)} <b>× ${i.qty}</b></span>`).join('')}</div>
       ${off ? '' : `<ol class="so-steps">${STEP.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="dot">${i <= at ? icon('check') : ''}</span><span class="lbl">${esc(t(`supplyStatus_${s}`))}</span></li>`).join('')}</ol>`}
       ${o.status === 'placed' ? `<div class="so-actions"><button type="button" class="btn small" data-supply-cancel="${o.id}">${icon('x')}<span>${esc(t('suppliesCancel'))}</span></button></div>` : ''}</div>`;
   }).join('') : `<div class="sup-empty">${icon('inbox')}<p>${esc(t('suppliesNone'))}</p></div>`}`;

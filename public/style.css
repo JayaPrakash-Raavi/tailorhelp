@@ -1377,6 +1377,8 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 .sup-count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: var(--wine); color: var(--on-wine); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 /* A soft colour per item */
 .sup-mark { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 16px; }
+.sup-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.cart-line .sup-mark svg { width: 18px; height: 18px; }
 .sup-mark.t-wine { background: var(--wine-soft); color: var(--wine-ink); }
 .sup-mark.t-ready { background: var(--ready-soft); color: var(--ready); }
 .sup-mark.t-owed { background: var(--owed-soft); color: var(--owed); }
@@ -1455,6 +1457,7 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 .st-cancelled .so-chip { background: var(--hover); color: var(--muted); }
 .st-cancelled { opacity: .7; }
 .so-items { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.so-items svg { width: 15px; height: 15px; margin-inline-end: 5px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--wine-ink); }
 .so-items span { padding: 4px 10px; border-radius: 999px; background: var(--hover); font-size: 13px; }
 .so-items b { font-weight: 700; }
 .so-steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); margin: 14px 0 0; padding: 0; }
