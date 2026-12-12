@@ -268,5 +268,8 @@ export function resolveShareLink(token) {
 const maskPhone = (p) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? `${d.slice(0, 2)}****${d.slice(-4)}` : ''; };
 
 export const signOut = (token) => { if (token) db().prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token)); };
+// Every shop with its owner, for VyapariHelp's own dashboard: which are real and which are demo shops
+export const allShops = () => db().prepare(`SELECT s.id, s.name, s.business, s.demo, s.dir, s.created_at AS createdAt, o.id AS ownerId, o.phone,
+  o.trial, o.created_at AS ownerCreated FROM shops s JOIN owners o ON o.id = s.owner_id ORDER BY s.id`).all();
 export const ownerCount = () => db().prepare('SELECT COUNT(*) AS n FROM owners').get().n;
 export const SESSION_SECONDS = SESSION_DAYS * 86400;

@@ -25,6 +25,11 @@
     .s-who { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .s-who h1 { margin: 0; font-size: 22px; }
     .s-who p { margin: 2px 0 0; color: var(--muted); }
+    .s-who-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .s-alerts-on { color: var(--ready); font-weight: 600; font-size: 14px; align-self: center; }
+    .s-order.fresh { animation: fresh 2.4s ease-out; }
+    @keyframes fresh { from { background: var(--wine-soft); } to { background: transparent; } }
+    @media (prefers-reduced-motion: reduce) { .s-order.fresh { animation: none; } }
     .s-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     .s-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
     .s-stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -64,7 +69,8 @@
     <section id="signed-in" hidden>
       <div class="s-card s-who">
         <div><h1 id="seller-name"></h1><p id="seller-area"></p></div>
-        <button type="button" class="btn" id="signout" data-s="sp_signout"></button>
+        <span class="s-who-actions"><button type="button" class="btn primary" id="alerts" data-s="sp_alertsOn"></button>
+        <button type="button" class="btn" id="signout" data-s="sp_signout"></button></span>
       </div>
       <div class="s-stats" id="stats"></div>
       <div class="s-card s-col" style="margin-top:16px"><h2 data-s="sp_new"></h2><div id="col-new"></div></div>

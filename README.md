@@ -155,6 +155,10 @@ A shop also has to buy what its work uses: thread and hooks for a tailor, engine
 - **Followed to the door:** Sent → Accepted → Out for delivery → Delivered; an order the seller has not taken up yet can be called off.
 - **Partner sellers' page** (`/seller.html`): a seller signs in, sees new orders, accepts, sends out and marks them delivered and paid, and sees the month's sales, VyapariHelp's commission and what they keep. Linked from the welcome page.
 
+**New-order alerts:** on the sellers' page, *Turn on new-order alerts* makes each new order chime and show a notification ("New order from Lakshmi Tailors: ₹100"), with the count in the tab's title, also while the page is in the background.
+
+**VyapariHelp's dashboard** (`/admin.html`, locked with `ADMIN_PIN`): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, and the latest supply orders. Refreshes by itself; made for showing how the business earns.
+
 The partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses for the demo, one per kind of shop, PIN 1234 via `SUPPLIER_DEMO_PIN`); orders live in their own `market.db`, beside the accounts and apart from every shop's data.
 
 ## Works with Wispr Flow

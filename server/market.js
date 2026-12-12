@@ -174,3 +174,27 @@ export function sellerLedger(sellerId) {
   return { pct, orders: rows.length, sales: sum(rows, 'total'), commission: sum(rows, 'commission'), monthSales: sum(thisMonth, 'total'), monthCommission: sum(thisMonth, 'commission') };
 }
 export const DEMO_SELLER_PIN = DEMO_PIN;
+
+// The marketplace as a whole, for VyapariHelp's own dashboard: orders by status, what was sold and the
+// commission earned on it (delivered orders), this month and in all, and each seller's share.
+export function marketStats() {
+  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const rows = db().prepare('SELECT o.*, s.name AS seller_name, s.business FROM supply_orders o JOIN sellers s ON s.id = o.seller_id ORDER BY o.id DESC').all();
+  const delivered = rows.filter((r) => r.status === 'delivered');
+  const sum = (list, k) => list.reduce((n, r) => n + r[k], 0);
+  const byStatus = Object.fromEntries(STATUSES.map((st) => [st, rows.filter((r) => r.status === st).length]));
+  const sellers = db().prepare('SELECT * FROM sellers ORDER BY id').all().map((s) => {
+    const mine = delivered.filter((r) => r.seller_id === s.id);
+    return { name: s.name, business: s.business, orders: rows.filter((r) => r.seller_id === s.id).length, delivered: mine.length, sales: sum(mine, 'total'), commission: sum(mine, 'commission') };
+  }).filter((s) => s.orders > 0).sort((a, b) => b.sales - a.sales);
+  const open = rows.filter((r) => ['placed', 'accepted', 'out'].includes(r.status));
+  return {
+    orders: rows.length, byStatus, shopsBuying: new Set(rows.map((r) => r.shop)).size,
+    sales: sum(delivered, 'total'), commission: sum(delivered, 'commission'),
+    monthSales: sum(delivered.filter((r) => r.updated_at >= month.getTime()), 'total'),
+    monthCommission: sum(delivered.filter((r) => r.updated_at >= month.getTime()), 'commission'),
+    pipeline: sum(open, 'total'), pipelineCommission: sum(open, 'commission'),
+    sellers,
+    recent: rows.slice(0, 8).map((r) => ({ id: r.id, shop: r.shop_name, seller: r.seller_name, total: r.total, commission: r.commission, status: r.status, at: r.created_at })),
+  };
+}

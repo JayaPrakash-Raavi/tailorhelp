@@ -24,7 +24,7 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
+    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: '4242' },
   });
   let out = ''; child.stdout.on('data', (b) => { out += b; });
   try {
@@ -95,6 +95,24 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     assert.equal((await other('POST', '/api/supplies/cancel', { id: third })).status, 404);
     assert.equal((await shop('GET', '/api/seller/me')).status, 401);
     assert.equal((await browser()('GET', '/api/supplies')).status, 401);
+    // VyapariHelp's own dashboard: behind ADMIN_PIN, and it counts what happened above
+    assert.equal((await fetch(`${B}/api/admin/stats`)).status, 403);
+    assert.equal((await fetch(`${B}/api/admin/stats`, { headers: { 'x-admin-pin': '0000' } })).status, 403);
+    const stats = await (await fetch(`${B}/api/admin/stats`, { headers: { 'x-admin-pin': '4242' } })).json();
+    assert.deepEqual([stats.shops.real, stats.commissionPct, stats.market.sales, stats.market.commission, stats.market.orders, stats.market.shopsBuying], [2, 5, 100, 5, 3, 1]);
+    assert.deepEqual(stats.market.byStatus, { placed: 0, accepted: 1, out: 0, delivered: 1, cancelled: 1 });
+    assert.deepEqual([stats.market.pipeline, stats.market.pipelineCommission], [120, 6]);
+    assert.ok(stats.real.orders > 0 && stats.real.customers > 0);
+    assert.deepEqual(stats.shops.byBusiness.map((b) => b.key).sort(), ['mechanic', 'tailor']);
+
+    // The page's own files travel compressed, and arrive as they are
+    const packed = await fetch(`${B}/app.js`, { headers: { 'accept-encoding': 'br' } });
+    assert.equal(packed.headers.get('content-encoding'), 'br');
+    const plain = await fetch(`${B}/app.js`, { headers: { 'accept-encoding': 'identity' } });
+    assert.equal(plain.headers.get('content-encoding'), null);
+    assert.equal(await packed.text(), await plain.text());
+    assert.equal((await fetch(`${B}/style.css`, { headers: { 'accept-encoding': 'gzip' } })).headers.get('content-encoding'), 'gzip');
+
     // The demo sellers are listed for the sellers' page while their PIN is the demo one
     r = await browser()('GET', '/api/seller/demo');
     assert.equal(r.json.pin, '1234');

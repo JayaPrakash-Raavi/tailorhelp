@@ -11,6 +11,41 @@ const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 let me = null;
 let demo = null;
+// New-order alerts: the orders already seen, and whether the seller turned sound and notifications on
+let seen = null;
+let fresh = new Set();
+let alertsOn = false;
+let audio = null;
+const TITLE = document.title;
+
+// A short two-note chime, made in the page (nothing to download)
+function chime() {
+  if (!audio) return;
+  const now = audio.currentTime;
+  for (const [i, f] of [[0, 880], [1, 1175]]) {
+    const o = audio.createOscillator(); const g = audio.createGain();
+    o.frequency.value = f; o.type = 'sine';
+    g.gain.setValueAtTime(0.0001, now + i * 0.18); g.gain.exponentialRampToValueAtTime(0.25, now + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.35);
+    o.connect(g).connect(audio.destination); o.start(now + i * 0.18); o.stop(now + i * 0.18 + 0.4);
+  }
+}
+// Orders that were not there at the last look: a chime, a notification each, and the count in the tab's title
+function announceNew() {
+  const placed = me.orders.filter((o) => o.status === 'placed');
+  document.title = placed.length ? `(${placed.length}) ${TITLE}` : TITLE;
+  const ids = new Set(me.orders.map((o) => o.id));
+  if (seen === null) { seen = ids; return; } // the first look after signing in: nothing is new yet
+  const arrived = placed.filter((o) => !seen.has(o.id));
+  seen = ids;
+  fresh = new Set(arrived.map((o) => o.id));
+  if (!arrived.length || !alertsOn) return;
+  chime();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    for (const o of arrived) {
+      try { new Notification(t('sp_newOrder', { shop: o.shopName, amount: money(o.total) }), { body: o.items.map((i) => `${i.name} × ${i.qty}`).join(', '), icon: '/icon-192.png', tag: `order-${o.id}` }); } catch { /* not allowed here */ }
+    }
+  }
+}
 
 async function call(method, path, body) {
   const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -33,6 +68,8 @@ function render() {
   if (!me) return;
   const { seller, orders, ledger } = me;
   $('#seller-name').textContent = seller.name;
+  $('#alerts').hidden = alertsOn;
+  if (alertsOn && !$('.s-alerts-on')) $('#alerts').insertAdjacentHTML('afterend', `<span class="s-alerts-on">${esc(t('sp_alertsReady'))}</span>`);
   $('#seller-area').textContent = `${seller.area} · ${fmtPhone(seller.phone)}`;
   $('#stats').innerHTML = [
     [t('sp_monthSales'), money(ledger.monthSales), ''],
@@ -43,7 +80,7 @@ function render() {
   const card = (o) => {
     const when = new Date(o.createdAt).toLocaleString(LANGS[lang].locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     const step = { placed: [['accepted', 'sp_accept', 'primary'], ['cancelled', 'sp_decline', '']], accepted: [['out', 'sp_outBtn', 'primary'], ['cancelled', 'sp_decline', '']], out: [['delivered', 'sp_deliveredBtn', 'primary']] }[o.status] ?? [];
-    return `<div class="s-order">
+    return `<div class="s-order${fresh.has(o.id) ? ' fresh' : ''}">
       <div class="row"><strong>#${o.id} · ${esc(o.shopName)}</strong><strong>${money(o.total)}</strong></div>
       <div class="muted">${esc(o.items.map((i) => `${i.name} × ${i.qty}`).join(', '))}</div>
       <div class="muted">${esc(t(o.pay === 'upi' ? 'payUpi' : 'payCod'))} · ${esc(when)} · ${esc(t(`supplyStatus_${o.status}`))}${o.said ? ` · “${esc(o.said)}”` : ''}</div>
@@ -59,6 +96,7 @@ function render() {
 
 async function refresh() {
   try { me = await call('GET', '/api/seller/me'); } catch { me = null; }
+  if (me) announceNew();
   render();
 }
 
@@ -67,7 +105,7 @@ $('#signin').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target.elements;
   $('#error').textContent = '';
-  try { me = await call('POST', '/api/seller/signin', { phone: f.phone.value, pin: f.pin.value }); render(); } catch (err) {
+  try { me = await call('POST', '/api/seller/signin', { phone: f.phone.value, pin: f.pin.value }); seen = null; announceNew(); render(); } catch (err) {
     $('#error').textContent = err.body?.error === 'signin_locked' ? t('sp_locked', { minutes: Math.ceil((err.body.seconds ?? 600) / 60) }) : t('sp_wrong');
   }
 });
@@ -81,10 +119,19 @@ document.addEventListener('click', async (e) => {
     render();
     return;
   }
-  if (e.target.closest('#signout')) { await call('POST', '/api/seller/signout', {}).catch(() => {}); me = null; render(); }
+  if (e.target.closest('#signout')) { await call('POST', '/api/seller/signout', {}).catch(() => {}); me = null; seen = null; document.title = TITLE; render(); }
+  // Sound and notifications need one tap from the seller before a browser allows them
+  if (e.target.closest('#alerts')) {
+    // switched on at once; the sound and the notification permission are made ready alongside, never waited on
+    alertsOn = true;
+    try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(() => {}); } catch { audio = null; }
+    if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission().catch(() => {}); } catch { /* refused */ } }
+    chime();
+    render();
+  }
 });
 
 try { demo = await call('GET', '/api/seller/demo'); } catch { demo = null; }
 await refresh();
-// New orders arrive without a reload
-setInterval(() => { if (me && document.visibilityState === 'visible') refresh(); }, 15000);
+// New orders arrive without a reload, also while the page is in the background (the chime and the notification say so)
+setInterval(() => { if (me) refresh(); }, 10000);

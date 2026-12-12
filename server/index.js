@@ -1,6 +1,8 @@
 // VyapariHelp server: plain Node, no framework, no dependencies.
 import http from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, stat } from 'node:fs/promises';
+import { brotliCompress, brotliCompressSync, gzip, gzipSync, constants as ZLIB } from 'node:zlib';
+import { promisify } from 'node:util';
 import { rmSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
@@ -27,7 +29,7 @@ import { LANG_KEYS, MODEL_FIRST } from '../public/i18n.js';
 import { allNames } from './more-langs.js';
 import { receiptPage, trackingPage } from './share-pages.js';
 import * as market from './market.js';
-import { SELLERS } from './supplies-data.js';
+import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
@@ -1146,9 +1148,47 @@ const SECURITY = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY
 
 // A shop's data is never for search engines, whatever links to it
 const PRIVATE = { 'x-robots-tag': 'noindex, nofollow, noarchive' };
+// Compressed for the phone: Brotli where the browser takes it, else gzip. The page's own files are packed
+// once (at the best setting) and kept while they are unchanged; replies are packed quickly as they go.
+// ~950 KB of scripts, styles and words travel as ~230 KB.
+const COMPRESSIBLE = /^(text\/|application\/(json|javascript|manifest\+json)|image\/svg)/;
+const encodingOf = (res) => { const a = String(res.acceptEncoding ?? ''); return /\bbr\b/.test(a) ? 'br' : /\bgzip\b/.test(a) ? 'gzip' : null; };
+const squeeze = (buf, enc) => (enc === 'br'
+  ? brotliCompressSync(buf, { params: { [ZLIB.BROTLI_PARAM_QUALITY]: 4, [ZLIB.BROTLI_PARAM_SIZE_HINT]: buf.length } })
+  : gzipSync(buf, { level: 6 }));
+const packed = new Map(); // `${file}|${enc}` -> { mtime, size, body: Promise<Buffer> }
+const brotliAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
+// A page file packed at the best setting, off the main thread (zlib's pool), so packing never holds up
+// another request; two asks for the same file while it is being packed share the one packing.
+async function packedFile(file, enc) {
+  const info = await stat(file);
+  const key = `${file}|${enc}`;
+  const kept = packed.get(key);
+  if (kept && kept.mtime === info.mtimeMs && kept.size === info.size) return kept.body;
+  const body = readFile(file).then((buf) => (enc === 'br'
+    ? brotliAsync(buf, { params: { [ZLIB.BROTLI_PARAM_QUALITY]: 11, [ZLIB.BROTLI_PARAM_SIZE_HINT]: buf.length } })
+    : gzipAsync(buf, { level: 9 })));
+  packed.set(key, { mtime: info.mtimeMs, size: info.size, body });
+  body.catch(() => packed.delete(key));
+  return body;
+}
+// Packed once at start, in the background, so the first visitor's page is not the one that waits
+async function warmPacked() {
+  const { readdir } = await import('node:fs/promises');
+  for (const name of await readdir(PUBLIC).catch(() => [])) {
+    if (!COMPRESSIBLE.test(TYPES[path.extname(name)] ?? '')) continue;
+    for (const enc of ['br', 'gzip']) await packedFile(path.join(PUBLIC, name), enc).catch(() => {});
+  }
+}
+
 function send(res, status, body) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...PRIVATE });
-  res.end(JSON.stringify(body));
+  let out = Buffer.from(JSON.stringify(body));
+  const enc = out.length > 1400 ? encodingOf(res) : null;
+  if (enc) out = squeeze(out, enc);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...PRIVATE,
+    ...(enc ? { 'content-encoding': enc, vary: 'Accept-Encoding' } : {}) });
+  res.end(out);
 }
 
 async function serveStatic(req, res) {
@@ -1161,9 +1201,14 @@ async function serveStatic(req, res) {
   const file = path.normalize(path.join(root, photo ? rel.slice('/photos'.length) : rel));
   if (!file.startsWith(root + path.sep)) return send(res, 404, { error: 'not_found' });
   try {
-    const body = await readFile(file);
+    const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
+    const enc = !photo && COMPRESSIBLE.test(type) ? encodingOf(res) : null;
+    let body;
+    if (enc) body = await packedFile(file, enc);
+    else body = await readFile(file);
     // An order's photo is the shop's own: never kept by a shared cache, never indexed
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...SECURITY, ...(photo ? { 'cache-control': 'private, no-store', ...PRIVATE } : {}) });
+    res.writeHead(200, { 'content-type': type, ...SECURITY, ...(photo ? { 'cache-control': 'private, no-store', ...PRIVATE } : {}),
+      ...(enc ? { 'content-encoding': enc, vary: 'Accept-Encoding' } : {}) });
     res.end(body);
   } catch {
     send(res, 404, { error: 'not_found' });
@@ -1404,7 +1449,51 @@ const setSellerCookie = (req, res, token, seconds) => res.setHeader('set-cookie'
 const signedSeller = (req) => { const s = market.sellerFor(sellerCookie(req)); if (!s) throw new Problem(401, 'signin_needed'); return s; };
 const sellerState = (s) => ({ seller: s, orders: market.sellerOrders(s.id), ledger: market.sellerLedger(s.id), demoPin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null });
 
+// ---------------------------------------------------------------- VyapariHelp's own dashboard
+// How the business is doing: shops signed up, the work going through them, and the supplies marketplace
+// with the commission it earns. With ADMIN_PIN set, the page asks for it; without, it is open (a demo).
+const ADMIN_PIN = String(process.env.ADMIN_PIN ?? '').trim();
+function adminAllowed(req) {
+  if (!ADMIN_PIN) return true;
+  const given = Buffer.from(String(req.headers['x-admin-pin'] ?? ''));
+  const want = Buffer.from(ADMIN_PIN);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+function adminStats() {
+  const weekAgo = Date.now() - 7 * 864e5;
+  const since = new Date(weekAgo).toISOString().slice(0, 10);
+  const rows = SINGLE ? [{ id: 0, name: 'This shop', business: 'tailor', trial: 0, dir: null }] : accounts.allShops();
+  const tally = () => ({ shops: 0, orders: 0, ordersWeek: 0, collected: 0, collectedWeek: 0, customers: 0 });
+  const real = tally(); const demo = tally();
+  const byBusiness = new Map();
+  for (const r of rows) {
+    const t = r.trial ? demo : real;
+    t.shops++;
+    if (!r.trial) byBusiness.set(r.business, (byBusiness.get(r.business) ?? 0) + 1);
+    const count = () => {
+      const orders = db.listOrders();
+      t.orders += orders.length;
+      t.ordersWeek += orders.filter((o) => o.createdOn >= since).length;
+      t.collected += db.paymentsBetween('0000-01-01', '9999-12-31').reduce((n, p) => n + p.amount, 0);
+      t.collectedWeek += db.paymentsBetween(since, '9999-12-31').reduce((n, p) => n + p.amount, 0);
+      t.customers += db.listCustomers().length;
+    };
+    try {
+      if (SINGLE) count();
+      else db.inShop(db.shopOf({ id: r.ownerId, dir: r.dir, business: r.business, demo: Boolean(r.demo), shopName: r.name, phone: r.phone, trial: Boolean(r.trial) }), count);
+    } catch { /* a shop that cannot be opened is left out of the counts */ }
+  }
+  const newThisWeek = SINGLE ? 0 : rows.filter((r) => !r.trial && Date.parse(`${String(r.createdAt).replace(' ', 'T')}Z`) >= weekAgo).length;
+  return {
+    at: Date.now(), single: SINGLE, commissionPct: COMMISSION_PCT,
+    shops: { real: real.shops, demo: demo.shops, newThisWeek,
+      byBusiness: [...byBusiness].map(([key, n]) => ({ key, name: businessOf(key).name.en, n })).sort((a, b) => b.n - a.n) },
+    real, demo, market: market.marketStats(),
+  };
+}
+
 const open = {
+  'GET /api/admin/stats': (req) => { if (!adminAllowed(req)) throw new Problem(403, 'pin_needed'); return adminStats(); },
   // ---- Partner sellers: sign in, see the orders sent to them, move them along, and what they owe in commission
   'POST /api/seller/signin': async (req, url, res) => {
     const body = await json(req);
@@ -1479,6 +1568,7 @@ const open = {
 const redirect = (res, to) => { res.writeHead(302, { location: to, 'cache-control': 'no-store', ...SECURITY }); res.end(); };
 
 const server = http.createServer(async (req, res) => {
+  res.acceptEncoding = req.headers['accept-encoding']; // what the replies may be packed with (see send)
   // Behind https (Render and the like), browsers are told to use only https from then on
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('strict-transport-security', 'max-age=31536000');
   try {
@@ -1538,6 +1628,7 @@ if (!SINGLE) {
 
 server.listen(PORT, () => {
   console.log(`VyapariHelp is running on http://localhost:${PORT}`);
+  warmPacked();
   console.log(`  shops:                  ${SINGLE ? 'one shop, no sign-in (SINGLE_SHOP=1)' : 'each owner signs in to a shop of their own'}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   const counterAi = aiProvider();
