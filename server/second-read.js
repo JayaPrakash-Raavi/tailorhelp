@@ -10,7 +10,11 @@
 
 import { canon, similarity, addDays } from './text.js';
 
-export const LONG_WORDS = 8; // a sentence this long or longer is read twice
+// A sentence this long or longer (natural speech, not a clipped command) is read by the model as well, and its
+// reading is the one the card shows: the rules check it against the shop's lists, fill what it left out, and
+// keep their own reading one tap away. A shorter command ("Lakshmi 2 blouse Friday", "advance 500", "order 12
+// ready") is quick and exact with the rules alone, and goes to the model only when the rules left a gap in it.
+export const LONG_WORDS = 8;
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const realDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
@@ -35,13 +39,14 @@ ${priceLines(services, lang)}
 ${learned}
 Sentence: ${JSON.stringify(String(text).slice(0, 1200))}
 
-Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1}],"ready":"","advance":0,"credit":false}
+Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1,"price":0}],"ready":"","advance":0,"credit":false}
 - kind: "order" when something is ordered, bought, or handed in for work; "payment" when money is paid against what is owed; "other" for anything else (a question, a status, a greeting).
 - name: the customer's name as said, in the script it was said in, without titles (Mr, Mrs, garu, ji, akka, amma) and never words like customer, details, enter, new, order, name. "" if no name was said.
 - phone: the 10-digit mobile number if one was said, else "".
-- items: only ids from the price list above, each with the quantity said (1 if none; decimals allowed for kg or litre). Never add an item that was not said. Cloth handed in (a saree, cloth) is not an item unless work on it is said.
-- ready: the date the work is wanted by, as YYYY-MM-DD, worked out from today: "Friday" is the coming Friday, "tomorrow" is today + 1, "this week" or "within the week" is the coming Saturday. "" if no time was said.
-- advance: rupees paid now with the order, as a whole number; 0 if none.
+- items: only ids from the price list above, each with the quantity said (1 if none; decimals allowed for kg or litre). Never add an item that was not said. Cloth handed in (a saree, cloth) is not an item unless work on it is said. An item named twice ("one embroidery ... the embroidery is 1500") is one item, said again to give its price.
+- price: the rupees said for that one item (its rate, "blouse 400", "embroidery ki 1500"), as a whole number; 0 when no price was said for it. A price is not an advance.
+- ready: the date the work is wanted by, as YYYY-MM-DD, worked out from today: a weekday is the next one after today ("Friday" is the coming Friday; when today is Saturday, "Saturday" is today + 7, never today), "tomorrow" is today + 1, "this week" or "within the week" is the coming Saturday. "" if no time was said.
+- advance: rupees handed over now, with the order (advance, "500 ichindi", "paid 500 now"), as a whole number; 0 if none. An item's price or a total is never the advance.
 - credit: true only when it is said to go on the customer's account, unpaid (credit, khata, udhaar, baki, ধার, बाकी, ઉધાર, കടം, ਉਧਾਰ, ଉଧାର).`;
 }
 
@@ -56,13 +61,19 @@ export function cleanCard(reply, { services, today }) {
   const digits = str(j.phone, 20).replace(/\D/g, '').slice(-10);
   const byId = new Map(services.map((s) => [Number(s.id), s]));
   const merged = new Map();
+  const prices = new Map(); // a price the model heard said for an item: whole rupees, or nothing
   for (const it of Array.isArray(j.items) ? j.items.slice(0, 30) : []) {
     const s = byId.get(Number(it?.id));
     const qty = Math.round(Number(it?.qty ?? 1) * 1000) / 1000;
     if (!s || !(qty > 0) || qty > 999) continue;
     merged.set(s.id, (merged.get(s.id) ?? 0) + qty);
+    const price = Math.round(Number(it?.price));
+    if (price > 0 && price < 1e7) prices.set(s.id, price);
   }
-  const items = [...merged].map(([id, qty]) => { const s = byId.get(id); return { serviceId: s.id, key: s.key, kind: s.kind, price: s.price, qty }; });
+  const items = [...merged].map(([id, qty]) => {
+    const s = byId.get(id);
+    return { serviceId: s.id, key: s.key, kind: s.kind, price: prices.get(id) ?? s.price, qty, ...(prices.has(id) ? { priced: true } : {}) };
+  });
   const ready = realDate(j.ready) && j.ready >= today && j.ready <= addDays(today, 366) ? j.ready : null;
   const advance = Math.round(Number(j.advance));
   return { kind, credit: j.credit === true, name: name.replace(/[\s.'-]/g, '').length >= 2 ? name : '', phone: /^[6-9]\d{9}$/.test(digits) ? digits : '', items, ready, advance: advance > 0 && advance < 1e7 ? advance : null };
@@ -88,7 +99,7 @@ const nameOf = (d) => d.customer?.name ?? d.newCustomer?.name ?? '';
 
 // The two readings made into one card. `whoIs(name)` matches a name against the shop's customers the
 // way the rules do: { customer } for a saved one, { candidates } when several match, { newCustomer } otherwise.
-export function mergeCards(rules, model, whoIs, { preferModel = false } = {}) {
+export function mergeCards(rules, model, whoIs, { preferModel = false, today = null } = {}) {
   if (!model || model.kind !== 'order') return rules;
   // Not read at all, or read as a stage change for an order nobody could be named for: the model's order is used
   const unsure = rules.intent === 'unknown' || (rules.intent === 'status' && rules.missing?.includes('customer'));
@@ -123,21 +134,32 @@ export function mergeCards(rules, model, whoIs, { preferModel = false } = {}) {
   }
   if (model.phone && out.newCustomer && !out.newCustomer.phone) { out.newCustomer = { ...out.newCustomer, phone: model.phone }; filled.push('phone'); }
 
-  // What: the rules count exactly what was said, so their items stay; the model's are used when the rules
-  // found none, and shown beside them when they differ.
-  // In a language the rules do not know yet (preferModel), the model's count, date and money win, and the
-  // rules' reading is the one kept beside them: the rules may know an item's name there, not its number words.
+  // What: the model's items are used when the rules found none, and shown beside the rules' when they differ.
+  // With preferModel (the model read first: a long sentence, or a language the rules do not know yet), the
+  // model's count, date and money win, and the rules' reading is the one kept beside them, one tap away.
+  // An item's price: the one said for it, whichever reader heard it; else the shop's.
   if (model.items.length) {
-    if (!out.items.length) { out.items = model.items; filled.push('items'); }
+    const ruleItem = (id) => out.items.find((i) => i.serviceId === id);
+    const modelItems = model.items.map(({ priced, ...it }) => (priced || ruleItem(it.serviceId)?.price === undefined ? it : { ...it, price: ruleItem(it.serviceId).price }));
+    if (!out.items.length) { out.items = modelItems; filled.push('items'); }
     else if (!sameItems(out.items, model.items)) {
-      if (preferModel) { doubts.items = { items: out.items }; out.items = model.items; } else doubts.items = { items: model.items };
+      if (preferModel) { doubts.items = { items: out.items }; out.items = modelItems; delete out.unused; } else doubts.items = { items: modelItems }; // the rules' leftovers belong to their reading, now the doubt
+    } else {
+      // The same items: a price the model heard said for one goes on it (the rules may have taken the shop's)
+      const said = new Map(model.items.filter((i) => i.priced).map((i) => [i.serviceId, i.price]));
+      if ([...said].some(([id, p]) => ruleItem(id)?.price !== p)) {
+        out.items = out.items.map((i) => (said.has(i.serviceId) ? { ...i, price: said.get(i.serviceId) } : i));
+        filled.push('price');
+      }
     }
   }
-  // When: a date the rules found stays; a date only the model heard fills the empty box
+  // When: a date only one reader heard fills the empty box. Where they differ, the preferred reader's date is
+  // shown; but the model saying "today" against a date the rules worked out is the model's weakest guess (a
+  // weekday that is today's), so the rules' date is kept and the model's shown beside it.
   if (model.ready) {
     if (!out.dueDate) { out.dueDate = model.ready; filled.push('dueDate'); }
     else if (out.dueDate !== model.ready) {
-      if (preferModel) { doubts.dueDate = { dueDate: out.dueDate }; out.dueDate = model.ready; } else doubts.dueDate = { dueDate: model.ready };
+      if (preferModel && model.ready !== today) { doubts.dueDate = { dueDate: out.dueDate }; out.dueDate = model.ready; } else doubts.dueDate = { dueDate: model.ready };
     }
   }
   if (model.advance) {
@@ -152,8 +174,12 @@ export function mergeCards(rules, model, whoIs, { preferModel = false } = {}) {
   out.missing = (rules.missing ?? []).filter((m) => !(m === 'customer' && (out.customer || out.candidates?.length || out.newCustomer?.name)) && !(m === 'items' && out.items.length));
   if (!out.customer && !out.candidates?.length && !out.newCustomer?.name && !out.missing.includes('customer')) out.missing.push('customer');
   if (!out.items.length && !out.missing.includes('items')) out.missing.push('items');
-  // A number the rules could not place that the model did place (the advance, the phone) is no longer left over
-  if (out.unused?.length) out.unused = out.unused.filter((u) => u !== String(out.advance) && u !== out.newCustomer?.phone);
+  // A number the rules could not place that the model did place (the advance, the phone, an item's price or count) is no longer left over
+  if (out.unused?.length) {
+    const placed = new Set([String(out.advance), out.newCustomer?.phone, ...model.items.flatMap((i) => [i.priced ? String(i.price) : null, preferModel ? String(i.qty) : null])]);
+    out.unused = out.unused.filter((u) => !placed.has(u));
+    if (!out.unused.length) delete out.unused;
+  }
   if (Object.keys(doubts).length) out.doubts = doubts;
   if (filled.length || Object.keys(doubts).length || unsure) out.checked = filled;
   return out;

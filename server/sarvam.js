@@ -47,7 +47,45 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
     const said = body.error?.message || body.detail || `status ${res.status}`;
     throw fail(502, 'sarvam_error', `Sarvam could not read that: ${String(said).slice(0, 200)}`);
   }
-  return String(body.transcript ?? '').trim();
+  return cleanTranscript(body.transcript, lang);
+}
+
+// Sarvam fills the silence and room noise after a sentence with invented words, often in another script
+// altogether ("પેશી" and "आप हो" after a Telugu order), and "Sorry", "Thank you" or "Next" at the edges.
+// Once the writing switches to a second Indian script, the rest is noise and is cut there. English words
+// stay: a Telugu order is said with English in it. A one-word reply ("haan", "ok") is kept whole.
+const SCRIPTS = Object.entries(LANGS).filter(([k]) => k !== 'en').map(([k, v]) => [k, new RegExp(v.script)]);
+const scriptOf = (word) => SCRIPTS.find(([, re]) => re.test(word))?.[0] ?? null;
+const sameScript = (a, b) => a === b || (['hi', 'mr'].includes(a) && ['hi', 'mr'].includes(b)); // one script, two languages
+// Words Sarvam makes up out of silence: never said at a counter, dropped even when they are all there is
+const NOISE = new Set(['sorry', 'apologies', 'apology', 'thank you', 'thanks', 'thankyou', 'next', 'hmm', 'um', 'uh', 'bye', 'goodbye',
+  'धन्यवाद', 'ధన్యవాదాలు', 'நன்றி', 'ಧನ್ಯವಾದ']);
+// A yes said in passing at the edge of a sentence; kept when it is the whole reply
+const REPLY = new Set(['ok', 'okay', 'haan', 'हाँ', 'हां', 'ठीक है', 'సరే', 'சரி', 'ಸರಿ']);
+const bare = (w) => w.toLowerCase().replace(/^[.,!?।;:'"-]+|[.,!?।;:'"-]+$/g, '');
+export function cleanTranscript(text, lang) {
+  let words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const locked = Boolean(LANGS[lang]?.script) && lang !== 'en';
+  const own = locked ? lang : words.map(scriptOf).find(Boolean);
+  const cut = own ? words.findIndex((w) => { const s = scriptOf(w); return s && !sameScript(s, own); }) : -1;
+  if (cut === 0 && locked) return ''; // Telugu was asked for and only another script came back: nothing real was said
+  if (cut > 0) {
+    words = words.slice(0, cut);
+    // what was left dangling right before the switch ("ta,") is the start of the same noise
+    while (words.length > 1 && /^[a-z]{1,2}[.,;:!?]*$/i.test(words.at(-1))) words.pop();
+  }
+  const inSet = (set, i, n) => i >= 0 && i + n <= words.length && set.has(words.slice(i, i + n).map(bare).join(' '));
+  for (let again = true; again && words.length;) {
+    again = false;
+    for (const n of [2, 1]) {
+      if (inSet(NOISE, 0, n)) { words = words.slice(n); again = true; }
+      if (inSet(NOISE, words.length - n, n)) { words = words.slice(0, -n); again = true; }
+      if (words.length > n && inSet(REPLY, 0, n)) { words = words.slice(n); again = true; }
+      if (words.length > n && inSet(REPLY, words.length - n, n)) { words = words.slice(0, -n); again = true; }
+    }
+  }
+  return words.join(' ').replace(/[\s,;:-]+$/, '').trim();
 }
 
 const TTS_LANG_MAP = LANG; // the same codes, every language the app speaks

@@ -28,6 +28,11 @@ export function normalize(raw) {
     const indian = g.at(-1).length === 3 && g.slice(1, -1).every((x) => x.length === 2);
     return western || indian ? g.join('') : m;
   });
+  // "1.5k", "2k": thousands, as money is often said
+  s = s.replace(/(?<![\d.])(\d+(?:\.\d+)?)k(?![\p{L}\d])/gu, (m, n) => String(Math.round(Number(n) * 1000)));
+  // "15/12", "15-12-2026": a day and a month in figures become the day and the month's name, read like "15 December"
+  // ("1/2", "3/4" are fractions, left alone)
+  s = s.replace(/(?<![\d.])(\d{1,2})\/(\d{1,2})(?:\/(?:\d{4}|\d{2}))?(?![\d.])/g, (m, d, mo) => (Number(d) >= 1 && Number(d) <= 31 && Number(mo) >= 1 && Number(mo) <= 12 && !(Number(d) < Number(mo) && Number(mo) <= 4) ? `${Number(d)} ${MONTHS[Number(mo) - 1][0]}` : m));
   // A full stop is punctuation unless it sits between two digits (34.5).
   s = s.replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
   s = s.replace(/[,;:!?"'()[\]{}\-–—/\\|*+=<>“”‘’…।॥]/g, ' ');

@@ -63,6 +63,34 @@ test('a different name the model heard is used, and the rules\' guess kept besid
   assert.equal(out.newCustomer, undefined);
 });
 
+test('a price said for an item goes on it, whichever reader heard it; a count it placed is no longer left over', () => {
+  // The model heard "embroidery ... 1500": that is the item's price, not the shop's 100
+  const m = cleanCard(JSON.stringify({ kind: 'order', name: 'Sriram', items: [{ id: 3, qty: 1, price: 1500 }, { id: 1, qty: 2, price: 0 }, { id: 2, qty: 1, price: 'lots' }] }), { services, today });
+  assert.deepEqual(m.items.map((i) => [i.key, i.qty, i.price, i.priced]), [['fall', 1, 1500, true], ['blouse', 2, 350, undefined], ['pant', 1, 550, undefined]]);
+  // The same items read by both: the said price fills in, and nothing else is in doubt
+  const same = mergeCards(rulesCard({ newCustomer: { name: 'Sriram', phone: '' }, items: [{ serviceId: 3, qty: 1, price: 100 }, { serviceId: 1, qty: 2, price: 350 }, { serviceId: 2, qty: 1, price: 550 }], unused: ['1500'] }), m, who);
+  assert.deepEqual(same.items.map((i) => [i.key ?? i.serviceId, i.qty, i.price]), [[3, 1, 1500], [1, 2, 350], [2, 1, 550]]);
+  assert.deepEqual(same.checked, ['price']);
+  assert.equal(same.unused, undefined);
+  assert.equal(same.doubts, undefined);
+  // The model read first (preferModel): its count wins, a price only the rules heard stays on the item, and
+  // the rules' reading is kept beside it; the "1" the rules could not place was a count the model placed
+  const rules = rulesCard({ newCustomer: { name: 'Sriram', phone: '' }, items: [{ serviceId: 3, qty: 2, price: 1500 }, { serviceId: 1, qty: 2, price: 350 }], unused: ['1', '7'] });
+  const first = mergeCards(rules, cleanCard(JSON.stringify({ kind: 'order', name: 'Sriram', items: [{ id: 3, qty: 1 }, { id: 1, qty: 2 }] }), { services, today }), who, { preferModel: true });
+  assert.deepEqual(first.items.map((i) => [i.key, i.qty, i.price, i.priced]), [['fall', 1, 1500, undefined], ['blouse', 2, 350, undefined]]);
+  assert.deepEqual(first.doubts, { items: { items: rules.items } });
+  assert.equal(first.unused, undefined); // the rules' leftovers belong to their reading, which is now the doubt
+  // The model read first, but says "today" (Saturday, when "by Saturday" was said) against the rules' next Saturday: the rules' date is kept
+  const dated = mergeCards(rulesCard({ customer: { id: 1, name: 'Lakshmi Devi' }, items: [{ serviceId: 1, qty: 1 }], dueDate: '2026-12-19' }), model({ name: 'Lakshmi', items: [{ serviceId: 1, qty: 1 }], ready: '2026-12-12' }), who, { preferModel: true, today: '2026-12-12' });
+  assert.deepEqual([dated.dueDate, dated.doubts], ['2026-12-19', { dueDate: { dueDate: '2026-12-12' } }]);
+  const later = mergeCards(rulesCard({ customer: { id: 1, name: 'Lakshmi Devi' }, items: [{ serviceId: 1, qty: 1 }], dueDate: '2026-12-19' }), model({ name: 'Lakshmi', items: [{ serviceId: 1, qty: 1 }], ready: '2026-12-14' }), who, { preferModel: true, today: '2026-12-12' });
+  assert.deepEqual([later.dueDate, later.doubts], ['2026-12-14', { dueDate: { dueDate: '2026-12-19' } }]);
+  // Read second (the rules preferred): the rules' count stays and the model's is the doubt, with the rules' price on it
+  const second = mergeCards(rules, cleanCard(JSON.stringify({ kind: 'order', name: 'Sriram', items: [{ id: 3, qty: 1 }, { id: 1, qty: 2 }] }), { services, today }), who);
+  assert.deepEqual(second.items, rules.items);
+  assert.deepEqual(second.doubts.items.items.map((i) => [i.key, i.qty, i.price]), [['fall', 1, 1500], ['blouse', 2, 350]]);
+});
+
 test('a saved customer the rules found stays; where the readings differ, the other is shown', () => {
   const rules = rulesCard({ customer: { id: 1, name: 'Lakshmi Devi' }, items: [{ serviceId: 1, qty: 2 }], dueDate: '2026-12-11', advance: 300 });
   const out = mergeCards(rules, model({ name: 'Meena', items: [{ serviceId: 1, qty: 3 }], ready: '2026-12-12', advance: 500 }), who);

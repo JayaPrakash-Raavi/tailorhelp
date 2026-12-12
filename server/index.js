@@ -9,7 +9,7 @@ import * as parser from './parser.js';
 import { parseVoiceBill } from './voice-bill.js';
 import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
-import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard } from './local-ai.js';
+import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard, lastAnswered, trusted } from './local-ai.js';
 import { take, roomLeft, withCaller } from './usage.js';
 import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS, cardFields, changedFields } from './second-read.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
@@ -252,16 +252,38 @@ function saysAnOrder(text, lang, day) {
   } catch { return null; }
 }
 
+// The card, with `how` it was read: which steps ran (the shop's word lists, the dictation reader, the
+// model's second read, a rewrite) and what each added, so the owner can see why the card says what it says.
 async function understand(body) {
+  const started = Date.now();
+  const how = {};
+  const out = await readSentence(body, how);
+  if (out.draft?.intent === 'share') out.draft = shareTarget(out.draft);
+  out.draft = { ...out.draft, how: { ...how, ms: Date.now() - started } };
+  return out;
+}
+
+// "Send Lakshmi's bill": the order said, or else that customer's latest order that was not cancelled.
+function shareTarget(d) {
+  const orders = db.listOrders().filter((o) => o.status !== 'cancelled');
+  const order = d.orderId !== undefined ? orders.find((o) => o.id === int(d.orderId))
+    : d.customer?.id ? orders.filter((o) => o.customerId === d.customer.id).sort((a, b) => b.id - a.id)[0] : null;
+  if (!order) return { ...d, orderId: null, missing: d.missing?.length ? d.missing : ['order'] };
+  return { ...d, orderId: order.id, customer: { id: order.customerId, name: order.customer, phone: order.phone }, candidates: [], missing: [] };
+}
+
+async function readSentence(body, how) {
   const text = String(body?.text ?? '').slice(0, 1500);
   const business = db.currentBusiness();
   // The language the sheet is written in: the one that was spoken, else the screen's.
   const lang = spokenLang(text, body?.lang);
+  how.lang = lang ?? null;
   const ctx = { lang, customers: db.listCustomers(), services: db.listServices().filter((s) => !s.hidden), tailors: db.listTailors().map(({ id, name }) => ({ id, name })), today: today(body),
     measures: business.measures, bareMoney: Boolean(business.bareMoney), jobs: business.flow === 'job' };
   // What this kind of shop notes on an order (the bike's number, "parcel", an address) is taken out
   // first: the counter's rules then read only the rest, and "AP 09 AB 1234" is never a quantity.
   const det = readDetails(text, business, ctx.services, lang);
+  if (det.rows.length) how.details = det.rows.length;
   let heard = det.rest;
   let words = shopWords(heard, business, ctx.customers);
   let said = words.said;
@@ -272,45 +294,63 @@ async function understand(body) {
     ...(sent.items !== undefined ? { items: Array.isArray(sent.items) ? sent.items.filter((it) => it && typeof it === 'object') : [] } : {}),
     ...(sent.sheet !== undefined ? { sheet: Array.isArray(sent.sheet) ? sent.sheet : [] } : {}) };
   const own = addItemSaid(text, current);
+  if (own) { how.rules = own.draft.intent; if (own.changed) how.amended = own.changed; }
   if (own) return own.changed ? own : { ...own, lang };
   // With an order card open, a detail said by itself ("bike number AP 09 AB 1234", "parcel") goes on that card
   const onCard = det.rows.length && current && ['new_order', 'edit_order'].includes(current.intent);
   const withRows = (d) => ({ draft: withTailor(withBalance({ ...d, sheet: db.cleanSheet(mergeDetails(d.sheet, det.rows)) }), ctx), changed: ['sheet'] });
-  if (onCard && !saysMore(heard)) return withRows(current);
+  if (onCard && !saysMore(heard)) { how.rules = current.intent; how.amended = ['sheet']; return withRows(current); }
   const amended = current && current.intent !== 'add_service' ? parser.amend(said, current, ctx) : null;
   if (amended) {
     const kept = paidInFull(current, amended.draft, amended.changed, ctx);
     const out = { draft: withTailor(withBalance(kept), ctx), changed: kept === amended.draft ? amended.changed : [...amended.changed, 'advance'] };
+    how.rules = current.intent;
+    how.amended = onCard ? [...out.changed, 'sheet'] : out.changed;
     return onCard ? { draft: withRows(out.draft).draft, changed: [...out.changed, 'sheet'] } : out;
   }
   let draft = { ...parser.parse(said, ctx), text: text.trim() };
   if (det.rows.length && draft.intent !== 'new_order') {
     // Not an order: the details go on the card that is open, or else the whole sentence is read as it
     // was said, the way it always was.
-    if (onCard) return withRows(current);
+    if (onCard) { how.rules = current.intent; how.amended = ['sheet']; return withRows(current); }
+    delete how.details;
     heard = text;
     words = shopWords(heard, business, ctx.customers);
     said = words.said;
     draft = { ...parser.parse(said, ctx), text: text.trim() };
   }
+  how.rules = draft.intent;
   // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
   // order that also carries its measurements and style notes, grouped by dress.
   const dictated = business.measures ? await dictation(text, draft, ctx) : null;
-  if (dictated) return { draft: withRead(withTailor(withRepeat(withBalance(dictated)), ctx)), lang };
-  // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over),
-  // gets a second try: the model rewrites it as one plain command and the rules read that. Its reading
-  // is kept only when it fills more of the card, so the model can never make a good card worse.
-  // A long order sentence is read a second time by the model, straight into the card, and the two readings
-  // are merged (second-read.js): what the rules left empty is filled, and where they disagree the card
-  // shows the other reading beside the field. A short command stays with the rules alone.
+  if (dictated) {
+    how.dictation = dictated.sheet?.length ?? 0;
+    return { draft: withRead(withTailor(withRepeat(withBalance(dictated)), ctx)), lang };
+  }
+  // Over the counter no name is needed (the walk-in customer), so that alone is no gap for the model to fill.
+  const sale = business.flow === 'sale';
+  // An order sentence is read by the model (Gemini, Sarvam or a local Ollama) straight into the card, and the
+  // two readings are merged (second-read.js): the model's reading is the one shown, checked against the shop's
+  // own lists, with what it left empty filled by the rules, and the rules' own reading kept beside any field
+  // the two disagree on, one tap from being used. The rules alone read a short command ("Lakshmi 2 blouse",
+  // "advance 500"), which they read exactly and at once, unless they left a gap in it. When no model answers
+  // (no key, the day's limit, a quota spent, no internet), the rules' reading stands and the card says so.
   let readTwice = false;
-  // In a language the built-in word lists do not know yet (Bengali, Marathi, ...), every sentence is read by the model.
-  const modelFirst = MODEL_FIRST.includes(lang);
-  if (localAiSet() && (wordCount(heard) >= LONG_WORDS || modelFirst) && (['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer')))) {
+  let modelKind = null;
+  const modelFirst = MODEL_FIRST.includes(lang); // a language the built-in word lists do not know yet (Bengali, Marathi, ...)
+  const orderLike = ['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer'));
+  // Nothing to read into (a blank, digits alone, "hello", "thank you") is not sent to a model: it would only make something up
+  const worthAsking = /\p{L}/u.test(heard) && !NOISE_ONLY.test(heard.trim());
+  if (localAiSet() && worthAsking && orderLike && (wordCount(heard) >= LONG_WORDS || modelFirst || gaps(draft, sale) > 0)) {
     // The latest readings the owner corrected, as examples of how this shop talks
     const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
     const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }));
     const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today }) : null;
+    modelKind = model?.kind ?? null;
+    // Who answered, and whether its reading is shown over the rules' own (Gemini) or beside it (Sarvam, Ollama)
+    const reader = reply ? lastAnswered() : aiProvider();
+    const preferModel = modelFirst || trusted(reader);
+    how.model = { by: reader?.kind ?? null, model: reader?.model ?? null, first: preferModel, examples: examples.length, replied: Boolean(reply), answered: model?.kind === 'order' };
     if (model?.kind === 'order') {
       // A name is matched the way the rules match one: said with something the shop sells
       const anchor = ctx.services.find((x) => /^[a-z]+$/.test(x.key))?.key ?? '';
@@ -318,28 +358,84 @@ async function understand(body) {
         const d = parser.parse(`${name} ${anchor}`, ctx);
         return d.customer ? { customer: d.customer } : d.candidates?.length ? { candidates: d.candidates } : { newCustomer: { name, phone: '' } };
       };
-      draft = { ...mergeCards(draft, model, whoIs, { preferModel: modelFirst }), text: text.trim() };
+      draft = { ...mergeCards(draft, model, whoIs, { preferModel, today: ctx.today }), text: text.trim() };
       readTwice = true;
+      how.model.filled = draft.checked ?? [];
+      how.model.doubts = Object.keys(draft.doubts ?? {});
     }
   }
-  // Over the counter no name is needed (the walk-in customer), so that alone is no gap for the model to fill.
-  const sale = business.flow === 'sale';
-  if (!readTwice && gaps(draft, sale) > 0 && localAiSet()) {
+  // A sentence the rules could not read, or read with gaps (no customer, no items, numbers left over), that
+  // the model did not read into the card gets one more try: the model rewrites it as one plain command and
+  // the rules read that. Its reading is kept only when it fills more of the card, so it can never make a good card worse.
+  // (not when the rules read nothing and the model has already read it as none of the shop's business: a rewrite would only repeat that, slowly)
+  if (!readTwice && gaps(draft, sale) > 0 && localAiSet() && worthAsking && !(modelKind === 'other' && draft.intent === 'unknown')) {
     const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
     const second = plain ? parser.parse(shopWords(plain, business, ctx.customers).said, ctx) : null;
+    how.rewrite = { by: aiProvider()?.kind ?? null, kept: false };
     if (second && gaps(second, sale) < gaps(draft, sale) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
+      how.rewrite = { ...how.rewrite, kept: true, as: plain };
       // A phone number the rules heard is kept even if the rewrite dropped it
       if (second.newCustomer && !second.newCustomer.phone && draft.newCustomer?.phone) second.newCustomer.phone = draft.newCustomer.phone;
       draft = { ...second, text, via: 'local-ai', rephrased: plain };
     }
   }
-  if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet()) draft = await askModel(text, draft, ctx);
+  if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet() && worthAsking) {
+    draft = await askModel(text, draft, ctx);
+    how.rewrite = { by: aiProvider()?.kind ?? null, kept: draft.via === 'local-ai', ...(draft.rephrased ? { as: draft.rephrased } : {}) };
+  }
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
   if (draft.answer && draft.via === 'local-ai') draft.answer.readAs = draft.rephrased; // shown, so a wrong guess is seen
   if (det.rows.length && heard !== text && draft.intent === 'new_order') draft.sheet = db.cleanSheet(mergeDetails(draft.sheet, det.rows));
+  // Said into the card's own mic ("change this by voice"): a sentence read as a whole new order changes the card
+  // that is open instead of taking its place. The people, items, date and money it names go on that card.
+  if (body?.amend && current && ['new_order', 'edit_order'].includes(current.intent) && draft.intent === 'new_order') {
+    const merged = mergeIntoCard(current, draft, ctx);
+    if (merged) { how.rules = current.intent; how.amended = merged.changed; return { draft: withTailor(withBalance(merged.draft), ctx), changed: merged.changed, lang }; }
+  }
   return { draft: withRead(asSale(withTailor(withRepeat(withBalance(draft)), ctx), words, ctx, business)), lang };
 }
+
+// What a new reading adds to the card that is open: a customer named again replaces the one on it, an item named
+// again takes the count (and a price) said now, a new item joins the list, and a date or sum said fills or
+// replaces the box. What was not said stays as it was. null when the sentence changes nothing.
+function mergeIntoCard(cur, d, ctx) {
+  const out = { ...cur };
+  const changed = [];
+  if (d.customer || d.candidates?.length || d.newCustomer?.name) {
+    const phone = d.newCustomer?.phone || cur.newCustomer?.phone || '';
+    out.customer = d.customer ?? null;
+    out.candidates = d.candidates ?? [];
+    if (d.newCustomer?.name) out.newCustomer = { name: d.newCustomer.name, phone }; else delete out.newCustomer;
+    changed.push('customer');
+    if (d.newCustomer?.phone) changed.push('phone');
+  } else if (d.newCustomer?.phone && out.newCustomer && out.newCustomer.phone !== d.newCustomer.phone) {
+    out.newCustomer = { ...out.newCustomer, phone: d.newCustomer.phone };
+    changed.push('phone');
+  }
+  if (d.items?.length) {
+    const items = [...(cur.items ?? [])];
+    for (const it of d.items) {
+      const shop = ctx.services.find((s) => s.id === it.serviceId)?.price;
+      const i = items.findIndex((x) => x.serviceId === it.serviceId);
+      if (i < 0) items.push(it);
+      else items[i] = { ...items[i], qty: it.qty, ...(it.price !== shop ? { price: it.price } : {}) }; // a price said now; else the card's
+    }
+    if (JSON.stringify(items) !== JSON.stringify(cur.items ?? [])) { out.items = items; changed.push('items'); }
+  }
+  for (const k of ['dueDate', 'advance', 'trialDate', 'discount', 'finalPrice', 'tailorId', 'tailorName']) {
+    if (d[k] !== null && d[k] !== undefined && d[k] !== cur[k]) { out[k] = d[k]; changed.push(k); }
+  }
+  if (d.credit && !cur.credit) { out.credit = true; changed.push('credit'); }
+  if (d.sheet?.length) { out.sheet = db.cleanSheet(mergeDetails(cur.sheet, d.sheet)); changed.push('sheet'); }
+  if (!changed.length) return null;
+  out.missing = (cur.missing ?? []).filter((m) => !(m === 'customer' && (out.customer || out.candidates?.length || out.newCustomer?.name)) && !(m === 'items' && out.items?.length));
+  delete out.unused; delete out.doubts; delete out.checked;
+  return { draft: out, changed: [...new Set(changed)] };
+}
+
+// A greeting, a thank-you or a filler alone, in any of the languages: nothing in it for a model to read
+const NOISE_ONLY = /^(?:(?:hello|hi|hey|ok|okay|yes|no|yeah|haan|nahi|thank you|thanks|thankyou|sorry|hmm|umm|um|uh|bye|goodbye|please|namaste|namaskar|vanakkam|నమస్కారం|నమస్తే|ధన్యవాదాలు|सरे|సరే|सरी|ठीक है|नमस्ते|धन्यवाद|நன்றி|சரி|வணக்கம்|ಧನ್ಯವಾದ|ಸರಿ|ನಮಸ್ಕಾರ)[\s.,!]*)+$/iu;
 
 // A new order card carries what was first read from the sentence. Whatever the owner then changes (by
 // typing, by saying "make it Saturday", or with "Use this") is compared with it when the card is saved.
@@ -684,6 +780,8 @@ function requireOwner(req) {
 // Inside a transaction: the existing customer, or the new one created now.
 const customerIdFor = (d, customer) => (customer ? customer.id
   : db.createCustomer(String(d.newCustomer.name).trim().slice(0, 80), String(d.newCustomer.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15)));
+
+const savedOnce = new Map(); // a card's token -> what saving it answered
 
 function commit(body) {
   const d = body.draft && typeof body.draft === 'object' ? body.draft : {};
@@ -1099,7 +1197,13 @@ const routes = {
   'POST /api/commit': async (req) => {
     const body = await json(req);
     if (OWNER_ONLY.has(body.draft?.intent)) requireOwner(req);
-    return { reply: commit(body), ...state() };
+    // The same card sent twice (a double tap, a retry after the line dropped) is saved once: the page
+    // gives each card a token, and a token already saved gets the first save's answer back.
+    const token = typeof body.draft?.nonce === 'string' && body.draft.nonce.length <= 64 ? `${db.currentShop()?.id ?? 0}:${body.draft.nonce}` : null;
+    if (token && savedOnce.has(token)) return { reply: savedOnce.get(token), ...state() };
+    const reply = commit(body);
+    if (token) { savedOnce.set(token, reply); if (savedOnce.size > 500) savedOnce.delete(savedOnce.keys().next().value); }
+    return { reply, ...state() };
   },
   // The assistant: one turn of the conversation. What it prepares is saved only after a yes,
   // through the same commit as every other save, with the owner PIN where a save needs it.

@@ -172,13 +172,17 @@ function findItems(tokens, services, used, opts = {}) {
   return mergeItems(found);
 }
 
+// The same thing named again without a count ("one computer embroidery, 2 blouses. Computer embroidery
+// design 1500") is the same thing talked about again, not another one; every mention's end is kept, so a
+// price said after any of them is found.
 function mergeItems(found) {
   const items = new Map();
   for (const { s, hit, qty } of found) {
     const prev = items.get(s.id);
+    const end = hit.i + hit.n - 1;
     items.set(s.id, {
-      serviceId: s.id, key: s.key, kind: s.kind, price: s.price, qty: (prev?.qty ?? 0) + (qty ?? 1),
-      at: prev?.at ?? hit.i, end: hit.i + hit.n - 1, said: Boolean(prev?.said || qty),
+      serviceId: s.id, key: s.key, kind: s.kind, price: s.price, qty: prev ? prev.qty + (qty ?? 0) : qty ?? 1,
+      at: prev?.at ?? hit.i, end, ends: [...(prev?.ends ?? []), end], said: Boolean(prev?.said || qty),
     });
   }
   return [...items.values()].sort((a, b) => a.at - b.at);
@@ -509,6 +513,14 @@ export function parse(raw, context) {
   const isQuestion = !asksForOrder
     && (/\?/.test(String(raw)) || has('question') || has('whoWord') || startsQuestion || asksOwed || asksCollection || asksMore);
 
+  // "send Lakshmi's bill on WhatsApp", "order 5 ka bill bhejo", "లక్ష్మికి బిల్లు పంపు": the customer gets the bill and
+  // the tracking link. Items or money with it make it an order or a payment, never a send.
+  if (has('sendWord') && has('billWord') && !/\?/.test(String(raw)) && !itemStarts.size && !paidWord && !method && !has('advance')) {
+    const known = draft.customer || draft.orderId !== undefined;
+    return { intent: 'share', text: draft.text, missing: known || draft.candidates.length ? [] : ['customer'],
+      ...(draft.orderId !== undefined ? { orderId: draft.orderId } : {}), customer: draft.customer, candidates: draft.candidates };
+  }
+
   // moving around the app: "open order 5", "show late orders", "Lakshmi ka naap dikhao", "settings".
   // Only with a show/open/go word, a page name said on its own, or a customer's measurements asked for.
   // Money, items or loose numbers with it mean it is an instruction, not a move.
@@ -646,16 +658,19 @@ export function parse(raw, context) {
     // another item, a number, or a money word ("advance", "paid")
     const moneyWordAt = new Set([...hits('advance'), ...hits('paid')].flatMap((h) => [...Array(h.n).keys()].map((k) => h.i + k)));
     for (const it of items) {
-      if (it.qty !== 1 || it.end === undefined) continue;
-      let j = it.end + 1;
-      for (let skipped = 0; j < tokens.length && !isNum(tokens[j]) && skipped < 3; j++, skipped++) {
-        if (itemStarts.has(j) || moneyWordAt.has(j) || isPhone(tokens[j])) { j = tokens.length; break; }
+      if (it.qty !== 1) continue;
+      for (const end of it.ends ?? []) {
+        let j = end + 1;
+        for (let skipped = 0; j < tokens.length && !isNum(tokens[j]) && skipped < 3; j++, skipped++) {
+          if (itemStarts.has(j) || moneyWordAt.has(j) || isPhone(tokens[j])) { j = tokens.length; break; }
+        }
+        const v = Number(tokens[j]);
+        if (used.has(j) || !isNum(tokens[j]) || !Number.isInteger(v) || v < 20 || v > 500000 || itemStarts.has(j + 1)) continue;
+        it.price = v;
+        it.priced = true; // a price said with it makes it an order, not just a name and a garment
+        used.add(j);
+        break;
       }
-      const v = Number(tokens[j]);
-      if (used.has(j) || !isNum(tokens[j]) || !Number.isInteger(v) || v < 20 || v > 500000 || itemStarts.has(j + 1)) continue;
-      it.price = v;
-      it.priced = true; // a price said with it makes it an order, not just a name and a garment
-      used.add(j);
     }
   }
   // "2 చీరలు ఇచ్చారు" (gave 2 sarees): a number right before a cloth word counts cloth handed in, never money.
@@ -702,7 +717,7 @@ export function parse(raw, context) {
   // on the price list was heard: the card opens with the items to fill in, never as a payment.
   if ((items.length && !payForItem) || repeat || (newOrder && !payForItem)) {
     draft.intent = 'new_order';
-    draft.items = items.map(({ at, end, said, priced, ...rest }) => rest);
+    draft.items = items.map(({ at, end, ends, said, priced, ...rest }) => rest);
     if (!items.length && !repeat) draft.missing.push('items');
     // "this week", "ఈ వారంలో", "इस हफ्ते तक", with no day said: ready by the end of the week (Saturday;
     // asked on a Saturday it is that day). The card shows the date, so it is easy to change.
@@ -777,6 +792,15 @@ export function parse(raw, context) {
     return draft;
   }
 
+  // "Lakshmi paid", with no sum said: a payment card that asks how much
+  if (paidWord && known && amount === null && advance === null && !items.length && !dueDate && !statusHit) {
+    draft.intent = 'payment';
+    draft.amount = null;
+    draft.method = method ?? 'cash';
+    draft.missing.push('amount');
+    return draft;
+  }
+
   // a day and nothing else to do with it is a question: "రేపు ఏ ఆర్డర్లు ఇవ్వాలి" (which orders tomorrow)
   if (dueDate) {
     draft.intent = 'question';
@@ -821,12 +845,33 @@ export function amend(text, draft, context) {
   return amendCard(text, draft, ctx);
 }
 
+// "name is Lakshmi Prasad", "peru Sunita", "customer is Ravi": the name on an order card, said again
+const NAME_SAID = seqs(['name is', 'the name is', 'customer name is', 'customer name', 'customer is', 'the customer is', 'name', 'customer',
+  'naam hai', 'naam', 'नाम है', 'नाम', 'peru', 'పేరు', 'per', 'பெயர்', 'hesaru', 'ಹೆಸರು']);
+function nameSaid(tokens, draft, ctx) {
+  if (draft?.intent !== 'new_order') return null;
+  const n = seqAt(tokens, 0, NAME_SAID);
+  if (!n) return null;
+  const rest = tokens.slice(n).filter((t) => !FILLERS.has(t) && !NOT_A_NAME.has(t));
+  if (!rest.length || rest.length > 4 || rest.some((t) => isNum(t) || isPhone(t))) return null;
+  const d = structuredClone(draft);
+  const phone = d.newCustomer?.phone ?? '';
+  const whole = canon(rest.join(''));
+  const saved = ctx.customers.find((c) => canon(c.name) === whole) ?? (rest.length === 1 ? (() => { const w = matchCustomer(rest, ctx.customers, new Set()); return w.customer && w.best >= SURE ? w.customer : null; })() : null);
+  if (saved) { d.customer = { id: saved.id, name: saved.name, phone: saved.phone }; d.candidates = []; delete d.newCustomer; }
+  else { d.customer = null; d.candidates = []; d.newCustomer = { name: rest.map(asName).join(' '), phone }; }
+  delete d.heardName;
+  return { draft: d, changed: ['customer'] };
+}
+
 function amendCard(text, draft, ctx) {
   const { customers, services, today } = ctx;
   if (!draft || !['new_order', 'payment', 'measurement', 'status'].includes(draft.intent)) return null;
   if (/\?/.test(String(text ?? ''))) return null;
   const { tokens: all, tailorName } = read(text, ctx);
   if (!all.length && !tailorName) return null;
+  const renamed = nameSaid(all, draft, ctx);
+  if (renamed) return renamed;
 
   // Price and trial date are read on the whole sentence, before "make it" and "kar do" go as fillers.
   const skip = new Set();
@@ -964,7 +1009,8 @@ function amendCard(text, draft, ctx) {
       else if (advance === null && !addWord && ((d.advance != null && !d.sale) || paidWord || number >= MIN_AMOUNT)) set('advance', number);
       else return null;
     }
-    if (kept.length === 0 && (d.items ?? []).length) return null; // nothing would be left to order
+    // "remove blouse" with nothing else on the card: the card stays, empty, and asks for the item
+    if (kept.length === 0 && (d.items ?? []).length && !(d.missing ?? []).includes('items')) d.missing = [...(d.missing ?? []), 'items'];
     set('items', kept);
     if (phoneAt >= 0) {
       if (!d.newCustomer) return null; // an existing customer's phone is not changed from here

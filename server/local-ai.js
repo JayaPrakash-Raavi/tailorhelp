@@ -1,10 +1,11 @@
 // Optional helpers. All are off unless set, and the app works fully without them:
 // the browser does speech, the rule parser does the rest.
 //   WHISPER_URL     a local Whisper speech service (see docker-compose.yml, profile local-speech)
-//   GEMINI_API_KEY  Google Gemini (cloud), for sentences the rules could not read or were unsure of
-//   OLLAMA_URL      a local Ollama, used for the same when no Gemini key is set (nothing leaves the machine)
-// The model only ever rewrites a sentence or picks a question; the rules still match customers,
-// prices and dates against the shop's own data.
+//   GEMINI_API_KEY  Google Gemini (cloud): reads order sentences into the card, rewrites ones the rules could not read, picks questions
+//   SARVAM_API_KEY  Sarvam's chat model does the same when Gemini is not set or has run out for the day
+//   OLLAMA_URL      a local Ollama, used for the same when no cloud key answers (nothing leaves the machine)
+// Everything a model says is checked by the rules against the shop's own data: items only from the price
+// list, a real phone number, a real date, whole rupees, and a customer matched the way the rules match one.
 
 import { take } from './usage.js';
 
@@ -16,54 +17,108 @@ const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_MODEL = process.env.GEMINI_COUNTER_MODEL || process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
 const GEMINI_URL = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
 const COUNTER_AI = process.env.COUNTER_AI !== 'off';
+// Sarvam's chat model (the one the voice bill and the Assistant use) reads for the counter too, after Gemini.
+const SARVAM_KEY = (process.env.SARVAM_API_KEY || '').trim();
+const SARVAM_URL = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/$/, '');
+const SARVAM_CHAT = process.env.SARVAM_CHAT_MODEL || 'sarvam-105b-conversations';
+// The model asked for, then ones that still answer when it is retired (404) or its quota is spent (429).
+const GEMINI_MODELS = [...new Set([GEMINI_MODEL, 'gemini-3.1-flash-lite', 'gemini-3.5-flash'])]; // (3.5-flash-lite refuses this request shape: not a fallback)
+// Every way the counter can be read, in the order they are tried: the Gemini models, then Sarvam's chat
+// model, then a local Ollama. One that is retired, out of quota, down or not answering (404, 429, 5xx,
+// no reply in time) is rested for a while and the next one answers, so every sentence does not pay for a
+// dead call first, and a spent quota on the day never turns the AI off while another key still works.
+const RESTING = [404, 429, 500, 502, 503, 504];
+// Retired or out of quota for the day: rested long. Down, unreachable or slow: rested briefly, it may be back.
+const restFor = (status) => ([404, 429].includes(status) ? 10 : 2) * 60 * 1000;
+const resting = new Map(); // route name -> when it may be tried again
+// COUNTER_AI_ORDER puts them in another order ("sarvam,gemini": Sarvam first, Gemini when it is resting).
+const BY_KIND = {
+  gemini: GEMINI_KEY ? GEMINI_MODELS.map((model) => ({ kind: 'gemini', model, paid: true })) : [],
+  sarvam: SARVAM_KEY ? [{ kind: 'sarvam', model: SARVAM_CHAT, paid: true }] : [],
+  ollama: OLLAMA_URL ? [{ kind: 'ollama', model: OLLAMA_MODEL, paid: false }] : [],
+};
+const ORDER = [...new Set([...(process.env.COUNTER_AI_ORDER || '').split(',').map((k) => k.trim()).filter((k) => BY_KIND[k]), 'gemini', 'sarvam', 'ollama'])];
+const ROUTES = !COUNTER_AI ? [] : ORDER.flatMap((k) => BY_KIND[k]);
+const nameOf = (r) => `${r.kind}:${r.model}`;
+const awake = (r) => (resting.get(nameOf(r)) ?? 0) <= Date.now();
 
 export const localSpeechSet = () => Boolean(WHISPER_URL);
-// Which model the counter asks: Gemini when its key is set, else a local Ollama, else none.
-export const aiProvider = () => (!COUNTER_AI ? null : GEMINI_KEY ? { kind: 'gemini', model: GEMINI_MODEL }
-  : OLLAMA_URL ? { kind: 'ollama', model: OLLAMA_MODEL } : null);
-export const localAiSet = () => Boolean(aiProvider());
+// The route that gave the last answer: the card says who read it, and how far that reader is trusted
+let lastRoute = null;
+export const lastAnswered = () => (lastRoute ? { kind: lastRoute.kind, model: lastRoute.model } : null);
+// Gemini's reading is good enough to show on the card over the rules' own; Sarvam's chat model and a small local
+// model fill what the rules left empty and are shown beside the rules' reading where they differ.
+export const trusted = (route) => route?.kind === 'gemini';
+// Which model the counter asks now: the first one that is not resting. None when no key or URL is set.
+export const aiProvider = () => { const r = ROUTES.find(awake) ?? ROUTES[0]; return r ? { kind: r.kind, model: r.model } : null; };
+export const localAiSet = () => ROUTES.length > 0;
+
+// The JSON in a reply: a model that was asked for JSON alone may still wrap it in a code fence or a word
+const jsonOf = (text) => { const s = String(text ?? '').trim(); const a = s.indexOf('{'); const b = s.lastIndexOf('}'); return a >= 0 && b > a ? s.slice(a, b + 1) : s; };
+
+// One route asked once: { text } on an answer, { status } when the route should rest, null when the request itself was wrong.
+async function ask(route, prompt, { json, maxTokens, timeout }) {
+  const signal = AbortSignal.timeout(timeout);
+  if (route.kind === 'gemini') {
+    const res = await fetch(`${GEMINI_URL}/v1beta/models/${encodeURIComponent(route.model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, // in a header, never in the URL
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: maxTokens, thinkingConfig: { thinkingBudget: 0 }, ...(json ? { responseMimeType: 'application/json' } : {}) },
+      }),
+      signal,
+    });
+    if (!res.ok) return { status: res.status };
+    const body = await res.json();
+    return { text: (body?.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? '').join('').trim() };
+  }
+  if (route.kind === 'sarvam') {
+    const res = await fetch(`${SARVAM_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'api-subscription-key': SARVAM_KEY },
+      body: JSON.stringify({ model: route.model, messages: [{ role: 'user', content: prompt }], temperature: 0, max_tokens: maxTokens }),
+      signal,
+    });
+    if (!res.ok) return { status: res.status };
+    const body = await res.json();
+    return { text: String(body?.choices?.[0]?.message?.content ?? '').trim() };
+  }
+  const res = await fetch(`${OLLAMA_URL}/api/generate`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: route.model, prompt, stream: false, ...(json ? { format: 'json' } : {}), options: { temperature: 0, num_predict: maxTokens } }),
+    signal,
+  });
+  if (!res.ok) return { status: res.status };
+  return { text: String((await res.json()).response ?? '').trim() };
+}
 
 // One prompt in, the model's text out, or null on any failure: a missing, slow or failing model
 // never breaks the counter. Thinking is off and replies are short, so a call costs a fraction of a paisa.
 async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 } = {}) {
-  const ai = aiProvider();
-  if (!ai) return null;
-  if (ai.kind === 'gemini' && !take()) return null; // the day's limit for paid services: the rules read it alone
-  try {
-    if (ai.kind === 'gemini') {
-      const res = await fetch(`${GEMINI_URL}/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, // in a header, never in the URL
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0, maxOutputTokens: maxTokens, thinkingConfig: { thinkingBudget: 0 },
-            ...(json ? { responseMimeType: 'application/json' } : {}),
-          },
-        }),
-        signal: AbortSignal.timeout(timeout),
-      });
-      if (!res.ok) return null;
-      const body = await res.json();
-      return (body?.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? '').join('').trim();
+  const routes = ROUTES.filter(awake);
+  if (!routes.length) return null;
+  if (routes.some((r) => r.paid) && !take()) return null; // the day's limit for paid services: the rules read it alone
+  for (const route of routes) {
+    let got;
+    try {
+      got = await ask(route, prompt, { json, maxTokens, timeout });
+    } catch (e) {
+      got = { status: e?.name === 'TimeoutError' ? 'no reply in time' : 'unreachable' };
     }
-    const res = await fetch(`${OLLAMA_URL}/api/generate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, ...(json ? { format: 'json' } : {}), options: { temperature: 0, num_predict: maxTokens } }),
-      signal: AbortSignal.timeout(timeout),
-    });
-    if (!res.ok) return null;
-    return String((await res.json()).response ?? '').trim();
-  } catch {
-    return null;
+    if (got?.text !== undefined) { lastRoute = route; return json ? jsonOf(got.text) : got.text; }
+    if (!got || (typeof got.status === 'number' && !RESTING.includes(got.status))) return null; // a bad request is ours, not the model's
+    resting.set(nameOf(route), Date.now() + restFor(got.status));
+    console.warn(`counter AI: ${nameOf(route)} answered ${got.status}; resting it for ${restFor(got.status) / 60000} minutes${routes.indexOf(route) < routes.length - 1 ? ', trying the next' : ''}`);
   }
+  return null;
 }
 
 // A long sentence read straight into the order card's fields (see second-read.js, which writes the
 // prompt and checks every field of the reply). The JSON text, or null when there is no model or it fails.
 export async function readCard(prompt) {
-  return generate(prompt, { json: true, maxTokens: 400, timeout: 12000 });
+  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000 }); // a slow model is not waited for: the next one, or the rules, read it
 }
 
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn', bn: 'bn', mr: 'mr', gu: 'gu', ml: 'ml', pa: 'pa' }; // Whisper has no Odia
@@ -108,7 +163,7 @@ If the sentence is not about the shop's orders, money or customers, reply NONE.
 Reply with the command only.
 
 Sentence: ${text}`;
-  const reply = await generate(prompt, { maxTokens: 80, timeout: 15000 });
+  const reply = await generate(prompt, { maxTokens: 80, timeout: 8000 });
   const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '')
     // Slots the model left empty ("phone", "advance" with no number) are dropped, so they cannot take another number
     .replace(/\bphone\b(?!\s*\+?\d{7,})/gi, '').replace(/\badvance\b(?!\s*\d)/gi, '')

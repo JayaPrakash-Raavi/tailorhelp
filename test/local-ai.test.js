@@ -40,9 +40,9 @@ before(async () => {
 after(() => ollama.close());
 
 async function load(env) {
-  Object.assign(process.env, { OLLAMA_URL: base, OLLAMA_MODEL: '', ...env });
+  Object.assign(process.env, { OLLAMA_URL: base, OLLAMA_MODEL: '', GEMINI_API_KEY: '', SARVAM_API_KEY: '', ...env });
   const mod = await import(`../server/local-ai.js?${Math.random()}`);
-  for (const k of ['OLLAMA_URL', 'OLLAMA_MODEL']) delete process.env[k];
+  for (const k of ['OLLAMA_URL', 'OLLAMA_MODEL', 'GEMINI_API_KEY', 'SARVAM_API_KEY']) delete process.env[k];
   return mod;
 }
 
@@ -272,4 +272,84 @@ test('with GEMINI_API_KEY the counter asks Gemini (key in a header), and falls b
   } finally {
     gemini.close();
   }
+});
+
+// Gemini out of quota for the day: Sarvam's chat model reads for the counter, and Gemini is rested, not asked again at once.
+test('when every Gemini model is out of quota the counter is read by Sarvam, and a bad request is never retried', async () => {
+  const geminiCalls = [];
+  const sarvamCalls = [];
+  let geminiCode = 429;
+  let sarvamCode = 200;
+  const gemini = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      geminiCalls.push(req.url);
+      res.writeHead(geminiCode, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(geminiCode === 200 ? { candidates: [{ content: { parts: [{ text: '{"kind":"order","name":"Gemini"}' }] } }] } : { error: { message: 'quota' } }));
+    });
+  });
+  const sarvam = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      sarvamCalls.push({ url: req.url, key: req.headers['api-subscription-key'], body: JSON.parse(raw) });
+      res.writeHead(sarvamCode, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: 'Here it is:\n```json\n{"kind":"order","name":"Sarvam"}\n```' } }] }));
+    });
+  });
+  await Promise.all([new Promise((r) => gemini.listen(0, r)), new Promise((r) => sarvam.listen(0, r))]);
+  try {
+    const ai = await load({ OLLAMA_URL: '', GEMINI_API_KEY: 'g-key', GEMINI_URL: `http://127.0.0.1:${gemini.address().port}`, GEMINI_COUNTER_MODEL: 'g-one',
+      SARVAM_API_KEY: 's-key', SARVAM_URL: `http://127.0.0.1:${sarvam.address().port}`, SARVAM_CHAT_MODEL: 's-chat' });
+    for (const k of ['GEMINI_URL', 'GEMINI_COUNTER_MODEL', 'SARVAM_URL', 'SARVAM_CHAT_MODEL']) delete process.env[k];
+    assert.deepEqual(ai.aiProvider(), { kind: 'gemini', model: 'g-one' });
+    assert.equal(await ai.readCard('read this'), '{"kind":"order","name":"Sarvam"}'); // the words and the fence around the JSON are dropped
+    assert.equal(geminiCalls.length, 3, 'the model asked for, then the two that usually still answer');
+    assert.match(geminiCalls[0], /g-one:generateContent/);
+    assert.equal(sarvamCalls.length, 1);
+    assert.deepEqual([sarvamCalls[0].url, sarvamCalls[0].key, sarvamCalls[0].body.model, sarvamCalls[0].body.temperature], ['/v1/chat/completions', 's-key', 's-chat', 0]);
+    assert.equal(sarvamCalls[0].body.messages[0].content, 'read this');
+    assert.deepEqual(ai.aiProvider(), { kind: 'sarvam', model: 's-chat' }, 'the card says who read it');
+    assert.deepEqual(ai.lastAnswered(), { kind: 'sarvam', model: 's-chat' });
+    assert.equal(ai.trusted(ai.lastAnswered()), false, "Sarvam's reading fills gaps; Gemini's is shown over the rules' own");
+    assert.equal(ai.trusted({ kind: 'gemini', model: 'g-one' }), true);
+    // The next sentence goes straight to Sarvam: a spent quota is not paid for again on every sentence
+    geminiCode = 200;
+    assert.equal(await ai.readCard('again'), '{"kind":"order","name":"Sarvam"}');
+    assert.equal(geminiCalls.length, 3);
+    assert.equal(sarvamCalls.length, 2);
+    // Sarvam down too: nothing answers, nothing breaks, and the rules read alone
+    sarvamCode = 503;
+    assert.equal(await ai.readCard('once more'), null);
+    assert.equal(ai.localAiSet(), true, 'the keys are set: it is tried again later');
+    assert.equal(await ai.readCard('and again'), null, 'resting: not even asked');
+    assert.equal(sarvamCalls.length, 3);
+  } finally {
+    gemini.close();
+    sarvam.close();
+  }
+  // A bad request (400) is this app's own mistake, not the model's: no other model is tried for it
+  const bad = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(400, { 'content-type': 'application/json' }); res.end('{}'); }); });
+  await new Promise((r) => bad.listen(0, r));
+  try {
+    const ai = await load({ OLLAMA_URL: base, GEMINI_API_KEY: 'g-key', GEMINI_URL: `http://127.0.0.1:${bad.address().port}`, GEMINI_COUNTER_MODEL: 'g-two' });
+    for (const k of ['GEMINI_URL', 'GEMINI_COUNTER_MODEL']) delete process.env[k];
+    const n = asked.length;
+    assert.equal(await ai.readCard('x'), null);
+    assert.equal(asked.length, n, 'Ollama was not asked');
+    assert.deepEqual(ai.aiProvider(), { kind: 'gemini', model: 'g-two' });
+  } finally {
+    bad.close();
+  }
+});
+
+test('COUNTER_AI_ORDER puts Sarvam before Gemini, with Gemini still there behind it', async () => {
+  const ai = await load({ OLLAMA_URL: '', GEMINI_API_KEY: 'g-key', SARVAM_API_KEY: 's-key', COUNTER_AI_ORDER: 'sarvam, gemini' });
+  delete process.env.COUNTER_AI_ORDER;
+  assert.equal(ai.aiProvider().kind, 'sarvam');
+  const plain = await load({ OLLAMA_URL: '', GEMINI_API_KEY: 'g-key', SARVAM_API_KEY: 's-key' });
+  assert.equal(plain.aiProvider().kind, 'gemini');
+  const typo = await load({ OLLAMA_URL: '', GEMINI_API_KEY: 'g-key', SARVAM_API_KEY: 's-key', COUNTER_AI_ORDER: 'nonsense' });
+  delete process.env.COUNTER_AI_ORDER;
+  assert.equal(typo.aiProvider().kind, 'gemini');
 });

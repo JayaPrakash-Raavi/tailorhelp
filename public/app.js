@@ -499,7 +499,7 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
 // Where the mic's words go: the Ask thread, or the Counter's card.
-const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true, mic: true }));
+const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true, mic: true, card: S.listenFor === 'card' }));
 
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
@@ -1222,7 +1222,8 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
         onHeard?.();
         try {
           const blob = new Blob(mine, { type: r.mimeType || 'audio/webm' });
-          const res = await reach('/api/transcribe?lang=auto&engine=sarvam', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+          // The language chosen at the top is the language heard, as on the Counter; "Any language" lets Sarvam pick
+          const res = await reach(`/api/transcribe?lang=${S.anyLang ? 'auto' : S.lang}&engine=sarvam`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
           resolve(res.ok ? String((await res.json().catch(() => ({}))).text ?? '').trim() : '');
         } catch { resolve(''); }
       };
@@ -1903,6 +1904,7 @@ function blankOrder() {
     items: [{ serviceId: first.id, qty: 1 }],
   };
   if (sale) { d.sale = true; d.advance = draftTotal(d); }
+  d.nonce = newNonce();
   S.draft = d;
   showTab('counter');
   renderDraft();
@@ -1919,7 +1921,37 @@ function storyHtml(d) {
   return `<div class="story">
     <p class="heard story-line"><span class="story-tag">${icon('mic')}${esc(t('heard'))}</span><q>${esc(d.text)}</q></p>
     ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${byAi ? '✨ ' : icon('check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
+    ${howHtml(d)}
   </div>`;
+}
+
+// "How I understood this": each step the sentence went through on the server (server/index.js understand),
+// folded away under the story, so the owner (or a judge) can see why the card says what it says.
+const HOW_FIELD = { customer: 'customer', name: 'name', phone: 'phone', items: 'items', dueDate: 'readyOn', advance: 'advance', discount: 'discount',
+  finalPrice: 'discount', trialDate: 'trialDate', tailorId: 'tailor', tailorName: 'tailor', method: 'method', amount: 'amount', status: 'status',
+  sheet: 'measured', values: 'measured', garment: 'garment', price: 'amount', itemName: 'itemName' };
+const howFields = (list) => [...new Set((list ?? []).map((f) => HOW_FIELD[f]).filter(Boolean))].map((k) => t(k)).join(', ');
+function howHtml(d) {
+  const h = d.how;
+  if (!h) return '';
+  const engine = h.engine === 'typed' ? t('howTyped') : $(`#speech-mode option[value="${h.engine}"]`)?.textContent || h.engine;
+  const lang = LANGS[h.lang]?.label;
+  const steps = [
+    engine && t('howHeard', { engine: [engine, lang].filter(Boolean).join(' · ') }),
+    h.details && t('howDetails', { n: h.details }),
+    h.rules && !(h.model?.answered && h.model.first) && t('howRules'),
+    h.dictation && t('howDictation', { n: h.dictation }),
+    h.model?.answered && t(h.model.first ? 'howModelFirst' : 'howModel', { by: [h.model.by ?? 'AI', h.model.model].filter(Boolean).join(' · ') }),
+    h.model && !h.model.replied && t('howModelOff', { by: [h.model.by ?? 'AI', h.model.model].filter(Boolean).join(' · ') }),
+    h.model?.filled?.length && t('howModelFilled', { fields: howFields(h.model.filled) }),
+    h.model?.doubts?.length && t('howModelDoubts', { fields: howFields(h.model.doubts) }),
+    h.rewrite?.kept && h.rewrite.as && t('howRewrite', { q: h.rewrite.as }),
+    h.amended?.length && howFields(h.amended) && t('howAmended', { fields: howFields(h.amended) }),
+    Number.isFinite(h.ms) && t('howTime', { s: (h.ms / 1000).toFixed(1) }),
+  ].filter(Boolean);
+  return `<details class="how"${S.howOpen ? ' open' : ''}><summary>${icon('help')}${esc(t('howTitle'))}</summary>
+    <ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    <p class="muted">${icon('check')}${esc(t('howSafe'))}</p></details>`;
 }
 
 function renderDraft() {
@@ -1948,7 +1980,7 @@ function renderDraft() {
       </div>
       <div class="draft-foot">
         ${canSave ? `<p class="draft-sum">${draftSummaryHtml(d)}</p>
-        <p class="hint"><button type="button" class="icon-btn${S.listening ? ' listening' : ''}" data-action="listen" aria-label="${esc(t('speakNow'))}">${icon('mic')}</button><span>${esc(t('sayToSave'))}</span></p>` : ''}
+        <p class="hint"><button type="button" class="btn card-mic${S.listening && S.listenFor === 'card' ? ' listening' : ''}" data-action="listen">${icon('mic')}${esc(t('updateByVoice'))}</button><span>${esc(t('sayToSave'))}</span></p>` : ''}
         <div class="actions">
           ${canSave ? `<button type="button" class="btn" data-action="read-card">${icon('speaker')}${esc(t('readToMe'))}</button>` : ''}
           <button type="button" class="btn" data-action="close">${esc(canSave ? t('cancel') : t('close'))}</button>
@@ -2182,8 +2214,49 @@ function showDraft() {
   if (r.top < 70 || r.top > (phone ? 90 : window.innerHeight * 0.5)) $('#draft').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+// The big mic tapped while a card is still open. Taking the next order over an unsaved card loses it, so
+// the tap asks: change this card by voice (with its own mic, which lights up), save it and then take the
+// next order, or just go back to the card.
+function micChoice() {
+  $('#mic-choice')?.remove();
+  const el = document.createElement('div');
+  el.id = 'mic-choice';
+  el.className = 'confirm mic-choice';
+  el.setAttribute('role', 'alertdialog');
+  el.setAttribute('aria-labelledby', 'mic-choice-title');
+  el.innerHTML = `<p id="mic-choice-title"><strong>${esc(t('micChoiceTitle'))}</strong> ${esc(t('micChoiceBody'))}</p>
+    <div class="confirm-actions">
+      <button type="button" class="btn primary small" data-choice="update">${icon('mic')}${esc(t('micChoiceUpdate'))}</button>
+      <button type="button" class="btn small" data-choice="save-new">${icon('check')}${esc(t('micChoiceSaveNew'))}</button>
+      <button type="button" class="btn small" data-choice="back">${esc(t('micChoiceBack'))}</button>
+    </div>`;
+  $('#draft').before(el);
+  el.addEventListener('click', async (e) => {
+    const choice = e.target.closest('[data-choice]')?.dataset.choice;
+    if (!choice) return;
+    el.remove();
+    if (choice === 'update') { showDraft(); spotlightCardMic(); S.listenFor = 'card'; toggleMic(); return; }
+    if (choice === 'save-new') { await save({}); if (!openDraft()) { S.listenFor = 'counter'; toggleMic(); } return; }
+    showDraft();
+    spotlightCardMic();
+  });
+  showDraft();
+  spotlightCardMic();
+  announce(`${t('micChoiceTitle')} ${t('micChoiceBody')}`);
+  $('[data-choice="update"]', el).focus({ preventScroll: true });
+}
+// The card's own mic lights up for a few seconds, so the eye finds it
+function spotlightCardMic() {
+  const b = $('#draft .card-mic');
+  if (!b) return;
+  b.classList.add('spotlight');
+  b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  setTimeout(() => b.classList.remove('spotlight'), 5000);
+}
+
 function closeDraft() {
   const hadFocus = $('#draft').contains(document.activeElement);
+  $('#mic-choice')?.remove();
   hush();
   S.draft = null;
   renderDraft();
@@ -2413,8 +2486,12 @@ async function readItBack({ mic = false } = {}) {
 // spoken: the sentence came from the mic, so problems are said out loud too.
 // typed: it came from the typing box, so the cursor goes on to Save.
 // mic: it came from the real microphone, so after the card is read back the answer is listened for.
-async function understand(text, { spoken = false, typed = false, mic = false } = {}) {
+// Every card carries a token of its own: the server saves a card sent twice (a double tap, a retry) once.
+const newNonce = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+// `card`: said into the card's own mic, so the sentence changes the card that is open and never takes its place.
+async function understand(text, { spoken = false, typed = false, mic = false, card = false } = {}) {
   if (S.busy || S.saving) return; // the card is being replaced or saved: a "save" now would read the wrong card
+  $('#mic-choice')?.remove();
   const asked = voiceCommand(text);
   if (asked === 'readback') return readItBack({ mic });
   const command = S.draft && SAVABLE.includes(S.draft.intent) ? asked : null;
@@ -2434,7 +2511,7 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
   setBusy(true);
   let draft = null, changed = null, lang = null;
   try {
-    ({ draft, changed, lang } = await api('/api/parse', { text, lang: S.lang, today: todayISO(), ...(current ? { current } : {}) }));
+    ({ draft, changed, lang } = await api('/api/parse', { text, lang: S.lang, today: todayISO(), ...(current ? { current, ...(card ? { amend: true } : {}) } : {}) }));
   } catch (e) {
     const msg = problemText(e);
     toast(msg);
@@ -2445,6 +2522,7 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
     $('#mic-label').textContent = t('micIdle');
   }
   if (!draft) { renderDraft(); return; } // put back whatever was on the card before
+  if (draft.how) draft.how.engine = typed ? 'typed' : S.mode;
   $('#type-input').value = '';
   // The reply is in the language that was spoken: a Telugu sentence on an English screen turns the screen,
   // the sheet and the voice to Telugu. (A sentence in English letters says nothing, and changes nothing.)
@@ -2454,6 +2532,8 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
   settleDraft(draft);
   // Asked to go somewhere ("show late orders"): go there, say so, and leave the card as it was
   if (draft.intent === 'navigate') { S.draft = prev ?? null; renderDraft(); navigate(draft, spoken); return; }
+  // "Send Lakshmi's bill": the card stays as it was, and WhatsApp is one tap away
+  if (draft.intent === 'share') { S.draft = prev ?? null; renderDraft(); sendBill(draft, spoken); return; }
   // With an order open, a sentence not understood (noise, a half word) or a question never takes its
   // place: the card stays, and a question's answer goes to Shop Insights.
   if (prev && SAVABLE.includes(prev.intent) && ['unknown', 'question'].includes(draft.intent)) {
@@ -2470,7 +2550,7 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
   }
   if (changed?.length && prev) {
     // A correction: the same card with those fields changed, and only they are said back
-    S.draft = { ...draft, ...(prev.allowOwed ? { allowOwed: true } : {}) };
+    S.draft = { ...draft, nonce: prev.nonce ?? newNonce(), ...(prev.allowOwed ? { allowOwed: true } : {}) };
     renderDraft();
     flashChanged(changed);
     const said = readBack(S.draft, changed, prev);
@@ -2484,6 +2564,16 @@ async function understand(text, { spoken = false, typed = false, mic = false } =
     if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
     return;
   }
+  // The card's own mic never replaces the card: a sentence that was no change to it leaves it as it was
+  if (card && prev && SAVABLE.includes(prev.intent)) {
+    S.draft = prev;
+    renderDraft();
+    toast(t('cardKeptNotChange'), 6000);
+    if (spoken) speak('');
+    announce(t('cardKeptNotChange'));
+    return;
+  }
+  draft.nonce = newNonce();
   S.draft = draft;
   renderDraft();
   showDraft();
@@ -2507,6 +2597,7 @@ const setConsole = (state) => { $('#console').dataset.state = state; };
 function setListening(on) {
   $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
+  $('#draft .card-mic')?.classList.toggle('listening', on && S.listenFor === 'card');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
   $('#mic').setAttribute('aria-pressed', String(on));
@@ -2669,6 +2760,10 @@ const RECORDED = {
 };
 // Rotate rolling audio segments every 22s so Sarvam's 30s single-clip limit never cuts off long speeches.
 const SEGMENT_MS = 22000;
+// A short pause closes the segment so far (its words appear while the mic keeps listening); only a long
+// silence ends the turn. Thinking of the next item, or the phone number, is never cut off.
+const SEG_QUIET_MS = 1200;
+const END_QUIET_MS = 3500;
 
 async function listenRecorded(engine) {
   if (!engine.ready()) {
@@ -2701,6 +2796,41 @@ async function listenRecorded(engine) {
     if (S.listening && !manualStop) updateMicTimer(Math.floor((Date.now() - startedAt) / 1000));
   }, 1000);
 
+  // The mic follows the voice. The room's own level is tracked (floor), and a voice is what rises clearly
+  // above it, so a noisy hall does not count as speech. A short pause closes the segment so far, which is
+  // sent while the mic goes on listening: words said during that sending land in the next segment. A long
+  // silence ends the turn, so the room's noise after the sentence is never sent (Sarvam turns silence into
+  // invented words). A segment in which no voice was heard is not sent at all. A tap still stops it.
+  let meterOn = false;
+  let meter = null;
+  let audioCtx = null;
+  let curSeg = null; // the segment being recorded: whether a voice was heard in it
+  let rotate = () => {};
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    meterOn = true;
+    let spokeAt = 0, lastLoud = 0, floor = 8, loudRun = 0;
+    const t0 = performance.now();
+    meter = setInterval(() => {
+      if (manualStop || finalized) { clearInterval(meter); return; }
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      const now = performance.now();
+      const loud = peak > Math.max(12, floor * 1.8);
+      if (!loud) floor = Math.min(40, Math.max(6, floor * 0.95 + peak * 0.05));
+      loudRun = loud ? loudRun + 1 : 0;
+      if (loudRun >= 2) { if (!spokeAt) spokeAt = now; lastLoud = now; if (curSeg) curSeg.heard = true; } // two frames: a knock is not a voice
+      const quiet = spokeAt ? now - lastLoud : 0;
+      if (quiet > END_QUIET_MS || (!spokeAt && now - t0 > 8000)) S.rec?.stop();
+      else if (quiet > SEG_QUIET_MS && curSeg?.heard) rotate(); // once per pause: the new segment has heard nothing yet
+    }, 80);
+  } catch { /* no meter: every segment is sent, and the tap stops it */ }
+
   const uploadSegment = async (idx, blob) => {
     if (!blob || blob.size < 100) return;
     try {
@@ -2726,6 +2856,8 @@ async function listenRecorded(engine) {
     finalized = true;
     clearTimeout(segTimer);
     clearInterval(tickTimer);
+    clearInterval(meter);
+    audioCtx?.close().catch(() => {});
     stream.getTracks().forEach((tr) => tr.stop());
     setListening(false);
     setConsole('working');
@@ -2753,26 +2885,30 @@ async function listenRecorded(engine) {
     if (manualStop || finalized) return;
     const idx = segCounter++;
     const segChunks = [];
+    const seg = { heard: !meterOn }; // with no meter, every segment counts as heard
+    curSeg = seg;
     let resolveSeg;
     uploadPromises.push(new Promise((r) => { resolveSeg = r; }));
     const rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => { if (e.data.size) segChunks.push(e.data); };
     rec.onstop = () => {
       const blob = new Blob(segChunks, { type: rec.mimeType || 'audio/webm' });
-      uploadSegment(idx, blob).finally(resolveSeg);
+      if (seg.heard) uploadSegment(idx, blob).finally(resolveSeg); else resolveSeg();
       if (manualStop && activeSegRec === rec) {
         finishAll();
       }
     };
     activeSegRec = rec;
     rec.start();
-    segTimer = setTimeout(() => {
-      if (manualStop || finalized) return;
-      const prevRec = activeSegRec;
-      // Start next segment immediately on open stream before stopping previous, zero-gap handover
-      startSegment();
-      if (prevRec?.state === 'recording') prevRec.stop();
-    }, SEGMENT_MS);
+    clearTimeout(segTimer);
+    segTimer = setTimeout(rotate, SEGMENT_MS);
+  };
+  // Start the next segment on the open stream before stopping the previous: a zero-gap handover
+  rotate = () => {
+    if (manualStop || finalized) return;
+    const prevRec = activeSegRec;
+    startSegment();
+    if (prevRec?.state === 'recording') prevRec.stop();
   };
 
   S.rec = {
@@ -3142,6 +3278,13 @@ async function ask(text, { spoken = false } = {}) {
     saveAsk();
     navigate(draft, spoken);
     return;
+  } else if (draft.intent === 'share') {
+    reply.remove();
+    question.remove();
+    if ($('#ask-panel').open) $('#ask-panel').close();
+    saveAsk();
+    sendBill(draft, spoken);
+    return;
   } else if (draft.intent === 'unknown') {
     said = t('askTryChip');
     reply.innerHTML = `<p>${esc(said)}</p><div class="ask-chips">${askChipsHtml()}</div>`;
@@ -3209,6 +3352,23 @@ function navigate(d, spoken) {
   const text = `${said.join(', ')}.`;
   if (spoken) speak(text);
   announce(text);
+}
+
+// "Send Lakshmi's bill on WhatsApp": the order's receipt and tracking links, made ready to send. A browser
+// opens WhatsApp only from a tap, never from speech, so the owner is told and given the one tap that sends it.
+async function sendBill(d, spoken) {
+  const order = d.orderId ? orderById(d.orderId) : null;
+  const tell = (said, opts) => { toast(said, opts); if (spoken) speak(said); };
+  if (!order) { tell(t('shareNoOrder'), 8000); return; }
+  let r;
+  try { r = await api(`/api/share?orderId=${order.id}`); } catch { tell(t('err_share')); return; }
+  const text = shareText(order, r);
+  const params = { name: order.customer, id: order.id };
+  if (phone10(order.phone)) {
+    tell(t('shareReady', params), { ms: 20000, action: { label: t('openWhatsApp'), run: () => window.open(waLink(order.phone, text), '_blank') } });
+  } else {
+    tell(t('shareNoPhone', params), { ms: 20000, action: { label: t('copyLinks'), run: () => navigator.clipboard.writeText(text).then(() => toast(t('linkCopied')), () => toast(t('err_share'))) } });
+  }
 }
 
 // ---------------------------------------------------------------- an order's photos, history, and reading it out
@@ -3562,6 +3722,8 @@ function wire() {
       }
     } catch { toast(t('err_share')); }
   });
+  // "How I understood this" stays open or closed across the card's re-renders ('toggle' does not bubble)
+  document.addEventListener('toggle', (e) => { if (e.target.matches?.('details.how')) S.howOpen = e.target.open; }, true);
   // Send button in the orders table: opens WhatsApp to the customer with the receipt and
   // tracking links ready to send; with no phone number, the links are copied instead.
   document.addEventListener('click', async (e) => {
@@ -3692,6 +3854,8 @@ function wire() {
   });
   $('#mic').addEventListener('click', () => {
     if (CT.on) return counterFinish();
+    // A card still open is never lost by a tap on the big mic: the owner chooses what the tap meant
+    if (openDraft() && !S.listening && !flowMode()) return micChoice();
     S.listenFor = 'counter';
     if (flowMode()) { flowFocus($('#type-input')); return; }
     if (counterCanTalk() && !S.listening) counterLoop(); else toggleMic();
@@ -3943,7 +4107,7 @@ function wire() {
     const btn = e.target.closest('[data-action]');
     const action = btn?.dataset.action;
     if (!action) return;
-    if (action === 'listen') { S.listenFor = 'counter'; toggleMic(); return; }
+    if (action === 'listen') { S.listenFor = 'card'; toggleMic(); return; } // the card's own mic: what is said changes this card
     if (action === 'ask-home') { const d = S.draft; closeDraft(); carryToAsk(d); return; }
     // Said in another language than the one set: switch to it and listen again straight away
     if (action === 'retry-lang') { setLang(btn.dataset.lang); toggleMic(); return; }

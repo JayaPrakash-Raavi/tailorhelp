@@ -115,6 +115,12 @@ export const KEYWORDS = {
   lateWord: ['late', 'overdue', 'delayed', 'deri', 'der', 'derr', 'देरी', 'देर', 'लेट', 'ఆలస్య', 'లేట', 'aalasyam', 'லேட்', 'தாமத'],
   progressWord: ['in progress', 'progress', 'chal rahe', 'pending work', 'चल रहे', 'జరుగుతున్న', 'நடக்கிற'],
 
+  // Sending a customer the bill and the tracking link: "send Lakshmi's bill on WhatsApp", "Lakshmi ko bill bhejo"
+  sendWord: ['send', 'share', 'forward', 'bhejo', 'bhej do', 'bhejdo', 'bhejiye', 'bhej', 'भेजो', 'भेज दो', 'भेजिए', 'भेजें', 'भेज',
+    'pampu', 'pampinchu', 'pampandi', 'పంప', 'anuppu', 'anupu', 'anuppunga', 'அனுப்ப'],
+  billWord: ['bill', 'receipt', 'invoice', 'whatsapp', 'link', 'tracking', 'rasid', 'raseed', 'बिल', 'रसीद', 'व्हाट्सएप', 'व्हाट्सऐप', 'लिंक',
+    'billu', 'బిల్', 'రసీదు', 'వాట్సాప', 'వాట్సప', 'లింక', 'பில', 'ரசீது', 'வாட்ஸ்அப', 'வாட்ஸப', 'லிங்க'],
+
   // The Ask panel's questions
   periodWeek: ['this week', 'week', 'is hafte', 'iss hafte', 'is hafta', 'hafte', 'इस हफ्ते', 'इस हफ़्ते', 'हफ्ते', 'हफ़्ते',
     'ee vaaram', 'ee varam', 'ఈ వారం', 'ఈ వారంలో', 'ఆ వారం', 'ఆ వారంలో', 'వారంలో', 'ee vaaram lo', 'is hafte tak', 'इस हफ्ते तक', 'इस हफ़्ते तक',
@@ -193,6 +199,7 @@ export const NAME_FILLERS = ['umm', 'um', 'uh', 'hmm', 'ok', 'okay', 'so', 'plea
 // "no, make it one kilo", "change the price") are never taken for a new customer's name. Kept apart from
 // the fillers above, which also decide where a sentence starts (a question starts on "is" or "how").
 export const NOT_NAMES = ['of', 'and', 'or', 'no', 'not', 'more', 'also', 'too', 'with', 'to', 'in', 'on', 'at', 'is', 'are', 'was', 'it', 'its', 'this', 'that', 'these', 'those',
+  'remove', 'removed', 'return', 'returned', 'returns', 'delete', 'deleted', 'drop', 'without', 'minus', 'less', 'hatao', 'hata',
   'change', 'give', 'gave', 'want', 'wants', 'wanted', 'need', 'needs', 'get', 'got', 'some', 'any', 'each', 'plus', 'then', 'now', 'just', 'only', 'extra',
   'here', 'there', 'my', 'your', 'his', 'her', 'their', 'our', 'we', 'he', 'she', 'they', 'them', 'him', 'yes', 'yeah', 'hello', 'hi', 'hey',
   'how', 'what', 'which', 'when', 'where', 'who', 'why', 'much', 'many', 'both', 'all', 'from', 'by', 'as', 'if', 'but', 'do', 'does', 'did', 'have', 'has', 'had',
@@ -406,6 +413,8 @@ const KANNADA = {
   settingsPage: ['ಸೆಟ್ಟಿಂಗ'],
   lateWord: ['ಲೇಟ', 'ತಡವಾ', 'tadavagi'],
   progressWord: ['ನಡೆಯುತ್ತಿರುವ'],
+  sendWord: ['ಕಳುಹಿಸ', 'ಕಳಿಸ', 'kalisu', 'kalsu', 'kaluhisu'],
+  billWord: ['ಬಿಲ', 'ರಸೀದಿ', 'ವಾಟ್ಸಾಪ', 'ಲಿಂಕ'],
   periodWeek: ['ಈ ವಾರ', 'ee vaara', 'ee vara'],
   periodMonth: ['ಈ ತಿಂಗಳ', 'ee tingalu', 'ee thingalu', 'ee tingala'],
   periodYesterday: ['ನಿನ್ನೆ', 'ninne'],

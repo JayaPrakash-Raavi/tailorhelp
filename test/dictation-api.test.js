@@ -114,3 +114,93 @@ test('Bills from the old Voice Bill tab become orders at start-up', async () => 
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('Every reading says how it was read, and "send the bill" finds the customer\'s latest order', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-how-'));
+  const app = await start(3573, dataDir);
+  try {
+    const { json: { draft } } = await app.post('/api/parse', { text: 'Lakshmi 2 blouses Friday advance 500', today: '2026-12-12' });
+    assert.equal(draft.intent, 'new_order');
+    assert.equal(draft.how.rules, 'new_order');
+    assert.ok(Number.isFinite(draft.how.ms));
+    assert.equal(draft.how.model, undefined); // no model set up: the rules alone, and the card says so
+
+    const saved = await app.post('/api/commit', { draft, today: '2026-12-12' });
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    const name = draft.customer?.name ?? draft.newCustomer.name;
+    const latest = saved.json.orders.filter((o) => o.customer === name).sort((a, b) => b.id - a.id)[0];
+    const { json: { draft: send } } = await app.post('/api/parse', { text: `send ${name.split(' ')[0]}'s bill on WhatsApp` });
+    assert.equal(send.intent, 'share');
+    assert.equal(send.orderId, latest.id);
+    assert.deepEqual(send.missing, []);
+    const { json: { draft: nobody } } = await app.post('/api/parse', { text: 'send the bill for order 9999' });
+    assert.equal(nobody.orderId, null);
+    assert.deepEqual(nobody.missing, ['order']);
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("Said into the card's own mic, a whole new reading changes the card that is open instead of replacing it", async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-cardmic-'));
+  const app = await start(3574, dataDir);
+  try {
+    const today = '2026-12-12';
+    const { json: { draft: card } } = await app.post('/api/parse', { text: 'Lakshmi 2 blouses Friday', today });
+    assert.equal(card.intent, 'new_order');
+    assert.equal(card.customer.name, 'Lakshmi Devi');
+    assert.equal(card.dueDate, '2026-12-18');
+    // Another customer, more items and another day said to the card: all of it goes on this card
+    const { json: { draft: changed, changed: fields } } = await app.post('/api/parse', { text: 'Sriram phone 9000000009, one churidar and two shirts by Monday', today, current: card, amend: true });
+    assert.equal(changed.intent, 'new_order');
+    assert.deepEqual(changed.newCustomer, { name: 'Sriram', phone: '9000000009' });
+    assert.equal(changed.customer, null);
+    assert.deepEqual(changed.items.map((i) => [i.key, i.qty]), [['blouse', 2], ['churidar', 1], ['shirt', 2]]);
+    assert.equal(changed.dueDate, '2026-12-14');
+    assert.deepEqual([...fields].sort(), ['customer', 'dueDate', 'items', 'phone']);
+    assert.deepEqual(changed.how.amended.sort(), ['customer', 'dueDate', 'items', 'phone']);
+    // An item named again takes the count said now; the rest of the card stays
+    const { json: again } = await app.post('/api/parse', { text: 'blouses 3', today, current: changed, amend: true });
+    assert.deepEqual(again.draft.items.map((i) => [i.key, i.qty]), [['blouse', 3], ['churidar', 1], ['shirt', 2]]);
+    assert.equal(again.draft.newCustomer.name, 'Sriram');
+    assert.ok(again.changed.includes('items'));
+    // A payment said to an order card is no change to it: the reading comes back as itself, with nothing changed
+    const { json: pay } = await app.post('/api/parse', { text: 'Ravi paid 500 cash', today, current: changed, amend: true });
+    assert.equal(pay.draft.intent, 'payment');
+    assert.equal(pay.changed, undefined);
+    // The same new reading without the card's mic takes the card's place, as it always did
+    const { json: fresh } = await app.post('/api/parse', { text: 'Sriram phone 9000000009, one churidar and two shirts by Monday', today, current: card });
+    assert.equal(fresh.changed, undefined);
+    assert.deepEqual(fresh.draft.items.map((i) => [i.key, i.qty]), [['churidar', 1], ['shirt', 2]]);
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('A card sent twice is saved once, and a blank or a greeting is read at once as nothing', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-twice-'));
+  const app = await start(3575, dataDir);
+  try {
+    const { json: { draft } } = await app.post('/api/parse', { text: 'Kavya 2 blouses Friday advance 100', today: '2026-12-13' });
+    const before = (await app.state()).orders.length;
+    const card = { ...draft, nonce: 'tap-1' };
+    const a = await app.post('/api/commit', { draft: card, today: '2026-12-13' });
+    const b = await app.post('/api/commit', { draft: card, today: '2026-12-13' });
+    assert.equal(a.json.reply.key, 'rOrder');
+    assert.deepEqual(b.json.reply, a.json.reply); // the same answer, not a second order
+    assert.equal((await app.state()).orders.length, before + 1);
+    const c = await app.post('/api/commit', { draft: { ...draft, nonce: 'tap-2' }, today: '2026-12-13' });
+    assert.equal(c.json.reply.key, 'rOrder');
+    assert.equal((await app.state()).orders.length, before + 2); // another card is another order
+    for (const text of ['', '   ', 'hello', 'thank you', 'ధన్యవాదాలు', '123']) {
+      const { json: { draft: d } } = await app.post('/api/parse', { text });
+      assert.equal(d.intent, 'unknown', JSON.stringify(text));
+      assert.ok(d.how.ms < 500, `${JSON.stringify(text)} took ${d.how.ms} ms`);
+    }
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

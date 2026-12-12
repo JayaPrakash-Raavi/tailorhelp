@@ -699,6 +699,23 @@ try {
   ok(await evalJs(`document.querySelector('#sheet').open && !!document.querySelector('#sheet #sheet-measures')`), 'voice navigation opens a customer at the measurements');
   await evalJs(`document.querySelector('#sheet').close()`);
 
+  // A card open, the big mic tapped: the card is not lost. The tap asks what was meant, and the card's own mic lights up.
+  const blouse = (await st()).services.find((s) => s.key === 'blouse');
+  await stubParse({ intent: 'new_order', text: 'Lakshmi 2 blouses', customer: { id: lakshmi.id, name: lakshmi.name }, candidates: [], items: [{ serviceId: blouse.id, key: 'blouse', kind: 'garment', price: blouse.price, qty: 2 }], dueDate: null, advance: null, missing: [] });
+  await typeSay('Lakshmi 2 blouses');
+  ok(await evalJs(`!document.querySelector('#draft').hidden && document.querySelector('#draft .card-mic')?.textContent.trim() === 'Change this by voice'`), 'the card carries its own mic, which says what it does');
+  await evalJs(`document.querySelector('#mic').click()`);
+  await sleep(300);
+  const choice = await evalJs(`({ shown: !!document.querySelector('#mic-choice'), text: document.querySelector('#mic-choice p')?.textContent ?? '', lit: document.querySelector('#draft .card-mic')?.classList.contains('spotlight'),
+    pressed: document.querySelector('#mic').getAttribute('aria-pressed'), card: !document.querySelector('#draft').hidden, buttons: [...document.querySelectorAll('#mic-choice [data-choice]')].map((b) => b.dataset.choice) })`);
+  ok(choice.shown && /A card is still open/.test(choice.text) && /mic on the card/.test(choice.text) && choice.lit && choice.pressed !== 'true' && choice.card && choice.buttons.join() === 'update,save-new,back',
+    'the big mic with a card open asks: change it, save then new, or back; the card mic is lit and nothing listens yet', JSON.stringify(choice));
+  await evalJs(`document.querySelector('#mic-choice [data-choice="back"]').click()`);
+  await sleep(200);
+  ok(await evalJs(`!document.querySelector('#mic-choice') && !document.querySelector('#draft').hidden && document.querySelector('#draft [data-k=qty]').value === '2'`), '"back to the card" closes the question and keeps the card');
+  await evalJs(`document.querySelector('#mic-choice')?.remove(); document.querySelector('#draft [data-action="close"]').click()`);
+  await sleep(200);
+
   // A repeat order says which order it copies
   await stubParse({ intent: 'new_order', repeatOf: 3, customer: { id: lakshmi.id, name: lakshmi.name, phone: lakshmi.phone }, items: [{ serviceId: 1, qty: 1 }], text: 'Lakshmi same as last time', missing: [] });
   await typeSay('Lakshmi same as last time');
@@ -1079,7 +1096,7 @@ try {
   }
   await open(`${BASE}/?lang=te&say=${encodeURIComponent('లక్ష్మి రెండు బ్లౌజులు శుక్రవారం రెడీ అడ్వాన్స్ 300')}`);
   const bigSave = await evalJs(`(() => { const b = document.querySelector('#draft button[type=submit]'); const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return { bottom: r.bottom, h: innerHeight, covered: !b.contains(hit), spill: document.documentElement.scrollWidth - innerWidth }; })()`);
+    return { bottom: r.bottom, h: innerHeight, covered: !b.contains(hit), by: hit ? (hit.closest('button, a, nav, [id]')?.outerHTML ?? hit.outerHTML).slice(0, 60) : '', footH: document.querySelector('.draft-foot').getBoundingClientRect().height, spill: document.documentElement.scrollWidth - innerWidth }; })()`);
   ok(!bigSave.covered && bigSave.bottom <= bigSave.h && bigSave.spill <= 0, 'phone large text: Save visible and nothing sideways', JSON.stringify(bigSave));
   // ...and the panels and dialogs fit the screen at Large too
   for (const lang of ['te', 'ta', 'en']) {

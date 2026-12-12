@@ -1030,3 +1030,74 @@ test('asking for an order: the command words are never the name, and "for Sarita
   assert.equal(p('Take Lakshmi\'s order, 2 blouses Friday').customer?.name, 'Lakshmi Devi');
   assert.equal(p("is Meena's new order ready?").intent, 'question');
 });
+
+test('sending the bill: a send word and a bill word, said with a name or an order number', () => {
+  for (const s of ["send Lakshmi's bill on WhatsApp", 'Lakshmi ko bill bhejo', 'लक्ष्मी को बिल भेजो', 'లక్ష్మికి బిల్లు పంపండి', 'லக்ஷ்மிக்கு பில் அனுப்பு', 'ಲಕ್ಷ್ಮಿಗೆ ಬಿಲ್ ಕಳುಹಿಸಿ']) {
+    const d = p(s);
+    assert.equal(d.intent, 'share', s);
+    assert.equal(d.customer?.name, 'Lakshmi Devi', s);
+  }
+  const byNumber = p('send the receipt for order 3');
+  assert.equal(byNumber.intent, 'share');
+  assert.equal(byNumber.orderId, 3);
+  // Two Priyas: no one is picked, the screen asks
+  assert.equal(p('send Priya the bill').candidates.length, 2);
+  assert.deepEqual(p('send the bill').missing, ['customer']);
+});
+
+test('items, money or a question with "bill" are never a send', () => {
+  assert.equal(p('Lakshmi 2 blouses, send the bill on WhatsApp').intent, 'new_order');
+  assert.equal(p('Lakshmi paid 500 upi, send bill').intent, 'payment');
+  assert.notEqual(p("did you send Lakshmi's bill?").intent, 'share');
+  assert.notEqual(p('Lakshmi bill').intent, 'share'); // no send word
+});
+
+test('an item named again to give its price is the same item, and the price is taken', () => {
+  const jobs = (s) => parse(s, { ...ctx, jobs: true });
+  // As a tailor said it, with Sarvam's writing: the second "computer embroidery" carries its price
+  const d = jobs('కొత్త order తీసుకో. Name వచ్చేసి శ్రీరామ్. Mobile number 6301589520. ఒక computer embroidery, 2 blouse-లు. Computer embroidery design వచ్చేసి ₹1500 price.');
+  assert.deepEqual(d.items.map((i) => [i.key, i.qty, i.price]), [['embroidery', 1, 1500], ['blouse', 2, 350]]);
+  assert.equal(d.unused, undefined);
+  assert.equal(d.newCustomer?.phone, '6301589520');
+  // the price right after the first mention still works, and a count said again still adds
+  assert.deepEqual(jobs('Sriram one computer embroidery 1500, 2 blouses').items.map((i) => [i.key, i.qty, i.price]), [['embroidery', 1, 1500], ['blouse', 2, 350]]);
+  assert.deepEqual(jobs('Sriram 2 blouses and 1 more blouse').items.map((i) => [i.key, i.qty]), [['blouse', 3]]);
+});
+
+// ---- what mentors said off-script at the finale rehearsal
+test('money said as "1.5k", a date in figures, and "remove" or "return" are never a customer', () => {
+  const d = p('Lakshmi blouse 1.5k advance');
+  assert.equal(d.advance, 1500);
+  assert.equal(p('Ravi kurta by 15/12').dueDate, '2026-12-15');
+  assert.equal(p('Ravi kurta by 5/1').dueDate, '2027-01-05'); // next year's January
+  assert.equal(tokenize('1/2 kg rice').join(' '), '1 2 kg rice'); // a fraction is not a date
+  for (const s of ['remove blouse', 'return 2 blouses', 'delete blouse']) {
+    const r = p(s);
+    assert.equal(r.newCustomer?.name, undefined, s);
+    assert.ok(r.intent !== 'new_order' || r.missing.includes('customer'), s);
+  }
+});
+
+test('"Lakshmi paid" with no sum is a payment card that asks how much', () => {
+  const d = p('Lakshmi paid');
+  assert.equal(d.intent, 'payment');
+  assert.equal(d.customer.name, 'Lakshmi Devi');
+  assert.equal(d.amount, null);
+  assert.ok(d.missing.includes('amount'));
+  assert.equal(p('లక్ష్మి కట్టారు').intent, 'payment');
+});
+
+test('amend: "name is ..." renames the card, and taking the only item off leaves the card asking for one', () => {
+  const card = p(ORDER);
+  let out = fix(card, 'name is Lakshmi Prasad');
+  assert.deepEqual([out.changed, out.draft.customer, out.draft.newCustomer], [['customer'], null, { name: 'Lakshmi Prasad', phone: '' }]);
+  out = fix(out.draft, 'customer is Lakshmi');
+  assert.deepEqual([out.changed, out.draft.customer?.name, out.draft.newCustomer], [['customer'], 'Lakshmi Devi', undefined]);
+  out = fix(card, 'పేరు సునీత');
+  assert.equal(out.draft.newCustomer.name, 'సునీత');
+  assert.equal(fix(card, 'name is 9876543210'), null); // a number is no name
+  out = fix(card, 'remove blouse');
+  assert.deepEqual(out.draft.items, []);
+  assert.ok(out.draft.missing.includes('items'));
+  assert.ok(out.changed.includes('items'));
+});

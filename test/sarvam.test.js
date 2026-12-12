@@ -116,3 +116,26 @@ test('Sarvam out of reach is a clear message', async () => {
   const { transcribeSarvam } = await load({ SARVAM_API_KEY: 'k', SARVAM_URL: 'http://127.0.0.1:1' });
   await assert.rejects(transcribeSarvam(Buffer.from('a'), 'audio/webm', 'te'), (e) => e.code === 'sarvam_unreachable');
 });
+
+test('invented words after the sentence (another script, "Sorry", "Next") are cut; English in the order stays', async () => {
+  const { cleanTranscript } = await import('../server/sarvam.js');
+  // As Sarvam wrote two Telugu orders in "Any language" mode, the room's noise after each turned into words
+  assert.equal(cleanTranscript('Next ఈ 2 Blouse stitching Friday-కి ఇవ్వాలి. ta, પેશી. ఆ పింకా. ఆరు అప్ప్లో.', 'auto'), 'ఈ 2 Blouse stitching Friday-కి ఇవ్వాలి.');
+  assert.equal(cleanTranscript('లక్ష్మి మొత్తం 2 Blouse stitching. Sorry, આપીશ. అతిశయం. హాఁ పే आप हो।', 'auto'), 'లక్ష్మి మొత్తం 2 Blouse stitching.');
+  // A locked language cuts at any other script, even one Sarvam leads with
+  assert.equal(cleanTranscript('लक्ष्मी 2 ब्लाउज शुक्रवार तक, ధన్యవాదాలు', 'hi'), 'लक्ष्मी 2 ब्लाउज शुक्रवार तक');
+  // Hindi and Marathi share a script: never cut between them
+  assert.equal(cleanTranscript('लक्ष्मी 2 ब्लाउज शुक्रवारी', 'mr'), 'लक्ष्मी 2 ब्लाउज शुक्रवारी');
+  // English-only and mixed sentences are left alone; a one-word reply is kept whole
+  assert.equal(cleanTranscript('Lakshmi 2 blouses Friday advance 500', 'auto'), 'Lakshmi 2 blouses Friday advance 500');
+  assert.equal(cleanTranscript('Lakshmi రెండు blouses Friday', 'te'), 'Lakshmi రెండు blouses Friday');
+  assert.equal(cleanTranscript('haan', 'auto'), 'haan');
+  assert.equal(cleanTranscript('ok.', 'hi'), 'ok.');
+  assert.equal(cleanTranscript('', 'auto'), '');
+  // As the Assistant heard a Telugu owner's silence: nothing was said
+  assert.equal(cleanTranscript('Okay. Thank you. Apologies.', 'te'), '');
+  assert.equal(cleanTranscript('Okay. Thank you. Apologies.', 'auto'), '');
+  // Telugu asked for, Gujarati came back: nothing real; in "Any language" it cannot be known, and stays
+  assert.equal(cleanTranscript('આપે છે ને આ Blouse stitching. Kurta stitching.', 'te'), '');
+  assert.equal(cleanTranscript('આપે છે ને આ Blouse stitching. Kurta stitching.', 'auto'), 'આપે છે ને આ Blouse stitching. Kurta stitching.');
+});

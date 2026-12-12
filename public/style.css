@@ -1067,7 +1067,9 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   }
   .draft-sum { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; width: 100%; font-size: 14px; font-weight: 600; line-height: 1.45; }
   .draft-sum .nb { white-space: nowrap; }
-  .hint { min-width: 0; width: 100%; font-size: 13px; }
+  .hint { min-width: 0; width: 100%; font-size: 13px; flex-wrap: nowrap; } /* one line, so Save stays above the tab bar */
+  .hint .card-mic { flex: none; white-space: nowrap; }
+  .hint span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .actions { width: 100%; margin-left: 0; }
   .actions .btn { flex: 1 1 auto; white-space: normal; text-align: center; padding-top: 8px; padding-bottom: 8px; }
   #toast { bottom: calc(var(--tabbar-h, 64px) + 12px); }
@@ -1260,6 +1262,16 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .story-tag .ico svg { width: 13px; height: 13px; }
 .story-tag.ai { color: var(--wine-ink); border-color: var(--wine-soft); background: var(--wine-soft); }
 .story-read { color: var(--ink); font-weight: 600; }
+/* "How I understood this": the steps the sentence went through, folded under the story */
+.how { font-size: 13px; color: var(--muted); }
+.how summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; padding: 2px 0; list-style: none; }
+.how summary::-webkit-details-marker { display: none; }
+.how summary::after { content: '▸'; font-size: 11px; transition: transform .15s; }
+.how[open] summary::after { transform: rotate(90deg); }
+.how summary .ico svg { width: 14px; height: 14px; }
+.how ol { margin: 6px 0 4px; padding-left: 22px; display: grid; gap: 3px; color: var(--ink); line-height: 1.4; }
+.how p { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
+.how p .ico svg { width: 13px; height: 13px; }
 .sheet-note, .sheet-notes { font-style: normal; }
 @media (max-width: 860px) { .story { padding-left: 16px; padding-right: 16px; } .story-line { grid-template-columns: 1fr; } }
 
@@ -1310,3 +1322,12 @@ form.sending-soon::before { content: ""; position: absolute; left: 12px; right: 
 form.sending-soon::after { content: attr(data-soon); position: absolute; left: 14px; top: calc(100% + 4px); font-size: 12px; color: var(--wine-ink); white-space: nowrap; }
 @keyframes soon { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { form.sending-soon::before { animation: none; } }
+
+/* The card's own mic, and the choice the big mic offers while a card is still open */
+.card-mic { min-height: 40px; padding: 0 14px; font-size: 15px; }
+.card-mic.listening { background: var(--wine); border-color: var(--wine); color: var(--on-wine); animation: ring-btn 1.4s ease-out infinite; }
+.card-mic.spotlight { outline: 3px solid var(--wine); outline-offset: 2px; animation: spotlight 1s ease-in-out 4; }
+@keyframes spotlight { 0%, 100% { box-shadow: 0 0 0 0 var(--wine-soft); transform: none; } 50% { box-shadow: 0 0 0 12px var(--wine-soft); transform: scale(1.04); } }
+.mic-choice { margin: 0 0 12px; }
+.mic-choice p { margin: 0 0 10px; }
+@media (prefers-reduced-motion: reduce) { .card-mic.spotlight { animation: none; } }
