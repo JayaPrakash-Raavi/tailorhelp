@@ -55,6 +55,7 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
   ok(r.status === 200 && r.text.includes('w-hero'), 'home shows a stranger the front door, at /', `${r.status} ${r.location}`);
   r = await A.call('GET', '/welcome.html'); ok(r.status === 301 && r.location === '/', 'the old address leads to /', `${r.status} ${r.location}`);
   r = await A.call('GET', '/signin'); ok(r.status === 200 && r.text.includes('signin-dlg'), 'signing in has its own address');
+  r = await A.call('GET', '/signup'); ok(r.status === 200 && r.headers.get('x-page') === 'welcome' && r.text.includes('signup-pick'), 'and signing up has its own: the front door, opening at the choice of business', `${r.status} ${r.location}`);
   r = await A.call('GET', '/orders'); ok(r.status === 302 && r.location === '/', 'a shop page sends a stranger to the front door', `${r.status} ${r.location}`);
   r = await A.call('GET', '/suppliers'); ok(r.status === 200 && r.text.includes('Partner sellers'), 'the suppliers page is at /suppliers');
   r = await A.call('GET', '/seller.html'); ok(r.status === 301 && r.location === '/suppliers', 'and its old address leads there');
@@ -75,6 +76,8 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
   ok(r.json?.signedIn && r.json.phone === '9876543210' && r.json.shop?.name === 'Ravi Kirana', 'signed in as the cleaned number and name', JSON.stringify(r.json));
   r = await A.call('GET', '/');
   ok(r.status === 200 && r.text.includes('app.js'), 'home now opens the app');
+  r = await A.call('GET', '/signup'); ok(r.status === 302 && r.location === '/add-business', 'signed in, /signup is adding a business', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/signup?lang=te'); ok(r.status === 302 && r.location === '/add-business?lang=te', 'keeping the language asked for', `${r.status} ${r.location}`);
 
   note('3. A shop started without sample data is empty but has its price list');
   let st = (await A.call('GET', '/api/state')).json;

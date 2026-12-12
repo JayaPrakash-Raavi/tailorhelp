@@ -93,6 +93,8 @@ try {
 
   // 1. Nobody is signed in: the app's address leads to the front door, with every business on it
   let n = await open(`${BASE}/`);
+  // The very first page of a fresh browser and server can take a while on a busy machine: wait for it to be ready
+  for (let i = 0; i < 60 && !(await evalJs(`document.querySelectorAll('.w-card').length`)); i++) await sleep(250);
   ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'unsigned visit lands on the front door', await evalJs('location.href'));
   const cards = await evalJs(`[...document.querySelectorAll('.w-card')].map(c => c.dataset.business)`);
   ok(cards?.length >= 15 && cards.includes('kirana') && cards.includes('petrol') && cards.includes('mechanic'), 'the businesses are listed', JSON.stringify(cards));
@@ -103,6 +105,85 @@ try {
     ok((await evalJs(`document.querySelector('#hero-title').textContent.trim().length`)) > 5, `${lang} front door has its heading`);
     ok((await evalJs('document.documentElement.scrollWidth <= window.innerWidth')), `${lang} front door does not scroll sideways`);
   }
+
+  // 1b. Sign up is everywhere a visitor looks, and has its own address, /signup: first the business, then the shop
+  const signupNow = () => evalJs(`({ path: location.pathname, open: document.querySelector('#signup').open, signin: document.querySelector('#signin-dlg').open,
+    picking: !document.querySelector('#signup-pick').hidden, form: !document.querySelector('#signup-form').hidden,
+    items: document.querySelectorAll('#pick-list [data-pick]:not([hidden])').length, title: document.querySelector('#signup-title').textContent,
+    focusIn: !!document.activeElement?.closest('#signup') })`);
+  const shown = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.closest('[hidden]') && e.getClientRects().length > 0; })()`);
+  const pressEscape = async () => {
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, s);
+    await sleep(500);
+  };
+  n = await open(`${BASE}/?lang=en`);
+  ok(await shown('#nav-signup') && (await evalJs(`document.querySelector('#nav-signup').textContent.trim()`)) === 'Sign up' && await shown('#nav-signin'), 'the bar has Sign up beside Sign in');
+  ok(await shown('#hero-signup') && await shown('#try-demo'), 'the hero offers Open your shop beside Try a demo shop');
+  ok(await shown('.w-card-signup') && await shown('.w-foot-signup'), 'the sign-in card and the footer offer signing up too');
+  await evalJs(`document.querySelector('#nav-signup').click()`);
+  await sleep(500);
+  let su = await signupNow();
+  ok(su.path === '/signup' && su.open && su.picking && !su.form && su.items === 15 && su.focusIn, 'Sign up in the bar opens /signup at the choice of business', JSON.stringify(su));
+  await evalJs('history.back()');
+  await sleep(600);
+  su = await signupNow();
+  ok(su.path === '/' && !su.open, 'Back closes it, staying on the front door', JSON.stringify(su));
+  // On a phone: Sign up in the bar and in the menu; Escape closes the window
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, s);
+  await open(`${BASE}/?lang=en`);
+  ok(await shown('#nav-signup') && await evalJs('document.documentElement.scrollWidth <= window.innerWidth'), 'on a phone, Sign up stays in the bar, nothing scrolls sideways');
+  await evalJs(`document.querySelector('#menu-btn').click()`);
+  ok(await shown('#sheet-signup') && await shown('#sheet-demo'), 'the phone menu has Sign up and the demo');
+  await evalJs(`document.querySelector('#sheet-signup').click()`);
+  await sleep(500);
+  su = await signupNow();
+  ok(su.path === '/signup' && su.open && su.picking && await evalJs(`document.querySelector('#sheet').hidden`), 'Sign up in the phone menu opens it, the menu closed', JSON.stringify(su));
+  await pressEscape();
+  su = await signupNow();
+  ok(su.path === '/' && !su.open, 'Escape closes it', JSON.stringify(su));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  // A link to /signup, pasted: the businesses to choose from, found by typing, then the form with the one chosen
+  n = await open(`${BASE}/signup`);
+  su = await signupNow();
+  ok(su.path === '/signup' && su.open && su.picking && su.items === 15, 'a pasted /signup opens the choice of business', JSON.stringify(su));
+  const findBiz = async (text) => evalJs(`(() => { const i = document.querySelector('#pick-find'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input'));
+    return [...document.querySelectorAll('#pick-list [data-pick]:not([hidden])')].map(b => b.dataset.pick).join(); })()`);
+  ok((await findBiz('medic')) === 'pharmacy', 'typing finds the business');
+  ok((await findBiz('కిరాణా')) === 'kirana', 'in any language');
+  ok((await findBiz('zzzz')) === '' && await shown('#pick-empty'), 'and says so when nothing matches');
+  await findBiz('');
+  await evalJs(`document.querySelector('#pick-list [data-pick="tailor"]').click()`);
+  su = await signupNow();
+  ok(su.path === '/signup' && su.open && su.form && !su.picking && su.title.includes('Tailor shop') && (await evalJs(`document.activeElement?.name`)) === 'shopName', 'choosing one continues to the form, naming it', JSON.stringify(su));
+  await evalJs(`document.querySelector('#signup-change').click()`);
+  su = await signupNow();
+  ok(su.picking && !su.form && (await evalJs(`document.activeElement?.dataset.pick`)) === 'tailor', 'Change goes back to the businesses, the one chosen marked', JSON.stringify(su));
+  await evalJs(`document.querySelector('#pick-list [data-pick="flowers"]').click()`);
+  ok((await signupNow()).title.includes('Flower shop'), 'and another can be chosen');
+  // The sign-in window's Sign up switches to signing up, and back
+  await open(`${BASE}/signin`);
+  await evalJs(`document.querySelector('#signin-to-signup').click()`);
+  await sleep(400);
+  su = await signupNow();
+  ok(su.path === '/signup' && su.open && !su.signin && su.picking, "the sign-in window's Sign up switches to signing up", JSON.stringify(su));
+  await evalJs(`document.querySelector('#signup-pick .w-switch a[href="/signin"]').click()`);
+  await sleep(400);
+  su = await signupNow();
+  ok(su.path === '/signin' && su.signin && !su.open, 'and Sign in there switches back', JSON.stringify(su));
+  // Signing up through /signup lands in the shop; signed in, /signup is adding a business
+  await open(`${BASE}/signup`);
+  await evalJs(`document.querySelector('#pick-list [data-pick="flowers"]').click()`);
+  await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);
+  await fill('#signup-form', { shopName: 'Rose Flowers', phone: '9876500033', pin: '2468' });
+  await sleep(2500);
+  const rose = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => ({ shop: s.shop?.name, business: s.business?.key }))`);
+  ok((await evalJs('location.pathname')) === '/' && rose.shop === 'Rose Flowers' && rose.business === 'flowers', 'signing up from /signup lands in the new shop', JSON.stringify(rose));
+  await open(`${BASE}/signup`);
+  ok((await evalJs('location.pathname')) === '/add-business' && !(await evalJs(`document.querySelector('#signup').open`)) && (await evalJs(`document.querySelector('#pick-title').textContent`)) === 'Add another business',
+    'a signed-in owner at /signup is sent to Add a business', await evalJs('location.href'));
+  ok(!errorsSince(n).length, 'no page errors while signing up', JSON.stringify(errorsSince(n)).slice(0, 400));
+  await evalJs(`fetch('/api/session', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
+  await open(`${BASE}/?lang=en`);
 
   // 2. Open a kirana shop: wrong details are refused with a message, right ones open the shop
   await evalJs(`document.querySelector('.w-card[data-business="kirana"]').click()`);

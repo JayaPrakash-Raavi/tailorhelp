@@ -1,6 +1,8 @@
 // The welcome page's words in the first five languages; the newer ones come from i18n-more.js.
 export const W = {
   en: {
+    signUp: 'Sign up', openYourShop: 'Open your shop', newHere: 'New here?', newTo: 'New to VyapariHelp?', changeBusiness: 'Change', stepOf: 'Step {n} of 2',
+    findBusiness: 'Find your business', findHint: 'Type: kirana, tailor, medical…', noMatch: 'No business by that name. Choose the closest one, or say it.',
     heroTitle: 'Run your shop <em>by voice</em>.',
     heroSub: 'Say the order, the sale or the payment the way you would say it to a helper. It is written down for you, in your language, and nothing is saved until you say yes.',
     step1: 'Speak', step1d: '“Lakshmi, two kilos of rice and one oil, on credit.”',
@@ -30,6 +32,8 @@ export const W = {
     e_signin_locked: 'Too many tries. Try again in {minutes} minutes.', e_other: 'Could not do that just now. Try again.',
   },
   te: {
+    signUp: 'సైన్ అప్', openYourShop: 'మీ షాప్ తెరవండి', newHere: 'కొత్తగా వచ్చారా?', newTo: 'VyapariHelp కి కొత్తా?', changeBusiness: 'మార్చండి', stepOf: 'దశ {n} / 2',
+    findBusiness: 'మీ వ్యాపారం వెతకండి', findHint: 'టైప్ చేయండి: కిరాణా, టైలర్, మెడికల్…', noMatch: 'ఆ పేరుతో వ్యాపారం లేదు. దగ్గరగా ఉన్నదాన్ని ఎంచుకోండి, లేదా చెప్పండి.',
     heroTitle: 'మీ షాప్‌ను <em>మాటతో</em> నడపండి.',
     heroSub: 'ఆర్డర్, అమ్మకం, లేదా కట్టిన డబ్బు, సహాయకుడికి చెప్పినట్టే చెప్పండి. అది మీ భాషలో రాసి చూపిస్తుంది, మీరు “అవును” అనే వరకు ఏదీ సేవ్ కాదు.',
     step1: 'చెప్పండి', step1d: '“లక్ష్మి, రెండు కేజీల బియ్యం, ఒక నూనె, అప్పు.”',
@@ -55,6 +59,8 @@ export const W = {
     e_signin_locked: 'చాలా సార్లు ప్రయత్నించారు. {minutes} నిమిషాల తర్వాత మళ్ళీ ప్రయత్నించండి.', e_other: 'ఇప్పుడు కుదరలేదు. మళ్ళీ ప్రయత్నించండి.',
   },
   hi: {
+    signUp: 'साइन अप', openYourShop: 'अपनी दुकान खोलिए', newHere: 'नए हैं?', newTo: 'VyapariHelp पर नए हैं?', changeBusiness: 'बदलें', stepOf: 'चरण {n} / 2',
+    findBusiness: 'अपना काम खोजिए', findHint: 'लिखिए: किराना, टेलर, मेडिकल…', noMatch: 'इस नाम का कोई काम नहीं मिला। सबसे मिलता-जुलता चुनिए, या बोलिए।',
     heroTitle: 'अपनी दुकान <em>बोलकर</em> चलाइए।',
     heroSub: 'ऑर्डर, बिक्री या मिला हुआ पैसा, जैसे किसी सहायक से कहते हैं वैसे ही बोलिए। वह आपकी भाषा में लिखकर दिखाता है, और जब तक आप “हाँ” न कहें कुछ सेव नहीं होता।',
     step1: 'बोलिए', step1d: '“लक्ष्मी, दो किलो चावल और एक तेल, उधार।”',
