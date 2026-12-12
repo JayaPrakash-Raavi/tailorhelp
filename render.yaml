@@ -24,6 +24,10 @@ services:
       # empty, and /admin cannot be opened on the public link at all. Change it here and redeploy to rotate it.
       - key: ADMIN_PIN
         sync: false
+      # Optional. The demo partner sellers' PIN (default 1234, shown on /suppliers so anyone can try the sellers'
+      # side; they serve only demo shops). Any other value hides the demo sign-ins; applied at every start.
+      - key: SUPPLIER_DEMO_PIN
+        sync: false
       - key: SARVAM_API_KEY
         sync: false
       - key: SARVAM_MODEL

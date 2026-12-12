@@ -1030,13 +1030,15 @@ const SUPPLY_TINTS = ['wine', 'ready', 'owed', 'late', 'ink'];
 const supplyTint = (it) => SUPPLY_TINTS[[...String(it.key ?? it.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SUPPLY_TINTS.length];
 // A drawing of the item where there is one, else its first letter
 const supplyMark = (it) => { const svg = supplyIcon(it.key); return `<span class="sup-mark t-${supplyTint(it)}" aria-hidden="true">${svg ? `<svg viewBox="0 0 24 24">${svg}</svg>` : esc([...supplyParts(it).name.trim()][0] ?? '')}</span>`; };
+// No partner seller for this shop yet: "Supplies coming soon for Tailor shop", in the screen's language
+const suppliesSoonText = () => { const k = SUP.data?.kind ?? S.data?.business?.name ?? {}; return t('suppliesSoonFor', { kind: k[S.lang] || k.en || '' }); };
 const initials = (name) => String(name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 function renderSupplies() {
   const d = SUP.data;
   if (!d) return;
   SUP.drawn = true; // (no skeleton from now on: loadSupplies)
   if (!d.items.length) {
-    $('#supplies-from').innerHTML = `<p class="muted">${esc(t('suppliesSoon'))}</p>`;
+    $('#supplies-from').innerHTML = `<p class="muted sup-soon">${esc(suppliesSoonText())}</p>`;
     for (const id of ['#supplies-low', '#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = true;
     $('#supply-form').hidden = true;
     return;
@@ -3867,7 +3869,15 @@ function sayInstead(draft, prev, { spoken, mic }) {
 
 // Supplies asked for at the Counter go into the supplies order. The order is sent only after a yes.
 async function suppliesFromCounter(lines, { spoken, mic }) {
-  if (!SUP.data) await loadSupplies();
+  if (!SUP.data || !lines?.length) await loadSupplies();
+  if (!SUP.data) return; // could not be loaded: loadSupplies said why
+  if (!SUP.data.items.length) { // no partner seller for this shop yet: said so, and nothing is put in an order
+    const soon = suppliesSoonText();
+    toast(soon, 8000);
+    announce(soon);
+    if (spoken) speak(soon);
+    return;
+  }
   for (const l of lines ?? []) addToCart(l.supplyId, l.qty);
   renderSupplies();
   const said = supplyCartSaid();

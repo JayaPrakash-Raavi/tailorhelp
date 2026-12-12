@@ -435,9 +435,20 @@ const SUPPLY_PLACED = {
   pa: (n, s) => `${s} ਨੂੰ ਆਰਡਰ ${n} ਭੇਜ ਦਿੱਤਾ। ਡਿਲੀਵਰੀ ਤੋਂ ਪਹਿਲਾਂ ਉਹ ਫ਼ੋਨ ਕਰਨਗੇ।`,
   or: (n, s) => `${s} କୁ ଅର୍ଡର ${n} ପଠାଇଦେଲି। ଡେଲିଭରି ଆଗରୁ ସେମାନେ ଫୋନ୍ କରିବେ।`,
 };
-const NO_SELLER = { en: 'Ordering supplies is not available for this kind of shop yet.', te: 'ఈ రకం షాపుకి సరుకులు ఆర్డర్ చేయడం ఇంకా అందుబాటులో లేదు.', hi: 'इस तरह की दुकान के लिए सामान मँगाना अभी उपलब्ध नहीं है।',
-  ta: 'இந்த வகைக் கடைக்கு சரக்கு ஆர்டர் செய்வது இன்னும் வரவில்லை.', kn: 'ಈ ರೀತಿಯ ಅಂಗಡಿಗೆ ಸಾಮಾನು ಆರ್ಡರ್ ಮಾಡುವುದು ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ.', bn: 'এই ধরনের দোকানের জন্য মাল অর্ডার করা এখনো চালু হয়নি।', mr: 'या प्रकारच्या दुकानासाठी माल मागवणे अजून उपलब्ध नाही.',
-  gu: 'આ પ્રકારની દુકાન માટે માલ મંગાવવાનું હજી ઉપલબ્ધ નથી.', ml: 'ഈ തരം കടയ്ക്ക് സാധനങ്ങൾ ഓർഡർ ചെയ്യുന്നത് ഇതുവരെ ലഭ്യമല്ല.', pa: 'ਇਸ ਕਿਸਮ ਦੀ ਦੁਕਾਨ ਲਈ ਸਮਾਨ ਮੰਗਵਾਉਣਾ ਹਾਲੇ ਉਪਲਬਧ ਨਹੀਂ।', or: 'ଏହି ପ୍ରକାର ଦୋକାନ ପାଇଁ ଜିନିଷ ଅର୍ଡର କରିବା ଏଯାଏଁ ଉପଲବ୍ଧ ନାହିଁ।' };
+// No partner seller for this shop yet (a real shop's kind with no approved real seller): "coming soon", never a demo seller
+const NO_SELLER = {
+  en: (k) => `Supplies coming soon for ${k}.`,
+  te: (k) => `${k} కోసం సరుకులు త్వరలో వస్తాయి.`,
+  hi: (k) => `${k} के लिए सामान जल्द ही आ रहा है।`,
+  ta: (k) => `${k}: சரக்குகள் விரைவில் வரும்.`,
+  kn: (k) => `${k}: ಸಾಮಾನುಗಳು ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿವೆ.`,
+  bn: (k) => `${k}: মালপত্র শীঘ্রই আসছে।`,
+  mr: (k) => `${k} साठी माल लवकरच येत आहे.`,
+  gu: (k) => `${k} માટે માલ જલ્દી આવી રહ્યો છે.`,
+  ml: (k) => `${k}: സാധനങ്ങൾ ഉടൻ വരുന്നു.`,
+  pa: (k) => `${k} ਲਈ ਸਮਾਨ ਜਲਦੀ ਆ ਰਿਹਾ ਹੈ।`,
+  or: (k) => `${k} ପାଇଁ ଜିନିଷ ଶୀଘ୍ର ଆସୁଛି।`,
+};
 // What was not on the seller's list, and the nearest things that are
 const NOT_FOUND = {
   en: (m, c) => `${m} is not on the seller's list. The closest are ${c}.`,
@@ -472,7 +483,7 @@ const TOO_MANY = {
 const inLang = (table, lang) => table[lang] ?? table.en;
 // Where a supply order is, in words the model can say
 const SUPPLY_STATUS = { placed: 'sent; the seller has not accepted it yet', accepted: 'accepted by the seller', out: 'out for delivery', delivered: 'delivered', cancelled: 'cancelled' };
-const noSeller = (lang) => `This kind of shop has no partner seller yet. Say only this: "${inLang(NO_SELLER, lang)}"`;
+const noSeller = (lang, s) => `This kind of shop has no partner seller yet. Say only this: "${inLang(NO_SELLER, lang)(s?.kind?.[lang] || s?.kind?.en || 'this kind of shop')}"`;
 
 // The supplies closest to a name that is not on the list: by sound, in any of the names an item has
 function closestSupplies(name, items, lang) {
@@ -492,7 +503,7 @@ const SUPPLY_READ = {
   // What the shop can order and what it is running low on. No partner seller for this kind of shop: said plainly.
   supplies_catalog(args, data, { supplies, lang }) {
     const s = supplies?.state();
-    if (!s?.items?.length) return { available: false, note: noSeller(lang) };
+    if (!s?.items?.length) return { available: false, note: noSeller(lang, s) };
     const byId = new Map(s.items.map((it) => [it.id, it]));
     return {
       available: true,
@@ -506,7 +517,7 @@ const SUPPLY_READ = {
   // The shop's own supply orders, newest first, and where each one is
   supply_orders({ open }, data, { supplies, lang, seen }) {
     const s = supplies?.state();
-    if (!s?.items?.length && !s?.orders?.length) return { available: false, note: noSeller(lang) };
+    if (!s?.items?.length && !s?.orders?.length) return { available: false, note: noSeller(lang, s) };
     const list = s.orders.filter((o) => open !== true || SUPPLY_OPEN.includes(o.status)).slice(0, 12);
     for (const o of list) seen.supplyOrders.add(o.id);
     return { count: list.length, orders: list.map((o) => ({
@@ -521,7 +532,7 @@ const SUPPLY_PREPARE = {
   // tab's own reading; the model gives only what was said and how many, never a price
   order_supplies({ items, pay, largeConfirmed }, data, { supplies, lang, said, seen, turn }) {
     const s = supplies?.state();
-    if (!s?.items?.length) return { error: noSeller(lang) };
+    if (!s?.items?.length) return { error: noSeller(lang, s) };
     const byId = new Map(s.items.map((it) => [it.id, it]));
     const wanted = [];
     const unknown = [];

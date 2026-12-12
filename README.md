@@ -207,7 +207,18 @@ Hearing follows the shop app's chain: the recording goes to `POST /api/supplier/
 
 **VyapariHelp's dashboard** (`/admin`, signed in with `ADMIN_PIN`, see Privacy): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, the latest supply orders, and the new partner sellers waiting to be approved or rejected (with their kinds of shop and price lists). Refreshes by itself; made for showing how the business earns.
 
-The demo partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses, one per kind of shop that buys, PIN 1234 via `SUPPLIER_DEMO_PIN`, approved from the start); sellers who sign up are added beside them. Sellers, their price lists and the orders live in their own `market.db`, beside the accounts and apart from every shop's data.
+The demo partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses, one per kind of shop that buys, approved from the start, marked `demo` in `market.db`); sellers who sign up are added beside them and are never demo. Sellers, their price lists and the orders live in their own `market.db`, beside the accounts and apart from every shop's data.
+
+**Demo and real are kept apart.** The demo sellers' PIN is public (shown on `/suppliers`), so they serve only demo shops:
+
+- A **demo shop** (*Try a demo shop*, no sign-up) sees and orders from the demo sellers only. So does a `SINGLE_SHOP=1` install: it starts with the sample data, has no sign-in, and its orders carry no shop name or phone.
+- A **signed-up shop** sees only approved sellers who signed up. A kind of shop with none yet shows *Supplies coming soon for Tailor shop* (in the owner's language) on the Supplies tab, when supplies are asked for at the Counter, and from the Assistant; never a demo seller.
+- The server holds to it when an order is placed (`placeOrder` in `server/market.js`): an item of a seller of the other kind is refused (403, `supply_wrong_seller`), whatever the page sent.
+- A seller's board, ledger and order moves cover only orders from shops of their own kind, and a demo seller is never shown a real shop's name or phone.
+- Orders from before this (when a signed-up shop could order from a demo seller) are marked with their shop's kind at start; one still open across the two is called off (the shop sees it cancelled: a made-up seller never delivers), and delivered or cancelled ones stay in the shop's own list only. None is on any seller's board or in any ledger.
+- The dashboard counts only real orders (a signed-up shop with a real seller) as sales and commission; demo orders have their own tile and are never counted as earnings.
+
+`SUPPLIER_DEMO_PIN` (4 to 8 digits, default 1234) is the demo sellers' PIN, applied at every start: change it and restart to rotate it (whoever was signed in as a demo seller is signed out). The sellers' page lists the demo sign-ins only while it is 1234.
 
 ## Works with Wispr Flow
 
@@ -396,6 +407,7 @@ test/
   browser-sellers.mjs     a partner seller signs up at /suppliers/signup, prices their list, waits, is approved on /admin, gets an order (1300 and 390 wide)
   admin-security.test.js  the dashboard's sign-in: no session no data, lockouts (per address and for all), cookie attributes, sign-out, expiry, a short ADMIN_PIN, other sites refused, the passphrase never sent back
   seller-signup.test.js   seller sign-up checks, pending and unseen, the price list, approval and rejection, the cheapest seller per item, rate limits
+  demo-sellers.test.js    demo sellers serve only demo shops: real shops never see them (list, Counter, Assistant), "coming soon", orders refused, boards, ledgers and the dashboard kept apart, SUPPLIER_DEMO_PIN rotation
   browser-agent.mjs       the Assistant page in a real browser: the conversation, its steps, Yes and No
   browser-speech.mjs      cloud speech that never answers, in a real browser: the phone listens at once, the card says why
 ```

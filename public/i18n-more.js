@@ -765,7 +765,9 @@ export const MORE = {
   "rItemRenamed": "{from} இப்போ {name}-னு மாறிருச்சு.",
   "priceAlready": "{name} ஏற்கனவே ₹{price}-தான்.",
   "itemAlreadyOn": "{name} ஏற்கனவே உங்க விலை லிஸ்ட்ல இருக்கு.",
-  "itemAlreadyOff": "{name} ஏற்கனவே உங்க விலை லிஸ்ட்ல இல்லை."
+  "itemAlreadyOff": "{name} ஏற்கனவே உங்க விலை லிஸ்ட்ல இல்லை.",
+  "suppliesSoonFor": "{kind}-க்கு சப்ளை சீக்கிரம் வந்துடும்.",
+  "err_supply_wrong_seller": "அந்த செல்லர் உங்க கடைக்கு சப்ளை பண்றது இல்லை. எதுவும் ஆர்டர் பண்ணலை."
  },
  "kn": {
   "supplies": "ಸಪ್ಲೈಸ್",
@@ -1107,7 +1109,9 @@ export const MORE = {
   "rItemRenamed": "{from} ಹೆಸರು ಈಗ {name} ಆಗಿದೆ.",
   "priceAlready": "{name} ಈಗಾಗಲೇ ₹{price} ಇದೆ.",
   "itemAlreadyOn": "{name} ಈಗಾಗಲೇ ನಿಮ್ಮ ಪ್ರೈಸ್ ಲಿಸ್ಟ್‌ನಲ್ಲಿದೆ.",
-  "itemAlreadyOff": "{name} ಈಗಾಗಲೇ ನಿಮ್ಮ ಪ್ರೈಸ್ ಲಿಸ್ಟ್‌ನಿಂದ ಹೊರಗಿದೆ."
+  "itemAlreadyOff": "{name} ಈಗಾಗಲೇ ನಿಮ್ಮ ಪ್ರೈಸ್ ಲಿಸ್ಟ್‌ನಿಂದ ಹೊರಗಿದೆ.",
+  "suppliesSoonFor": "{kind} ಗೆ ಸಪ್ಲೈ ಬೇಗ ಬರುತ್ತೆ.",
+  "err_supply_wrong_seller": "ಆ ಸೆಲ್ಲರ್ ನಿಮ್ಮ ಅಂಗಡಿಗೆ ಸಪ್ಲೈ ಮಾಡಲ್ಲ. ಏನೂ ಆರ್ಡರ್ ಆಗಿಲ್ಲ."
  },
  "bn": {
   "selectAllItems": "সব সিলেক্ট করুন",
@@ -2027,7 +2031,9 @@ export const MORE = {
   "rItemRenamed": "{from}-এর নাম এখন {name}।",
   "priceAlready": "{name}-এর দাম আগেই ₹{price}।",
   "itemAlreadyOn": "{name} আগেই আপনার প্রাইস লিস্টে আছে।",
-  "itemAlreadyOff": "{name} আগেই প্রাইস লিস্ট থেকে সরানো আছে।"
+  "itemAlreadyOff": "{name} আগেই প্রাইস লিস্ট থেকে সরানো আছে।",
+  "suppliesSoonFor": "{kind}-এর সাপ্লাই জলদি আসছে।",
+  "err_supply_wrong_seller": "ওই সেলার আপনার দোকানে সাপ্লাই দেয় না। কোনো অর্ডার করা হয়নি।"
  },
  "mr": {
   "selectAllItems": "सर्व निवडा",
@@ -2947,7 +2953,9 @@ export const MORE = {
   "rItemRenamed": "{from} चे नाव आता {name} झाले आहे.",
   "priceAlready": "{name} आधीपासूनच ₹{price} चा आहे.",
   "itemAlreadyOn": "{name} आधीपासूनच तुमच्या रेट लिस्टमध्ये आहे.",
-  "itemAlreadyOff": "{name} आधीपासूनच तुमच्या रेट लिस्टमध्ये नाहीये."
+  "itemAlreadyOff": "{name} आधीपासूनच तुमच्या रेट लिस्टमध्ये नाहीये.",
+  "suppliesSoonFor": "{kind} साठी माल लवकरच येणार आहे.",
+  "err_supply_wrong_seller": "तो सप्लायर तुमच्या दुकानाला माल देत नाही. काहीही ऑर्डर झाले नाही."
  },
  "gu": {
   "selectAllItems": "બધા સિલેક્ટ કરો",
@@ -3867,7 +3875,9 @@ export const MORE = {
   "rItemRenamed": "{from} નું નામ હવે {name} થઈ ગયું.",
   "priceAlready": "{name} નો ભાવ પહેલેથી જ ₹{price} છે.",
   "itemAlreadyOn": "{name} પહેલેથી જ તમારા લિસ્ટમાં છે.",
-  "itemAlreadyOff": "{name} પહેલેથી જ લિસ્ટમાંથી હટાવેલું છે."
+  "itemAlreadyOff": "{name} પહેલેથી જ લિસ્ટમાંથી હટાવેલું છે.",
+  "suppliesSoonFor": "{kind} માટે માલ જલ્દી આવશે.",
+  "err_supply_wrong_seller": "તે સેલર તમારી દુકાન પર માલ આપતા નથી. કંઈ ઓર્ડર થયું નથી."
  },
  "ml": {
   "selectAllItems": "എല്ലാം സെലക്ട് ചെയ്യുക",
@@ -4787,7 +4797,9 @@ export const MORE = {
   "rItemRenamed": "{from} എന്നത് ഇനി {name} ആണ്.",
   "priceAlready": "{name}-ന് ഇപ്പോൾ തന്നെ ₹{price} ആണ്.",
   "itemAlreadyOn": "{name} ഇപ്പോൾ തന്നെ പ്രൈസ് ലിസ്റ്റിലുണ്ട്.",
-  "itemAlreadyOff": "{name} ഇപ്പോൾ തന്നെ പ്രൈസ് ലിസ്റ്റിൽ നിന്ന് ഒഴിവാക്കിയതാണ്."
+  "itemAlreadyOff": "{name} ഇപ്പോൾ തന്നെ പ്രൈസ് ലിസ്റ്റിൽ നിന്ന് ഒഴിവാക്കിയതാണ്.",
+  "suppliesSoonFor": "{kind}-നുള്ള സാധനങ്ങൾ ഉടൻ എത്തും.",
+  "err_supply_wrong_seller": "ആ സെല്ലർ നിങ്ങളുടെ കടയിലേക്ക് സപ്ലൈ ചെയ്യുന്നില്ല. ഒന്നും ഓർഡർ ചെയ്തിട്ടില്ല."
  },
  "pa": {
   "dueAmount": "₹{amount} ਬਾਕੀ",
@@ -5707,7 +5719,9 @@ export const MORE = {
   "rItemRenamed": "{from} ਦਾ ਨਾਮ ਹੁਣ {name} ਹੋ ਗਿਆ ਹੈ।",
   "priceAlready": "{name} ਪਹਿਲਾਂ ਹੀ ₹{price} ਦਾ ਹੈ।",
   "itemAlreadyOn": "{name} ਪਹਿਲਾਂ ਹੀ ਤੁਹਾਡੀ ਰੇਟ ਲਿਸਟ 'ਚ ਹੈ।",
-  "itemAlreadyOff": "{name} ਪਹਿਲਾਂ ਹੀ ਰੇਟ ਲਿਸਟ 'ਚੋਂ ਹਟਾਇਆ ਹੋਇਆ ਹੈ।"
+  "itemAlreadyOff": "{name} ਪਹਿਲਾਂ ਹੀ ਰੇਟ ਲਿਸਟ 'ਚੋਂ ਹਟਾਇਆ ਹੋਇਆ ਹੈ।",
+  "suppliesSoonFor": "{kind} ਲਈ ਸਮਾਨ ਜਲਦੀ ਆ ਰਿਹਾ ਹੈ।",
+  "err_supply_wrong_seller": "ਉਹ ਸੇਲਰ ਤੁਹਾਡੀ ਦੁਕਾਨ 'ਤੇ ਸਮਾਨ ਨਹੀਂ ਦਿੰਦਾ। ਕੁਝ ਆਰਡਰ ਨਹੀਂ ਹੋਇਆ।"
  },
  "or": {
   "selectAllItems": "ସବୁ ସିଲେକ୍ଟ କରନ୍ତୁ",
@@ -6627,7 +6641,9 @@ export const MORE = {
   "rItemRenamed": "{from} ର ନାଁ ଏବେ {name} ହେଲା।",
   "priceAlready": "{name} ର ଦାମ୍‌ ଆଗରୁ ₹{price} ଅଛି।",
   "itemAlreadyOn": "{name} ଆଗରୁ ଆପଣଙ୍କ ଲିଷ୍ଟରେ ଅଛି।",
-  "itemAlreadyOff": "{name} ଆଗରୁ ଆପଣଙ୍କ ଲିଷ୍ଟରୁ ହଟିସାରିଛି।"
+  "itemAlreadyOff": "{name} ଆଗରୁ ଆପଣଙ୍କ ଲିଷ୍ଟରୁ ହଟିସାରିଛି।",
+  "suppliesSoonFor": "{kind} ପାଇଁ ମାଲ୍ ଶୀଘ୍ର ଆସୁଛି।",
+  "err_supply_wrong_seller": "ସେହି ସେଲର ଆପଣଙ୍କ ଦୋକାନକୁ ମାଲ୍ ଦିଅନ୍ତି ନାହିଁ। କିଛି ବି ଅର୍ଡର ହୋଇନାହିଁ।"
  }
 };
 export const WELCOME_MORE = {
