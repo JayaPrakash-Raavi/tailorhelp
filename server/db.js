@@ -360,6 +360,10 @@ export const setSetting = (key, value) => (value === null
   ? db.prepare('DELETE FROM settings WHERE key = ?').run(key)
   : db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value));
 
+// The latest changes, newest first: what "undo" by voice looks back through
+export const recentChanges = (limit = 20) => db.prepare('SELECT id, at, action, detail, order_id AS orderId FROM history ORDER BY id DESC LIMIT ?').all(limit)
+  .map((h) => ({ ...h, detail: JSON.parse(h.detail) }));
+
 export const orderHistory = (orderId) => db.prepare('SELECT at, action, detail FROM history WHERE order_id = ? ORDER BY id').all(orderId)
   .map((h) => ({ at: h.at, action: h.action, detail: JSON.parse(h.detail) }));
 

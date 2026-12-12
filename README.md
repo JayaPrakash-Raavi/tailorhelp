@@ -112,6 +112,18 @@ Use **Chrome or Edge** for speech. Pick a language at the top, tap the microphon
 | *show late orders* / *open order 3* / *settings* | Goes to that page or order |
 | *send Lakshmi's bill on WhatsApp* / *लक्ष्मी को बिल भेजो* / *లక్ష్మికి బిల్లు పంపండి* / *order 3 ka bill bhejo* | Her latest order's bill and tracking links are made ready, with one tap to open WhatsApp (a browser opens WhatsApp only from a tap, never from speech). The **Send** column on the Orders page does the same |
 | *yes* / *అవును* / *हाँ* / *ஆமாம்* (or *save*) | Once the card is on the screen, VyapariHelp listens for the answer by itself: *yes* saves it. *no* / *cancel* / *రద్దు* / *रद्द* / *ரத்து* drops it |
+| *undo* / *that was wrong* / *गलत हो गया* / *తప్పు అయింది* / *cancel the last payment* | The last thing saved (an order taken today, a payment, a stage, a price) comes up as a card that takes it back; *yes* does it. With a card still unsaved, it drops that card |
+| *change order 3 to Saturday* / *ऑर्डर 3 बदलो शनिवार* / *ఆర్డర్ 3 మార్చు శనివారం* / *Arjun ka order badlo 3 shirts* | The saved order opens as its edit card with the change already on it; *yes* saves it (with the owner PIN, where one is set) |
+| *blouse price 600* / *चीनी का रेट 48 करो* / *బ్లౌజ్ ధర 600* | A price card for the price list; *make it 650* changes it, *yes* saves it (owner PIN where set). With an order card open, it is that order's price instead |
+| *Reddy* / *the second one* / *दूसरी वाली* / *రెండో ఆవిడ* | When two customers match (*Priya paid 200*), the card asks aloud which one, and this answers it |
+| *3 blouses* / *3 ब्लाउज* (with an order card open) | Said with no name, it changes the count on the open card instead of starting another |
+| *take payment* / *deliver anyway* / *पैसे लो* / *ऐसे ही दे दो* / *డబ్బు తీసుకో* / *అలాగే ఇచ్చేయ్* | The answer to "still due: take payment first, or deliver anyway?". *Take payment* puts up the payment for what is due, and after its yes, the handing over |
+| *speak Hindi* / *हिंदी में बोलो* / *తెలుగులో మాట్లాడు* | The screen, the voice and the listening change language |
+| *open supplies* / *assistant* / *reports* / *सामान दिखाओ* / *సరుకులు చూపించు* | Goes to Supplies, the Assistant, or Shop Insights |
+| *call Lakshmi* / *find Lakshmi* / *लक्ष्मी का नंबर* / *లక్ష్మి నంబర్* | Her page, with her number said aloud (the Call button is one tap: a browser rings only from a tap) |
+| *order 2 reels black thread* / *काला धागा 2 रील मंगाओ* / *నల్ల దారం 2 రీళ్లు తెప్పించు* | The Supplies page with them in the order, read back; *yes* (or *place the order*) sends it, *no* empties it |
+| *Meena two blouses and Kavya one kurti* | Two orders: Meena's card first; after its *yes* (or *no*), Kavya's |
+| *Lakshmi ki do blouse, 700, advance 300* | A sum said with the items is what they cost: 2 blouses at ₹350 each (*400 each* is each) |
 | *read it back* / *మళ్ళీ చెప్పు* / *ऑर्डर बताओ* / *ஆர்டர் சொல்* / *ಆರ್ಡರ್ ಹೇಳಿ* | The open card is said again in full, measurements included, and the answer is listened for. After a save, the order just saved is told back. Nothing changes, so the next sentence is simply the next order. The card and the saved panel also have a **Read to me** button |
 
 The Counter listens like a conversation. Tap the microphone once and talk: each thing it hears lands on the screen in writing, in the same words, and it listens again, so an order can be given in several breaths. Say *stop* (*stop hearing me*, *that is all*, *ఆపు*, *बस*, *நிறுத்து*, *ನಿಲ್ಲಿಸಿ*), or tap the microphone, and everything said becomes one form, quietly — the speaker button (*Read this to me*) or *read it back* says it aloud when asked. Three silences in a row end the listening the same way.
@@ -284,6 +296,7 @@ server/
   index.js       HTTP server, API, sign-in, owner PIN, photos, backup, saving a checked draft
   accounts.js    owners: phone and PIN, sign-in sessions, lockout after wrong PINs
   businesses.js  the fifteen kinds of shop: price list, own words and example sentences in five languages
+  voice-commands.js  the rest of the day by voice: undo, a saved order changed, a new price, the language, pages, a customer called, supplies, which customer
   agent.js       the Assistant: the model's tools, what it may prepare, and the checks on what it says and saves
   quantity.js    how much was asked for: half a kilo, 250 grams, a quarter dozen, 500 rupees of petrol, pages and copies
   details.js     what each kind of shop notes on an order (number plate, parcel, address, lock code), read from what was said
@@ -322,6 +335,7 @@ test/
   units.test.js           units, parts of a unit, line totals and how a quantity is written and said
   details.test.js         what each shop notes, read in five languages; a lock code never passed on
   answers.test.js         a yes, a no, and what is neither; closing words never become a customer
+  voice-coverage.test.js  undo, a saved order changed, a new price, the language, pages, supplies, which customer: English, Hindi, Telugu, and a newer language through a stand-in model
   agent.test.js           the Assistant against a stand-in model: look-ups, read-back, save only after a yes
   agent-shops.test.js     the Assistant in other kinds of shop, and each check on what the model does
   browser.mjs             the page, in a real browser

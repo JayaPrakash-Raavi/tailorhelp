@@ -131,7 +131,8 @@ export function groupNumbers(tokens) {
 
 // Devanagari (U+0900), Tamil (U+0B80), Telugu (U+0C00) and Kannada (U+0C80) share one layout inside
 // their blocks, inherited from ISCII, so one table keyed by offset reads all four.
-const BLOCKS = [0x0900, 0x0b80, 0x0c00, 0x0c80];
+// Bengali (U+0980), Gurmukhi (U+0A00), Gujarati (U+0A80), Odia (U+0B00) and Malayalam (U+0D00) keep the same layout too.
+const BLOCKS = [0x0900, 0x0980, 0x0a00, 0x0a80, 0x0b00, 0x0b80, 0x0c00, 0x0c80, 0x0d00];
 const DEVANAGARI = 0x0900;
 const CONSONANTS = {
   0x15: 'k', 0x16: 'kh', 0x17: 'g', 0x18: 'gh', 0x19: 'n', 0x1a: 'ch', 0x1b: 'chh', 0x1c: 'j', 0x1d: 'jh', 0x1e: 'ny',
@@ -190,12 +191,12 @@ function translit(word) {
 }
 
 // A rough sound key, so "Lakshmi", "लक्ष्मी", "లక్ష్మి" and "லக்ஷ்மி" all become "laksmi".
-// Voiced and unvoiced pairs are merged because Tamil script writes both with one letter.
+// Voiced and unvoiced pairs are merged because Tamil script writes both with one letter; v and b because Bengali does.
 export function canon(s) {
   return translit(s).toLowerCase().replace(/[^a-z]/g, '').replace(/x/g, 'ks')
     .replace(/ee/g, 'i').replace(/oo/g, 'u')
     .replace(/([kgcjtdpb])h/g, '$1').replace(/sh/g, 's').replace(/ph|f/g, 'p')
-    .replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/y/g, 'i')
+    .replace(/w/g, 'v').replace(/v/g, 'b').replace(/z/g, 'j').replace(/q/g, 'k').replace(/y/g, 'i')
     .replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/j/g, 'c')
     .replace(/(.)\1+/g, '$1');
 }

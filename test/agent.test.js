@@ -28,6 +28,7 @@ const SCRIPT = {
   'order for lakshmi': [['new_order', { customerId: '$C', customerName: 'Lakshmi Devi', items: [{ itemId: '$I', qty: 2 }], advance: 100, dueDate: '2026-12-20' }]],
   'her orders': [['list_orders', { filter: 'all', customerId: '$C' }]],
   'send her bill': [['send_bill', { customerId: '$C' }]],
+  'send her bill on whatsapp': [['send_bill', { customerId: '$C' }]],
   'send order bill': [['send_bill', { orderId: '$O' }]],
   'send bill guess': [['send_bill', { orderId: 424242 }]],
   'paid 50': [['record_payment', { orderId: '$O', amount: 50, method: 'upi' }]],
@@ -57,6 +58,8 @@ const model = http.createServer((req, res) => {
       // the model "speaks": here it just repeats what its tools told it, so the test can read it
       const said = body.messages.slice(body.messages.findLastIndex((m) => m.role === 'user')).filter((m) => m.role === 'tool').map((m) => m.content).join(' ;; ');
       message = { role: 'assistant', content: `TOLD ${said}` };
+      // a model that says "Done" after making a bill ready
+      if (body.messages.findLast((m) => m.role === 'user')?.content === 'send her bill on whatsapp') message = { role: 'assistant', content: 'Done, sent it on WhatsApp.' };
     } else if (SCRIPT[last.content]) {
       message = { role: 'assistant', content: '', tool_calls: SCRIPT[last.content].map(([name, args], i) => ({ id: `call-${asked.length}-${i}`, type: 'function', function: { name, arguments: JSON.stringify(fill(args)) } })) };
     } else if (last.content === 'liar' || String(last.content).startsWith('[Note from the app')) message = { role: 'assistant', content: 'Your order is saved.' }; // says so, having saved nothing
@@ -212,6 +215,10 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     assert.match(r.json.reply, /tap Open WhatsApp/);
     assert.deepEqual(r.json.steps.map((s) => [s.tool, s.orderId, s.failed]), [['send_bill', order.id, undefined]]);
     assert.deepEqual(r.json.refs.map((x) => [x.orderId, x.bill.phone, x.bill.receiptUrl.startsWith('/receipt/'), x.bill.trackUrl.startsWith('/track/')]), [[order.id, '98765 11111', true, true]]);
+    // "Done" after a bill is made ready is no false claim of a save: the bill and its WhatsApp tap stay
+    r = await app.say('send her bill on whatsapp');
+    assert.doesNotMatch(r.json.reply, /not saved anything/);
+    assert.equal(r.json.refs[0]?.bill?.receiptUrl.startsWith('/receipt/'), true);
     r = await app.say('send order bill');
     assert.match(r.json.reply, new RegExp(`"orderId":${order.id}`));
     // Nothing is deleted or cancelled by voice

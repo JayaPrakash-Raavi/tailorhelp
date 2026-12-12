@@ -482,6 +482,22 @@ const en = {
   cancelledSaid: "Cancelled. Nothing was saved.",
   print: "Print",
   copy: "Copy",
+  // the rest of the day by voice: undo, a new price, the language, supplies, which customer, "still due"
+  set_price: "New price", undo_order: "Take back an order", undo_payment: "Take back a payment", undoTitle: "Take back the last change",
+  undoCardNote: "This takes back what was saved last. Say yes to do it, or no to leave it.",
+  undoOrderLine: "Order #{id} for {name}: {items}, ₹{total}. It is removed, with any advance paid on it.",
+  undoPaymentLine: "₹{amount} by {method} from {name} (order #{id}). It is taken off the order.",
+  undoOrderSay: "Take back order {id} for {name}", undoPaymentSay: "Take back ₹{amount} paid by {name}",
+  undoNothing: "There is nothing saved just now to take back.",
+  undoTooLate: "Order #{id} is from another day or has been worked on, so it cannot be taken back. Open it to change it.",
+  noSuchOrder: "I could not find order {id}. Say the order number, or the customer's name.",
+  priceNow: "Price now", newPrice: "New price (₹)", setPriceSay: "{name}, new price ₹{price}",
+  whichOneSay: "Which one: {names}?", orWord: "or", langSet: "Okay, I will speak {lang} now.",
+  phoneSay: "Number {phone}. Tap Call to ring.", noPhoneSay: "No phone number is saved for this customer.",
+  suppliesSayPlace: "In the supplies order: {items}. Total ₹{total}. Say yes to send it.", suppliesCleared: "The supplies order is emptied. Nothing was sent.",
+  owedWhich: "₹{balance} is still due. Say “take payment” or “deliver anyway”.",
+  noOpenOrder: "{name} has no open order to change. Say a new order for her, or an order number.",
+  nextOrderSaid: "Two orders: this card is the first. After your yes (or no), the next: “{next}”.",
 };
 
 const te = {
@@ -815,6 +831,21 @@ const te = {
   cancelledSaid: "రద్దు చేశాను. ఏదీ సేవ్ కాలేదు.",
   print: "ప్రింట్",
   copy: "కాపీ",
+  set_price: "కొత్త ధర", undo_order: "ఆర్డర్ వెనక్కి తీసుకోండి", undo_payment: "చెల్లింపు వెనక్కి తీసుకోండి", undoTitle: "చివరి మార్పు వెనక్కి",
+  undoCardNote: "ఇది చివరిగా సేవ్ చేసినదాన్ని వెనక్కి తీసుకుంటుంది. చేయాలంటే “అవును”, వద్దంటే “వద్దు” అనండి.",
+  undoOrderLine: "{name} ఆర్డర్ #{id}: {items}, ₹{total}. ఇది తీసేస్తాం, దానిపై ఇచ్చిన అడ్వాన్స్‌తో సహా.",
+  undoPaymentLine: "{name} నుండి ₹{amount} {method} (ఆర్డర్ #{id}). ఇది ఆర్డర్ నుండి తీసేస్తాం.",
+  undoOrderSay: "{name} ఆర్డర్ {id} వెనక్కి తీసుకోవాలా", undoPaymentSay: "{name} కట్టిన ₹{amount} వెనక్కి తీసుకోవాలా",
+  undoNothing: "ఇప్పుడు వెనక్కి తీసుకోవడానికి ఏదీ సేవ్ కాలేదు.",
+  undoTooLate: "ఆర్డర్ #{id} వేరే రోజుది లేదా దానిపై పని మొదలైంది, కాబట్టి వెనక్కి తీసుకోలేం. మార్చాలంటే ఆర్డర్ తెరవండి.",
+  noSuchOrder: "ఆర్డర్ {id} దొరకలేదు. ఆర్డర్ నంబర్ లేదా కస్టమర్ పేరు చెప్పండి.",
+  priceNow: "ఇప్పటి ధర", newPrice: "కొత్త ధర (₹)", setPriceSay: "{name}, కొత్త ధర ₹{price}",
+  whichOneSay: "ఎవరు: {names}?", orWord: "లేదా", langSet: "సరే, ఇక తెలుగులో మాట్లాడతాను.",
+  phoneSay: "నంబర్ {phone}. కాల్ చేయడానికి “కాల్” నొక్కండి.", noPhoneSay: "ఈ కస్టమర్ ఫోన్ నంబర్ సేవ్ కాలేదు.",
+  suppliesSayPlace: "సరుకుల ఆర్డర్‌లో: {items}. మొత్తం ₹{total}. పంపమంటే “అవును” అనండి.", suppliesCleared: "సరుకుల ఆర్డర్ ఖాళీ చేశాను. ఏదీ పంపలేదు.",
+  owedWhich: "ఇంకా ₹{balance} బాకీ ఉంది. “డబ్బు తీసుకో” లేదా “అలాగే ఇచ్చేయ్” అనండి.",
+  noOpenOrder: "{name} పేరు మీద మార్చడానికి తెరిచి ఉన్న ఆర్డర్ లేదు. కొత్త ఆర్డర్ లేదా ఆర్డర్ నంబర్ చెప్పండి.",
+  nextOrderSaid: "రెండు ఆర్డర్లు: ఇది మొదటిది. మీరు “అవును” (లేదా “వద్దు”) అన్నాక తర్వాతిది: “{next}”.",
 };
 
 const hi = {
@@ -1148,6 +1179,21 @@ const hi = {
   cancelledSaid: "रद्द कर दिया। कुछ सेव नहीं हुआ।",
   print: "प्रिंट",
   copy: "कॉपी",
+  set_price: "नया दाम", undo_order: "ऑर्डर वापस लें", undo_payment: "भुगतान वापस लें", undoTitle: "आखिरी बदलाव वापस",
+  undoCardNote: "यह आखिरी सेव की गई चीज़ वापस लेता है। करना हो तो “हाँ”, नहीं तो “नहीं” बोलिए।",
+  undoOrderLine: "{name} का ऑर्डर #{id}: {items}, ₹{total}। यह हटा दिया जाएगा, उस पर दिए एडवांस के साथ।",
+  undoPaymentLine: "{name} से ₹{amount} {method} (ऑर्डर #{id})। यह ऑर्डर से हटा दिया जाएगा।",
+  undoOrderSay: "{name} का ऑर्डर {id} वापस लें", undoPaymentSay: "{name} के दिए ₹{amount} वापस लें",
+  undoNothing: "अभी वापस लेने के लिए कुछ सेव नहीं हुआ है।",
+  undoTooLate: "ऑर्डर #{id} किसी और दिन का है या उस पर काम शुरू हो गया है, इसलिए वापस नहीं ले सकते। बदलना हो तो ऑर्डर खोलिए।",
+  noSuchOrder: "ऑर्डर {id} नहीं मिला। ऑर्डर नंबर या ग्राहक का नाम बोलिए।",
+  priceNow: "अभी का दाम", newPrice: "नया दाम (₹)", setPriceSay: "{name}, नया दाम ₹{price}",
+  whichOneSay: "कौन से: {names}?", orWord: "या", langSet: "ठीक है, अब मैं हिंदी में बोलूँगी।",
+  phoneSay: "नंबर {phone}। फ़ोन करने के लिए “कॉल” दबाइए।", noPhoneSay: "इस ग्राहक का फ़ोन नंबर सेव नहीं है।",
+  suppliesSayPlace: "सामान के ऑर्डर में: {items}। कुल ₹{total}। भेजना हो तो “हाँ” बोलिए।", suppliesCleared: "सामान का ऑर्डर खाली कर दिया। कुछ नहीं भेजा।",
+  owedWhich: "अभी ₹{balance} बाकी है। “पैसे लो” या “ऐसे ही दे दो” बोलिए।",
+  noOpenOrder: "{name} का कोई खुला ऑर्डर नहीं है जिसे बदलें। नया ऑर्डर या ऑर्डर नंबर बोलिए।",
+  nextOrderSaid: "दो ऑर्डर: यह पहला है। आपके “हाँ” (या “नहीं”) के बाद अगला: “{next}”।",
 };
 
 const ta = {

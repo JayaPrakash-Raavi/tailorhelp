@@ -7,7 +7,7 @@
 // Plain counts ("two blouses", "3 soap") are left to the counter's own rules in parser.js: this file
 // only speaks up when a unit, a part of one, or money for an item was said.
 import { normalize, isNum } from './text.js';
-import { unitOf, stepOf, cleanQty, round3 } from '../public/units.js';
+import { unitOf, stepOf, cleanQty, round3, lineTotal } from '../public/units.js';
 
 const set = (list) => new Set(list.map(normalize));
 const stemsOf = (list) => list.map(normalize);
@@ -119,7 +119,9 @@ function resolve(p, service, worth = false, opts = {}) {
     if (opts.money === false || !(service.price > 0)) return null;
     // loose things: whatever the money buys ("100 rupees sugar")
     if (!byWeight && !opts.wholeMoney) return null;
-    const q = cleanQty(p.n / service.price, unit);
+    // shown sensibly: 2.22 kg for ₹100 of sugar at 45, not 2.222, when the line still comes to the money said
+    const near = Math.round((p.n / service.price) * 100) / 100;
+    const q = cleanQty(unit === 'kg' && lineTotal(near, service.price) === p.n ? near : p.n / service.price, unit); // fuel stays to the millilitre, as a pump shows it
     return Number.isFinite(q) ? q : null;
   }
   let q;

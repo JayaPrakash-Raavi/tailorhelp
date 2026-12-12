@@ -148,7 +148,7 @@ const isLate = (o) => isOpen(o) && o.status !== 'ready' && o.dueDate && o.dueDat
 const owedBy = (customerId) => S.data.orders.filter((o) => o.customerId === customerId && owes(o)).reduce((s, o) => s + o.balance, 0);
 const phone10 = (p) => String(p ?? '').replace(/\D/g, '').slice(-10);
 const fmtPhone = (p) => { const d = phone10(p); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : String(p ?? ''); };
-const waLink = (p, text) => `https://wa.me/91${encodeURIComponent(phone10(p))}?text=${encodeURIComponent(text)}`;
+const waLink = (p, text) => (phone10(p) ? `https://wa.me/91${encodeURIComponent(phone10(p))}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`);
 // The message a customer receives with their links: who it is from, which order, and what each link shows
 const shareText = (o, r) => {
   const shop = S.data?.shop?.name;
@@ -170,7 +170,7 @@ function measureFieldsFor(d) {
 const STAGES = ['received', 'cutting', 'stitching', 'ready', 'delivered'];
 // A shop that sells over the counter has no workshop: its sale is taken, ready, or handed over
 const stagesFor = (current) => (S.data?.business?.flow === 'sale' ? STAGES.filter((s) => !['cutting', 'stitching'].includes(s) || s === current) : STAGES);
-const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service'];
+const SAVABLE = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service', 'set_price', 'undo_order', 'undo_payment'];
 const HAS_ITEMS = ['new_order', 'edit_order'];
 
 // "save" / "సేవ్" / "रद्द" said on its own while a draft is open. Anything longer is a new sentence.
@@ -237,7 +237,8 @@ const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) =
   el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.icon] ?? ''}</svg>`;
 });
 
-const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', add_service: 'tag', question: 'speaker', unknown: 'help' };
+const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'ruler', payment: 'wallet', status: 'refresh', assign_tailor: 'users', add_service: 'tag', set_price: 'tag',
+  undo_order: 'reset', undo_payment: 'reset', question: 'speaker', unknown: 'help' };
 
 // ---------------------------------------------------------------- talking to the server
 // fetch() only throws when the server could not be reached at all (stopped, or the network is down).
@@ -1113,6 +1114,16 @@ async function supplyHeard(text) {
   const said = String(text ?? '').trim();
   if (!said) return;
   $('#supply-input').value = '';
+  // "Yes" / "place the order" sends what is in the order; "no" empties it. Nothing is sent without that yes.
+  const answer = supplyAnswer(said);
+  if (answer === 'yes') { await placeSupplies(); return; }
+  if (answer === 'no') {
+    SUP.cart.clear(); SUP.said = '';
+    $('#supplies-heard').textContent = t('suppliesCleared');
+    speak(t('suppliesCleared'));
+    renderSupplies();
+    return;
+  }
   let out;
   try { out = await api('/api/supplies/understand', { text: said }); } catch (e) { toast(problemText(e)); return; }
   if (!out.lines.length) { $('#supplies-heard').textContent = t('suppliesNotHeard'); return; }
@@ -1120,6 +1131,8 @@ async function supplyHeard(text) {
   SUP.said = [SUP.said, said].filter(Boolean).join(' · ');
   $('#supplies-heard').textContent = t('suppliesHeard', { items: out.lines.map((l) => `${supplyName(supplyById(l.supplyId))} × ${l.qty}`).join(', ') });
   renderSupplies();
+  // said into the mic: the order is read back, and the yes listened for
+  if (S.listenFor === 'supplies' && !flowMode()) { const told = speak(supplyCartSaid()); told?.then?.((ok) => { if (ok) listenForSupplyYes(); }); }
 }
 async function placeSupplies() {
   if (SUP.busy || !SUP.cart.size) return;
@@ -1130,6 +1143,7 @@ async function placeSupplies() {
     const names = [...new Set(out.orders.filter((o) => out.ids.includes(o.id)).map((o) => sellerById(o.sellerId)?.name))].join(', ');
     SUP.data = out; SUP.cart.clear(); SUP.said = '';
     toast(t('suppliesPlaced', { seller: names }));
+    speak(t('suppliesPlaced', { seller: names }));
     $('#supplies-heard').textContent = '';
   } catch (e) { toast(problemText(e)); }
   SUP.busy = false;
@@ -1175,9 +1189,9 @@ function agentBillChip(r) {
   const o = orderById(r.orderId);
   if (!o) return '';
   const text = shareText(o, r.bill);
-  return phone10(r.bill.phone)
-    ? `<a class="chip wa" href="${waLink(r.bill.phone, text)}" target="_blank" rel="noopener">${icon('chat')}${esc(t('openWhatsApp'))}</a>`
-    : `<button type="button" class="chip" data-agent-copy="${esc(text)}">${icon('link')}${esc(t('copyLinks'))}</button>`;
+  // With no number saved, WhatsApp still opens with the bill and asks whom to send it to; the links can be copied too
+  return `<a class="chip wa" href="${waLink(r.bill.phone, text)}" target="_blank" rel="noopener">${icon('chat')}${esc(t('openWhatsApp'))}</a>${phone10(r.bill.phone) ? ''
+    : `<button type="button" class="chip" data-agent-copy="${esc(text)}">${icon('link')}${esc(t('copyLinks'))}</button>`}`;
 }
 // What a turn saved, as something to tap: the order or the customer opens, so it can be seen.
 function agentRefs(refs) {
@@ -2000,13 +2014,29 @@ function bodyFor(d) {
         ${fieldWrap(t('itemPrice'), `<input data-k="price" type="number" min="1" inputmode="numeric" value="${esc(d.price)}">`)}
       </div>`;
   }
+  // A new price said at the Counter ("blouse price 600"): the item, its price today, and the new one
+  if (d.intent === 'set_price') {
+    const s = serviceById(d.serviceId);
+    return `${d.undoing ? callout(t('undoCardNote')) : ''}${fieldWrap(t('itemName'), select('priceItem', liveServices().map((x) => String(x.id)), String(d.serviceId), (v) => serviceName(serviceById(Number(v)))))}
+      <div class="grid-2">
+        <div class="field"><span>${esc(t('priceNow'))}</span><p class="who-line">${esc(money(s?.price ?? d.from ?? 0))}</p></div>
+        ${fieldWrap(t('newPrice'), `<input data-k="price" type="number" min="1" inputmode="numeric" value="${esc(d.price)}">`)}
+      </div>`;
+  }
+  // "Undo": what the yes will take back, said plainly
+  if (d.intent === 'undo_order' || d.intent === 'undo_payment') {
+    const o = orderById(d.orderId);
+    const what = d.intent === 'undo_order' ? t('undoOrderLine', { id: d.orderId, name: d.customer?.name ?? o?.customer ?? '', items: o ? itemsText(o) : '', total: num(d.total ?? o?.total ?? 0) })
+      : t('undoPaymentLine', { amount: num(d.amount), method: t(`m_${d.method ?? 'cash'}`), name: d.customer?.name ?? o?.customer ?? '', id: d.orderId });
+    return `<p class="answer">${esc(what)}</p>${callout(t('undoCardNote'))}`;
+  }
   if (d.intent === 'assign_tailor') {
     return `${d.orderId ? whoField(d) : customerField()}${orderField(false)}
       ${fieldWrap(t('tailor'), select('tailorId', ['', ...tailors().map((x) => String(x.id))], String(d.tailorId ?? ''),
         (v) => (v ? tailors().find((x) => String(x.id) === v)?.name : t('notAssigned'))))}`;
   }
   if (d.intent === 'status') {
-    return `${d.orderId ? whoField(d) : customerField()}${orderField(false)}
+    return `${d.undoing ? callout(t('undoCardNote')) : ''}${d.orderId ? whoField(d) : customerField()}${orderField(false)}
       ${fieldWrap(t('stage'), select('status', [...stagesFor(d.status), 'cancelled'], d.status, (s) => t(`st_${s}`)))}`;
   }
   if (d.intent === 'question') {
@@ -2048,11 +2078,15 @@ function draftSummary(d) {
   if (d.intent === 'status') parts.push(d.orderId ? `#${d.orderId}` : '', d.status ? t(`st_${d.status}`) : '');
   if (d.intent === 'assign_tailor') parts.push(d.orderId ? `#${d.orderId}` : '', d.tailorName ?? '');
   if (d.intent === 'add_service') parts.push(d.name ?? '', d.price ? money(d.price) : '');
+  if (d.intent === 'set_price') parts.push(serviceName(serviceById(d.serviceId)), d.price ? money(d.price) : '');
+  if (d.intent === 'undo_order') parts.push(`#${d.orderId}`, money(d.total ?? 0));
+  if (d.intent === 'undo_payment') parts.push(money(d.amount ?? 0), `#${d.orderId}`);
   return parts.filter(Boolean);
 }
 
 function draftTitle(d) {
   if (d.intent === 'edit_order') return t('edit_order', { id: d.orderId });
+  if (d.undoing) return t('undoTitle');
   if (d.intent === 'assign_tailor' && d.orderId && d.tailorName) return t('giveOrderTo', { id: d.orderId, name: d.tailorName });
   return t(d.intent);
 }
@@ -2061,7 +2095,7 @@ function draftTitle(d) {
 function stepsHtml(d) {
   if (!['new_order', 'edit_order'].includes(d.intent)) return '';
   const steps = [['customer', d.customer || d.newCustomer?.name], ['items', (d.items ?? []).some((i) => i.serviceId)],
-    ['readyOn', d.dueDate], ['advance', Number(d.advance) > 0]];
+    ...(d.sale ? [] : [['readyOn', d.dueDate]]), ['advance', Number(d.advance) > 0]];
   return `<ol class="steps-strip">${steps.map(([k, done]) => `<li class="${done ? 'done' : ''}">${done ? icon('check') : '<span class="dot"></span>'}${esc(t(k))}</li>`).join('')}</ol>`;
 }
 
@@ -2291,6 +2325,7 @@ function readDraft() {
   }
   if (d.intent === 'payment') { d.amount = Number(val('amount')) || null; d.method = val('method'); }
   if (d.intent === 'status') d.status = val('status');
+  if (d.intent === 'set_price' && val('priceItem') !== undefined) { d.serviceId = Number(val('priceItem')); d.price = Math.round(Number(val('price'))) || null; }
   if (d.intent === 'add_service' && val('itemName') !== undefined) { d.name = val('itemName').trim(); d.price = Math.round(Number(val('price'))) || null; }
   if (d.intent === 'assign_tailor' && val('tailorId') !== undefined) {
     d.tailorId = val('tailorId') ? Number(val('tailorId')) : null;
@@ -2333,20 +2368,25 @@ async function save({ spoken = false } = {}) {
     S.data = data;
     const text = replyText(reply);
     S.lastSaved = { text, orderId: ['rOrder', 'rOrderDue', 'rEdited', 'rPayment', 'rStatus'].includes(reply.key) ? Number(reply.params?.id) || null : null };
+    const thenDeliver = draft.intent === 'payment' && draft.thenDeliver && reply.key === 'rPayment' ? Number(draft.thenDeliver) : null;
+    if (thenDeliver) { deliverAfterPayment(thenDeliver, text, { spoken }); return; }
     speak(text);
     renderAfterSave(reply, text);
+    if (draft.next) understand(draft.next, { spoken, mic: spoken }); // the second of two orders said together
     renderData();
     announce(text);
     $('#draft .saved [data-action="close"]')?.focus({ preventScroll: spoken });
   } catch (e) {
     const msg = problemText(e);
-    speak(msg);
+    const told = speak(msg);
     if (e.body?.error === 'still_owed' && S.draft) {
       // Handing over an order that still owes money: ask, on the card, rather than refuse.
       S.draft.owedAsk = { id: e.body.id, balance: e.body.balance };
       renderDraft();
       announce(msg);
       $('#draft [data-action="take-payment"]')?.focus();
+      // the question is answered by voice too: "take payment" or "deliver anyway"
+      if (spoken) { const card = S.draft; answerTries = 0; told.then((ok) => { if (ok) listenForAnswer(card); }); }
     } else {
       toast(msg);
       markProblems(e);
@@ -2547,7 +2587,7 @@ function editOrder(o) {
 
 // The card said back in a few words, so it can be checked without looking: "Lakshmi, 2 Blouse,
 // ready Fri, 4 Dec, advance ₹300. Say save." After a correction, only what changed is said.
-const AMENDABLE = ['new_order', 'edit_order', 'payment', 'measurement', 'status', 'add_service'];
+const AMENDABLE = ['new_order', 'edit_order', 'payment', 'measurement', 'status', 'add_service', 'set_price', 'undo_order', 'undo_payment', 'assign_tailor'];
 function readBack(d, changed, prev) {
   const sizes = changed ? 0 : (d.sheet ?? []).filter((f) => !f.isNote && !isDetail(f)).length;
   // the shop's own details are said in full: there are only a few, and a wrong bike number matters
@@ -2578,7 +2618,7 @@ function cardWords(d, changed, prev) {
     tailorId: tailors().find((x) => x.id === d.tailorId)?.name ?? '',
   };
   part.itemName = d.intent === 'add_service' ? (d.name ?? '') : '';
-  part.price = d.intent === 'add_service' && d.price ? money(d.price) : '';
+  part.price = ['add_service', 'set_price'].includes(d.intent) && d.price ? money(d.price) : '';
   part.fullBalance = part.amount;
   part.finalPrice = part.discount;
   part.tailorName = part.tailorId;
@@ -2590,6 +2630,9 @@ function cardWords(d, changed, prev) {
   else if (d.intent === 'status') parts = [d.orderId ? t('rbStatus', { id: d.orderId, status: part.status }) : `${name} ${part.status}`];
   else if (d.intent === 'assign_tailor') parts = [draftTitle(d)];
   else if (d.intent === 'add_service') parts = [t('add_service'), part.itemName, part.price];
+  else if (d.intent === 'set_price') parts = [t('setPriceSay', { name: serviceName(serviceById(d.serviceId)), price: num(d.price ?? 0) })];
+  else if (d.intent === 'undo_order') parts = [t('undoOrderSay', { id: d.orderId, name: d.customer?.name ?? '' })];
+  else if (d.intent === 'undo_payment') parts = [t('undoPaymentSay', { amount: num(d.amount ?? 0), name: d.customer?.name ?? '' })];
   else return '';
   return [...new Set(parts.filter(Boolean))].join(', ');
 }
@@ -2748,14 +2791,35 @@ async function readItBack({ mic = false } = {}) {
 // Every card carries a token of its own: the server saves a card sent twice (a double tap, a retry) once.
 const newNonce = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 // `card`: said into the card's own mic, so the sentence changes the card that is open and never takes its place.
-async function understand(text, { spoken = false, typed = false, mic = false, card = false } = {}) {
+// Sentences said (or typed) while one is still being read or saved wait their turn, in the order they came:
+// none is dropped, and each is read against the card the one before it left.
+const heardQueue = [];
+async function understand(text, opts = {}) {
+  heardQueue.push([text, opts]);
+  if (heardQueue.running) return;
+  heardQueue.running = true;
+  try {
+    while (heardQueue.length) {
+      while (S.saving || S.busy) await new Promise((r) => setTimeout(r, 50)); // a save under way finishes first
+      const [next, o] = heardQueue.shift();
+      await understandNow(next, o);
+    }
+  } finally { heardQueue.running = false; }
+}
+async function understandNow(text, { spoken = false, typed = false, mic = false, card = false } = {}) {
   if (S.busy || S.saving) return; // the card is being replaced or saved: a "save" now would read the wrong card
   $('#mic-choice')?.remove();
   const asked = voiceCommand(text);
-  if (asked === 'readback') return readItBack({ mic });
+  if (asked === 'readback') { readItBack({ mic }); return; } // not waited for: the next sentence need not wait for the voice
   const command = S.draft && SAVABLE.includes(S.draft.intent) ? asked : null;
+  if (S.draft?.owedAsk && owedAnswer(text, command, { spoken, mic })) return;
   if (command === 'save') { $('#type-input').value = ''; return save({ spoken }); }
-  if (command === 'cancel') { closeDraft(); if (spoken) speak(t('cancelledSaid')); announce(t('cancelledSaid')); return; }
+  if (command === 'cancel') {
+    const next = S.draft.next;
+    closeDraft(); if (spoken) speak(t('cancelledSaid')); announce(t('cancelledSaid'));
+    if (next) understand(next, { spoken, mic });
+    return;
+  }
   $('#transcript').textContent = text;
   setConsole('working');
   $('#mic-label').textContent = t('micWorking');
@@ -2792,6 +2856,8 @@ async function understand(text, { spoken = false, typed = false, mic = false, ca
   const locked = S.mode === 'sarvam' && !S.anyLang;
   if (!locked && lang && lang !== S.lang && LANGS[lang] && SAVABLE.includes(draft.intent)) setLang(lang);
   settleDraft(draft);
+  // Said instead of tapped (voice-commands.js on the server): the card that is open stays as it was
+  if (sayInstead(draft, prev, { spoken, mic })) return;
   // Asked to go somewhere ("show late orders"): go there, say so, and leave the card as it was
   if (draft.intent === 'navigate') { S.draft = prev ?? null; renderDraft(); navigate(draft, spoken); return; }
   // "Send Lakshmi's bill": the card stays as it was, and WhatsApp is one tap away
@@ -2844,10 +2910,17 @@ async function understand(text, { spoken = false, typed = false, mic = false, ca
   if (putAside) toast(t('cardPutAside'), { ms: 8000, action: { label: t('undo'), run: () => { S.draft = prev; renderDraft(); showDraft(); } } });
   // What was said lands on the card in writing; the app only speaks to answer a question.
   // The speaker button on the card ("Read this to me") says the card out loud when asked.
-  const said = draft.intent === 'question' ? replyText(draft.answer) : '';
+  // An undo, a price, a saved order changed, or "which Priya?": said out loud, since the owner may not be looking
+  const which = draft.candidates?.length && !draft.customer;
+  const said = draft.intent === 'question' ? replyText(draft.answer)
+    : which ? t('whichOneSay', { names: draft.candidates.map((c) => c.name).join(` ${t('orWord')} `) })
+      : SAY_BACK.includes(draft.intent) || draft.undoing ? readBack(draft) : '';
+  if (draft.changedOnOpen?.length) flashChanged(draft.changedOnOpen);
+  // Two orders in one breath: this card is the first, and the next is read after its yes (or its no)
+  if (draft.next) toast(t('nextOrderSaid', { next: draft.next }), 9000);
   answerTries = 0;
-  const told = speak(said);
-  if (mic && SAVABLE.includes(draft.intent) && !(draft.candidates?.length && !draft.customer)) told.then((ok) => { if (ok) listenForAnswer(draft); });
+  const told = speak(draft.intent === 'question' || spoken || mic ? said : '');
+  if (mic && SAVABLE.includes(draft.intent)) told.then((ok) => { if (ok) listenForAnswer(draft); });
   announce([`${draftTitle(draft)}.`, `${t('heard')}: ${text}.`, said || (SAVABLE.includes(draft.intent) ? readBack(draft) : '')].filter(Boolean).join(' '));
   if (typed) ($('#draft button[type=submit]') ?? $('#type-input')).focus({ preventScroll: true });
 }
@@ -3576,6 +3649,21 @@ function carryToAsk(d) {
 const NAV_FILTERS = { late: 'late', today: 'dueToday', tomorrow: 'tomorrow', ready: 'ready', progress: 'open', delivered: 'delivered', cancelled: 'cancelled' };
 const FILTER_WORD = { late: 'late', dueToday: 'dueToday', tomorrow: 'tomorrow', ready: 'f_ready', open: 'f_open', delivered: 'st_delivered', cancelled: 'st_cancelled' };
 function navigate(d, spoken) {
+  // "Reports", "shop insights": the questions panel, on whatever page is open
+  if (d.target === 'insights') {
+    openAskPanel({ focusInput: false });
+    const text = `${t('askLabel')}.`;
+    if (spoken) speak(text);
+    announce(text);
+    return;
+  }
+  // "Find Priya" with two Priyas: the customer list, searched for her
+  if (d.target === 'customers' && d.query) {
+    S.customerQuery = String(d.query);
+    $('#customer-search').value = S.customerQuery;
+    S.customerFilter = 'all';
+    renderCustomers();
+  }
   let tab = TABS.includes(d.target) ? d.target : 'home';
   let said = [t(tab)];
   if (d.filter === 'owes') {
@@ -3613,10 +3701,143 @@ function navigate(d, spoken) {
       $('#sheet-measures')?.scrollIntoView({ block: 'start' });
       said.push(t('measured'));
     }
+    // "Call Lakshmi", "Lakshmi's number": her number is said, digit by digit; the Call button is on her page
+    // (a browser starts a call only from a tap, never from speech)
+    const ph = customerById(d.customer.id).phone;
+    if (d.show === 'phone') said.push(phone10(ph) ? t('phoneSay', { phone: String(ph).replace(/\D/g, '').slice(-10).split('').join(' ') }) : t('noPhoneSay'));
   }
   const text = `${said.join(', ')}.`;
   if (spoken) speak(text);
   announce(text);
+}
+
+// ---------------------------------------------------------------- said instead of tapped
+// The server's answers that are not a card: a change of language, a page, supplies, an undo with
+// nothing to take back. True when the sentence was one of these (and has been done).
+const SAY_BACK = ['set_price', 'undo_order', 'undo_payment', 'edit_order'];
+function sayInstead(draft, prev, { spoken, mic }) {
+  const keep = () => { S.draft = prev ?? null; renderDraft(); };
+  const tell = (said) => { toast(said, 6000); if (spoken) speak(said); announce(said); };
+  // "Undo" while a card is still open: nothing was saved, so the card is dropped
+  if (draft.intent === 'undo' && draft.open) { closeDraft(); tell(t('cancelledSaid')); return true; }
+  // "Nothing to undo", "order 9 is not there": said, and the card stays
+  if (draft.intent === 'say' || draft.intent === 'undo') {
+    keep();
+    tell(replyText({ key: draft.key ?? 'undoNothing', params: draft.params ?? {} }));
+    if (mic && prev && SAVABLE.includes(prev.intent)) { answerTries = 0; listenForAnswer(prev); }
+    return true;
+  }
+  // "Speak Hindi", "తెలుగులో మాట్లాడు": the screen, the voice and the listening change language
+  if (draft.intent === 'set_language' && LANGS[draft.lang]) {
+    keep();
+    if (S.mode === 'sarvam') { S.anyLang = false; remember('anyLang', ''); }
+    setLang(draft.lang);
+    tell(t('langSet', { lang: LANGS[draft.lang].label }));
+    return true;
+  }
+  // "Order 2 reels black thread": the Supplies page, with them in the order, and the yes listened for
+  if (draft.intent === 'supplies') {
+    keep();
+    showTab('supplies');
+    suppliesFromCounter(draft.lines, { spoken, mic });
+    return true;
+  }
+  return false;
+}
+
+// Supplies asked for at the Counter go into the supplies order. The order is sent only after a yes.
+async function suppliesFromCounter(lines, { spoken, mic }) {
+  if (!SUP.data) await loadSupplies();
+  for (const l of lines ?? []) addToCart(l.supplyId, l.qty);
+  renderSupplies();
+  const said = supplyCartSaid();
+  $('#supplies-heard').textContent = said;
+  toast(said, 8000);
+  announce(said);
+  const told = spoken ? speak(said) : null;
+  if (mic) told?.then((ok) => { if (ok) listenForSupplyYes(); });
+}
+const supplyCartSaid = () => {
+  const items = [...SUP.cart].map(([id, qty]) => `${supplyParts(supplyById(id)).name} × ${qty}`).join(', ');
+  const total = [...SUP.cart].reduce((n, [id, qty]) => n + (supplyById(id)?.price ?? 0) * qty, 0);
+  return t('suppliesSayPlace', { items, total: num(total) });
+};
+// Once, after the order is read out: the yes that sends it ("yes", "place the order", "ऑर्डर भेजो")
+function listenForSupplyYes() {
+  if (S.listening || S.tab !== 'supplies' || document.hidden || !SUP.cart.size) return;
+  if (S.mode === 'flow') { $('#supply-input')?.focus({ preventScroll: true }); return; }
+  S.listenFor = 'supplies';
+  if (RECORDED[S.mode]?.ready()) answerRecorded(RECORDED[S.mode]);
+  else if (Recognition) answerInBrowser();
+}
+// "Place the order", "send it", "ऑर्डर भेज दो", "ఆర్డర్ పంపు": the supplies order is sent
+const PLACE_SUPPLIES = /^(place|send|confirm|book)( the| my| this)? ?(order|it)?( now| please)?$|^(order )?(bhejo|bhej do|place karo|kar do)$|^(ऑर्डर )?(भेजो|भेज दो|भेजिए|कर दो|प्लेस करो)$|^(ఆర్డర్ )?(పంపు|పంపండి|పెట్టు|పెట్టండి|చేయి|చేయండి)$|^(ஆர்டர் )?(அனுப்பு|அனுப்புங்க|போடு)$|^(ಆರ್ಡರ್ )?(ಕಳುಹಿಸಿ|ಕಳಿಸಿ|ಮಾಡಿ)$/;
+function supplyAnswer(text) {
+  if (!SUP.cart.size) return null;
+  const n = String(text).toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (PLACE_SUPPLIES.test(n)) return 'yes';
+  return plainAnswer(text) ?? null;
+}
+
+// "₹500 still due. Take payment first, or deliver anyway?", answered by voice. True when it was an answer.
+const DELIVER_ANYWAY = ['deliver anyway', 'give anyway', 'deliver it', 'hand it over', 'hand over', 'just deliver', 'just give', 'deliver', 'give it',
+  'aise hi de do', 'aise hi do', 'de do', 'dedo', 'ऐसे ही दे दो', 'ऐसे ही दो', 'वैसे ही दे दो', 'दे दो', 'दे दीजिए', 'डिलीवर कर दो', 'डिलीवर करो',
+  'alage ichey', 'icheyi', 'అలాగే ఇచ్చేయ్', 'అలాగే ఇచ్చేయి', 'అలాగే ఇవ్వండి', 'ఇచ్చేయ్', 'ఇచ్చేయి', 'ఇచ్చేయండి', 'డెలివరీ చేయి', 'డెలివరీ చేయండి',
+  'அப்படியே கொடு', 'அப்படியே குடு', 'கொடுத்துடு', 'குடுத்துடு', 'ಹಾಗೇ ಕೊಡಿ', 'ಕೊಟ್ಟುಬಿಡಿ', 'ಕೊಡಿ'];
+const TAKE_PAYMENT = ['take payment', 'take the payment', 'payment', 'take money', 'take the money', 'collect', 'collect money', 'collect payment', 'payment first',
+  'paise lo', 'paisa lo', 'payment lo', 'pehle paise', 'पैसे लो', 'पैसे ले लो', 'पहले पैसे', 'पेमेंट लो', 'पेमेंट', 'पैसे लीजिए',
+  'dabbu teesuko', 'డబ్బు తీసుకో', 'డబ్బులు తీసుకో', 'ముందు డబ్బు', 'డబ్బు తీసుకోండి', 'పేమెంట్', 'పేమెంట్ తీసుకో',
+  'பணம் வாங்கு', 'பணம் வாங்குங்க', 'முதல்ல பணம்', 'ಹಣ ತಗೊಳ್ಳಿ', 'ಮೊದಲು ಹಣ', 'ಪೇಮೆಂಟ್'];
+function owedAnswer(text, command, { spoken, mic }) {
+  const n = String(text).toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/\d/.test(n) || n.split(' ').length > 6) return false;
+  const says = (list) => list.some((w) => n === w || n.startsWith(`${w} `) || n.endsWith(` ${w}`));
+  const ask = S.draft.owedAsk;
+  if (says(TAKE_PAYMENT)) {
+    // the payment for what is still due, and then the handing over
+    const o = orderById(ask.id);
+    S.draft = { intent: 'payment', text, orderId: ask.id, customer: o ? { id: o.customerId, name: o.customer, phone: o.phone } : null, candidates: [], missing: [],
+      amount: ask.balance, method: 'cash', thenDeliver: ask.id, nonce: newNonce() };
+    renderDraft();
+    showDraft();
+    const said = readBack(S.draft);
+    answerTries = 0;
+    const told = speak(spoken || mic ? said : '');
+    if (mic) told.then((ok) => { if (ok) listenForAnswer(S.draft); });
+    announce(said);
+    return true;
+  }
+  if (says(DELIVER_ANYWAY)) {
+    readDraft();
+    S.draft.allowOwed = true;
+    delete S.draft.owedAsk;
+    save({ spoken });
+    return true;
+  }
+  // a plain yes does not say which: ask again, with the two answers
+  if (command === 'save') {
+    const said = t('owedWhich', { balance: num(ask.balance) });
+    toast(said, 6000);
+    answerTries = 0;
+    const told = speak(said);
+    if (mic) told.then((ok) => { if (ok) listenForAnswer(S.draft); });
+    announce(said);
+    return true;
+  }
+  return false;
+}
+// The payment taken, the order is handed over: its card is put up for the yes
+async function deliverAfterPayment(orderId, paidText, { spoken }) {
+  const o = orderById(orderId);
+  S.draft = { intent: 'status', text: '', orderId, status: 'delivered', customer: o ? { id: o.customerId, name: o.customer, phone: o.phone } : null, candidates: [], missing: [], nonce: newNonce() };
+  renderData();
+  renderDraft();
+  showDraft();
+  const said = `${paidText} ${readBack(S.draft)}`;
+  answerTries = 0;
+  const told = speak(said);
+  if (spoken) told.then((ok) => { if (ok) listenForAnswer(S.draft); });
+  announce(said);
 }
 
 // "Send Lakshmi's bill on WhatsApp": the order's receipt and tracking links, made ready to send. A browser
@@ -3632,7 +3853,7 @@ async function sendBill(d, spoken) {
   if (phone10(order.phone)) {
     tell(t('shareReady', params), { ms: 20000, action: { label: t('openWhatsApp'), run: () => window.open(waLink(order.phone, text), '_blank') } });
   } else {
-    tell(t('shareNoPhone', params), { ms: 20000, action: { label: t('copyLinks'), run: () => navigator.clipboard.writeText(text).then(() => toast(t('linkCopied')), () => toast(t('err_share'))) } });
+    tell(t('shareNoPhone', params), { ms: 20000, action: { label: t('openWhatsApp'), run: () => window.open(waLink('', text), '_blank') } });
   }
 }
 

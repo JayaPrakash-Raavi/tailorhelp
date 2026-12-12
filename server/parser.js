@@ -554,8 +554,21 @@ export function parse(raw, context) {
     if (nav) return { intent: 'navigate', text: draft.text, missing: [], ...nav };
   }
 
+  // A customer named and nothing of the shop's heard: a word may have been mis-heard or mis-typed ("tree blouzes,
+  // redy friday"). Read once more with the nearest words the shop uses; kept only when that makes it an order, a
+  // payment or a stage, so a name, an item and a day never become a question.
+  function readNear() {
+    if (!named || context?.fuzzed || /\?/.test(String(raw)) || has('question') || has('whoWord') || itemStarts.size) return null;
+    const fixed = nearestWords(String(raw), services);
+    if (!fixed) return null;
+    const again = parse(fixed, { ...context, fuzzed: true });
+    return ['unknown', 'question', 'navigate'].includes(again.intent) ? null : { ...again, text: draft.text, readAs: fixed };
+  }
+
   // questions read data and change nothing
   if (isQuestion) {
+    const near = readNear();
+    if (near) return near;
     draft.intent = 'question';
     const oweSignal = has('owe') || has('owePhrase') || (has('money') && has('oweVerb'));
     // "who owes money", "किसका पैसा बाकी है", "ఎవరెవరు డబ్బు ఇవ్వాలి": everyone who owes, when no one is named
@@ -801,6 +814,9 @@ export function parse(raw, context) {
     return draft;
   }
 
+  const near = readNear();
+  if (near) return near;
+
   // a day and nothing else to do with it is a question: "రేపు ఏ ఆర్డర్లు ఇవ్వాలి" (which orders tomorrow)
   if (dueDate) {
     draft.intent = 'question';
@@ -808,6 +824,36 @@ export function parse(raw, context) {
   }
 
   return draft;
+}
+
+// Words said a little wrong, put right: an item's name ("blouzes"), a stage ("redy"), a count ("tree").
+const NEAR_FIXED = { tree: 'three', thre: 'three', tow: 'two', fore: 'four', fiv: 'five', redy: 'ready', reddy: 'ready', delivred: 'delivered' };
+const COMMON = new Set(['wants', 'want', 'needs', 'need', 'make', 'made', 'with', 'from', 'have', 'will', 'this', 'that', 'there', 'then', 'them', 'they',
+  'today', 'please', 'paid', 'give', 'gave', 'take', 'took', 'also', 'more', 'some', 'same', 'send', 'when', 'what', 'which', 'where', 'here', 'like',
+  'shirts', 'short', 'sweet', 'sheet', 'sharp', 'bless', 'blows', 'pens', 'kurta', 'keep', 'kept', 'done', 'good', 'fine', 'okay', 'only', 'just', 'both',
+  ...Object.values(KEYWORDS).flat().filter((w) => /^[a-z]{4,}$/.test(w))]);
+function nearestWords(raw, services) {
+  const known = [...new Set(services.flatMap((s) => (s.keywords ?? []).map((k) => normalize(k))).filter((k) => /^[a-z]{4,}$/.test(k)))];
+  let changed = false;
+  const out = String(raw).split(/(\s+|[,.;!])/).map((w) => {
+    const low = w.toLowerCase();
+    if (NEAR_FIXED[low]) { changed = true; return NEAR_FIXED[low]; }
+    if (!/^[a-z]{4,}$/.test(low) || known.includes(low)) return w;
+    const bare = low.replace(/(es|s|lu)$/, '');
+    if (known.includes(bare)) return w;
+    let best = null;
+    // spelt the way it sounds: z for s, a letter doubled, "ee" for "i"
+    const sound = (x) => x.replace(/z/g, 's').replace(/ee/g, 'i').replace(/(.)\1+/g, '$1');
+    for (const k of known) {
+      if (k[0] !== low[0] || COMMON.has(low)) continue; // "wants" is never "pants"
+      const sim = Math.max(...[k, `${k}s`, `${k}es`].map((f) => similarity(sound(low), sound(f))), similarity(canon(bare), canon(k)));
+      if (sim >= 0.8 && (!best || sim > best.sim)) best = { k, sim };
+    }
+    if (!best) return w;
+    changed = true;
+    return low.endsWith('s') ? `${best.k}s` : best.k;
+  });
+  return changed ? out.join('') : null;
 }
 
 // Corrections to an open card: "no, advance 600", "make it 700", "fall vaddu", "chest 36", "రేపు".

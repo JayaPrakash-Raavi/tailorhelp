@@ -167,7 +167,7 @@ const READ = {
     refs?.push({ orderId: o.orderId, bill: { phone, receiptUrl: links.receiptUrl, trackUrl: links.trackUrl } });
     return { orderId: o.orderId, customer: o.customer, phone, receiptUrl: links.receiptUrl, trackUrl: links.trackUrl, nothingSaved: true,
       note: phone ? `The bill for ${o.customer} (order ${o.orderId}) is ready. You cannot send it yourself: the page now shows an "Open WhatsApp" button under your answer. Say that the bill is ready and ask the person to tap Open WhatsApp to send it. Never say it was sent: nothing goes until they tap. Do not read the links aloud.`
-        : `${o.customer} has no phone number saved, so WhatsApp cannot be opened. The page shows a "Copy links" button under your answer: say so, and ask the person to tap it and send the links themselves. Do not read the links aloud.` };
+        : `${o.customer} has no phone number saved. The page shows an "Open WhatsApp" button under your answer that opens WhatsApp with the bill, to pick whom to send it to, and a "Copy links" button. Say the bill is ready and ask the person to tap Open WhatsApp. Never say it was sent. Do not read the links aloud.` };
   },
   shop_summary({ from, to }, data, { day, business }) {
     const sale = business?.flow === 'sale';
@@ -607,6 +607,10 @@ const SAVED_WORD ={ en: 'Saved.', te: 'Save అయింది.', hi: 'सेव
 // Rupee amounts in a reply ("55 rupees", "25 రూపాయలు"), and every number the app itself knows of
 const MONEY_SAID = /(\d[\d,]*(?:\.\d+)?)\s*-?\s*(?:rupees?|rs\b|টাকা|रुपयां|રૂપિય|രൂപ|ਰੁਪਏ|ଟଙ୍କା|రూపాయ|రూ\.|रुपय|रुपए|रुपया|रूपय|रूपए|ரூபா|ரூ\.|ರೂಪಾಯ|ರೂ\.)|(?:₹|\brs\.?|\brupees|రూ\.?|रु\.?|ரூ\.?|ರೂ\.?)\s*(\d[\d,]*(?:\.\d+)?)/gi;
 const numbersIn = (text) => (String(text ?? '').match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => String(Number(n.replace(/,/g, ''))));
+// The bill made ready, said plainly when the model's own words would not do
+const BILL_READY = { en: 'The bill is ready. Tap Open WhatsApp to send it.', te: 'బిల్లు రెడీ. పంపడానికి WhatsApp తెరవండి నొక్కండి.', hi: 'बिल तैयार है। भेजने के लिए WhatsApp खोलें दबाइए।',
+  ta: 'பில் தயார். அனுப்ப WhatsApp திற அழுத்துங்கள்.', kn: 'ಬಿಲ್ ರೆಡಿ. ಕಳುಹಿಸಲು WhatsApp ತೆರೆಯಿರಿ ಒತ್ತಿ.', bn: 'বিল তৈরি। পাঠাতে WhatsApp খুলুন চাপুন।', mr: 'बिल तयार आहे. पाठवण्यासाठी WhatsApp उघडा दाबा.',
+  gu: 'બિલ તૈયાર છે. મોકલવા WhatsApp ખોલો દબાવો.', ml: 'ബിൽ തയ്യാറാണ്. അയയ്ക്കാൻ WhatsApp തുറക്കുക അമർത്തൂ.', pa: 'ਬਿੱਲ ਤਿਆਰ ਹੈ। ਭੇਜਣ ਲਈ WhatsApp ਖੋਲ੍ਹੋ ਦਬਾਓ।', or: 'ବିଲ୍ ପ୍ରସ୍ତୁତ। ପଠାଇବାକୁ WhatsApp ଖୋଲନ୍ତୁ ଦବାନ୍ତୁ।' };
 const NOT_SAVED = {
   waiting: { en: 'It is ready, but not saved yet. Say yes and I will save it.', te: 'సిద్ధంగా ఉంది, కానీ ఇంకా save కాలేదు. అవును అంటే save చేస్తాను.', hi: 'तैयार है, पर अभी सेव नहीं हुआ। हाँ कहिए, मैं सेव कर दूँगी।',
     ta: 'தயாராக உள்ளது, ஆனால் இன்னும் சேமிக்கவில்லை. ஆமாம் என்றால் சேமிக்கிறேன்.', kn: 'ಸಿದ್ಧವಾಗಿದೆ, ಆದರೆ ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಹೌದು ಎಂದರೆ ಉಳಿಸುತ್ತೇನೆ.', bn: "তৈরি আছে, কিন্তু এখনো সেভ হয়নি। হ্যাঁ বললে সেভ করে দেব।", mr: "तयार आहे, पण अजून सेव झालेले नाही. हो म्हणा, मी सेव करते.", gu: "તૈયાર છે, પણ હજી સેવ નથી થયું. હા કહો તો સેવ કરી દઉં.", ml: "തയ്യാറാണ്, പക്ഷേ ഇതുവരെ സേവ് ചെയ്തിട്ടില്ല. അതെ എന്ന് പറഞ്ഞാൽ സേവ് ചെയ്യാം.", pa: "ਤਿਆਰ ਹੈ, ਪਰ ਹਾਲੇ ਸੇਵ ਨਹੀਂ ਹੋਇਆ। ਹਾਂ ਕਹੋ ਤਾਂ ਸੇਵ ਕਰ ਦਿਆਂਗੀ।", or: "ପ୍ରସ୍ତୁତ ଅଛି, କିନ୍ତୁ ଏଯାଏଁ ସେଭ୍ ହୋଇନାହିଁ। ହଁ କହିଲେ ସେଭ୍ କରିଦେବି।" },
@@ -821,7 +825,10 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   };
   // "Saved" (or "added", "changed") said when nothing was saved. What was prepared in this very turn and is
   // read back with "Shall I save it?" may be called added or changed: the question says it is not saved yet.
-  const falselyClaims = (text) => !saved && claims(text, { asking: pending?.turn === turn && asksToSave(text) });
+  // A bill made ready this turn ("Done, Ravi's bill is ready") is no claim of a save, unless it says saved
+  const billReady = () => refs.find((r) => r.bill && !r.saved);
+  const falselyClaims = (text) => !saved && claims(text, { asking: pending?.turn === turn && asksToSave(text) })
+    && !(billReady() && !pending && !/\bsaved\b|सेव|సేవ్|சேமி|ಉಳಿಸ/i.test(text));
   const faults = (text) => ({ claimed: falselyClaims(text), idle: !saved && !pending && SAVE_TALK.test(text), made: madeUp(text) });
 
   // The Counter's reading can stand in for the model's only where the sentence stands by itself: nothing
@@ -876,7 +883,8 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     if (again && !after.claimed && after.made.length <= fault.made.length) reply = again;
     else {
       if (again) messages.pop();
-      reply = fault.claimed ? NOT_SAVED[pending ? 'waiting' : 'nothing'][spokenLang] ?? NOT_SAVED.nothing.en : first;
+      reply = billReady() && !pending ? BILL_READY[spokenLang] ?? BILL_READY.en
+        : fault.claimed ? NOT_SAVED[pending ? 'waiting' : 'nothing'][spokenLang] ?? NOT_SAVED.nothing.en : first;
       messages.push({ role: 'assistant', content: reply });
     }
     await asTheCounterReads(); // still only talk, after being told

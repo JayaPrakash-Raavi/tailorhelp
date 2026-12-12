@@ -20,7 +20,7 @@ import * as accounts from './accounts.js';
 import { converse, forget as forgetTalk, agentSet } from './agent.js';
 import { BUSINESSES, publicBusiness, examplesFor, businessOf } from './businesses.js';
 import { KEYWORDS, NUMBER_WORDS } from './lexicon.js';
-import { normalize, isNum, findKw, prepare, tokenize, groupNumbers } from './text.js';
+import { normalize, isNum, findKw, prepare, tokenize, groupNumbers, canon, similarity } from './text.js';
 import { sayFractions, isWeightWord, unitSaid } from './quantity.js';
 import { readDetails, mergeDetails, saysMore, isSecret } from './details.js';
 import { unitOf, cleanQty, lineTotal, itemsTotal, baseName } from '../public/units.js';
@@ -31,6 +31,7 @@ import { receiptPage, trackingPage } from './share-pages.js';
 import * as market from './market.js';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
+import { undoSaid, languageSaid, pageSaid, suppliesAsked, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -328,6 +329,180 @@ function shareTarget(d) {
   return { ...d, orderId: order.id, customer: { id: order.customerId, name: order.customer, phone: order.phone }, candidates: [], missing: [] };
 }
 
+// ---------------------------------------------------------------- the rest of the day by voice
+// What voice-commands.js hears (undo, a new price, the language, a page, supplies, a saved order changed,
+// which of two customers) turned into a card, a move or a change of language. Like every card, nothing is
+// saved here: the owner's yes saves it, with the owner PIN where the save needs one.
+const CARD_INTENTS = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service', 'set_price', 'undo_order', 'undo_payment'];
+const UNDOABLE = ['order.create', 'payment.add', 'order.status', 'price.set'];
+// "Undo": the last change saved, as a card that takes it back. The latest change only (or the latest of the
+// kind named: "cancel the last payment"); one already taken back is passed over.
+function undoCard(what, day) {
+  const orders = db.listOrders();
+  for (const h of db.recentChanges(30)) {
+    if (!UNDOABLE.includes(h.action)) continue;
+    if (what === 'order' && h.action !== 'order.create') continue;
+    if (what === 'payment' && h.action !== 'payment.add') continue;
+    const d = h.detail ?? {};
+    if (h.action === 'order.create') {
+      const o = orders.find((x) => x.id === int(d.id ?? h.orderId));
+      if (!o) continue; // already taken back
+      const events = o.status === 'delivered' ? db.orderHistory(o.id) : [];
+      const untouchedSale = events.length === 1 && events[0].action === 'order.create' && events[0].detail?.sale === true;
+      if (o.createdOn !== day || !(o.status === 'received' || untouchedSale)) return { intent: 'say', key: 'undoTooLate', params: { id: o.id } };
+      return { intent: 'undo_order', orderId: o.id, customer: { id: o.customerId, name: o.customer, phone: o.phone }, total: o.total, paid: o.paid, missing: [] };
+    }
+    if (h.action === 'payment.add') {
+      const p = db.listPayments().find((x) => x.id === int(d.paymentId));
+      if (!p) continue;
+      if (p.paidOn !== day) return { intent: 'say', key: 'err_too_old', params: {} };
+      return { intent: 'undo_payment', paymentId: p.id, orderId: p.orderId, amount: p.amount, method: p.method, customer: { id: p.customerId, name: p.customer }, missing: [] };
+    }
+    if (h.action === 'order.status') {
+      const o = orders.find((x) => x.id === int(d.orderId));
+      if (!o || o.status !== d.to || !STATUSES.includes(d.from)) continue;
+      return { intent: 'status', orderId: o.id, status: d.from, reopen: true, allowOwed: true, undoing: true,
+        customer: { id: o.customerId, name: o.customer, phone: o.phone }, candidates: [], missing: [] };
+    }
+    if (h.action === 'price.set') {
+      const sv = db.listServices().find((x) => x.id === int(d.serviceId));
+      if (!sv || sv.price !== d.to || !(d.from > 0)) continue;
+      return { intent: 'set_price', serviceId: sv.id, key: sv.key, name: sv.name_en, price: d.from, from: sv.price, undoing: true, missing: [] };
+    }
+  }
+  return { intent: 'say', key: 'undoNothing', params: {} };
+}
+// "Change order 3 to Saturday": the saved order as an edit card (as its Edit button makes it), with what was
+// said to change already on it. The customer's latest open order when only a name was said.
+function editCard(said, e, ctx) {
+  const orders = db.listOrders().filter((o) => o.status !== 'cancelled');
+  const who = e.orderId === undefined ? parser.parse(said, ctx) : null;
+  const order = e.orderId !== undefined ? orders.find((o) => o.id === e.orderId)
+    : who?.customer ? orders.filter((o) => o.customerId === who.customer.id && o.status !== 'delivered').sort((a, b) => b.id - a.id)[0] : null;
+  if (!order && who?.customer) return { intent: 'say', key: 'noOpenOrder', params: { name: who.customer.name } };
+  if (!order) return { intent: 'say', key: 'noSuchOrder', params: { id: e.orderId ?? '' } };
+  const card = {
+    intent: 'edit_order', orderId: order.id, text: said,
+    customer: { id: order.customerId, name: order.customer, phone: order.phone }, candidates: [], missing: [],
+    items: order.items.map((i) => ({ serviceId: i.serviceId, key: i.key, qty: i.qty, price: i.price })),
+    dueDate: order.dueDate, discount: order.discount || 0, trialDate: order.trialDate ?? null, tailorId: order.tailorId ?? null,
+    ...(Array.isArray(order.sheet) && order.sheet.length ? { sheet: order.sheet } : {}),
+  };
+  // what is left once the order is found is the change: "Saturday", "3 blouses", "advance 500"
+  const nameWords = who?.customer ? new Set(normalize(who.customer.name).split(' ')) : new Set();
+  const rest = e.rest.split(' ').filter((w) => w && !nameWords.has(w) && !nameWords.has(w.replace(/(ka|ki|ke|का|की|के)$/, ''))).join(' ');
+  const changed = rest ? parser.amend(rest, card, ctx) : null;
+  return changed ? { ...changed.draft, changedOnOpen: changed.changed } : card;
+}
+// "Lakshmi ki do blouse, 700, advance 300": a sum said with the items and left over is what they cost. One line: its
+// price for each (₹350 each for two at 700), unless the sum is the price of one as listed; several lines: the total.
+function saidTotal(d, ctx) {
+  // (over the counter a sum said with an item is money's worth or a question for the model; this is for orders of work)
+  if (!(ctx.measures || ctx.jobs) || d.intent !== 'new_order' || !d.items?.length || d.unused?.length !== 1 || d.finalPrice != null || Number(d.discount) > 0) return d;
+  const sum = Number(d.unused[0]);
+  if (!Number.isFinite(sum) || sum < 50 || /^\d{10}$/.test(d.unused[0])) return d;
+  const listed = (it) => it.price ?? ctx.services.find((x) => x.id === it.serviceId)?.price;
+  const rest = { ...d };
+  delete rest.unused;
+  if (d.items.length === 1) {
+    const it = d.items[0];
+    const each = EACH.test(String(d.text ?? '')) ? sum : sum / (Number(it.qty) || 1);
+    if (sum === listed(it) || !Number.isInteger(each)) return { ...rest, items: [{ ...it, price: sum === listed(it) ? sum : it.price }], ...(Number.isInteger(each) ? {} : { finalPrice: sum }) };
+    return { ...rest, items: [{ ...it, price: each }] };
+  }
+  return { ...rest, finalPrice: sum };
+}
+
+// Two customers named, each with their own items: the first order, and the words of the rest to read next.
+const JOINERS = new Set(['and', 'aur', 'और', 'mariyu', 'మరియు', 'inka', 'ఇంకా', 'then', 'phir', 'फिर', 'also', 'next', 'matrum', 'மற்றும்', 'mattu', 'ಮತ್ತು']);
+function splitOrders(said, d, ctx) {
+  if (d.intent !== 'new_order' || d.customer || (d.candidates?.length ?? 0) < 2) return null;
+  const tokens = tokenize(said);
+  const at = new Map(); // first name (by sound) -> where it is first said
+  for (const c of d.candidates) {
+    const first = canon(String(c.name).split(/\s+/)[0]);
+    if (at.has(first)) continue;
+    const i = tokens.findIndex((tk) => canon(tk).length >= 3 && similarity(canon(tk), first) >= 0.85);
+    if (i >= 0) at.set(first, i);
+  }
+  const starts = [...new Set(at.values())].sort((a, b) => a - b);
+  if (starts.length < 2 || starts[0] !== tokens.findIndex((tk) => !JOINERS.has(tk))) return null;
+  let cut = starts[1];
+  const firstWords = tokens.slice(0, cut);
+  while (firstWords.length && JOINERS.has(firstWords.at(-1))) firstWords.pop();
+  const first = parser.parse(firstWords.join(' '), ctx);
+  if (first.intent !== 'new_order' || !first.customer || !first.items?.length) return null;
+  const next = tokens.slice(cut).join(' ');
+  return { first, next };
+}
+
+// A long sentence (talk, then the order at its end) that reads as a question or nothing: its last part that is an order,
+// a payment or a stage is what was asked for ("... anyway, add one alteration for Lakshmi ready tomorrow, 100").
+function actionableTail(text, d, ctx) {
+  if (!['question', 'unknown'].includes(d.intent) || wordCount(text) < 25) return d;
+  const parts = String(text).split(/[.!?।\n]+/).map((x) => x.trim()).filter(Boolean);
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const tries = [...(parts.length > 1 ? [parts.at(-1), parts.slice(-2).join('. ')] : []), ...[20, 15, 12, 10, 8].map((n) => words.slice(-n).join(' '))];
+  for (const tail of tries) {
+    const p = parser.parse(tail, ctx);
+    if (['new_order', 'payment', 'status', 'measurement'].includes(p.intent) && (p.customer || p.newCustomer?.name) && !(p.missing ?? []).includes('items')) {
+      return { ...p, text: String(text).trim(), tail };
+    }
+  }
+  return d;
+}
+
+// "2 blouses 700": a price on a line of more than one, said without "each", is what the line costs in all, the way
+// the rules read a left-over sum (the model may put it on the line as each one's price).
+const EACH = /\b(each|per|apiece|har ek|harek|ek ka|ek ki|okkokati|okkokka)\b|प्रति|हर एक|एक का|एक की|ఒక్కొక్క|ఒక్కో|ஒவ்வொன்|ಒಂದಕ್ಕೆ|ಪ್ರತಿ/i;
+function saidAsTotal(d, text, ctx) {
+  if (!(ctx.measures || ctx.jobs) || d?.intent !== 'new_order' || !d.items?.length || EACH.test(String(text))) return d;
+  const said = new Set(groupNumbers(tokenize(text)).filter(isNum).map(Number));
+  const items = d.items.map((it) => {
+    const listed = ctx.services.find((x) => x.id === it.serviceId)?.price;
+    const qty = Number(it.qty);
+    const p = Number(it.price);
+    if (!(qty > 1) || !Number.isInteger(qty) || !said.has(p) || p === listed || !Number.isInteger(p / qty)) return it;
+    return { ...it, price: p / qty };
+  });
+  return items.some((it, i) => it !== d.items[i]) ? { ...d, items } : d;
+}
+
+// null when the sentence is none of these
+function commandSaid(text, said, ctx, current) {
+  const open = current && CARD_INTENTS.includes(current.intent);
+  // "Undo" with a card still unsaved: nothing was saved, so it is that card that goes
+  const undo = undoSaid(text);
+  if (undo && open) return { draft: { intent: 'undo', open: true } };
+  // "Reddy", "the second one": which of the two customers the open card is for
+  if (open && current.candidates?.length && !current.customer) {
+    const c = candidatePicked(text, current.candidates);
+    if (c) return { draft: { ...current, customer: c, candidates: [], missing: (current.missing ?? []).filter((m) => m !== 'customer') }, changed: ['customer'] };
+  }
+  // "650" on a price card
+  if (current?.intent === 'set_price') {
+    const price = priceOnly(text);
+    if (price) return { draft: { ...current, price }, changed: ['price'] };
+  }
+  if (undo) return { draft: undoCard(undo.what, ctx.today) };
+  const lang = languageSaid(text);
+  if (lang) return { draft: lang };
+  const page = pageSaid(text);
+  if (page) return { draft: page };
+  // (with an order card open, "blouse price 600" is that line's price, read as a change to the card)
+  const price = open && ['new_order', 'edit_order'].includes(current.intent) ? null : priceSaid(said, ctx.services);
+  if (price) return { draft: { ...price, missing: [] } };
+  const p = parser.parse(said, ctx);
+  const e = editSaid(said);
+  if (e && !['status', 'payment', 'assign_tailor', 'share', 'navigate', 'measurement'].includes(p.intent) && (e.orderId !== undefined || p.customer)) return { draft: editCard(said, e, ctx) };
+  const rest = suppliesAsked(said, { shopItems: (p.items ?? []).length > 0 || p.intent === 'measurement', named: Boolean(p.customer || p.candidates?.length) });
+  if (rest !== null) {
+    const lines = readSupplies(rest);
+    if (lines.length) return { draft: { intent: 'supplies', lines, missing: [] } };
+  }
+  return null;
+}
+
 async function readSentence(body, how) {
   const text = String(body?.text ?? '').slice(0, 1500);
   const business = db.currentBusiness();
@@ -359,6 +534,8 @@ async function readSentence(body, how) {
   const own = addItemSaid(text, current);
   if (own) { how.rules = own.draft.intent; if (own.changed) how.amended = own.changed; }
   if (own) return own.changed ? own : { ...own, lang };
+  const cmd = commandSaid(text, said, ctx, current);
+  if (cmd) { how.rules = cmd.draft.intent; if (cmd.changed) how.amended = cmd.changed; return cmd.changed ? cmd : { ...cmd, lang }; }
   // With an order card open, a detail said by itself ("bike number AP 09 AB 1234", "parcel") goes on that card
   const onCard = det.rows.length && current && ['new_order', 'edit_order'].includes(current.intent);
   const withRows = (d) => ({ draft: withTailor(withBalance({ ...d, sheet: db.cleanSheet(mergeDetails(d.sheet, det.rows)) }), ctx), changed: ['sheet'] });
@@ -382,6 +559,13 @@ async function readSentence(body, how) {
     said = words.said;
     draft = { ...parser.parse(said, ctx), text: text.trim() };
   }
+  // "Find Lakshmi", "call Lakshmi", "Lakshmi ka number": her page, with her number to call
+  const lookup = customerAsked(said, draft);
+  if (lookup) { how.rules = lookup.intent; return { draft: lookup, lang }; }
+  draft = saidTotal(actionableTail(text, draft, ctx), ctx);
+  // "Meena two blouses and Kavya one kurti": two orders. The first is on the card; the rest is read after its yes.
+  const two = splitOrders(said, draft, ctx);
+  if (two) draft = { ...saidTotal(two.first, ctx), text: text.trim(), next: two.next };
   how.rules = draft.intent;
   // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
   // order that also carries its measurements and style notes, grouped by dress.
@@ -447,11 +631,13 @@ async function readSentence(body, how) {
   // the model did not read into the card gets one more try: the model rewrites it as one plain command and
   // the rules read that. Its reading is kept only when it fills more of the card, so it can never make a good card worse.
   // (not when the rules read nothing and the model has already read it as none of the shop's business: a rewrite would only repeat that, slowly)
-  if (!readTwice && gaps(draft, sale) > 0 && localAiSet() && worthAsking && !(modelKind === 'other' && draft.intent === 'unknown')) {
+  // (in a language the rules do not read, the rewrite is the only way a stage, an undo or a page is understood)
+  if (!readTwice && gaps(draft, sale) > 0 && localAiSet() && worthAsking && !(modelKind === 'other' && draft.intent === 'unknown' && !modelFirst)) {
     const note = {};
     const plain = await rephrase(modelHeard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note);
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
-    const second = plain ? parser.parse(shopWords(plain, business, ctx.customers).said, ctx) : null;
+    const plainSaid = plain ? shopWords(plain, business, ctx.customers).said : '';
+    const second = plain ? (commandSaid(plain, plainSaid, ctx, null)?.draft ?? customerAsked(plainSaid, parser.parse(plainSaid, ctx)) ?? parser.parse(plainSaid, ctx)) : null;
     how.rewrite = { by: note.by ?? aiProvider()?.kind ?? null, kept: false, ...(!plain && note.miss ? { miss: note.miss } : {}) };
     if (second && gaps(second, sale) < gaps(draft, sale) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
       how.rewrite = { ...how.rewrite, kept: true, as: plain };
@@ -473,7 +659,18 @@ async function readSentence(body, how) {
     const merged = mergeIntoCard(current, draft, ctx);
     if (merged) { how.rules = current.intent; how.amended = merged.changed; return { draft: withTailor(withBalance(merged.draft), ctx), changed: merged.changed, lang }; }
   }
-  return { draft: withRead(asSale(withTailor(withRepeat(withBalance(draft)), ctx), words, ctx, business)), lang };
+  // Items said with no one named while an order card is open ("3 blouses", "ek kurti aur"): a change to that card,
+  // never a second order with no customer in its place
+  if (!body?.amend && current && ['new_order', 'edit_order'].includes(current.intent) && draft.intent === 'new_order' && draft.items?.length
+    && !draft.customer && !draft.candidates?.length && !draft.newCustomer?.name && !draft.repeat) {
+    const merged = mergeIntoCard(current, draft, ctx);
+    if (merged) {
+      const kept = paidInFull(current, merged.draft, merged.changed, ctx);
+      how.rules = current.intent; how.amended = merged.changed;
+      return { draft: withTailor(withBalance(kept), ctx), changed: kept === merged.draft ? merged.changed : [...merged.changed, 'advance'], lang };
+    }
+  }
+  return { draft: withRead(asSale(withTailor(withRepeat(withBalance(saidAsTotal(draft, heard, ctx))), ctx), words, ctx, business)), lang };
 }
 
 // What a new reading adds to the card that is open: a customer named again replaces the one on it, an item named
@@ -548,7 +745,8 @@ async function dictation(text, rules, ctx, forModel = text) {
   // An order the rules read in full ("two blouses, give 50 less") has no number left over, and stays theirs.
   const leftOver = rules.unused?.length > 0 || rules.missing?.length > 0;
   const use = rules.intent === 'new_order' ? (sizes.length > 0 && leftOver) || grouped || styled || looseCount > 1
-    : rules.intent === 'measurement' ? ((rules.missing?.length > 0 || rules.unused?.length > 0 || grouped || notes) && sizes.length > 0) || looseCount > 2
+    // (a garment not said is no reason: "Lakshmi chest 34 waist 30" is her measurements, the garment picked on the card)
+    : rules.intent === 'measurement' ? ((rules.missing?.some((m) => m !== 'garment') || rules.unused?.length > 0 || grouped || notes) && sizes.length > 0) || looseCount > 2
       : sizes.length > 1 || looseCount > 2;
   if (!use) return null;
   // With a model set up, it cleans up the dictation first; the rules' reading is kept if it fails.

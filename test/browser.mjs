@@ -16,6 +16,7 @@ const CHROME = [process.env.CHROME_PATH,
 ].find((p) => p && existsSync(p));
 if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
 const BASE = `http://localhost:${PORT}`;
+const DEBUG_PORT = Number(process.env.DEBUG_PORT || 9333); // another run at the same time can set its own
 mkdirSync(outDir, { recursive: true });
 const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-ui-'));
 const profile = mkdtempSync(path.join(tmpdir(), 'tailorhelp-chrome-'));
@@ -27,7 +28,7 @@ const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning',
   cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '' },
 });
 const chrome = spawn(CHROME, [
-  '--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
+  '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',
   ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank', // GitHub's Ubuntu machines block Chrome's sandbox
 ]);
 
@@ -44,7 +45,7 @@ try {
   let wsUrl;
   // A cold Chrome on a CI machine can take several seconds to open its debugging port.
   for (let i = 0; i < 60 && !wsUrl; i++) {
-    try { wsUrl = (await (await fetch('http://127.0.0.1:9333/json/version')).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
+    try { wsUrl = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
   }
   if (!wsUrl) throw new Error(`Chrome did not start (${CHROME})`);
   ws = new WebSocket(wsUrl);
@@ -1019,6 +1020,82 @@ try {
   ok(await evalJs(`sessionStorage.getItem('draft') === null && !document.querySelector('.tabs [data-tab="counter"]').classList.contains('has-draft')`), 'Cancel clears the kept order');
   const askErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
   ok(!askErrs.length, 'no page errors in Ask', JSON.stringify(askErrs.map((e) => e.params)).slice(0, 600));
+
+  // ---- The rest of the day by voice (typed here, as the app takes typed words the same as heard ones)
+  {
+    const v = events.length;
+    await open(`${BASE}/?lang=en#counter`);
+    const h2 = () => evalJs(`document.querySelector('#draft h2')?.textContent ?? ''`);
+    // a sale or order saved with "yes", then "undo": a card that takes it back, and its yes takes it back
+    await cardSay('Lakshmi 2 blouses Friday advance 300');
+    await cardSay('yes');
+    const savedId = await evalJs(`Number(document.querySelector('#draft .slip-no')?.textContent)`);
+    await cardSay('undo');
+    ok(await h2() === 'Take back an order' && await evalJs(`/Lakshmi/.test(document.querySelector('#draft .answer')?.textContent ?? '')`), 'saying undo after a save opens a card to take it back', await h2());
+    await cardSay('yes');
+    const gone = !(await (await fetch(`${BASE}/api/state`)).json()).orders.some((o) => o.id === savedId);
+    ok(savedId > 0 && gone, 'its yes takes the order back', String(savedId));
+    // two Priyas: the card asks which, and "the second one" answers it
+    await cardSay('Priya paid 200');
+    await cardSay('the second one');
+    ok(await evalJs(`/Priya Sharma/.test(document.querySelector('#draft [data-k="customer"] option:checked')?.textContent ?? '')`), 'which of two customers is answered by voice');
+    await cardSay('no');
+    // a new price, said; then changed by voice; then dropped by voice
+    await cardSay('blouse price 600');
+    ok(await h2() === 'New price' && await evalJs(`document.querySelector('#draft [data-k="price"]').value === '600'`), 'a price said at the Counter opens a price card', await h2());
+    await cardSay('make it 650');
+    ok(await evalJs(`document.querySelector('#draft [data-k="price"]').value === '650'`), 'make it 650 changes the price on the card');
+    await cardSay('no');
+    ok(await evalJs(`document.querySelector('#draft').hidden`), 'no drops the price card');
+    // a saved order changed by voice
+    await cardSay('change order 3 to Saturday');
+    ok(await h2() === 'Edit order #3', 'change order 3 to Saturday opens its edit card', await h2());
+    await cardSay('no');
+    // a customer called: her page, her number said
+    await cardSay('call Lakshmi');
+    ok(await evalJs(`document.querySelector('#sheet').open && /Lakshmi/.test(document.querySelector('#sheet-body').textContent)`), 'call Lakshmi opens her page');
+    await evalJs(`document.querySelector('#sheet').close(); document.querySelector('.tabs [data-tab="counter"]').click()`);
+    // the language, by voice, and back
+    await cardSay('हिंदी में बोलो');
+    ok(await evalJs(`document.documentElement.lang`) === 'hi', 'हिंदी में बोलो turns the app to Hindi');
+    await cardSay('switch to English');
+    ok(await evalJs(`document.documentElement.lang`) === 'en', 'switch to English turns it back');
+    // four sentences in quick succession: each is read in turn, none is dropped, and the last is the card
+    await evalJs(`(() => { const f = document.querySelector('#type-form'), i = document.querySelector('#type-input'); for (const x of ['Meena 1 kurti', 'Kavya 2 blouses', 'Fatima 1 churidar', 'Arjun 2 shirts']) { i.value = x; f.requestSubmit(); } })()`);
+    await sleep(4000);
+    ok(await evalJs(`/Arjun/.test(document.querySelector('#draft [data-k="customer"] option:checked')?.textContent ?? '')`), 'sentences said quickly are all read, and the last one wins');
+    await cardSay('no');
+    // two orders in one breath: the first card, then after its yes, the second
+    await cardSay('Meena two blouses and Kavya one kurti');
+    ok(await evalJs(`/Meena/.test(document.querySelector('#draft [data-k="customer"] option:checked')?.textContent ?? '')`), 'two orders said together: the first is on the card');
+    await cardSay('yes');
+    await sleep(1500);
+    ok(await evalJs(`/Kavya/.test(document.querySelector('#draft [data-k="customer"] option:checked')?.textContent ?? '')`), 'after its yes, the second order is on the card');
+    await cardSay('no');
+    // handing over an order that still owes: "take payment", yes, then the handing over, yes
+    const owing = (await (await fetch(`${BASE}/api/state`)).json()).orders.find((o) => o.balance > 0 && !['delivered', 'cancelled'].includes(o.status));
+    await cardSay(`order ${owing.id} delivered`);
+    await cardSay('yes');
+    ok(await evalJs(`Boolean(document.querySelector('#draft [data-action="take-payment"]'))`), 'delivering with money due asks first');
+    await cardSay('take payment');
+    ok(await evalJs(`document.querySelector('#draft [data-k="amount"]')?.value`) === String(owing.balance), 'take payment, said, makes the payment card for what is due');
+    await cardSay('yes');
+    await sleep(400);
+    ok(await h2() === 'Change stage', 'once paid, the handing over is put up for its yes', await h2());
+    await cardSay('yes');
+    await sleep(300);
+    const after = (await (await fetch(`${BASE}/api/state`)).json()).orders.find((o) => o.id === owing.id);
+    ok(after.status === 'delivered' && after.balance === 0, 'paid and handed over, all by voice', JSON.stringify([after.status, after.balance]));
+    // supplies asked for at the Counter: the Supplies page with them in the order; "yes" sends it
+    await cardSay('order 2 reels black thread');
+    await sleep(600);
+    ok(await evalJs(`location.pathname === '/supplies' && /Black thread/.test(document.querySelector('#supplies-cart').textContent)`), 'supplies said at the Counter go into the supplies order');
+    await evalJs(`document.querySelector('#supply-input').value = 'yes'; document.querySelector('#supply-form').requestSubmit()`);
+    await sleep(800);
+    ok(await evalJs(`!document.querySelector('#supplies-cart .cart-line') && document.querySelectorAll('#supplies-orders .supply-order').length > 0`), 'yes on the Supplies page sends the order');
+    const voiceErrs = errorsSince(v).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
+    ok(!voiceErrs.length, 'no page errors in the voice paths', JSON.stringify(voiceErrs.map((e) => e.params)).slice(0, 600));
+  }
 
   // Phone width: no sideways scroll
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 800, deviceScaleFactor: 2, mobile: true }, s);
