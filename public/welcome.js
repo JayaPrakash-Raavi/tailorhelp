@@ -94,8 +94,8 @@ function choose(key) {
   $('#signup-form [name=shopName]').focus();
 }
 
-async function post(path, body) {
-  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function post(path, body, method = 'POST') {
+  const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(out.error ?? String(res.status)), { body: out, status: res.status });
   return out;
@@ -203,9 +203,9 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#say')) { listen(); return; }
   if (e.target.closest('#signup-cancel')) { $('#signup').close(); return; }
   const other = e.target.closest('[data-open-shop]');
-  if (other) { post('/api/shops/switch', { id: Number(other.dataset.openShop) }).then(enter).catch(() => { $('#heard').textContent = w('e_other'); }); return; }
+  if (other) { post('/api/me/shop', { id: Number(other.dataset.openShop) }, 'PUT').then(enter).catch(() => { $('#heard').textContent = w('e_other'); }); return; }
   if (e.target.closest('#signout')) {
-    post('/api/signout', {}).catch(() => {}).then(() => {
+    post('/api/session', {}, 'DELETE').catch(() => {}).then(() => {
       forgetCard();
       me = null; if ($('#signup').open) $('#signup').close(); render();
     });
@@ -216,7 +216,7 @@ document.addEventListener('click', (e) => {
 async function openDemo(key, errorEl) {
   const b = businesses.find((x) => x.key === key) ?? businesses[0];
   try {
-    await post('/api/demo', { business: b.key, shopName: `${b.name[lang]} (${w('demoWord')})` });
+    await post('/api/demo-shops', { business: b.key, shopName: `${b.name[lang]} (${w('demoWord')})` });
     remember('demoBusiness', b.key);
     enter();
   } catch (e) {
@@ -231,11 +231,11 @@ $('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) $
 $('#signup-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target.elements;
-  submit(e.target, me?.shop && !me.shop.demo ? '/api/shops' : '/api/signup', () => ({ shopName: f.shopName.value, business: chosen?.key, demo: f.demo.checked }), $('#signup-error'));
+  submit(e.target, me?.shop && !me.shop.demo ? '/api/shops' : '/api/accounts', () => ({ shopName: f.shopName.value, business: chosen?.key, demo: f.demo.checked }), $('#signup-error'));
 });
 $('#signin-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  submit(e.target, '/api/signin', () => ({}), $('#signin-error'));
+  submit(e.target, '/api/session', () => ({}), $('#signin-error'));
 });
 
 // Signing in is a window with its own address, /signin: Back closes it, and a link to it opens it.

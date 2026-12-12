@@ -34,22 +34,22 @@ test('a demo shop opens with one tap, is its own, and is removed after going unu
   await start({ DEMO_IDLE_MINUTES: '0.02' }); // 1.2 seconds
   try {
     const judge = browser();
-    let r = await judge('POST', '/api/demo', { business: 'kirana', shopName: 'Kirana store (demo)' });
+    let r = await judge('POST', '/api/demo-shops', { business: 'kirana', shopName: 'Kirana store (demo)' });
     assert.equal(r.status, 200);
     let st = (await judge('GET', '/api/state')).json;
     assert.deepEqual([st.business.key, st.shop.demo, st.sample, st.customers.length > 0], ['kirana', true, true, true]);
     assert.equal((await judge('GET', '/api/me')).json.shop.demo, true);
     // It works like any shop: a sale is saved
-    const d = (await judge('POST', '/api/parse', { text: '2 kg rice' })).json.draft;
-    assert.equal((await judge('POST', '/api/commit', { draft: d })).status, 200);
+    const d = (await judge('POST', '/api/counter/understand', { text: '2 kg rice' })).json.draft;
+    assert.equal((await judge('POST', '/api/counter/save', { draft: d })).status, 200);
     // Another judge's demo is a shop of its own
     const other = browser();
-    await other('POST', '/api/demo', { business: 'kirana' });
+    await other('POST', '/api/demo-shops', { business: 'kirana' });
     assert.equal((await other('GET', '/api/state')).json.orders.length, st.orders.length);
     // A wrong kind of business is refused; an ordinary owner is not a demo
-    assert.equal((await browser()('POST', '/api/demo', { business: 'bakery' })).status, 400);
+    assert.equal((await browser()('POST', '/api/demo-shops', { business: 'bakery' })).status, 400);
     const owner = browser();
-    await owner('POST', '/api/signup', { phone: '9000077777', pin: '1234', shopName: 'Real Shop', business: 'tailor', demo: true });
+    await owner('POST', '/api/accounts', { phone: '9000077777', pin: '1234', shopName: 'Real Shop', business: 'tailor', demo: true });
     assert.equal((await owner('GET', '/api/state')).json.shop.demo, false);
     // Unused for longer than the idle time, the demo shops are gone at the next start; the real one stays
     await new Promise((r) => setTimeout(r, 1800));
@@ -66,7 +66,7 @@ test('opening demo shops is limited per address, so a public link cannot fill th
   await start();
   try {
     const statuses = [];
-    for (let i = 0; i < 32; i++) statuses.push((await browser()('POST', '/api/demo', { business: 'salon' })).status);
+    for (let i = 0; i < 32; i++) statuses.push((await browser()('POST', '/api/demo-shops', { business: 'salon' })).status);
     assert.equal(statuses.filter((s) => s === 200).length, 30);
     assert.equal(statuses.at(-1), 429);
   } finally {

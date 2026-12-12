@@ -83,7 +83,7 @@ try {
   const errorsSince = (n) => events.slice(n).filter((e) => e.method === 'Runtime.exceptionThrown'
     || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')
     || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/\b401\b/.test(e.params.entry.text)
-      && !(/\b400\b/.test(e.params.entry.text) && e.params.entry.url?.endsWith('/api/signup'))
+      && !(/\b400\b/.test(e.params.entry.text) && e.params.entry.url?.endsWith('/api/accounts'))
       && !(/\b409\b/.test(e.params.entry.text) && e.params.entry.url?.endsWith('/api/shops')))); // the bad details tried below
   const open = async (url) => { const n = events.length; await send('Page.navigate', { url }, s); await sleep(1500); return n; };
   const fill = (form, values) => evalJs(`(() => { const f = document.querySelector(${JSON.stringify(form)});
@@ -223,7 +223,7 @@ try {
   ok((await evalJs(`document.querySelector('#shop-name').textContent`)) === 'Sri Lakshmi Stores', 'and it is the same shop');
 
   // 6. A second owner, in another kind of shop, sees none of the first shop's customers
-  await evalJs(`fetch('/api/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
+  await evalJs(`fetch('/api/session', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
   await open(`${BASE}/`);
   await evalJs(`document.querySelector('.w-card[data-business="mechanic"]').click()`);
   await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);

@@ -39,8 +39,8 @@ const browser = () => {
     const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* html */ }
     return { status: r.status, json, text, location: r.headers.get('location'), headers: r.headers };
   };
-  const say = async (text) => (await call('POST', '/api/parse', { text })).json?.draft;
-  const save = async (draft, headers) => call('POST', '/api/commit', { draft }, headers);
+  const say = async (text) => (await call('POST', '/api/counter/understand', { text })).json?.draft;
+  const save = async (draft, headers) => call('POST', '/api/counter/save', { draft }, headers);
   const sayAndSave = async (text) => { const d = await say(text); const r = await save(d); return { d, r }; };
   return { call, say, save, sayAndSave, get cookie() { return cookie; }, set cookie(v) { cookie = v; } };
 };
@@ -67,9 +67,9 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
     [{ phone: '9876543210', pin: '1234', shopName: 'R', business: 'kirana' }, 'shopName'],
     [{ phone: '9876543210', pin: '1234', shopName: 'Ravi Kirana', business: 'bakery' }, 'business'],
     [{ phone: '9876543210', pin: 'abcd', shopName: 'Ravi Kirana', business: 'kirana' }, 'pin'],
-  ]) { r = await A.call('POST', '/api/signup', body); ok(r.status === 400 && r.json?.fields?.includes(field), `sign-up refuses a bad ${field}`, JSON.stringify(r.json)); }
+  ]) { r = await A.call('POST', '/api/accounts', body); ok(r.status === 400 && r.json?.fields?.includes(field), `sign-up refuses a bad ${field}`, JSON.stringify(r.json)); }
   // The number typed the way people type it: with +91 and spaces
-  r = await A.call('POST', '/api/signup', { phone: '+91 98765 43210', pin: '4321', shopName: '  Ravi   Kirana  ', business: 'kirana', demo: false });
+  r = await A.call('POST', '/api/accounts', { phone: '+91 98765 43210', pin: '4321', shopName: '  Ravi   Kirana  ', business: 'kirana', demo: false });
   ok(r.status === 200, 'sign-up with +91 and spaces works', JSON.stringify(r.json));
   r = await A.call('GET', '/api/me');
   ok(r.json?.signedIn && r.json.phone === '9876543210' && r.json.shop?.name === 'Ravi Kirana', 'signed in as the cleaned number and name', JSON.stringify(r.json));
@@ -119,13 +119,13 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
 
   note('5. Signing out and back in');
   const cookieBefore = A.cookie;
-  r = await A.call('POST', '/api/signout', {});
+  r = await A.call('DELETE', '/api/session', {});
   ok(r.status === 200, 'sign out');
   r = await A.call('GET', '/api/state'); ok(r.status === 401, 'data closed after sign-out', r.status);
   const stale = browser(); stale.cookie = cookieBefore;
   r = await stale.call('GET', '/api/state'); ok(r.status === 401, 'the old cookie no longer opens the shop', r.status);
-  r = await A.call('POST', '/api/signin', { phone: '9876543210', pin: '0000' }); ok(r.status === 403, 'wrong PIN refused');
-  r = await A.call('POST', '/api/signin', { phone: '98765 43210', pin: '4321' }); ok(r.status === 200, 'right PIN, number typed with a space');
+  r = await A.call('POST', '/api/session', { phone: '9876543210', pin: '0000' }); ok(r.status === 403, 'wrong PIN refused');
+  r = await A.call('POST', '/api/session', { phone: '98765 43210', pin: '4321' }); ok(r.status === 200, 'right PIN, number typed with a space');
   st = (await A.call('GET', '/api/state')).json;
   ok(st.customers.some((c) => c.name === 'Sunita Rao') && st.orders.length === 4, 'everything is still there', `${st.orders.length} orders`);
 
@@ -137,15 +137,15 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
   r = await A.call('POST', '/api/shops', { shopName: 'ravi tailors', business: 'tailor' }); ok(r.status === 409, 'the same name twice is refused', r.status);
   x = await A.sayAndSave('Lakshmi 2 blouses Friday advance 300'); ok(x.r.status === 200, 'a tailor order in the second shop');
   const kiranaId = r.json === null ? null : (await A.call('GET', '/api/shops')).json.shops.find((s) => s.business === 'kirana').id;
-  r = await A.call('POST', '/api/shops/switch', { id: kiranaId }); ok(r.status === 200, 'switch back to the kirana');
+  r = await A.call('PUT', '/api/me/shop', { id: kiranaId }); ok(r.status === 200, 'switch back to the kirana');
   st = (await A.call('GET', '/api/state')).json; ok(st.business.key === 'kirana' && st.orders.length === 4, 'kirana as it was');
 
   note('7. Someone else cannot get in');
   const E = browser();
-  r = await E.call('POST', '/api/signup', { phone: '9123456780', pin: '1111', shopName: 'Other Shop', business: 'salon' }); ok(r.status === 200, 'another owner signs up');
-  r = await E.call('POST', '/api/shops/switch', { id: kiranaId }); ok(r.status === 404, "the other owner cannot open Ravi's kirana", r.status);
+  r = await E.call('POST', '/api/accounts', { phone: '9123456780', pin: '1111', shopName: 'Other Shop', business: 'salon' }); ok(r.status === 200, 'another owner signs up');
+  r = await E.call('PUT', '/api/me/shop', { id: kiranaId }); ok(r.status === 404, "the other owner cannot open Ravi's kirana", r.status);
   st = (await E.call('GET', '/api/state')).json; ok(!st.customers.some((c) => c.name === 'Sunita Rao'), 'and sees none of its customers');
-  r = await E.call('POST', '/api/signup', { phone: '9876543210', pin: '9999', shopName: 'Take Over', business: 'kirana' }); ok(r.status === 409, "Ravi's number cannot be signed up again", r.status);
+  r = await E.call('POST', '/api/accounts', { phone: '9876543210', pin: '9999', shopName: 'Take Over', business: 'kirana' }); ok(r.status === 409, "Ravi's number cannot be signed up again", r.status);
 
   note('8. The server restarts (a power cut, an update)');
   await stop(); await start();
@@ -153,38 +153,38 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
   ok(r.json?.signedIn && r.json.shop?.name === 'Ravi Kirana', 'still signed in after the restart, in the shop used last', JSON.stringify(r.json?.shop));
   st = (await A.call('GET', '/api/state')).json;
   ok(st.orders.length === 4 && st.services.find((s) => s.key === 'rice').price === 64 && st.collectedToday === 165 + 80 + 50 + 64, 'orders, prices and money all kept', `${st.orders.length} ${st.collectedToday}`);
-  r = await A.call('POST', '/api/shops/switch', { id: (await A.call('GET', '/api/shops')).json.shops.find((s) => s.business === 'tailor').id });
+  r = await A.call('PUT', '/api/me/shop', { id: (await A.call('GET', '/api/shops')).json.shops.find((s) => s.business === 'tailor').id });
   st = (await A.call('GET', '/api/state')).json; ok(st.orders.some((o) => o.customer === 'Lakshmi Devi'), 'the tailor shop kept its order too');
   const shopsDir = path.join(DATA, 'shops');
   ok(existsSync(path.join(DATA, 'accounts.db')) && readdirSync(shopsDir).length === 3, 'one accounts file, one folder per business', readdirSync(shopsDir).join(','));
 
   note('9. Guessing a PIN');
   const G = browser();
-  for (let i = 0; i < 5; i++) await G.call('POST', '/api/signin', { phone: '9123456780', pin: String(1000 + i) });
-  r = await G.call('POST', '/api/signin', { phone: '9123456780', pin: '1111' });
+  for (let i = 0; i < 5; i++) await G.call('POST', '/api/session', { phone: '9123456780', pin: String(1000 + i) });
+  r = await G.call('POST', '/api/session', { phone: '9123456780', pin: '1111' });
   ok(r.status === 429, 'after 5 wrong tries even the right PIN waits', r.status);
 
   note('10. Backup and restore in the shop');
-  r = await A.call('POST', '/api/shops/switch', { id: kiranaId });
+  r = await A.call('PUT', '/api/me/shop', { id: kiranaId });
   r = await A.call('GET', '/api/backup');
   ok(r.status === 200 && r.json?.data, 'a backup downloads', r.status);
   const backup = r.json;
   await A.sayAndSave('Ravi 5 soap');
-  r = await A.call('POST', '/api/restore', backup);
+  r = await A.call('PUT', '/api/backup', backup);
   st = (await A.call('GET', '/api/state')).json;
   ok(r.status === 200 && st.orders.length === 4, 'restoring brings back the shop as it was', `${r.status} ${JSON.stringify(r.json?.error)} ${st.orders.length}`);
 
   note('11. A shop that started with sample data goes live');
   const D = browser();
-  r = await D.call('POST', '/api/signup', { phone: '9000011111', pin: '2468', shopName: 'Demo Tailors', business: 'tailor', demo: true });
+  r = await D.call('POST', '/api/accounts', { phone: '9000011111', pin: '2468', shopName: 'Demo Tailors', business: 'tailor', demo: true });
   st = (await D.call('GET', '/api/state')).json;
   ok(st.sample === true && st.customers.length > 0, 'a demo shop says it holds sample data', `${st.sample} ${st.customers.length}`);
   const blouse = st.services.find((s) => s.key === 'blouse');
   await D.save({ intent: 'set_price', serviceId: blouse.id, price: 380 });
   await D.save({ intent: 'set_pin', pin: '5555' });
-  r = await D.call('POST', '/api/start-fresh', {});
+  r = await D.call('DELETE', '/api/sample-data', {});
   ok(r.status === 403 && r.json?.error === 'pin_needed', 'start fresh asks for the owner PIN when one is set', `${r.status} ${JSON.stringify(r.json)}`);
-  r = await D.call('POST', '/api/start-fresh', {}, { 'x-owner-pin': '5555' });
+  r = await D.call('DELETE', '/api/sample-data', {}, { 'x-owner-pin': '5555' });
   st = r.json;
   ok(r.status === 200 && st.sample === false && st.customers.length === 0 && st.orders.length === 0 && st.payments.length === 0 && st.tailors.length === 0, 'start fresh empties the shop', `${r.status} ${st?.customers?.length}/${st?.orders?.length}/${st?.tailors?.length}`);
   ok(st.services.find((s) => s.key === 'blouse')?.price === 380 && st.owner.pinSet, 'the changed price and the owner PIN are kept');
@@ -194,14 +194,14 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
 
   note('12. Changing the sign-in PIN');
   const D2 = browser();
-  r = await D2.call('POST', '/api/signin', { phone: '9000011111', pin: '2468' }); ok(r.status === 200, 'signed in on a second phone too');
-  r = await D.call('POST', '/api/account/pin', { current: '0000', next: '1357' }); ok(r.status === 403 && r.json?.error === 'pin_wrong', 'a wrong current PIN is refused', `${r.status} ${JSON.stringify(r.json)}`);
-  r = await D.call('POST', '/api/account/pin', { current: '2468', next: '12' }); ok(r.status === 400, 'a too-short new PIN is refused', r.status);
-  r = await D.call('POST', '/api/account/pin', { current: '2468', next: '1357' }); ok(r.status === 200, 'PIN changed');
+  r = await D2.call('POST', '/api/session', { phone: '9000011111', pin: '2468' }); ok(r.status === 200, 'signed in on a second phone too');
+  r = await D.call('PUT', '/api/me/pin', { current: '0000', next: '1357' }); ok(r.status === 403 && r.json?.error === 'pin_wrong', 'a wrong current PIN is refused', `${r.status} ${JSON.stringify(r.json)}`);
+  r = await D.call('PUT', '/api/me/pin', { current: '2468', next: '12' }); ok(r.status === 400, 'a too-short new PIN is refused', r.status);
+  r = await D.call('PUT', '/api/me/pin', { current: '2468', next: '1357' }); ok(r.status === 200, 'PIN changed');
   r = await D.call('GET', '/api/me'); ok(r.json?.signedIn, 'this phone stays signed in');
   r = await D2.call('GET', '/api/state'); ok(r.status === 401, 'the other phone is signed out', r.status);
-  r = await D2.call('POST', '/api/signin', { phone: '9000011111', pin: '2468' }); ok(r.status === 403, 'the old PIN no longer works');
-  r = await D2.call('POST', '/api/signin', { phone: '9000011111', pin: '1357' }); ok(r.status === 200, 'the new PIN works');
+  r = await D2.call('POST', '/api/session', { phone: '9000011111', pin: '2468' }); ok(r.status === 403, 'the old PIN no longer works');
+  r = await D2.call('POST', '/api/session', { phone: '9000011111', pin: '1357' }); ok(r.status === 200, 'the new PIN works');
 
   note('13. After another restart');
   await stop(); await start();

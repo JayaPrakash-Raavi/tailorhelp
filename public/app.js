@@ -313,9 +313,10 @@ function askPin(message) {
   });
 }
 
-async function api(path, body) {
-  const res = await request(path, body === undefined ? {} : {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+// GET when there is no body, else POST; PUT, PATCH or DELETE when said
+async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
+  const res = await request(path, method === 'GET' ? {} : {
+    method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(json.error || String(res.status)), { body: json, status: res.status });
@@ -475,7 +476,7 @@ async function speak(text, opts = {}) {
     try {
       // Sentence by sentence, all asked for at once: the first is heard while the others are still coming
       const parts = voiceSpans(text);
-      const clips = parts.map((p) => api('/api/tts', { text: p.say, lang }).catch((e) => ({ failed: e })));
+      const clips = parts.map((p) => api('/api/speech', { text: p.say, lang }).catch((e) => ({ failed: e })));
       const first = await clips[0];
       if (first.failed) throw first.failed;
       if (seq !== speakSeq) return false;
@@ -565,7 +566,7 @@ async function commitTap(draft, btn, { undo, onError } = {}) {
   S.saving = true;
   if (btn) btn.disabled = true;
   try {
-    const { reply, ...data } = await api('/api/commit', { draft, today: todayISO() });
+    const { reply, ...data } = await api('/api/counter/save', { draft, today: todayISO() });
     S.data = data;
     renderData();
     if (S.sheet && $('#sheet').open) openSheet(S.sheet.kind, S.sheet.id);
@@ -1108,7 +1109,7 @@ async function supplyHeard(text) {
   if (!said) return;
   $('#supply-input').value = '';
   let out;
-  try { out = await api('/api/supplies/read', { text: said }); } catch (e) { toast(problemText(e)); return; }
+  try { out = await api('/api/supplies/understand', { text: said }); } catch (e) { toast(problemText(e)); return; }
   if (!out.lines.length) { $('#supplies-heard').textContent = t('suppliesNotHeard'); return; }
   for (const l of out.lines) addToCart(l.supplyId, l.qty);
   SUP.said = [SUP.said, said].filter(Boolean).join(' · ');
@@ -1120,7 +1121,7 @@ async function placeSupplies() {
   SUP.busy = true;
   renderSupplies();
   try {
-    const out = await api('/api/supplies/order', { lines: [...SUP.cart].map(([supplyId, qty]) => ({ supplyId, qty })), pay: SUP.pay, said: SUP.said });
+    const out = await api('/api/supply-orders', { lines: [...SUP.cart].map(([supplyId, qty]) => ({ supplyId, qty })), pay: SUP.pay, said: SUP.said });
     const names = [...new Set(out.orders.filter((o) => out.ids.includes(o.id)).map((o) => sellerById(o.sellerId)?.name))].join(', ');
     SUP.data = out; SUP.cart.clear(); SUP.said = '';
     toast(t('suppliesPlaced', { seller: names }));
@@ -1146,7 +1147,7 @@ function wireSupplies() {
     if (e.target.closest('#supply-place')) { placeSupplies(); return; }
     const cancel = e.target.closest('[data-supply-cancel]');
     if (cancel) {
-      try { SUP.data = await api('/api/supplies/cancel', { id: Number(cancel.dataset.supplyCancel) }); } catch (err) { toast(problemText(err)); }
+      try { SUP.data = await api(`/api/supply-orders/${Number(cancel.dataset.supplyCancel)}`, { status: 'cancelled' }, 'PATCH'); } catch (err) { toast(problemText(err)); }
       renderSupplies();
     }
   });
@@ -1268,7 +1269,7 @@ function agentLevel(level, voiced) {
 // One turn of the conversation, sent to the server. It answers a line at a time, each one a JSON
 // object: every step the assistant takes as it takes it, then the answer. onStep is told each step.
 async function agentTurn(payload, onStep, tries = 0) {
-  const res = await request('/api/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, stream: true }) });
+  const res = await request('/api/assistant/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, stream: true }) });
   if (!res.ok || !res.body || !/ndjson/.test(res.headers.get('content-type') ?? '')) {
     const whole = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(whole.error || String(res.status)), { body: whole, status: res.status });
@@ -1423,7 +1424,7 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
         try {
           const blob = new Blob(mine, { type: r.mimeType || 'audio/webm' });
           // The language chosen at the top is the language heard, as on the Counter; "Any language" lets Sarvam pick
-          const res = await reach(`/api/transcribe?lang=${S.anyLang ? 'auto' : S.lang}&engine=sarvam`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+          const res = await reach(`/api/transcriptions?lang=${S.anyLang ? 'auto' : S.lang}&engine=cloud`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
           resolve(res.ok ? String((await res.json().catch(() => ({}))).text ?? '').trim() : '');
         } catch { resolve(''); }
       };
@@ -1518,7 +1519,7 @@ async function agentNew() {
   AG.log = [];
   AG.pending = null;
   renderAgent();
-  try { await api('/api/agent/reset', {}); } catch { /* it forgets by itself in half an hour */ }
+  try { await api('/api/assistant/conversation', {}, 'DELETE'); } catch { /* it forgets by itself in half an hour */ }
 }
 function wireAgent() {
   $('#agent-mic').addEventListener('click', () => (AG.on ? agentStop() : agentLoop()));
@@ -2273,7 +2274,7 @@ async function save({ spoken = false } = {}) {
   if (btn) btn.disabled = true;
   try {
     const { owedAsk, ...draft } = S.draft;
-    const { reply, ...data } = await api('/api/commit', { draft, today: todayISO() });
+    const { reply, ...data } = await api('/api/counter/save', { draft, today: todayISO() });
     S.data = data;
     const text = replyText(reply);
     S.lastSaved = { text, orderId: ['rOrder', 'rOrderDue', 'rEdited', 'rPayment', 'rStatus'].includes(reply.key) ? Number(reply.params?.id) || null : null };
@@ -2630,7 +2631,7 @@ async function answerRecorded(engine) {
     let text = '';
     try {
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
+      const res = await reach(`/api/transcriptions?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
         method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob,
       });
       if (res.ok) text = String((await res.json().catch(() => ({}))).text ?? '').trim();
@@ -2714,7 +2715,7 @@ async function understand(text, { spoken = false, typed = false, mic = false, ca
   setBusy(true);
   let draft = null, changed = null, lang = null;
   try {
-    ({ draft, changed, lang } = await api('/api/parse', { text, lang: S.lang, today: todayISO(), ...(current ? { current, ...(card ? { amend: true } : {}) } : {}) }));
+    ({ draft, changed, lang } = await api('/api/counter/understand', { text, lang: S.lang, today: todayISO(), ...(current ? { current, ...(card ? { amend: true } : {}) } : {}) }));
   } catch (e) {
     const msg = problemText(e);
     toast(msg);
@@ -2961,7 +2962,7 @@ function listenInBrowser() {
 // Engines that record here and send the audio to the server: local Whisper, or Sarvam (cloud).
 const RECORDED = {
   local: { ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
-  sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=sarvam' },
+  sarvam: { ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=cloud' },
 };
 // Rotate rolling audio segments every 22s so Sarvam's 30s single-clip limit never cuts off long speeches.
 const SEGMENT_MS = 22000;
@@ -3039,7 +3040,7 @@ async function listenRecorded(engine) {
   const uploadSegment = async (idx, blob) => {
     if (!blob || blob.size < 100) return;
     try {
-      const res = await reach(`/api/transcribe?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
+      const res = await reach(`/api/transcriptions?lang=${S.mode === 'sarvam' && S.anyLang ? 'auto' : S.lang}${engine.query}`, {
         method: 'POST',
         headers: { 'content-type': blob.type || 'audio/webm' },
         body: blob,
@@ -3463,7 +3464,7 @@ async function ask(text, { spoken = false } = {}) {
   $('#ask-thread').scrollTop = Math.max(0, question.offsetTop - 8);
   let draft;
   try {
-    ({ draft } = await api('/api/parse', { text, lang: S.lang, today: todayISO() }));
+    ({ draft } = await api('/api/counter/understand', { text, lang: S.lang, today: todayISO() }));
   } catch (e) {
     reply.classList.remove('pending');
     reply.innerHTML = `<p>${esc(problemText(e))}</p>`;
@@ -3566,7 +3567,7 @@ async function sendBill(d, spoken) {
   const tell = (said, opts) => { toast(said, opts); if (spoken) speak(said); };
   if (!order) { tell(t('shareNoOrder'), 8000); return; }
   let r;
-  try { r = await api(`/api/share?orderId=${order.id}`); } catch { tell(t('err_share')); return; }
+  try { r = await api(`/api/orders/${order.id}/share-links`, {}); } catch { tell(t('err_share')); return; }
   const text = shareText(order, r);
   const params = { name: order.customer, id: order.id };
   if (phone10(order.phone)) {
@@ -3597,7 +3598,7 @@ async function shrinkImage(file) {
 async function uploadPhoto(orderId, file) {
   try {
     const blob = await shrinkImage(file);
-    const res = await request(`/api/photo?orderId=${Number(orderId)}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
+    const res = await request(`/api/orders/${Number(orderId)}/photos`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
     S.data = body;
@@ -3636,7 +3637,7 @@ const shortDay = (at) => {
 async function loadHistory(details) {
   const list = $('.tl', details);
   try {
-    const { events = [] } = await api(`/api/history?orderId=${Number(details.dataset.history)}`);
+    const { events = [] } = await api(`/api/orders/${Number(details.dataset.history)}/history`);
     const lines = events.map((e) => {
       let d = e.detail;
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
@@ -3675,7 +3676,7 @@ function forgetShop() {
   hush();
   try { sessionStorage.removeItem('draft'); sessionStorage.removeItem('askThread'); } catch { /* nothing kept */ }
 }
-const postJson = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+const postJson = (path, body = {}, method = 'POST') => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
 // A demo shop that is gone (the free server restarted and lost its files) never stops a demo halfway:
 // a fresh one of the same kind is opened and the page reloads. Not more than once a minute.
 async function demoAgain() {
@@ -3684,13 +3685,13 @@ async function demoAgain() {
   try { last = Number(sessionStorage.getItem('demoAgainAt')) || 0; } catch { /* private window */ }
   if (!kind || Date.now() - last < 60000) return false;
   try { sessionStorage.setItem('demoAgainAt', String(Date.now())); } catch { /* private window */ }
-  const res = await postJson('/api/demo', { business: kind, shopName: S.data?.shop?.name || undefined });
+  const res = await postJson('/api/demo-shops', { business: kind, shopName: S.data?.shop?.name || undefined });
   if (!res?.ok) return false;
   location.reload();
   return true;
 }
 async function signOut() {
-  const res = await postJson('/api/signout');
+  const res = await postJson('/api/session', {}, 'DELETE');
   if (!res?.ok) { toast(t('offline')); return; } // still signed in: say so instead of pretending
   forgetShop();
   try { localStorage.removeItem('demoBusiness'); } catch { /* private window */ } // signed out on purpose: no demo to bring back
@@ -3710,7 +3711,7 @@ async function openShops() {
   if (!$('#shops-dialog').open) $('#shops-dialog').showModal();
 }
 async function switchShop(id) {
-  const res = await postJson('/api/shops/switch', { id });
+  const res = await postJson('/api/me/shop', { id }, 'PUT');
   if (!res?.ok) { toast(t('offline')); return; }
   forgetShop();
   location.href = '/'; // the whole page again, in the other business's words and price list
@@ -3782,7 +3783,7 @@ async function doRestore(btn) {
   if (!restoreText) return;
   btn.disabled = true;
   try {
-    const res = await request('/api/restore', { method: 'POST', headers: { 'content-type': 'application/json' }, body: restoreText });
+    const res = await request('/api/backup', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: restoreText });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
     S.data = body;
@@ -3913,7 +3914,7 @@ function wire() {
     if (!container) return;
     const orderId = Number(container.dataset.shareFor);
     try {
-      const r = await api(`/api/share?orderId=${orderId}`);
+      const r = await api(`/api/orders/${orderId}/share-links`, {});
       const base = location.origin;
       if (openBtn) {
         const kind = openBtn.dataset.shareOpen;
@@ -3939,7 +3940,7 @@ function wire() {
     // The tab must open while the tap is still fresh, before the network call, or it is blocked
     const wa = phone10(order?.phone) ? window.open('', '_blank') : null;
     try {
-      const r = await api(`/api/share?orderId=${order.id}`);
+      const r = await api(`/api/orders/${order.id}/share-links`, {});
       const text = shareText(order, r);
       if (wa) { wa.location = waLink(order.phone, text); return; }
       await navigator.clipboard.writeText(text);
@@ -4370,7 +4371,7 @@ function wire() {
   $('#reset').addEventListener('click', async () => {
     const btn = $('#reset');
     if (!confirmed(btn, $('#reset-label'), 'resetConfirm', 'reset')) return;
-    try { S.data = await api('/api/reset', {}); } catch (e) { toast(problemText(e)); return; }
+    try { S.data = await api('/api/sample-data', {}, 'PUT'); } catch (e) { toast(problemText(e)); return; }
     S.draft = null;
     renderAll();
     renderDraft();
@@ -4383,7 +4384,7 @@ function wire() {
       const btn = $(id);
       if (!confirmed(btn, btn.querySelector('span'), 'startFreshConfirm', 'startFresh')) return;
       btn.disabled = true;
-      try { S.data = await api('/api/start-fresh', {}); } catch (e) { toast(problemText(e)); return; } finally { btn.disabled = false; }
+      try { S.data = await api('/api/sample-data', {}, 'DELETE'); } catch (e) { toast(problemText(e)); return; } finally { btn.disabled = false; }
       S.draft = null;
       forgetShop();
       renderAll();
@@ -4398,7 +4399,7 @@ function wire() {
     const now = $('#signin-pin-now');
     const next = $('#signin-pin-next');
     try {
-      await api('/api/account/pin', { current: now.value, next: next.value });
+      await api('/api/me/pin', { current: now.value, next: next.value }, 'PUT');
       now.value = ''; next.value = '';
       toast(t('signinPinDone'));
     } catch (err) {

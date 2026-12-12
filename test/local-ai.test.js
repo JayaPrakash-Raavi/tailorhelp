@@ -132,7 +132,7 @@ test('the counter answers a question the rules could not place, and says how it 
     cwd: path.join(import.meta.dirname, '..'),
     env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', OLLAMA_URL: base, WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
   });
-  const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()).draft;
+  const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/counter/understand`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()).draft;
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     assert.equal((await (await fetch(`http://localhost:${PORT}/api/health`)).json()).localAi, true);
@@ -201,9 +201,9 @@ test('over the counter: no name is no gap for the model, and its rewrite is read
   });
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
-    const up = await fetch(`http://localhost:${PORT}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9000012345', pin: '4321', shopName: 'Kirana', business: 'kirana' }) });
+    const up = await fetch(`http://localhost:${PORT}/api/accounts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9000012345', pin: '4321', shopName: 'Kirana', business: 'kirana' }) });
     const cookie = up.headers.get('set-cookie').split(';')[0];
-    const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ text }) })).json()).draft;
+    const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/counter/understand`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ text }) })).json()).draft;
     // A sale with no name is the walk-in customer's: the model is not asked
     const n = asked.filter((b) => b.format !== 'json').length;
     let d = await ask('2 kg rice');

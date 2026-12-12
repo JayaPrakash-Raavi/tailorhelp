@@ -130,24 +130,24 @@ async function start() {
   let owners = 0;
   const shop = async (business) => {
     let cookie = '';
-    const raw = (p, body, headers = {}) => fetch(`http://localhost:${APP}${p}`, body === undefined ? { headers: { cookie } }
-      : { method: 'POST', headers: { 'content-type': 'application/json', cookie, ...headers }, body: JSON.stringify(body) });
-    const call = async (p, body, headers) => {
-      const r = await raw(p, body, headers);
+    const raw = (p, body, headers = {}, method = 'POST') => fetch(`http://localhost:${APP}${p}`, body === undefined ? { headers: { cookie } }
+      : { method, headers: { 'content-type': 'application/json', cookie, ...headers }, body: JSON.stringify(body) });
+    const call = async (p, body, headers, method) => {
+      const r = await raw(p, body, headers, method);
       const set = r.headers.get('set-cookie');
       if (set) cookie = set.split(';')[0];
       return { status: r.status, json: await r.json().catch(() => ({})) };
     };
-    assert.equal((await call('/api/signup', { phone: `90002${String(10000 + ++owners).slice(-5)}`, pin: '4321', shopName: `Test ${business}`, business, demo: false })).status, 200);
-    const say = (text, extra = {}, headers) => call('/api/agent', { text, lang: 'en', ...extra }, headers);
+    assert.equal((await call('/api/accounts', { phone: `90002${String(10000 + ++owners).slice(-5)}`, pin: '4321', shopName: `Test ${business}`, business, demo: false })).status, 200);
+    const say = (text, extra = {}, headers) => call('/api/assistant/messages', { text, lang: 'en', ...extra }, headers);
     // the same turn, told step by step as it happens: the lines of the answer
     const stream = async (text, headers) => {
-      const r = await raw('/api/agent', { text, lang: 'en', stream: true }, headers);
+      const r = await raw('/api/assistant/messages', { text, lang: 'en', stream: true }, headers);
       const type = r.headers.get('content-type') ?? '';
       const textBody = await r.text();
       return { status: r.status, type, lines: type.includes('ndjson') ? textBody.trim().split('\n').map((l) => JSON.parse(l)) : null, json: type.includes('ndjson') ? null : JSON.parse(textBody) };
     };
-    return { call, say, stream, state: async () => (await call('/api/state')).json, reset: () => call('/api/agent/reset', {}) };
+    return { call, say, stream, state: async () => (await call('/api/state')).json, reset: () => call('/api/assistant/conversation', {}, {}, 'DELETE') };
   };
   return { stop, shop, out: () => out };
 }
@@ -376,7 +376,7 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       assert.deepEqual([s.status, s.json.error, s.lines], [400, 'nothing_said', null]);
 
       // With an owner PIN set, a price change waits for it: asked at once when the yes is the first thing...
-      assert.equal((await k.call('/api/commit', { draft: { intent: 'set_pin', pin: '2468' } })).status, 200);
+      assert.equal((await k.call('/api/counter/save', { draft: { intent: 'set_pin', pin: '2468' } })).status, 200);
       let r = await k.say('change soap to 45');
       assert.deepEqual(r.json.pending, ['Soap: ₹40 → ₹45']);
       s = await k.stream('yes');
@@ -454,8 +454,8 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
     await t.test('a mechanic: an order is found by its number plate, and a detail is changed on a saved order', async () => {
       const g = await app.shop('mechanic');
       // taken at the Counter, with the bike's number
-      const p = await g.call('/api/parse', { text: 'Ravi general service, bike number AP 09 AB 1234', lang: 'en' });
-      assert.equal((await g.call('/api/commit', { draft: p.json.draft })).status, 200);
+      const p = await g.call('/api/counter/understand', { text: 'Ravi general service, bike number AP 09 AB 1234', lang: 'en' });
+      assert.equal((await g.call('/api/counter/save', { draft: p.json.draft })).status, 200);
       let mark = asked.length;
       let r = await g.say('whose bike is 1234');
       assert.deepEqual(r.json.steps, [{ tool: 'list_orders', filter: 'all', query: '1234', count: 1 }]);

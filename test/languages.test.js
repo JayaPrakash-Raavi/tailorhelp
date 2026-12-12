@@ -88,7 +88,7 @@ test('through the server: a Bengali order is read by the model first, and a paym
     cwd: path.join(import.meta.dirname, '..'),
     env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: 'test-key', GEMINI_URL: `http://127.0.0.1:${gemini.address().port}`, COUNTER_AI: '' },
   });
-  const ask = async (text, lang) => (await (await fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, lang }) })).json());
+  const ask = async (text, lang) => (await (await fetch(`http://localhost:${PORT}/api/counter/understand`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, lang }) })).json());
   try {
     for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     // A short Bengali order: short as it is, the model reads it, in the shop's price list

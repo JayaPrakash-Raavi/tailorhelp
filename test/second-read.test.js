@@ -136,7 +136,7 @@ test('through the server: a long sentence is read twice, a short one only by the
     cwd: path.join(import.meta.dirname, '..'),
     env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: 'test-key', GEMINI_URL: `http://127.0.0.1:${gemini.address().port}`, GEMINI_COUNTER_MODEL: 'g-test', COUNTER_AI: '' },
   });
-  const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()).draft;
+  const ask = async (text) => (await (await fetch(`http://localhost:${PORT}/api/counter/understand`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()).draft;
   try {
     for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     const st = await (await fetch(`http://localhost:${PORT}/api/state`)).json();
@@ -170,11 +170,11 @@ test('through the server: a long sentence is read twice, a short one only by the
     d = await ask('Kavitha wants one pant stitched, she is going to pick it up later in the week');
     assert.deepEqual(d.read, { name: 'Kavitha', phone: '', items: [[pant.id, 1]], dueDate: d.dueDate, advance: null });
     const fixed = { ...d, items: [{ serviceId: pant.id, qty: 2 }], dueDate: '2026-12-31', advance: 200 };
-    const saved = await (await fetch(`http://localhost:${PORT}/api/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: fixed }) })).json();
+    const saved = await (await fetch(`http://localhost:${PORT}/api/counter/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: fixed }) })).json();
     assert.equal(saved.reply.key, 'rOrder');
     // A card saved as it was read is no correction
     const plain = await ask('Lakshmi 2 blouses Friday advance 300');
-    await fetch(`http://localhost:${PORT}/api/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: plain }) });
+    await fetch(`http://localhost:${PORT}/api/counter/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: plain }) });
     // The next long sentence shows the model that correction, as an example of how this shop talks
     const before = asked.length;
     await ask('Meena wants one pant stitched, she is going to pick it up sometime next week');
@@ -209,7 +209,7 @@ test('past the day\'s limit the rules read alone, nothing fails, and the page is
     cwd: path.join(import.meta.dirname, '..'),
     env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '1', TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: 'test-key', GEMINI_URL: `http://127.0.0.1:${gemini.address().port}`, AI_SHOP_DAILY: '3', COUNTER_AI: '' },
   });
-  const ask = async (text) => fetch(`http://localhost:${PORT}/api/parse`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  const ask = async (text) => fetch(`http://localhost:${PORT}/api/counter/understand`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
   try {
     for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     for (let i = 0; i < 6; i++) {

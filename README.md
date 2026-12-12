@@ -247,6 +247,23 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 - Inside a shop, the owner PIN from Settings still keeps prices, edits and backups with the owner. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
 - This is a hackathon build: the sign-in cookie is not marked Secure unless the site is served over HTTPS, and there is no way yet to reset a forgotten PIN.
 
+## Addresses and API
+
+Pages: `/` (the front door, or the shop once signed in), `/signin`, `/add-business`, the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers`, the business dashboard `/admin`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
+
+The JSON API. Every request with a body sends `content-type: application/json`, and a request from another website that would change anything is refused.
+
+| Area | Routes |
+|---|---|
+| Account | `POST /api/accounts` (open a shop) · `POST /api/demo-shops` · `POST /api/session` (sign in) · `DELETE /api/session` (sign out) · `GET /api/me` · `PUT /api/me/pin` · `PUT /api/me/shop` (switch business) · `GET`/`POST /api/shops` · `GET /api/businesses` |
+| The counter | `GET /api/state` · `POST /api/counter/understand` (a sentence to a card) · `POST /api/counter/save` · `POST /api/transcriptions?lang=&engine=cloud` (audio to text) · `POST /api/speech` (text to audio) · `POST /api/prices/from-photo` |
+| Orders | `GET /api/orders/:id/history` · `POST /api/orders/:id/share-links` (receipt and tracking links) · `POST /api/orders/:id/photos` |
+| Assistant | `POST /api/assistant/messages` (streams) · `DELETE /api/assistant/conversation` |
+| The shop's data | `GET`/`PUT /api/backup` (download, restore) · `PUT /api/sample-data` (put the samples back) · `DELETE /api/sample-data` (start fresh) |
+| Supplies (shop) | `GET /api/supplies` · `POST /api/supplies/understand` · `POST /api/supply-orders` · `PATCH /api/supply-orders/:id` (`{ "status": "cancelled" }`) |
+| Partner sellers | `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
+| VyapariHelp | `GET /api/admin/stats` (`x-admin-pin`) · `GET /api/health` |
+
 ## Tests
 
 ```bash

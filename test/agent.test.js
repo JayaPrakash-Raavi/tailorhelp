@@ -80,15 +80,15 @@ async function start(env) {
     child.stdout.on('data', () => { if (out.includes(`localhost:${APP}`)) { clearTimeout(timer); resolve(); } });
     child.on('exit', () => { clearTimeout(timer); reject(new Error(`server exited:\n${out}`)); });
   });
-  const call = async (p, body, headers = {}) => {
-    const r = await fetch(`http://localhost:${APP}${p}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const call = async (p, body, headers = {}, method = 'POST') => {
+    const r = await fetch(`http://localhost:${APP}${p}`, body === undefined ? {} : { method, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
     return { status: r.status, json: await r.json().catch(() => ({})) };
   };
   const stop = async () => {
     await new Promise((r) => { if (child.exitCode !== null || child.signalCode) r(); else { child.on('exit', r); child.kill(); } });
     rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
-  return { call, stop, out: () => out, say: (text, extra = {}, headers) => call('/api/agent', { text, lang: 'en', ...extra }, headers) };
+  return { call, stop, out: () => out, say: (text, extra = {}, headers) => call('/api/assistant/messages', { text, lang: 'en', ...extra }, headers) };
 }
 
 test('Without a Sarvam key the assistant is off, and says so', async () => {
@@ -166,7 +166,7 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     assert.match((await app.say('save it')).json.reply, /Nothing is waiting/);
 
     // A new conversation: nothing looked up yet, so a guessed customer number is refused, even a real one
-    assert.equal((await app.call('/api/agent/reset', {})).status, 200);
+    assert.equal((await app.call('/api/assistant/conversation', {}, {}, 'DELETE')).status, 200);
     r = await app.say('edit guess');
     assert.match(r.json.reply, /not looked this customer up/);
     assert.equal(r.json.pending, null);
@@ -191,7 +191,7 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     assert.deepEqual([order.paid, order.items[0].qty, order.status], [100, 2, 'received']);
     r = await app.say('pay order 424242');
     assert.match(r.json.reply, /No order has that number/);
-    assert.equal((await app.call('/api/agent/reset', {})).status, 200);
+    assert.equal((await app.call('/api/assistant/conversation', {}, {}, 'DELETE')).status, 200);
     r = await app.say('paid 50');
     assert.match(r.json.reply, /not looked this order up/, 'an order number the model made up is refused');
     assert.match((await app.say('send bill guess')).json.reply, /not looked this order up/, 'nor is a bill sent to one');
@@ -227,7 +227,7 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     r = await app.say('two items');
     assert.deepEqual(r.json.pending, ['+ Gift wrap — ₹40', '+ Home delivery — ₹60']);
     // With an owner PIN set, the price list is the owner's: the yes waits for the PIN, and nothing is lost
-    assert.equal((await app.call('/api/commit', { draft: { intent: 'set_pin', pin: '2468' } })).status, 200);
+    assert.equal((await app.call('/api/counter/save', { draft: { intent: 'set_pin', pin: '2468' } })).status, 200);
     r = await app.say('yes', { answer: 'yes' });
     assert.deepEqual([r.status, r.json.error], [403, 'pin_needed']);
     assert.equal((await state()).services.some((s) => s.name_en === 'Gift wrap'), false);

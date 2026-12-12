@@ -41,13 +41,13 @@ async function start() {
       if (set) cookie = set.split(';')[0];
       return { status: r.status, json: await r.json().catch(() => ({})) };
     };
-    const up = await call('POST', '/api/signup', { phone: `90001${String(10000 + ++owners).slice(-5)}`, pin: '4321', shopName: `Test ${business}`, business, demo });
+    const up = await call('POST', '/api/accounts', { phone: `90001${String(10000 + ++owners).slice(-5)}`, pin: '4321', shopName: `Test ${business}`, business, demo });
     assert.equal(up.status, 200, `${business} signs up`);
     const state = async () => (await call('GET', '/api/state')).json;
     const services = (await state()).services;
     const keyOf = (id) => services.find((s) => s.id === id)?.key;
     const say = async (lang, text, current) => {
-      const r = await call('POST', '/api/parse', { text, lang, ...(current ? { current } : {}) });
+      const r = await call('POST', '/api/counter/understand', { text, lang, ...(current ? { current } : {}) });
       assert.equal(r.status, 200, text);
       return { ...r.json, draft: r.json.draft ?? {} };
     };
@@ -55,7 +55,7 @@ async function start() {
     const line = (d) => `${(d.items ?? []).map((i) => `${i.qty} ${keyOf(i.serviceId)}`).join(', ') || 'no items'} = ${itemsTotal((d.items ?? []).map((i) => ({ qty: i.qty, price: i.price ?? services.find((s) => s.id === i.serviceId)?.price })))}`;
     const sheet = (rows) => (rows ?? []).map((r) => (r.isNote ? `[${r.label}]` : `${r.label} = ${r.value}`)).join(' | ') || '-';
     const commit = async (draft) => {
-      const r = await call('POST', '/api/commit', { draft });
+      const r = await call('POST', '/api/counter/save', { draft });
       assert.equal(r.status, 200, `saving: ${JSON.stringify(r.json).slice(0, 300)}`);
       return r.json.orders.find((o) => o.id === r.json.reply.params.id);
     };
@@ -145,19 +145,19 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       assert.deepEqual([order.customer, order.total, order.items[0].qty], ['Walk-in', 100, 2.222]);
       assert.equal((await k.state()).customers.filter((c) => c.name === 'Walk-in').length, 1);
       // A sale taken by mistake can be undone the same day, like any order
-      let r = await k.call('POST', '/api/commit', { draft: { intent: 'undo_order', orderId: order.id } });
+      let r = await k.call('POST', '/api/counter/save', { draft: { intent: 'undo_order', orderId: order.id } });
       assert.equal(r.status, 200, `undo a sale: ${JSON.stringify(r.json).slice(0, 200)}`);
       assert.ok(!r.json.orders.some((o) => o.id === order.id));
       // ...but not once more money was taken on it
       order = await k.commit((await k.say('en', 'Ravi 2 kg rice on credit')).draft);
       await k.commit((await k.say('en', `Ravi paid 50`)).draft);
-      r = await k.call('POST', '/api/commit', { draft: { intent: 'undo_order', orderId: order.id } });
+      r = await k.call('POST', '/api/counter/save', { draft: { intent: 'undo_order', orderId: order.id } });
       assert.equal(r.status, 409);
       // Money owed has to be someone's: on credit with no name asks who, never the walk-in customer
       const owed = (await k.say('en', '2 kg rice udhaar')).draft;
       assert.deepEqual([owed.credit, owed.customer, owed.missing], [true, null, ['customer']]);
       // A saved customer named Appu (a common nickname) is that customer, not "on credit"
-      await k.call('POST', '/api/commit', { draft: { intent: 'add_customer', name: 'Appu', phone: '' } });
+      await k.call('POST', '/api/counter/save', { draft: { intent: 'add_customer', name: 'Appu', phone: '' } });
       const appu = (await k.say('en', 'Appu 2 soap')).draft;
       assert.deepEqual([appu.customer?.name, appu.credit, appu.advance], ['Appu', undefined, 80]);
       assert.equal((await k.say('en', 'Appu 2 soap appu')).draft.credit, true);
@@ -165,7 +165,7 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       const soap = k.services.find((s) => s.key === 'soap');
       const sugar = k.services.find((s) => s.key === 'sugar');
       for (const [id, qty] of [[soap.id, 0.5], [sugar.id, 0], [sugar.id, -1], [sugar.id, 500]]) {
-        const r = await k.call('POST', '/api/commit', { draft: { intent: 'new_order', newCustomer: { name: 'Test Person' }, items: [{ serviceId: id, qty }] } });
+        const r = await k.call('POST', '/api/counter/save', { draft: { intent: 'new_order', newCustomer: { name: 'Test Person' }, items: [{ serviceId: id, qty }] } });
         assert.equal(r.status, 400, `qty ${qty} is refused`);
       }
     });
@@ -431,7 +431,7 @@ test('Said to a card that is open: a correction changes only that, and closing w
     // A new item said with what it is sold by: the unit goes in its name, and parts of it are then worked out
     r = await k.say('en', 'add item ragi 60 rupees per kg');
     assert.deepEqual([r.draft.intent, r.draft.name, r.draft.price, r.draft.missing], ['add_service', 'Ragi (kg)', 60, []]);
-    assert.equal((await k.call('POST', '/api/commit', { draft: r.draft })).status, 200);
+    assert.equal((await k.call('POST', '/api/counter/save', { draft: r.draft })).status, 200);
     r = await k.say('en', 'add item green tea 150 a packet');
     assert.deepEqual([r.draft.name, r.draft.price], ['Green tea (packet)', 150]);
     r = await k.say('en', 'add item pickle 80');

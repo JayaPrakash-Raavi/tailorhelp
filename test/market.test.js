@@ -30,7 +30,7 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
   try {
     for (let i = 0; i < 100 && !out.includes('running on'); i++) await new Promise((r) => setTimeout(r, 100));
     const shop = browser();
-    await shop('POST', '/api/signup', { phone: '9123400031', pin: '1234', shopName: 'Lakshmi Tailors', business: 'tailor', demo: true });
+    await shop('POST', '/api/accounts', { phone: '9123400031', pin: '1234', shopName: 'Lakshmi Tailors', business: 'tailor', demo: true });
     let r = await shop('GET', '/api/supplies');
     assert.equal(r.status, 200);
     const S = r.json;
@@ -42,12 +42,12 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     // Running low: the sample orders' blouses and garments use up thread and lining
     assert.ok(S.low.some((l) => l.supplyId === byKey('thread_black').id), JSON.stringify(S.low));
     // Said as a sentence
-    r = await shop('POST', '/api/supplies/read', { text: '2 reels black thread and one packet blouse hooks' });
+    r = await shop('POST', '/api/supplies/understand', { text: '2 reels black thread and one packet blouse hooks' });
     assert.deepEqual(r.json.lines, [{ supplyId: byKey('thread_black').id, qty: 2 }, { supplyId: byKey('hooks').id, qty: 1 }]);
-    r = await shop('POST', '/api/supplies/read', { text: 'a bag of cement' });
+    r = await shop('POST', '/api/supplies/understand', { text: 'a bag of cement' });
     assert.deepEqual(r.json.lines, []);
     // Ordered: priced from the seller's list, whatever the page sent
-    r = await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('thread_black').id, qty: 2, price: 1 }, { supplyId: byKey('hooks').id, qty: 1 }], pay: 'cod', said: '2 reels black thread' });
+    r = await shop('POST', '/api/supply-orders', { lines: [{ supplyId: byKey('thread_black').id, qty: 2, price: 1 }, { supplyId: byKey('hooks').id, qty: 1 }], pay: 'cod', said: '2 reels black thread' });
     assert.equal(r.status, 200);
     const [id] = r.json.ids;
     const mine = r.json.orders.find((o) => o.id === id);
@@ -56,44 +56,44 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     // Thread on its way is not suggested again
     assert.equal(r.json.low.some((l) => l.supplyId === byKey('thread_black').id), false);
     // Bad orders are refused
-    assert.equal((await shop('POST', '/api/supplies/order', { lines: [], pay: 'cod' })).status, 400);
-    assert.equal((await shop('POST', '/api/supplies/order', { lines: [{ supplyId: 99999, qty: 1 }], pay: 'cod' })).status, 400);
-    assert.equal((await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('hooks').id, qty: 1 }], pay: 'bitcoin' })).status, 400);
+    assert.equal((await shop('POST', '/api/supply-orders', { lines: [], pay: 'cod' })).status, 400);
+    assert.equal((await shop('POST', '/api/supply-orders', { lines: [{ supplyId: 99999, qty: 1 }], pay: 'cod' })).status, 400);
+    assert.equal((await shop('POST', '/api/supply-orders', { lines: [{ supplyId: byKey('hooks').id, qty: 1 }], pay: 'bitcoin' })).status, 400);
 
     // The seller: signs in, moves the order along one step at a time
     const seller = browser();
-    assert.equal((await seller('POST', '/api/seller/signin', { phone: '9000000101', pin: '9999' })).status, 403);
-    r = await seller('POST', '/api/seller/signin', { phone: '90000 00101', pin: '1234' });
+    assert.equal((await seller('POST', '/api/supplier/session', { phone: '9000000101', pin: '9999' })).status, 403);
+    r = await seller('POST', '/api/supplier/session', { phone: '90000 00101', pin: '1234' });
     assert.equal(r.status, 200);
     const sent = r.json.orders.find((o) => o.id === id);
     assert.deepEqual([sent.shopName, sent.total, sent.commission, sent.said], ['Lakshmi Tailors', 100, 5, '2 reels black thread']);
-    assert.equal((await seller('POST', '/api/seller/move', { id, status: 'delivered' })).status, 409); // no skipping steps
-    for (const status of ['accepted', 'out', 'delivered']) assert.equal((await seller('POST', '/api/seller/move', { id, status })).status, 200, status);
-    assert.equal((await seller('POST', '/api/seller/move', { id, status: 'cancelled' })).status, 409);
-    r = await seller('GET', '/api/seller/me');
+    assert.equal((await seller('PATCH', `/api/supplier/orders/${id}`, { status: 'delivered' })).status, 409); // no skipping steps
+    for (const status of ['accepted', 'out', 'delivered']) assert.equal((await seller('PATCH', `/api/supplier/orders/${id}`, { status })).status, 200, status);
+    assert.equal((await seller('PATCH', `/api/supplier/orders/${id}`, { status: 'cancelled' })).status, 409);
+    r = await seller('GET', '/api/supplier');
     assert.deepEqual(r.json.ledger, { pct: 5, orders: 1, sales: 100, commission: 5, monthSales: 100, monthCommission: 5 });
     assert.equal((await shop('GET', '/api/supplies')).json.orders.find((o) => o.id === id).status, 'delivered');
 
     // A shop can call off an order not yet taken up, not one the seller has accepted
-    r = await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'upi' });
+    r = await shop('POST', '/api/supply-orders', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'upi' });
     const second = r.json.ids[0];
-    assert.equal((await shop('POST', '/api/supplies/cancel', { id: second })).status, 200);
-    r = await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'upi' });
+    assert.equal((await shop('PATCH', `/api/supply-orders/${second}`, { status: 'cancelled' })).status, 200);
+    r = await shop('POST', '/api/supply-orders', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'upi' });
     const third = r.json.ids[0];
-    await seller('POST', '/api/seller/move', { id: third, status: 'accepted' });
-    assert.equal((await shop('POST', '/api/supplies/cancel', { id: third })).status, 409);
+    await seller('PATCH', `/api/supplier/orders/${third}`, { status: 'accepted' });
+    assert.equal((await shop('PATCH', `/api/supply-orders/${third}`, { status: 'cancelled' })).status, 409);
 
     // Kept apart: another seller, another shop, and a shop's sign-in on the sellers' side
     const mechanicSeller = browser();
-    await mechanicSeller('POST', '/api/seller/signin', { phone: '9000000102', pin: '1234' });
-    assert.equal((await mechanicSeller('GET', '/api/seller/me')).json.orders.length, 0);
-    assert.equal((await mechanicSeller('POST', '/api/seller/move', { id: third, status: 'out' })).status, 404);
+    await mechanicSeller('POST', '/api/supplier/session', { phone: '9000000102', pin: '1234' });
+    assert.equal((await mechanicSeller('GET', '/api/supplier')).json.orders.length, 0);
+    assert.equal((await mechanicSeller('PATCH', `/api/supplier/orders/${third}`, { status: 'out' })).status, 404);
     const other = browser();
-    await other('POST', '/api/signup', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes', business: 'mechanic' });
+    await other('POST', '/api/accounts', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes', business: 'mechanic' });
     r = await other('GET', '/api/supplies');
     assert.deepEqual([r.json.sellers[0].name, r.json.orders.length], ['Ravi Auto Spares', 0]);
-    assert.equal((await other('POST', '/api/supplies/cancel', { id: third })).status, 404);
-    assert.equal((await shop('GET', '/api/seller/me')).status, 401);
+    assert.equal((await other('PATCH', `/api/supply-orders/${third}`, { status: 'cancelled' })).status, 404);
+    assert.equal((await shop('GET', '/api/supplier')).status, 401);
     assert.equal((await browser()('GET', '/api/supplies')).status, 401);
     // VyapariHelp's own dashboard: behind ADMIN_PIN, and it counts what happened above
     assert.equal((await fetch(`${B}/api/admin/stats`)).status, 403);
@@ -114,7 +114,7 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     assert.equal((await fetch(`${B}/style.css`, { headers: { 'accept-encoding': 'gzip' } })).headers.get('content-encoding'), 'gzip');
 
     // The demo sellers are listed for the sellers' page while their PIN is the demo one
-    r = await browser()('GET', '/api/seller/demo');
+    r = await browser()('GET', '/api/supplier/demo-accounts');
     assert.equal(r.json.pin, '1234');
     assert.ok(r.json.sellers.length >= 10);
   } finally {

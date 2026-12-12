@@ -95,7 +95,7 @@ function render() {
 }
 
 async function refresh() {
-  try { me = await call('GET', '/api/seller/me'); } catch { me = null; }
+  try { me = await call('GET', '/api/supplier'); } catch { me = null; }
   if (me) announceNew();
   render();
 }
@@ -105,7 +105,7 @@ $('#signin').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target.elements;
   $('#error').textContent = '';
-  try { me = await call('POST', '/api/seller/signin', { phone: f.phone.value, pin: f.pin.value }); seen = null; announceNew(); render(); } catch (err) {
+  try { me = await call('POST', '/api/supplier/session', { phone: f.phone.value, pin: f.pin.value }); seen = null; announceNew(); render(); } catch (err) {
     $('#error').textContent = err.body?.error === 'signin_locked' ? t('sp_locked', { minutes: Math.ceil((err.body.seconds ?? 600) / 60) }) : t('sp_wrong');
   }
 });
@@ -115,11 +115,11 @@ document.addEventListener('click', async (e) => {
   const m = e.target.closest('[data-move]');
   if (m) {
     m.disabled = true;
-    try { me = await call('POST', '/api/seller/move', { id: Number(m.dataset.move), status: m.dataset.to }); } catch { await refresh(); }
+    try { me = await call('PATCH', `/api/supplier/orders/${Number(m.dataset.move)}`, { status: m.dataset.to }); } catch { await refresh(); }
     render();
     return;
   }
-  if (e.target.closest('#signout')) { await call('POST', '/api/seller/signout', {}).catch(() => {}); me = null; seen = null; document.title = TITLE; render(); }
+  if (e.target.closest('#signout')) { await call('DELETE', '/api/supplier/session', {}).catch(() => {}); me = null; seen = null; document.title = TITLE; render(); }
   // Sound and notifications need one tap from the seller before a browser allows them
   if (e.target.closest('#alerts')) {
     // switched on at once; the sound and the notification permission are made ready alongside, never waited on
@@ -131,7 +131,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-try { demo = await call('GET', '/api/seller/demo'); } catch { demo = null; }
+try { demo = await call('GET', '/api/supplier/demo-accounts'); } catch { demo = null; }
 await refresh();
 // New orders arrive without a reload, also while the page is in the background (the chime and the notification say so)
 setInterval(() => { if (me) refresh(); }, 10000);

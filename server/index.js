@@ -1136,6 +1136,9 @@ function readBody(req, limit) {
 // Only application/json is accepted, so a page on another site cannot post here with a plain form
 // or a "simple" fetch: the browser would have to ask first, and this server never says yes.
 const json = async (req) => {
+  // A DELETE (or PUT/PATCH) may come with no body at all: those cannot be sent from another website without
+  // the browser asking first, so they need no JSON type to be safe. A POST always says it is JSON.
+  if (req.method !== 'POST' && !req.headers['content-type'] && !Number(req.headers['content-length'] ?? 0)) return {};
   if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new Problem(415, 'json_only');
   let body;
   try { body = JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}'); } catch (e) {
@@ -1250,7 +1253,7 @@ function serveSharePage(res, kind, token) {
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...features() }),
-  'POST /api/tts': async (req) => {
+  'POST /api/speech': async (req) => {
     const body = await json(req);
     const text = String(body?.text ?? '').trim().slice(0, 500);
     const lang = String(body?.lang ?? 'te').toLowerCase();
@@ -1262,8 +1265,8 @@ const routes = {
       return { audio: null, error: e.message };
     }
   },
-  'POST /api/parse': async (req) => understand(await json(req)),
-  'POST /api/commit': async (req) => {
+  'POST /api/counter/understand': async (req) => understand(await json(req)),
+  'POST /api/counter/save': async (req) => {
     const body = await json(req);
     if (OWNER_ONLY.has(body.draft?.intent)) requireOwner(req);
     // The same card sent twice (a double tap, a retry after the line dropped) is saved once: the page
@@ -1276,7 +1279,7 @@ const routes = {
   },
   // The assistant: one turn of the conversation. What it prepares is saved only after a yes,
   // through the same commit as every other save, with the owner PIN where a save needs it.
-  'POST /api/agent': async (req, url, res) => {
+  'POST /api/assistant/messages': async (req, url, res) => {
     const body = await json(req);
     if (!take()) throw new Problem(429, 'agent_limit');
     const turn = (onStep) => converse({
@@ -1309,23 +1312,29 @@ const routes = {
     res.end();
     return undefined;
   },
-  'POST /api/agent/reset': async (req) => { await json(req); forgetTalk(talkKey(req)); return { ok: true }; },
-  'POST /api/reset': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
+  'DELETE /api/assistant/conversation': async (req) => { await json(req); forgetTalk(talkKey(req)); return { ok: true }; },
+  'PUT /api/sample-data': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
   // Start for real: the sample customers, orders and money go, the price list stays
-  'POST /api/start-fresh': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
+  'DELETE /api/sample-data': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
   // ---- Supplies: what the shop buys from partner sellers (market.js). The seller pays a commission on each sale.
   'GET /api/supplies': () => suppliesState(),
-  'POST /api/supplies/read': async (req) => { const body = await json(req); return { lines: readSupplies(String(body?.text ?? '').slice(0, 500)) }; },
-  'POST /api/supplies/order': async (req) => {
+  'POST /api/supplies/understand': async (req) => { const body = await json(req); return { lines: readSupplies(String(body?.text ?? '').slice(0, 500)) }; },
+  'POST /api/supply-orders': async (req) => {
     const body = await json(req);
     const shop = db.currentShop().owner;
     const ids = market.placeOrder({ shop: shopKey(), shopName: shop?.shopName || 'VyapariHelp shop', shopPhone: shop?.phone ?? '', business: db.currentBusiness().key,
       lines: body?.lines, pay: body?.pay, said: body?.said ?? '' });
     return { ok: true, ids, ...suppliesState() };
   },
-  'POST /api/supplies/cancel': async (req) => { const body = await json(req); market.cancelByShop(shopKey(), body?.id); return suppliesState(); },
-  'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
-  'GET /api/share': (req, url) => shareLinks(req, int(url.searchParams.get('orderId'))),
+  // A shop can call off an order the seller has not taken up yet; that is the one change it can make
+  'PATCH /api/supply-orders/:id': async (req) => {
+    const body = await json(req);
+    if (body?.status !== 'cancelled') throw new Problem(400, 'bad_status');
+    market.cancelByShop(shopKey(), req.params.id);
+    return suppliesState();
+  },
+  'GET /api/orders/:id/history': (req) => ({ events: db.orderHistory(req.params.id) }),
+  'POST /api/orders/:id/share-links': async (req) => { await json(req); return shareLinks(req, req.params.id); },
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
   // A photographed price list: the photo goes to the reader, and the rows come back for the owner to
   // check. Nothing is saved here; each ticked row is saved through add_service or set_price, PIN and all.
@@ -1342,10 +1351,10 @@ const routes = {
       && (n === normalize(baseName(row.name)) || Object.values(row.names).some((v) => n === normalize(baseName(v))))));
     return { rows: rows.map((row) => { const s = match(row); return { ...row, ...(s ? { serviceId: s.id, now: s.price, listedAs: s.name_en } : {}) }; }) };
   },
-  'POST /api/photo': async (req, url) => {
+  'POST /api/orders/:id/photos': async (req) => {
     const ext = PHOTO_TYPES[String(req.headers['content-type'] ?? '').split(';')[0].toLowerCase()];
     if (!ext) throw new Problem(415, 'image_only');
-    const order = db.listOrders().find((o) => o.id === int(url.searchParams.get('orderId')));
+    const order = db.listOrders().find((o) => o.id === req.params.id);
     if (!order) throw new Problem(400, 'missing', { fields: ['order'] });
     const image = await readBody(req, 4e6);
     if (!image.length) throw new Problem(400, 'missing', { fields: ['photo'] });
@@ -1367,7 +1376,7 @@ const routes = {
     res.end(body);
   },
   // Puts a backup file back. Photos themselves are files beside the database and are not in the backup.
-  'POST /api/restore': async (req) => {
+  'PUT /api/backup': async (req) => {
     requireOwner(req);
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new Problem(415, 'json_only');
     let backup;
@@ -1382,12 +1391,12 @@ const routes = {
     db.log('backup.restore', { savedAt: backup.savedAt ?? null });
     return state();
   },
-  'POST /api/transcribe': async (req, url) => {
+  'POST /api/transcriptions': async (req, url) => {
     const type = req.headers['content-type'] ?? '';
     if (!/^audio\//i.test(type)) throw new Problem(415, 'audio_only');
     const audio = await readBody(req, 15e6);
     const lang = url.searchParams.get('lang');
-    if (url.searchParams.get('engine') === 'sarvam') {
+    if (url.searchParams.get('engine') === 'cloud') { // the cloud speech service (Sarvam), else this computer's own
       if (!take()) throw new Problem(429, 'speech_limit');
       const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)];
       return { text: await transcribeSarvam(audio, type, lang, hints) };
@@ -1504,18 +1513,18 @@ function adminStats() {
 const open = {
   'GET /api/admin/stats': (req) => { if (!adminAllowed(req)) throw new Problem(403, 'pin_needed'); return adminStats(); },
   // ---- Partner sellers: sign in, see the orders sent to them, move them along, and what they owe in commission
-  'POST /api/seller/signin': async (req, url, res) => {
+  'POST /api/supplier/session': async (req, url, res) => {
     const body = await json(req);
     const { seller, token } = market.sellerSignIn({ phone: body?.phone, pin: body?.pin }, callerOf(req));
     setSellerCookie(req, res, token, 30 * 86400);
     return sellerState(seller);
   },
   // The made-up demo sellers, listed on the sellers' page only while their PIN is still the demo one
-  'GET /api/seller/demo': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null,
+  'GET /api/supplier/demo-accounts': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null,
     sellers: market.DEMO_SELLER_PIN === '1234' ? SELLERS.map((s) => ({ name: s.name, business: s.business, phone: s.phone })) : [] }),
-  'GET /api/seller/me': (req) => sellerState(signedSeller(req)),
-  'POST /api/seller/move': async (req) => { const s = signedSeller(req); const body = await json(req); market.sellerMove(s.id, body?.id, body?.status); return sellerState(s); },
-  'POST /api/seller/signout': async (req, url, res) => { await json(req); market.sellerSignOut(sellerCookie(req)); setSellerCookie(req, res, '', 0); return { ok: true }; },
+  'GET /api/supplier': (req) => sellerState(signedSeller(req)),
+  'PATCH /api/supplier/orders/:id': async (req) => { const s = signedSeller(req); const body = await json(req); market.sellerMove(s.id, req.params.id, body?.status); return sellerState(s); },
+  'DELETE /api/supplier/session': async (req, url, res) => { await json(req); market.sellerSignOut(sellerCookie(req)); setSellerCookie(req, res, '', 0); return { ok: true }; },
   'GET /api/businesses': () => ({ businesses: BUSINESSES.map(publicBusiness), single: SINGLE }),
   'GET /api/me': (req) => {
     const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
@@ -1533,13 +1542,13 @@ const open = {
     db.shopOf(owner); // its own database, with its price list, is made now
     return { ok: true, shop: { id: owner.shopId, name: owner.shopName, business: owner.business }, shops: shopList(owner) };
   },
-  'POST /api/shops/switch': async (req) => {
+  'PUT /api/me/shop': async (req) => {
     signedOwner(req);
     const body = await json(req);
     const owner = accounts.switchShop(cookieOf(req), body.id);
     return { ok: true, shop: { id: owner.shopId, name: owner.shopName, business: owner.business }, shops: shopList(owner) };
   },
-  'POST /api/signup': async (req, url, res) => {
+  'POST /api/accounts': async (req, url, res) => {
     if (SINGLE) throw new Problem(400, 'single_shop');
     const body = await json(req);
     const { owner, token } = accounts.signUp({ phone: body.phone, pin: body.pin, shopName: body.shopName, business: body.business, demo: body.demo !== false }, callerOf(req));
@@ -1547,7 +1556,7 @@ const open = {
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business } };
   },
-  'POST /api/demo': async (req, url, res) => {
+  'POST /api/demo-shops': async (req, url, res) => {
     if (SINGLE) throw new Problem(400, 'single_shop');
     const body = await json(req);
     const { owner, token } = accounts.demoSignUp({ business: body?.business, shopName: body?.shopName }, callerOf(req));
@@ -1555,25 +1564,39 @@ const open = {
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business, demo: true } };
   },
-  'POST /api/signin': async (req, url, res) => {
+  'POST /api/session': async (req, url, res) => {
     if (SINGLE) throw new Problem(400, 'single_shop');
     const body = await json(req);
     const { owner, token } = accounts.signIn({ phone: body.phone, pin: body.pin }, callerOf(req));
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business } };
   },
-  'POST /api/account/pin': async (req) => {
+  'PUT /api/me/pin': async (req) => {
     signedOwner(req);
     const body = await json(req);
     return accounts.changePin(cookieOf(req), { current: body?.current, next: body?.next });
   },
-  'POST /api/signout': async (req, url, res) => {
+  'DELETE /api/session': async (req, url, res) => {
     await json(req);
     accounts.signOut(cookieOf(req));
     setCookie(req, res, '', 0);
     return { ok: true };
   },
 };
+// A route is found by its method and path; a path may carry an order's number (/api/orders/12/history),
+// handed to the route as req.params.id
+function findRoute(table, method, pathname) {
+  const exact = table[`${method} ${pathname}`];
+  if (exact) return exact;
+  for (const [k, fn] of Object.entries(table)) {
+    if (!k.includes('/:id')) continue;
+    const [m, p] = k.split(' ');
+    if (m !== method) continue;
+    const hit = new RegExp(`^${p.replace('/:id', '/(\\d{1,9})')}$`).exec(pathname);
+    if (hit) return (req, ...rest) => { req.params = { id: Number(hit[1]) }; return fn(req, ...rest); };
+  }
+  return null;
+}
 const redirect = (res, to, status = 302) => { res.writeHead(status, { location: to, 'cache-control': 'no-store', ...SECURITY }); res.end(); };
 
 const server = http.createServer(async (req, res) => {
@@ -1584,8 +1607,9 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const key = `${req.method} ${url.pathname}`;
     // Another website open in the same browser must not be able to change the shop's data.
-    if (req.method === 'POST' && req.headers['sec-fetch-site'] === 'cross-site') throw new Problem(403, 'cross_site');
-    if (open[key]) return send(res, 200, await open[key](req, url, res));
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['sec-fetch-site'] === 'cross-site') throw new Problem(403, 'cross_site');
+    const openRoute = findRoute(open, req.method, url.pathname);
+    if (openRoute) return send(res, 200, await openRoute(req, url, res));
     if (key === 'GET /api/health') return send(res, 200, routes[key]());
     // Public share pages: receipt and tracking, reached by a token with no sign-in needed.
     const shareMatch = req.method === 'GET' && /^\/(receipt|track)\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
@@ -1614,7 +1638,7 @@ const server = http.createServer(async (req, res) => {
       return await serveStatic(req, res);
     }
     const work = async () => {
-      const route = routes[key];
+      const route = findRoute(routes, req.method, url.pathname);
       if (!route) return url.pathname.startsWith('/api/') ? send(res, 404, { error: 'not_found' }) : serveStatic(req, res);
       const out = await route(req, url, res);
       if (!res.headersSent) send(res, 200, out); // a download writes its own answer

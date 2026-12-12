@@ -562,7 +562,7 @@ try {
   ok(retry === 'te,hi,ta,kn,bn,mr,gu,ml,pa,or' && await evalJs(`document.documentElement.lang === 'te' && localStorage.getItem('lang') === 'te'`), '"Try again in" switches the language', retry);
 
   // ---- Home, navigation, theme
-  await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  await fetch(`${BASE}/api/sample-data`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
   await open(`${BASE}/?lang=en`);
   ok(await evalJs(`location.pathname === '/' && !location.hash && !document.querySelector('#tab-home').hidden && document.querySelector('#page-title').textContent.startsWith('Good')`), 'Home is the first page, with a greeting');
   // Today's money is counted in the page from today's payments
@@ -679,12 +679,12 @@ try {
   ok(!voiceErrs.length, 'no page errors in the voice and language checks', JSON.stringify(voiceErrs.map((e) => e.params)).slice(0, 600));
 
   // ---- Voice navigation, order extras, photos, tailors, notifying, settings and install
-  await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  await fetch(`${BASE}/api/sample-data`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
   const st = () => evalJs(`fetch('/api/state').then(r => r.json())`);
   const todayStr = await evalJs(`(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()`);
   // A parse reply put in place of the server's, to show what the page does with it
   const stubParse = (draft) => evalJs(`(() => { const f = window.__realFetch ?? window.fetch; window.__realFetch = f;
-    window.fetch = (u, i) => String(u).includes('/api/parse') ? Promise.resolve(new Response(JSON.stringify({ draft: ${JSON.stringify(draft)} }), { headers: { 'content-type': 'application/json' } })) : f(u, i); })()`);
+    window.fetch = (u, i) => String(u).includes('/api/counter/understand') ? Promise.resolve(new Response(JSON.stringify({ draft: ${JSON.stringify(draft)} }), { headers: { 'content-type': 'application/json' } })) : f(u, i); })()`);
   const typeSay = async (text) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(text)}; document.querySelector('#type-form').requestSubmit()`); await sleep(700); };
   await evalJs(`sessionStorage.removeItem('draft')`);
   n = await open(`${BASE}/?lang=en`);
@@ -761,7 +761,7 @@ try {
 
   // A photo: made smaller in the page, uploaded, shown, removed
   await evalJs(`(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); x.fillStyle = '#89234b'; x.fillRect(0, 0, 3000, 2000);
-    window.__sent = null; const f = window.fetch; window.fetch = (u, i) => { if (String(u).includes('/api/photo')) window.__sent = i.body; return f(u, i); };
+    window.__sent = null; const f = window.fetch; window.fetch = (u, i) => { if (String(u).includes('/api/orders/') && String(u).endsWith('/photos')) window.__sent = i.body; return f(u, i); };
     const blob = await new Promise(r => c.toBlob(r, 'image/png')); const dt = new DataTransfer(); dt.items.add(new File([blob], 'cloth.png', { type: 'image/png' }));
     const input = document.querySelector('#sheet [data-photo-for]'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(2000);
@@ -903,7 +903,7 @@ try {
   ok(!extraErrs.length, 'no page errors in the order extras, settings and install checks', JSON.stringify(extraErrs.map((e) => e.params)).slice(0, 600));
 
   // ---- Shop Insights, on a wide screen: always beside the page
-  await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  await fetch(`${BASE}/api/sample-data`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
   await evalJs(`sessionStorage.clear()`);
   n = await open(`${BASE}/?lang=en&ask=1#home`);
   const dockGeo = () => evalJs(`(() => { const d = document.querySelector('#ask-dock').getBoundingClientRect(); const m = document.querySelector('.main-col').getBoundingClientRect();
