@@ -9,6 +9,11 @@
   <meta name="theme-color" content="#F5F3F4">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <!-- Skeleton loading: until the page's script has drawn it, the page shows its shape (style.css, "skeletons").
+       skDone() ends it; it ends by itself a few seconds after the page's files have loaded, whatever happens. -->
+  <script>(function () { var d = document.documentElement; d.classList.add('sk-loading'); window.skDone = function () { d.classList.remove('sk-loading'); var b = document.querySelectorAll('[data-sk-region]'); for (var i = 0; i < b.length; i++) b[i].removeAttribute('aria-busy'); var s = document.getElementById('sk-status'); if (s) s.textContent = ''; }; addEventListener('load', function () { setTimeout(window.skDone, 8000); }); })();</script>
+  <!-- (which page to sketch: the board for a seller signed in last time here, else the page for signing in) -->
+  <script>try { document.documentElement.dataset.skSeller = localStorage.getItem('sellerSignedIn') === '1' ? 'in' : 'out'; } catch (e) { document.documentElement.dataset.skSeller = 'out'; }</script>
   <link rel="stylesheet" href="/style.css">
   <style>
     /* The bar across the top, as on the front door: brand, where to go, language, and the way in or out */
@@ -252,6 +257,7 @@
   </style>
 </head>
 <body>
+  <p class="sr-only" id="sk-status" role="status"></p> <!-- says "Loading…" once, in the page's language -->
   <header class="w-nav" id="nav">
     <div class="w-nav-in">
       <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="/icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
@@ -282,13 +288,13 @@
   </header>
 
   <div class="s-page">
-    <main>
+    <main aria-busy="true" data-sk-region>
       <section id="signed-out" hidden>
         <div class="s-hero">
           <div class="s-hero-text">
             <span class="s-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span data-s="sp_eyebrow"></span></span>
-            <h1 data-s="sp_heroTitle"></h1>
-            <p class="s-lede" id="lede"></p>
+            <h1 data-s="sp_heroTitle"><!-- skeleton --><span class="sk-static" aria-hidden="true"><span class="sk" style="--w:90%"></span><br><span class="sk" style="--w:70%"></span></span></h1>
+            <p class="s-lede" id="lede"><!-- skeleton --><span class="sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:100%"></span><br><span class="sk sk-soft" style="--w:80%"></span></span></p>
             <div class="s-hero-cta">
               <a class="btn primary" href="/suppliers/signup" id="hero-signup"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg><span data-s="sp_signupCta"></span></a>
               <small data-s="sp_heroCtaNote"></small>
@@ -308,12 +314,12 @@
           <ul class="s-gets">
             <li><span class="s-ico"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><strong data-s="sp_get1"></strong><small data-s="sp_get1d"></small></li>
             <li><span class="s-ico"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38a1 1 0 0 0-.78-.38H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span><strong data-s="sp_get2"></strong><small data-s="sp_get2d"></small></li>
-            <li><span class="s-ico"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg></span><strong data-s="sp_get3"></strong><small id="get3d"></small></li>
+            <li><span class="s-ico"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg></span><strong data-s="sp_get3"></strong><small id="get3d" data-sk style="--sk-w:12em"></small></li>
           </ul>
         </div>
         <section class="s-panel s-demo-card" id="demo-card" aria-labelledby="demo-title" hidden>
-          <div class="s-demo-head"><h2 id="demo-title" data-s="sp_demoTitle"></h2><p id="demo-note"></p></div>
-          <div class="s-demo" id="demo" hidden></div>
+          <div class="s-demo-head"><h2 id="demo-title" data-s="sp_demoTitle"></h2><p id="demo-note" data-sk style="--sk-w:14em"></p></div>
+          <div class="s-demo" id="demo" hidden><!-- skeleton --><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:9em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:7em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:10em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:8em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:8em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:10em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:7em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:9em"></span></span></div>
         </section>
       </section>
 
@@ -322,7 +328,7 @@
           <span class="s-ico" id="status-ico"></span><strong id="status-title"></strong><p id="status-text"></p>
         </div>
         <div class="s-card s-who">
-          <div><h1><span id="seller-name"></span><span class="s-status" id="seller-status"></span></h1><p id="seller-area"></p></div>
+          <div><h1><span id="seller-name" data-sk style="--sk-w:8em"></span><span class="s-status" id="seller-status"></span></h1><p id="seller-area" data-sk style="--sk-w:12em"></p></div>
           <span class="s-who-actions"><button type="button" class="btn" id="price-btn" aria-expanded="false" aria-controls="prices"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span data-s="sp_priceBtn"></span></button>
           <button type="button" class="btn primary" id="alerts" data-s="sp_alertsOn"></button>
           <button type="button" class="btn" id="signout" data-s="sp_signout"></button></span>
@@ -345,12 +351,12 @@
             <div class="s-prices-foot"><p id="price-msg" role="status" aria-live="polite"></p><button type="submit" class="btn primary" id="price-save" data-s="sp_priceSave"></button></div>
           </form>
         </section>
-        <div class="s-stats" id="stats"></div>
+        <div class="s-stats" id="stats"><!-- skeleton --><div class="s-stat sk-static" aria-hidden="true"><b><i class="sk" style="--w:4em"></i></b><span><span class="sk sk-soft" style="--w:7em"></span></span></div><div class="s-stat sk-static" aria-hidden="true"><b><i class="sk" style="--w:3.5em"></i></b><span><span class="sk sk-soft" style="--w:9em"></span></span></div><div class="s-stat sk-static" aria-hidden="true"><b><i class="sk" style="--w:4em"></i></b><span><span class="sk sk-soft" style="--w:6em"></span></span></div><div class="s-stat sk-static" aria-hidden="true"><b><i class="sk" style="--w:1.5em"></i></b><span><span class="sk sk-soft" style="--w:5em"></span></span></div></div>
         <h2 class="sr-only" data-s="sp_board"></h2>
         <div class="s-cols" id="board">
-          <div class="s-card s-col"><h2><span data-s="sp_new"></span><span class="s-count" id="n-new"></span></h2><div id="col-new"></div></div>
-          <div class="s-card s-col"><h2><span data-s="sp_going"></span><span class="s-count" id="n-going"></span></h2><div id="col-going"></div></div>
-          <div class="s-card s-col"><h2><span data-s="sp_done"></span><span class="s-count" id="n-done"></span></h2><div id="col-done"></div></div>
+          <div class="s-card s-col"><h2><span data-s="sp_new"></span><span class="s-count" id="n-new"></span></h2><div id="col-new"><!-- skeleton --><div class="s-order sk-static" aria-hidden="true"><div class="row"><span class="sk" style="--w:9em"></span><span class="sk" style="--w:3.5em"></span></div><span class="sk sk-soft" style="--w:85%"></span><span class="sk sk-soft" style="--w:60%"></span></div><div class="s-order sk-static" aria-hidden="true"><div class="row"><span class="sk" style="--w:7em"></span><span class="sk" style="--w:3.5em"></span></div><span class="sk sk-soft" style="--w:85%"></span><span class="sk sk-soft" style="--w:60%"></span></div></div></div>
+          <div class="s-card s-col"><h2><span data-s="sp_going"></span><span class="s-count" id="n-going"></span></h2><div id="col-going"><!-- skeleton --><div class="s-order sk-static" aria-hidden="true"><div class="row"><span class="sk" style="--w:9em"></span><span class="sk" style="--w:3.5em"></span></div><span class="sk sk-soft" style="--w:85%"></span><span class="sk sk-soft" style="--w:60%"></span></div><div class="s-order sk-static" aria-hidden="true"><div class="row"><span class="sk" style="--w:7em"></span><span class="sk" style="--w:3.5em"></span></div><span class="sk sk-soft" style="--w:85%"></span><span class="sk sk-soft" style="--w:60%"></span></div></div></div>
+          <div class="s-card s-col"><h2><span data-s="sp_done"></span><span class="s-count" id="n-done"></span></h2><div id="col-done"><!-- skeleton --><div class="s-order sk-static" aria-hidden="true"><div class="row"><span class="sk" style="--w:9em"></span><span class="sk" style="--w:3.5em"></span></div><span class="sk sk-soft" style="--w:85%"></span><span class="sk sk-soft" style="--w:60%"></span></div><div class="s-order sk-static" aria-hidden="true"><div class="row"><span class="sk" style="--w:7em"></span><span class="sk" style="--w:3.5em"></span></div><span class="sk sk-soft" style="--w:85%"></span><span class="sk sk-soft" style="--w:60%"></span></div></div></div>
         </div>
       </section>
     </main>

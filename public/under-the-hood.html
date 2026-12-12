@@ -208,21 +208,22 @@
         <span class="h-kicker">Live</span>
         <h2 id="live-title">Today on this server</h2>
         <p>Counts only, across every shop on this server since it started today. No words, names or shops are kept for this: the numbers say what the counter did, never for whom.</p>
-        <div class="h-live" id="live-panel" aria-live="polite">
-          <div class="h-live-head"><h3><span class="h-dot" aria-hidden="true"></span><span id="live-head">Loading…</span></h3><small id="live-since"></small></div>
+        <!-- skeleton: the numbers' shape while they come (aria-busy until then) -->
+        <div class="h-live" id="live-panel" aria-live="polite" aria-busy="true">
+          <div class="h-live-head"><h3><span class="h-dot" aria-hidden="true"></span><span id="live-head">Loading…</span></h3><small id="live-since"><span class="sk sk-soft sk-static" aria-hidden="true" style="--w:16em"></span></small></div>
           <ul class="h-live-grid">
-            <li><b id="l-sentences">–</b><span>sentences understood</span></li>
-            <li><b id="l-rules">–</b><span>read by the shop's own rules alone</span></li>
-            <li><b id="l-ai">–</b><span>read by the AI too (agreed: <span id="l-agreed">–</span>)</span></li>
-            <li><b id="l-missed">–</b><span>AI did not answer, rules took over</span></li>
-            <li><b id="l-dict">–</b><span>dictations grouped by the dictation reader</span></li>
-            <li><b id="l-rewrites">–</b><span>rewritten by AI for the rules to read</span></li>
-            <li><b id="l-corr">–</b><span>corrections learned from owners</span></li>
-            <li><b id="l-ms">–</b><span>typical time to understand, on the server</span></li>
+            <li><b id="l-sentences"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>sentences understood</span></li>
+            <li><b id="l-rules"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>read by the shop's own rules alone</span></li>
+            <li><b id="l-ai"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>read by the AI too (agreed: <span id="l-agreed">–</span>)</span></li>
+            <li><b id="l-missed"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>AI did not answer, rules took over</span></li>
+            <li><b id="l-dict"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>dictations grouped by the dictation reader</span></li>
+            <li><b id="l-rewrites"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>rewritten by AI for the rules to read</span></li>
+            <li><b id="l-corr"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>corrections learned from owners</span></li>
+            <li><b id="l-ms"><i class="sk sk-static" aria-hidden="true" style="--w:1.8em"></i></b><span>typical time to understand, on the server</span></li>
           </ul>
           <div class="h-bar" id="l-bar" role="img" aria-label="Share of sentences by reader"><i class="r" style="width:0"></i><i class="a" style="width:0"></i><i class="d" style="width:0"></i></div>
           <div class="h-legend"><span><i style="background:var(--wine-ink)"></i>Rules alone</span><span><i style="background:var(--ready)"></i>Rules and AI</span><span><i style="background:var(--late)"></i>Dictation reader</span></div>
-          <div class="h-on" id="l-on" aria-label="Switched on here"></div>
+          <div class="h-on" id="l-on" aria-label="Switched on here"><span class="sk sk-static" aria-hidden="true" style="--w:9em;height:24px;padding:0;border:0"></span><span class="sk sk-static" aria-hidden="true" style="--w:7em;height:24px;padding:0;border:0"></span><span class="sk sk-static" aria-hidden="true" style="--w:10em;height:24px;padding:0;border:0"></span></div>
         </div>
       </section>
 
@@ -544,8 +545,11 @@
       let j;
       try { const res = await fetch('/api/under-the-hood', { cache: 'no-store' }); if (!res.ok) throw new Error(); j = await res.json(); } catch {
         $('live-head').textContent = 'Live numbers are not available right now';
+        if ($('live-panel').hasAttribute('aria-busy')) { $('live-panel').querySelectorAll('li > b, #l-agreed').forEach((b) => { if (!b.textContent) b.textContent = '–'; }); $('l-on').innerHTML = ''; $('live-since').textContent = ''; }
+        $('live-panel').removeAttribute('aria-busy');
         return;
       }
+      $('live-panel').removeAttribute('aria-busy'); // the skeleton is replaced just below
       $('live-head').textContent = j.sentences ? `${fmt(j.sentences)} sentence${j.sentences === 1 ? '' : 's'} understood today` : 'No sentences yet today';
       const since = new Date(j.since);
       $('live-since').textContent = `Since ${since.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}, all shops on this server`;

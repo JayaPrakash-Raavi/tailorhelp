@@ -44,9 +44,15 @@ function render(d) {
     : '<p class="a-empty">No supply orders yet.</p>';
 }
 
+// Skeleton loading (admin.html): the first look shows the dashboard's shape; a refresh never does
+const loaded = () => window.skDone?.();
 async function load() {
   const res = await fetch('/api/admin/stats', { headers: pin ? { 'x-admin-pin': pin } : {} }).catch(() => null);
-  if (!res) return;
+  if (!res) {
+    if (document.documentElement.classList.contains('sk-loading')) { loaded(); $('#when').textContent = 'Could not reach the server. Trying again…'; }
+    return;
+  }
+  loaded();
   if (res.status === 403) {
     const why = (await res.clone().json().catch(() => ({}))).error;
     $('#main').hidden = true;
@@ -84,13 +90,18 @@ function renderSellers(d) {
       <td>${esc(day(s.createdAt))}${decided(s)}</td>
       <td class="n"><div class="a-act">${act(s)}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
-async function loadSellers() {
+const SELLER_ROWS = $('#new-sellers').innerHTML; // its skeleton, shown again while another list comes
+async function loadSellers({ sketch = false } = {}) {
+  const box = $('#new-sellers');
+  if (sketch) { box.setAttribute('aria-busy', 'true'); box.innerHTML = SELLER_ROWS; }
   const res = await fetch(`/api/admin/sellers?status=${sellerTab}`, { headers: pin ? { 'x-admin-pin': pin } : {} }).catch(() => null);
   if (res?.ok) renderSellers(await res.json());
+  else if (box.hasAttribute('aria-busy')) box.innerHTML = '<p class="a-empty">Could not load the sellers. Try again.</p>';
+  box.removeAttribute('aria-busy');
 }
 document.addEventListener('click', async (e) => {
   const tab = e.target.closest('#seller-tabs [data-status]');
-  if (tab) { sellerTab = tab.dataset.status; loadSellers(); return; }
+  if (tab) { sellerTab = tab.dataset.status; loadSellers({ sketch: true }); return; }
   const b = e.target.closest('[data-decide]');
   if (!b) return;
   b.disabled = true;
@@ -104,5 +115,6 @@ document.addEventListener('click', async (e) => {
 
 $('#pin-form').addEventListener('submit', (e) => { e.preventDefault(); pin = $('#pin').value; try { sessionStorage.setItem('adminPin', pin); } catch { /* private window */ } load(); });
 // The kinds of shop by their English names, for the sellers' table
+$('#sk-status').textContent = 'Loading…';
 fetch('/api/businesses').then((r) => r.json()).then((d) => { kindNames = Object.fromEntries(d.businesses.map((b) => [b.key, b.name.en])); }).catch(() => {}).finally(load);
 setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);

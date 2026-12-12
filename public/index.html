@@ -10,11 +10,15 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- The chosen theme is set before anything paints, so a dark screen never flashes light -->
   <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' ? 'dark' : 'light'; if (localStorage.getItem('textSize') === 'large') document.documentElement.dataset.size = 'large'; } catch (e) {}</script>
+  <!-- Skeleton loading: until the page's script has drawn it, the page shows its shape (style.css, "skeletons").
+       skDone() ends it; it ends by itself a few seconds after the page's files have loaded, whatever happens. -->
+  <script>(function () { var d = document.documentElement; d.classList.add('sk-loading'); window.skDone = function () { d.classList.remove('sk-loading'); var b = document.querySelectorAll('[data-sk-region]'); for (var i = 0; i < b.length; i++) b[i].removeAttribute('aria-busy'); var s = document.getElementById('sk-status'); if (s) s.textContent = ''; }; addEventListener('load', function () { setTimeout(window.skDone, 8000); }); })();</script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <p class="sr-only" id="sk-status" role="status"></p> <!-- says "Loading…" once, in the shop's language -->
   <div class="app">
     <!-- Sidebar on a wide screen, a tab bar along the bottom on a phone -->
     <aside class="side">
@@ -47,15 +51,15 @@
         <div class="top-inner">
           <div class="mobile-brand"><img src="icon.svg" alt="" width="28" height="28"><span class="wordmark"><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></div>
           <div class="page-title">
-            <h1 id="page-title"></h1>
-            <p id="page-sub"></p>
-            <button type="button" class="money-btn" id="money-today"></button>
+            <h1 id="page-title" data-sk style="--sk-w:7em"></h1>
+            <p id="page-sub" data-sk style="--sk-w:13em"></p>
+            <button type="button" class="money-btn" id="money-today" data-sk style="--sk-w:6em"></button>
           </div>
           <button type="button" class="btn small ask-head-btn" id="ask-head"><span class="ico" data-icon="insights"></span><span data-t="askTab"></span></button>
           <button type="button" class="icon-btn quiet-btn wide-only" id="theme-btn"><span class="ico" data-icon="theme-auto"></span></button>
           <div class="lang-wrap wide-only" id="lang-wrap">
             <button type="button" class="lang-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-pop">
-              <span class="ico" data-icon="globe"></span><span id="lang-btn-text"></span><span class="ico chev" data-icon="chevron"></span>
+              <span class="ico" data-icon="globe"></span><span id="lang-btn-text" data-sk style="--sk-w:3.5em"></span><span class="ico chev" data-icon="chevron"></span>
             </button>
             <div class="lang-pop" id="lang-pop" role="menu" hidden></div>
           </div>
@@ -70,14 +74,14 @@
         </div>
       </header>
 
-      <main>
+      <main aria-busy="true" data-sk-region>
         <!-- Home: the day at a glance, and the way into the counter -->
         <div id="notice-top" class="notice-slot"></div>
         <section id="tab-home" class="tab-panel">
           <div class="home-top">
             <button type="button" class="btn primary big" id="take-order"><span class="ico" data-icon="mic"></span><span data-t="takeOrder"></span></button>
             <div class="money-block">
-              <button type="button" class="money-line" id="home-money"></button>
+              <button type="button" class="money-line" id="home-money" data-sk style="--sk-w:11em"></button>
               <p class="split" id="home-split"></p>
             </div>
           </div>
@@ -95,17 +99,17 @@
               <input id="ask-input" type="text" autocomplete="off" enterkeyhint="send" aria-labelledby="ask-label" data-t-placeholder="askPlaceholder">
               <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
             </form>
-            <div class="ask-chips" id="ask-chips"></div>
+            <div class="ask-chips" id="ask-chips"><!-- skeleton --><span class="chip ask-chip sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:8em"></span></span><span class="chip ask-chip sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:10em"></span></span><span class="chip ask-chip sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:7em"></span></span></div>
             <!-- One line kept from the start, so Home never moves when the first answer comes -->
             <p class="ask-earlier-row"><button type="button" class="link-btn quiet" id="ask-earlier" hidden></button></p>
           </section>
           <div class="surface home-board">
-            <div class="tiles" id="home-tiles"></div>
-            <button type="button" class="collect-line" id="home-collect"></button>
+            <div class="tiles" id="home-tiles"><!-- skeleton --><div class="tile sk-static" aria-hidden="true"><span class="tile-n"><span class="sk" style="--w:1.1em"></span></span><span class="tile-label"><span class="sk sk-soft" style="--w:3em"></span></span></div><div class="tile sk-static" aria-hidden="true"><span class="tile-n"><span class="sk" style="--w:1.1em"></span></span><span class="tile-label"><span class="sk sk-soft" style="--w:5em"></span></span></div><div class="tile sk-static" aria-hidden="true"><span class="tile-n"><span class="sk" style="--w:1.1em"></span></span><span class="tile-label"><span class="sk sk-soft" style="--w:6em"></span></span></div><div class="tile sk-static" aria-hidden="true"><span class="tile-n"><span class="sk" style="--w:1.1em"></span></span><span class="tile-label"><span class="sk sk-soft" style="--w:5em"></span></span></div></div>
+            <button type="button" class="collect-line" id="home-collect" data-sk style="--sk-w:14em"></button>
             <button type="button" class="collect-line notify-line" id="home-notify" hidden></button>
             <div class="home-recent">
               <h2 data-t="recent"></h2>
-              <ul class="order-list" id="home-recent"></ul>
+              <ul class="order-list" id="home-recent"><!-- skeleton --><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:9em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:12em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:7em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:10em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:11em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:13em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:8em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li></ul>
             </div>
           </div>
         </section>
@@ -133,7 +137,7 @@
                   </div>
                   <div class="mic-text">
                     <div class="mic-label-row">
-                      <button type="button" class="lang-pill" id="lang-pill" aria-expanded="false" aria-controls="lang-menu"><span class="ico" data-icon="globe"></span><span id="lang-pill-text"></span></button>
+                      <button type="button" class="lang-pill" id="lang-pill" aria-expanded="false" aria-controls="lang-menu"><span class="ico" data-icon="globe"></span><span id="lang-pill-text" data-sk style="--sk-w:3.5em"></span></button>
                     </div>
                     <div class="lang-menu" id="lang-menu" role="group" hidden></div>
                     <p class="mic-hint" data-t="micHint"></p>
@@ -164,7 +168,7 @@
               </div>
               <div class="today-section">
                 <h3><span data-t="dueToday"></span><span class="count" id="count-due"></span></h3>
-                <ul id="due-today" class="order-list"></ul>
+                <ul id="due-today" class="order-list"><!-- skeleton --><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:8em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:10em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:8em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li></ul>
               </div>
               <div class="today-section" id="sec-tomorrow">
                 <h3><span data-t="tomorrow"></span><span class="count" id="count-tomorrow"></span></h3>
@@ -172,7 +176,7 @@
               </div>
               <div class="today-section">
                 <h3><span data-t="readyCollect"></span><span class="count" id="count-ready"></span></h3>
-                <ul id="ready" class="order-list"></ul>
+                <ul id="ready" class="order-list"><!-- skeleton --><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:8em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li><li class="sk-static" aria-hidden="true"><div class="row-btn"><span class="row-main"><span class="sk" style="--w:10em"></span></span><span class="row-sub"><span class="sk sk-soft" style="--w:13em"></span></span><span class="row-meta"><span class="sk sk-soft" style="--w:8em"></span><span class="sk sk-soft" style="--w:4em"></span></span></div></li></ul>
               </div>
             </aside>
           </div>
@@ -182,10 +186,10 @@
           <div class="surface agent">
             <div id="notice-assistant" class="notice-slot"></div>
             <div class="agent-head">
-              <p class="agent-lede" id="agent-lede"></p>
+              <p class="agent-lede" id="agent-lede" data-sk style="--sk-w:22em"></p>
               <button type="button" class="link-btn" id="agent-new"></button>
             </div>
-            <div id="agent-log" class="agent-log" role="log" aria-live="polite"></div>
+            <div id="agent-log" class="agent-log" role="log" aria-live="polite"><!-- skeleton --><div class="agent-tries sk-static" aria-hidden="true"><span class="chip"><span class="sk sk-soft" style="--w:14em"></span></span><span class="chip"><span class="sk sk-soft" style="--w:13em"></span></span><span class="chip"><span class="sk sk-soft" style="--w:19em"></span></span><span class="chip"><span class="sk sk-soft" style="--w:11em"></span></span></div></div>
             <div id="agent-pending" class="agent-pending" hidden></div>
             <!-- The dock: the stage and the box to type in, kept together (and in reach, on a phone) -->
             <div class="agent-dock">
@@ -194,16 +198,16 @@
               <div class="agent-stage" id="agent-stage" data-state="idle">
                 <button type="button" class="agent-mic" id="agent-mic" aria-pressed="false">
                   <span class="orb" aria-hidden="true"><span class="orb-halo"></span><span class="orb-core"><span class="ico when-off" data-icon="mic"></span><span class="ico when-on" data-icon="stop"></span></span></span>
-                  <span id="agent-mic-label"></span>
+                  <span id="agent-mic-label" data-sk style="--sk-w:6em"></span>
                 </button>
                 <div class="agent-live">
-                  <ol class="agent-flow" id="agent-flow"></ol>
-                  <p class="agent-status" id="agent-status" role="status"></p>
+                  <ol class="agent-flow" id="agent-flow"><!-- skeleton --><li class="sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:4em"></span></li><li class="sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:5em"></span></li><li class="sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:4em"></span></li></ol>
+                  <p class="agent-status" id="agent-status" role="status" data-sk style="--sk-w:20em"></p>
                 </div>
               </div>
               <form id="agent-form" class="agent-form" autocomplete="off">
                 <input id="agent-input" type="text" maxlength="500" enterkeyhint="send">
-                <button type="submit" class="btn primary" id="agent-send"></button>
+                <button type="submit" class="btn primary" id="agent-send" data-sk style="--sk-w:3em"></button>
               </form>
             </div>
           </div>
@@ -230,7 +234,7 @@
               <!-- A filter from Home (Late, Due today…) gets its own row, so the search box keeps its width -->
               <div class="chip-row"><button type="button" class="filter-chip" id="order-chip" hidden></button></div>
             </div>
-            <div id="orders-table" class="table-wrap"></div>
+            <div id="orders-table" class="table-wrap"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sk-row sk-table sk-thead"><span class="sk" style="--w:11em"></span><span class="sk sk-soft sk-grow" style="--w:55%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:11em"></span><span class="sk sk-soft sk-grow" style="--w:55%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:9em"></span><span class="sk sk-soft sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:12em"></span><span class="sk sk-soft sk-grow" style="--w:48%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:6.5em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:11em"></span><span class="sk sk-soft sk-grow" style="--w:55%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:9em"></span><span class="sk sk-soft sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:12em"></span><span class="sk sk-soft sk-grow" style="--w:48%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:6.5em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table"><span class="sk" style="--w:11em"></span><span class="sk sk-soft sk-grow" style="--w:55%"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:4.5em"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk" style="--w:4em"></span><span class="sk" style="--w:4em"></span></div></div></div>
           </div>
         </section>
 
@@ -244,7 +248,7 @@
               </div>
               <p class="owed-total" id="owed-total"></p>
             </div>
-            <div id="customers-table" class="table-wrap"></div>
+            <div id="customers-table" class="table-wrap"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sk-row sk-table sk-thead sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:11em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:8em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:11em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:8em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div><div class="sk-row sk-table sk-cust"><span class="sk-stack" style="flex:0 0 26%"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:7em"></span></span><span class="sk sk-soft" style="--w:3.5em;height:1.5em;border-radius:6px;margin-right:auto"></span><span class="sk sk-soft" style="--w:2em"></span><span class="sk" style="--w:4em"></span></div></div></div>
           </div>
         </section>
 
@@ -252,7 +256,7 @@
         <section id="tab-supplies" class="tab-panel" hidden>
           <div class="surface supplies-top">
             <p class="supplies-lede" data-t="suppliesLede"></p>
-            <div id="supplies-from"></div>
+            <div id="supplies-from"><!-- skeleton: until the sellers and their list come (app.js loadSupplies) --><div class="sup-seller sk-static" aria-hidden="true"><span class="sk sk-block" style="--w:42px;height:42px;border-radius:12px;color:var(--wine)"></span><span class="sup-seller-text"><strong><span class="sk" style="--w:10em"></span></strong><span><span class="sk sk-soft" style="--w:16em"></span></span></span></div></div>
             <form class="type-form" id="supply-form" autocomplete="off">
               <button type="button" class="icon-btn ask-mic" id="supply-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
               <input id="supply-input" type="text" enterkeyhint="send" data-t-placeholder="suppliesSay">
@@ -261,33 +265,33 @@
             <p class="supplies-heard" id="supplies-heard" role="status" aria-live="polite"></p>
           </div>
           <div class="surface supplies-low" id="supplies-low" hidden></div>
-          <div class="surface supplies-cart" id="supplies-cart"></div>
-          <div class="surface" id="supplies-list"></div>
-          <div class="surface" id="supplies-orders"></div>
+          <div class="surface supplies-cart" id="supplies-cart"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sup-head"><span class="sk" style="--w:7em;height:1em"></span></div><span class="sk sk-soft" style="--w:85%"></span><br><span class="sk sk-soft" style="--w:55%"></span></div></div>
+          <div class="surface" id="supplies-list"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sup-head"><span class="sk" style="--w:9em;height:1em"></span></div><div class="sup-grid"><div class="sup-item"><span class="sup-mark t-ink"></span><span class="sk-sup-text"><strong><span class="sk" style="--w:80%"></span></strong><span><span class="sk sk-soft" style="--w:45%"></span></span></span><span class="sup-item-foot"><span class="sk" style="--w:3.5em"></span><span class="sk sk-block" style="--w:76px;height:32px"></span></span></div><div class="sup-item"><span class="sup-mark t-ink"></span><span class="sk-sup-text"><strong><span class="sk" style="--w:65%"></span></strong><span><span class="sk sk-soft" style="--w:40%"></span></span></span><span class="sup-item-foot"><span class="sk" style="--w:3.5em"></span><span class="sk sk-block" style="--w:76px;height:32px"></span></span></div><div class="sup-item"><span class="sup-mark t-ink"></span><span class="sk-sup-text"><strong><span class="sk" style="--w:75%"></span></strong><span><span class="sk sk-soft" style="--w:50%"></span></span></span><span class="sup-item-foot"><span class="sk" style="--w:3.5em"></span><span class="sk sk-block" style="--w:76px;height:32px"></span></span></div><div class="sup-item"><span class="sup-mark t-ink"></span><span class="sk-sup-text"><strong><span class="sk" style="--w:60%"></span></strong><span><span class="sk sk-soft" style="--w:35%"></span></span></span><span class="sup-item-foot"><span class="sk" style="--w:3.5em"></span><span class="sk sk-block" style="--w:76px;height:32px"></span></span></div><div class="sup-item"><span class="sup-mark t-ink"></span><span class="sk-sup-text"><strong><span class="sk" style="--w:85%"></span></strong><span><span class="sk sk-soft" style="--w:45%"></span></span></span><span class="sup-item-foot"><span class="sk" style="--w:3.5em"></span><span class="sk sk-block" style="--w:76px;height:32px"></span></span></div><div class="sup-item"><span class="sup-mark t-ink"></span><span class="sk-sup-text"><strong><span class="sk" style="--w:70%"></span></strong><span><span class="sk sk-soft" style="--w:40%"></span></span></span><span class="sup-item-foot"><span class="sk" style="--w:3.5em"></span><span class="sk sk-block" style="--w:76px;height:32px"></span></span></div></div></div></div>
+          <div class="surface" id="supplies-orders"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sup-head"><span class="sk" style="--w:8em;height:1em"></span></div><span class="sk sk-soft" style="--w:40%"></span></div></div>
         </section>
 
         <section id="tab-prices" class="tab-panel" hidden>
           <form id="add-item-form" class="surface add-item" autocomplete="off">
-            <h2 id="add-item-title"></h2>
+            <h2 id="add-item-title" data-sk></h2>
             <div class="add-item-row">
-              <label class="field"><span id="add-item-name-label"></span><input id="add-item-name" type="text" maxlength="40" required></label>
-              <label class="field add-item-price"><span id="add-item-price-label"></span><input id="add-item-price" type="number" min="1" inputmode="numeric" required></label>
-              <button type="submit" class="btn primary" id="add-item-btn"></button>
+              <label class="field"><span id="add-item-name-label" data-sk></span><input id="add-item-name" type="text" maxlength="40" required></label>
+              <label class="field add-item-price"><span id="add-item-price-label" data-sk></span><input id="add-item-price" type="number" min="1" inputmode="numeric" required></label>
+              <button type="submit" class="btn primary" id="add-item-btn" data-sk style="--sk-w:4em"></button>
               <button type="button" class="btn" id="photo-item-btn" hidden></button>
               <input type="file" id="photo-item-file" accept="image/jpeg,image/png,image/webp" hidden>
             </div>
-            <p class="add-item-hint" id="add-item-hint"></p>
+            <p class="add-item-hint" id="add-item-hint" data-sk></p>
           </form>
-          <div id="prices-table" class="surface rate-list"></div>
+          <div id="prices-table" class="surface rate-list"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="rate-bar"><span class="sk sk-soft" style="--w:26em"></span><span class="sk sk-block" style="--w:64px;height:36px"></span></div><section class="rate-group"><h2><span class="sk" style="--w:8em"></span></h2><ul><li class="rate"><span class="rate-name"><span class="sk" style="--w:9em"></span></span><span class="sk" style="--w:4em"></span></li><li class="rate"><span class="rate-name"><span class="sk" style="--w:7em"></span></span><span class="sk" style="--w:4em"></span></li><li class="rate"><span class="rate-name"><span class="sk" style="--w:11em"></span></span><span class="sk" style="--w:4em"></span></li><li class="rate"><span class="rate-name"><span class="sk" style="--w:8em"></span></span><span class="sk" style="--w:4em"></span></li><li class="rate"><span class="rate-name"><span class="sk" style="--w:10em"></span></span><span class="sk" style="--w:4em"></span></li><li class="rate"><span class="rate-name"><span class="sk" style="--w:6em"></span></span><span class="sk" style="--w:4em"></span></li></ul></section></div></div>
         </section>
 
         <section id="tab-settings" class="tab-panel settings" hidden>
           <div class="surface">
             <!-- The shop that is signed in, and the way out (not shown when the app runs as one shop without sign-in) -->
-            <div class="setting" id="shop-row" hidden>
+            <div class="setting" id="shop-row" hidden data-sk-show>
               <div class="setting-text">
-                <h2 id="shop-title"></h2>
-                <p class="muted" id="shop-desc"></p>
+                <h2 id="shop-title" data-sk></h2>
+                <p class="muted" id="shop-desc" data-sk style="--sk-w:15em"></p>
               </div>
               <div class="shop-actions">
                 <button type="button" class="btn" id="shops-btn" data-shops-open data-t="myBusinesses"></button>
@@ -404,6 +408,14 @@
           <p class="settings-foot"><a href="/under-the-hood" id="under-hood-link"><span class="ico" data-icon="spark"></span><span data-t="underHood"></span><span class="ico" data-icon="arrow"></span></a></p>
         </section>
       </main>
+    <!-- Skeleton loading: the tab in the address is the one shown while the shop's data comes, laid out as it will
+         be (on a wide screen, beside Shop Insights); app.js takes over -->
+    <script>(function () { if (matchMedia('(min-width: 1100px)').matches) document.querySelector('.app').classList.add('ask-open');
+      var p = location.pathname.slice(1), h = location.hash.slice(1), tabs = ['home', 'counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
+      var tab = /[?&]say=/.test(location.search) ? 'counter' : tabs.indexOf(h) > -1 ? h : tabs.indexOf(p) > -1 ? p : 'home';
+      if (tab === 'home') return;
+      document.getElementById('tab-home').hidden = true; document.getElementById('tab-' + tab).hidden = false; document.querySelector('.app').dataset.tab = tab;
+      var b = document.querySelectorAll('.tabs [data-tab]'); for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-selected', String(b[i].dataset.tab === tab)); })();</script>
     </div>
     <!-- Shop Insights: always beside the page on a wide screen -->
     <aside class="ask-dock" id="ask-dock" aria-labelledby="ask-panel-title">
