@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
 const PORT = Number(process.argv[3] || 3460);
-const MODEL_PORT = 3461;
+const MODEL_PORT = Number(process.env.MODEL_PORT || 3461); // another run at the same time can set its own
 const DEBUG_PORT = Number(process.env.DEBUG_PORT || 9335); // another run at the same time can set its own
 const CHROME = [process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',

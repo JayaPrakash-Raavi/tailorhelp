@@ -39,11 +39,12 @@ const gemini = http.createServer((req, res) => {
     ] }) }] } }] }));
   });
 });
-gemini.listen(3474, '127.0.0.1');
+const GEMINI_PORT = Number(process.env.GEMINI_PORT || 3474); // another run at the same time can set its own
+gemini.listen(GEMINI_PORT, '127.0.0.1');
 
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
   cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '',
-    GEMINI_API_KEY: 'test-key', GEMINI_URL: 'http://127.0.0.1:3474', GEMINI_MODEL: 'g-test' },
+    GEMINI_API_KEY: 'test-key', GEMINI_URL: `http://127.0.0.1:${GEMINI_PORT}`, GEMINI_MODEL: 'g-test' },
 });
 const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1400',

@@ -1428,21 +1428,33 @@ const gzipAsync = promisify(gzip);
 async function packedFile(file, enc) {
   const info = await stat(file);
   const key = `${file}|${enc}`;
-  const kept = packed.get(key);
-  if (kept && kept.mtime === info.mtimeMs && kept.size === info.size) return kept.body;
-  const body = readFile(file).then((buf) => (enc === 'br'
-    ? brotliAsync(buf, { params: { [ZLIB.BROTLI_PARAM_QUALITY]: 11, [ZLIB.BROTLI_PARAM_SIZE_HINT]: buf.length } })
-    : gzipAsync(buf, { level: 9 })));
-  packed.set(key, { mtime: info.mtimeMs, size: info.size, body });
-  body.catch(() => packed.delete(key));
-  return body;
+  let kept = packed.get(key);
+  if (!kept || kept.mtime !== info.mtimeMs || kept.size !== info.size) {
+    // The best packing runs off the main thread; until it is done, nobody waits for it
+    kept = { mtime: info.mtimeMs, size: info.size, best: null };
+    const raw = readFile(file);
+    kept.raw = raw;
+    kept.done = raw.then((buf) => (enc === 'br'
+      ? brotliAsync(buf, { params: { [ZLIB.BROTLI_PARAM_QUALITY]: 11, [ZLIB.BROTLI_PARAM_SIZE_HINT]: buf.length } })
+      : gzipAsync(buf, { level: 9 })))
+      .then((body) => { kept.best = body; kept.raw = null; }, () => { packed.delete(key); });
+    packed.set(key, kept);
+  }
+  const raw = kept.raw; // taken first: it is let go once the best packing is in
+  if (kept.best || !raw) return kept.best;
+  // Not ready yet (just started, or a slow machine): a quick packing now, so the page never waits on the best one
+  return squeeze(await raw, enc);
 }
 // Packed once at start, in the background, so the first visitor's page is not the one that waits
 async function warmPacked() {
   const { readdir } = await import('node:fs/promises');
   for (const name of await readdir(PUBLIC).catch(() => [])) {
     if (!COMPRESSIBLE.test(TYPES[path.extname(name)] ?? '')) continue;
-    for (const enc of ['br', 'gzip']) await packedFile(path.join(PUBLIC, name), enc).catch(() => {});
+    // one file at a time, each finished before the next starts: the page's own files are never queued behind them
+    for (const enc of ['br', 'gzip']) {
+      await packedFile(path.join(PUBLIC, name), enc).catch(() => {});
+      await packed.get(`${path.join(PUBLIC, name)}|${enc}`)?.done;
+    }
   }
 }
 
