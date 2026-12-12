@@ -188,6 +188,25 @@ Sentence: ${text}`;
   return out && !/^none\b/i.test(out) ? out : null;
 }
 
+// The same for a partner seller's board (seller-voice.js): a sentence the rules could not read, in any language,
+// rewritten as one plain English command from `commands`. The model only rephrases: the rules then match the
+// order, the shop and the item against the seller's own orders and price list, so it cannot invent any of them.
+export async function rephraseSeller(text, { commands = [], shops = [], items = [] } = {}, note = null) {
+  if (!localAiSet()) return null;
+  const prompt = `You help a wholesale seller in India who delivers supplies to small shops. They speak any Indian language (Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia), often mixed with English.
+Rewrite the sentence below as ONE short English command in one of these forms:
+${commands.map((c) => `- "${c}"`).join('\n')}
+Their shops: ${shops.slice(0, 30).join(', ') || 'none yet'}. Their items: ${items.slice(0, 60).join(', ') || 'none yet'}.
+Keep order numbers and amounts exactly as said, in digits. Write a shop or item name the way it is listed above when it is one of them.
+If the sentence is not about their orders, sales, shops or price list, reply NONE.
+Reply with the command only.
+
+Sentence: ${text}`;
+  const reply = await generate(prompt, { maxTokens: 60, timeout: 8000, note });
+  const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '').trim();
+  return out && !/^none\b/i.test(out) ? out.slice(0, 200) : null;
+}
+
 // Shop Insights questions the rules could not place. The model only picks which of the
 // shop's fixed questions was asked and copies out a name, day or garment. That choice is
 // turned back into a plain English question for the rule parser, so customers are matched

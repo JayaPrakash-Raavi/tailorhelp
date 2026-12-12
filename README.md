@@ -178,7 +178,32 @@ A shop also has to buy what its work uses: thread and hooks for a tailor, engine
 
 Sign-ups are limited per caller (`SELLER_SIGNUPS_PER_HOUR`, 5 by default); asking which numbers are already sellers (a sign-up with a taken number) is limited like wrong sign-ins, and a seller's PIN is kept as a salted scrypt hash.
 
-**New-order alerts:** on the sellers' page, *Turn on new-order alerts* makes each new order chime and show a notification ("New order from Lakshmi Tailors: ₹100"), with the count in the tab's title, also while the page is in the background.
+**New-order alerts:** on the sellers' page, *Turn on new-order alerts* makes each new order chime and show a notification ("New order from Lakshmi Tailors: ₹100"), with the count in the tab's title, also while the page is in the background. *Read new orders aloud* (off unless chosen, by a tap or by saying "read new orders aloud") also says each one as it arrives, in the seller's language: "New order 12 from Lakshmi Tailors: Black thread × 4. ₹120, Cash on delivery."
+
+### A partner seller's board, by voice
+
+Partner sellers work the way shops do at the Counter: the big mic on their board (or the box beside it, where Wispr Flow or a phone's voice keyboard types; a whole phrase is sent by itself) takes what they say in their own language, reads it back, and acts only after a yes.
+
+| Said | What happens |
+|---|---|
+| "accept order 12" · "ऑर्डर 12 ले लो" · "ఆర్డర్ 12 తీసుకో" | "Order 12 from Lakshmi Tailors, ₹120. Accept it? Say yes or no." Yes: it moves to *On the way* |
+| "order 12 is out for delivery" · "ऑर्डर 12 भेज दिया" · "ఆర్డర్ 12 పంపించాను" | read back; after the yes it is out for delivery (accepted first, if it was still new) |
+| "delivered order 12" · "Lakshmi Tailors' order delivered" · "రవి టైలర్స్ ఆర్డర్ డెలివరీ అయింది" | the shop is found by its name, however it is spelt and in whichever script; if two of its orders fit, it asks which number |
+| "decline order 12" · "ऑर्डर 12 रद्द करो" · "ఆర్డర్ 12 రద్దు చేయి" | read back, declined after the yes |
+| "what are my new orders?" · "read my orders" · "मेरे नए ऑर्डर बताओ" · "నా కొత్త ఆర్డర్లు చదువు" | read aloud: each order's number, shop, items, total and how it is paid |
+| "how much did I sell this month?" · "my commission" · "इस महीने कितना बेचा" · "ఈ నెల ఎంత అమ్మాను" | the month's sales, VyapariHelp's commission and what they keep, read aloud |
+| "call Lakshmi Tailors" | the card shows *Call Lakshmi Tailors*: a phone dials only on a tap, so it says to tap it |
+| "black thread is now 35 rupees" · "काला धागा 35 रुपये" · "నల్ల దారం ధర 35" | "Black thread is ₹30 now. Make it ₹35?" Yes: saved to their price list, which opens to show it. "thread price 35" asks *black or white?* |
+| "add zip packet 20 rupees" · "stop selling buttons" · "बटन बंद करो" · "sell buttons again" | an item of their own added (name, unit, price), or one taken off or put back, after the yes |
+| "read new orders aloud" · "stop reading new orders aloud" | the read-aloud setting, at once |
+
+"Yes" is any plain yes ("yes", "haan", "అవును", "ok go ahead"; `public/answers.js`, as on the Counter), or the *Yes, do it* button; "no" or *No* leaves everything as it was. After reading a change back, the mic opens by itself for the answer, twice at most. Every reply is shown in a live region and spoken: in Sarvam's voice when the server has it, else the phone's own voice for that language.
+
+How it is understood: `POST /api/supplier/understand` (`server/seller-voice.js`) reads the sentence with rules for English, Hindi and Telugu (numbers in digits of any script or in words, "order twelve", "పన్నెండు"; order numbers; status words; shop names matched by sound across scripts; item names in every language the price list has). A sentence the rules cannot read, or one in another language, is rewritten as a plain English command by the AI when one is set (`rephraseSeller` in `server/local-ai.js`), and the same rules then read that. Either way every order, shop, item and price is checked against the seller's own orders and price list: an order that is another seller's is "not one of your orders", exactly as a number that does not exist; a price is only ever for an item on their list. Nothing is changed by understanding: after the yes the page uses the same routes a tap does (`PATCH /api/supplier/orders/:id`, `PUT /api/supplier/price-list`). A seller may send `SELLER_TURNS_PER_MINUTE` sentences a minute (30 by default).
+
+Hearing follows the shop app's chain: the recording goes to `POST /api/supplier/transcriptions` (cloud speech, with the seller's shop and item names as hints; this computer's Whisper when the cloud fails), and when neither can write it down the page says so in a few words and the phone's own speech recognition listens at once; with none of these, the box is ready to type in. Paid speech is counted against the seller's own day (`AI_SHOP_DAILY`), as a shop's is.
+
+**Signing up by voice:** at the top of the sign-up window, *Fill by voice* (or the box beside it) takes one sentence, "Sri Lakshmi Tailoring Materials, owner Ravi, 90000 12345, Begum Bazaar Hyderabad, I sell to tailors and salons", and fills the business name, owner, mobile number, area and kinds of shop (`POST /api/suppliers/understand`, limited per caller). Every field is still checked as typed ones are, and the PIN is always typed: a PIN said in the sentence is never read. Someone not signed up yet is heard by the phone's own speech (or types or dictates): the paid cloud speech is for signed-in sellers only.
 
 **VyapariHelp's dashboard** (`/admin`, signed in with `ADMIN_PIN`, see Privacy): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, the latest supply orders, and the new partner sellers waiting to be approved or rejected (with their kinds of shop and price lists). Refreshes by itself; made for showing how the business earns.
 
@@ -293,7 +318,8 @@ The JSON API. Every request with a body sends `content-type: application/json`, 
 | Assistant | `POST /api/assistant/messages` (streams) · `DELETE /api/assistant/conversation` |
 | The shop's data | `GET`/`PUT /api/backup` (download, restore) · `PUT /api/sample-data` (put the samples back) · `DELETE /api/sample-data` (start fresh) |
 | Supplies (shop) | `GET /api/supplies` · `POST /api/supplies/understand` · `POST /api/supply-orders` · `PATCH /api/supply-orders/:id` (`{ "status": "cancelled" }`) |
-| Partner sellers | `POST /api/suppliers` (sign up; pending until approved, signed in at once) · `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` · `GET`/`PUT /api/supplier/price-list` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
+| Partner sellers | `POST /api/suppliers` (sign up; pending until approved, signed in at once) · `POST /api/suppliers/understand` (`{ text }` → the sign-up fields it names, never a PIN) · `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` (with `features`: which speech it has) · `GET`/`PUT /api/supplier/price-list` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
+| A seller's board by voice | `POST /api/supplier/understand` (`{ text, lang }` → `{ kind, say, confirm, … }`: `move` with `orderId`, `status`, `steps`; `price` / `add_item` / `item_on` with `itemId`, `price`, `name`, `unit`, `on`; `read_orders`, `ledger`, `call` with `phone`, `speak_new`, `ask`, `refuse` with `reason`, `unknown`; it changes nothing) · `POST /api/supplier/transcriptions?lang=&engine=cloud` (audio → `{ text, engine, fellFrom, why }`, or `fallback: "browser"`) · `POST /api/supplier/speech` (`{ text, lang }` → `{ audio }`) |
 | VyapariHelp | `GET`/`POST`/`DELETE /api/admin/session` (`{ "pin": "…" }`: is the dashboard signed in, sign in, sign out) · `GET /api/admin/stats` · `GET /api/admin/sellers?status=pending` · `PATCH /api/admin/sellers/:id` (`{ "status": "approved" }` or `"rejected"`) · `GET /api/health` · `GET /api/under-the-hood` (today's counts for the whole server, open) |
 
 ## Tests
@@ -301,7 +327,7 @@ The JSON API. Every request with a body sends `content-type: application/json`, 
 ```bash
 npm test               # real sentences shops said, an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
 npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
-npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), through a conversation with the Assistant (31 checks), and through cloud speech that never answers, heard again by the phone (21 checks)
+npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), through a conversation with the Assistant (31 checks), through cloud speech that never answers, heard again by the phone (21 checks), and through a partner seller's board by voice (68 checks: `node test/browser-seller-voice.mjs`)
 npm run test:all       # all three
 ```
 
@@ -316,6 +342,7 @@ server/
   index.js       HTTP server, API, sign-in, owner PIN, photos, backup, saving a checked draft
   accounts.js    owners: phone and PIN, sign-in sessions, lockout after wrong PINs
   businesses.js  the fifteen kinds of shop: price list, own words and example sentences in five languages
+  seller-voice.js  a partner seller's board by voice: orders moved on, read out, the month, a shop called, the price list; sign-up from one sentence
   voice-commands.js  the rest of the day by voice: undo, a saved order changed, a new price, the language, pages, a customer called, supplies, which customer
   agent.js       the Assistant: the model's tools, what it may prepare, and the checks on what it says and saves
   quantity.js    how much was asked for: half a kilo, 250 grams, a quarter dozen, 500 rupees of petrol, pages and copies
@@ -341,6 +368,8 @@ public/
   welcome.html, welcome.js                                the front door: the businesses, opening a shop, signing in
   index.html, app.js, i18n.js, style.css                  pages, the customer bill, and screen text in five languages
   units.js, answers.js                                    used by the page and the server alike: units and line totals; what counts as a yes or a no
+  voice.js                                                speaking and hearing, shared by the shop app and the sellers' page: voices, the speech fallback chain, dictation
+  seller.html, seller.js                                  the partner sellers' page, with its board by voice
   sw.js, manifest.webmanifest, icon-*                     install and offline start
 test/
   parser.test.js          unit tests for the parser
@@ -362,6 +391,8 @@ test/
   agent-shops.test.js     the Assistant in other kinds of shop, and each check on what the model does
   browser.mjs             the page, in a real browser
   browser-shops.mjs       the front door, a new shop, sales by weight and by money, signing out, in a real browser
+  seller-voice.test.js    a seller's board by voice: every command in English, Hindi and Telugu, shops by name, their own orders and items only, nothing before the yes, sign-up from one sentence
+  browser-seller-voice.mjs  the board by voice in a real browser: said, read back, yes; orders read aloud; the price list by voice; Telugu; sign-up by voice
   browser-sellers.mjs     a partner seller signs up at /suppliers/signup, prices their list, waits, is approved on /admin, gets an order (1300 and 390 wide)
   admin-security.test.js  the dashboard's sign-in: no session no data, lockouts (per address and for all), cookie attributes, sign-out, expiry, a short ADMIN_PIN, other sites refused, the passphrase never sent back
   seller-signup.test.js   seller sign-up checks, pending and unseen, the price list, approval and rejection, the cheapest seller per item, rate limits

@@ -11,7 +11,7 @@ import * as parser from './parser.js';
 import { parseVoiceBill } from './voice-bill.js';
 import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
-import { transcribe, rephrase, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard, lastAnswered, trusted } from './local-ai.js';
+import { transcribe, rephrase, rephraseSeller, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard, lastAnswered, trusted } from './local-ai.js';
 import { take, roomLeft, withCaller } from './usage.js';
 import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS, cardFields, changedFields } from './second-read.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
@@ -32,6 +32,7 @@ import * as market from './market.js';
 import * as admin from './admin.js';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
+import { understandSeller, readSignup, SELLER_COMMANDS } from './seller-voice.js';
 import { undoSaid, languageSaid, pageSaid, suppliesAsked, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
@@ -1627,21 +1628,23 @@ function serveSharePage(res, kind, token) {
   }
 }
 
+// Words said in Sarvam's voice: for the shop app (/api/speech) and the sellers' page (/api/supplier/speech) alike
+async function voiceOf(body) {
+  const text = String(body?.text ?? '').trim().slice(0, 500);
+  const lang = String(body?.lang ?? 'te').toLowerCase();
+  if (!text || !take()) return { audio: null }; // past the day's limit the phone's own voice says it
+  try {
+    const audio = await synthesizeSarvam(text, lang);
+    return { audio };
+  } catch (e) {
+    return { audio: null, error: e.message };
+  }
+}
+
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...features() }),
-  'POST /api/speech': async (req) => {
-    const body = await json(req);
-    const text = String(body?.text ?? '').trim().slice(0, 500);
-    const lang = String(body?.lang ?? 'te').toLowerCase();
-    if (!text || !take()) return { audio: null }; // past the day's limit the phone's own voice says it
-    try {
-      const audio = await synthesizeSarvam(text, lang);
-      return { audio };
-    } catch (e) {
-      return { audio: null, error: e.message };
-    }
-  },
+  'POST /api/speech': async (req) => voiceOf(await json(req)),
   'POST /api/counter/understand': async (req) => understand(await json(req)),
   'POST /api/counter/save': async (req) => {
     const body = await json(req);
@@ -1767,46 +1770,50 @@ const routes = {
     db.log('backup.restore', { savedAt: backup.savedAt ?? null });
     return state();
   },
-  'POST /api/transcriptions': async (req, url) => {
-    const type = req.headers['content-type'] ?? '';
-    if (!/^audio\//i.test(type)) throw new Problem(415, 'audio_only');
-    const audio = await readBody(req, 15e6);
-    const lang = url.searchParams.get('lang');
-    // This computer's own Whisper, chosen in Settings: it writes it down, or the page is told to let the phone listen
-    if (url.searchParams.get('engine') !== 'cloud') {
-      try { return { text: await transcribe(audio, type, lang), engine: 'local' }; } catch (e) {
-        throw Object.assign(new Problem(e.status ?? 502, e.code ?? 'local_speech_error', { fallback: 'browser', from: 'local', why: speechWhy(e) }), e.expose ? { message: e.message } : {});
-      }
-    }
-    // The cloud speech service (Sarvam). When it fails, the same audio goes once to this computer's Whisper if
-    // there is one (free: not counted against the day's paid limit), and the answer says which engine wrote it
-    // down and why the cloud did not. With no Whisper, the page is told to let the phone's own speech listen.
-    let why, cause, failed = null; // failed: the cloud's own error, whose status and words are kept
-    if (cloudSpeechRest.until > Date.now()) [why, cause] = ['resting', cloudSpeechRest.cause];
-    else if (!take()) [why, cause] = ['limit', 'speech_limit'];
-    else {
-      try {
-        const hints = [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)];
-        return { text: await transcribeSarvam(audio, type, lang, hints), engine: 'cloud' };
-      } catch (e) {
-        [why, cause, failed] = [speechWhy(e), e.code ?? 'sarvam_error', e.expose ? e : null];
-        // A refused key will not mend itself in 2 minutes; a clip Sarvam could not read (a 4xx) says nothing about Sarvam
-        const rest = cause === 'sarvam_key' ? SPEECH_REST_MS.limit : cause === 'sarvam_error' && !(e.upstream >= 500) ? 0 : SPEECH_REST_MS[why] ?? 0;
-        if (rest) {
-          Object.assign(cloudSpeechRest, { until: Date.now() + rest, cause });
-          console.warn(`cloud speech: ${cause}; resting it for ${rest / 60000} minutes${localSpeechSet() ? ', Whisper hears in its place' : ''}`);
-        }
-      }
-    }
-    if (localSpeechSet()) {
-      try {
-        return { text: await transcribe(audio, type, lang, { timeout: 30000 }), engine: 'local', fellFrom: 'cloud', why };
-      } catch (e) { cause = `${cause}+${e.code ?? 'local_speech_error'}`; }
-    }
-    if (cause === 'speech_limit') throw new Problem(429, 'speech_limit', { fallback: 'browser', from: 'cloud', why });
-    throw Object.assign(new Problem(failed?.status ?? 502, String(cause).split('+')[0], { fallback: 'browser', from: 'cloud', why, cause }), failed ? { message: failed.message } : {});
-  },
+  // A recording to words: the shop's customers and price list help the cloud spell what it hears
+  'POST /api/transcriptions': (req, url) => hearAudio(req, url, () => [...db.listCustomers().map((c) => c.name), ...db.listServices().filter((s) => !s.hidden).map((s) => s.name_en)]),
 };
+
+// One recording to words, for the shop app and the sellers' page alike (hintsOf: names the cloud should know)
+async function hearAudio(req, url, hintsOf = () => []) {
+  const type = req.headers['content-type'] ?? '';
+  if (!/^audio\//i.test(type)) throw new Problem(415, 'audio_only');
+  const audio = await readBody(req, 15e6);
+  const lang = url.searchParams.get('lang');
+  // This computer's own Whisper, chosen in Settings: it writes it down, or the page is told to let the phone listen
+  if (url.searchParams.get('engine') !== 'cloud') {
+    try { return { text: await transcribe(audio, type, lang), engine: 'local' }; } catch (e) {
+      throw Object.assign(new Problem(e.status ?? 502, e.code ?? 'local_speech_error', { fallback: 'browser', from: 'local', why: speechWhy(e) }), e.expose ? { message: e.message } : {});
+    }
+  }
+  // The cloud speech service (Sarvam). When it fails, the same audio goes once to this computer's Whisper if
+  // there is one (free: not counted against the day's paid limit), and the answer says which engine wrote it
+  // down and why the cloud did not. With no Whisper, the page is told to let the phone's own speech listen.
+  let why, cause, failed = null; // failed: the cloud's own error, whose status and words are kept
+  if (cloudSpeechRest.until > Date.now()) [why, cause] = ['resting', cloudSpeechRest.cause];
+  else if (!take()) [why, cause] = ['limit', 'speech_limit'];
+  else {
+    try {
+      const hints = hintsOf();
+      return { text: await transcribeSarvam(audio, type, lang, hints), engine: 'cloud' };
+    } catch (e) {
+      [why, cause, failed] = [speechWhy(e), e.code ?? 'sarvam_error', e.expose ? e : null];
+      // A refused key will not mend itself in 2 minutes; a clip Sarvam could not read (a 4xx) says nothing about Sarvam
+      const rest = cause === 'sarvam_key' ? SPEECH_REST_MS.limit : cause === 'sarvam_error' && !(e.upstream >= 500) ? 0 : SPEECH_REST_MS[why] ?? 0;
+      if (rest) {
+        Object.assign(cloudSpeechRest, { until: Date.now() + rest, cause });
+        console.warn(`cloud speech: ${cause}; resting it for ${rest / 60000} minutes${localSpeechSet() ? ', Whisper hears in its place' : ''}`);
+      }
+    }
+  }
+  if (localSpeechSet()) {
+    try {
+      return { text: await transcribe(audio, type, lang, { timeout: 30000 }), engine: 'local', fellFrom: 'cloud', why };
+    } catch (e) { cause = `${cause}+${e.code ?? 'local_speech_error'}`; }
+  }
+  if (cause === 'speech_limit') throw new Problem(429, 'speech_limit', { fallback: 'browser', from: 'cloud', why });
+  throw Object.assign(new Problem(failed?.status ?? 502, String(cause).split('+')[0], { fallback: 'browser', from: 'cloud', why, cause }), failed ? { message: failed.message } : {});
+}
 
 // ---------------------------------------------------------------- owners and sign-in
 const COOKIE = 'th_session';
@@ -1886,6 +1893,38 @@ const setSellerCookie = (req, res, token, seconds) => res.setHeader('set-cookie'
 const signedSeller = (req) => { const s = market.sellerFor(sellerCookie(req)); if (!s) throw new Problem(401, 'signin_needed'); return s; };
 const sellerState = (s) => ({ seller: s, orders: market.sellerOrders(s.id), ledger: market.sellerLedger(s.id), demoPin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null });
 // A seller's own price list, each usual item named in every language (an item of their own, as they wrote it)
+// ---- A seller's board by voice (seller-voice.js): each request is counted against that seller's (and that
+// address's) day of paid speech, and a seller may send no more than SELLER_TURNS_PER_MINUTE sentences a minute
+const asSeller = (req, fn) => { const s = signedSeller(req); return withCaller({ shop: `seller:${s.id}`, ip: callerOf(req) }, () => fn(s)); };
+const sellerFeatures = () => ({ sarvam: sarvamSet() && roomLeft(), sarvamTTS: sarvamSet() && roomLeft(), localSpeech: localSpeechSet(), ai: localAiSet() });
+const TURNS_PER_MINUTE = Number(process.env.SELLER_TURNS_PER_MINUTE) > 0 ? Number(process.env.SELLER_TURNS_PER_MINUTE) : 30;
+const sellerTurns = new Map(); // key -> { n, until }
+function oneTurn(key, most = TURNS_PER_MINUTE, ms = 60000) {
+  const w = sellerTurns.get(key);
+  if (w && w.until > Date.now() && w.n >= most) throw new Problem(429, 'too_fast', { seconds: Math.ceil((w.until - Date.now()) / 1000) });
+  sellerTurns.set(key, w && w.until > Date.now() ? { n: w.n + 1, until: w.until } : { n: 1, until: Date.now() + ms });
+  if (sellerTurns.size > 5000) for (const [k, v] of sellerTurns) if (v.until <= Date.now()) sellerTurns.delete(k);
+}
+// What the seller said, as one proposed action with a line to say back. Nothing changes here: the page does
+// the change itself after the seller's yes, through the same routes a tap uses.
+async function sellerUnderstand(s, body) {
+  const lang = LANG_KEYS.includes(body?.lang) ? body.lang : 'en';
+  const text = String(body?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!text) throw new Problem(400, 'missing', { fields: ['text'] });
+  const ctx = { lang, orders: market.sellerOrders(s.id), items: priceListOf(s).items, ledger: market.sellerLedger(s.id), itemName: (en, l) => supplyNames(en)[l] || en };
+  let card = understandSeller(text, ctx);
+  let by = 'rules', plain = null;
+  // Not read by the rules (or said in a language they do not know): the AI may rewrite it as a plain English
+  // command, which the same rules then read against the seller's own orders and price list
+  if (card.kind === 'unknown' && localAiSet()) {
+    const note = {};
+    plain = await rephraseSeller(text, { commands: SELLER_COMMANDS, shops: [...new Set(ctx.orders.map((o) => o.shopName))], items: ctx.items.map((it) => baseName(it.names.en)) }, note);
+    const again = plain ? understandSeller(plain, ctx) : null;
+    if (again && again.kind !== 'unknown') { card = again; by = note.by ?? 'ai'; }
+  }
+  return { ...card, heard: text, lang, by, ...(by !== 'rules' ? { rewrote: plain } : {}) };
+}
+
 const priceListOf = (s, items = market.priceList(s.id)) => ({
   businesses: s.businesses,
   items: items.map(({ id, key, name, price, business, own, active }) => ({ id, key, price, business, own, on: active, names: own ? { en: name } : supplyNames(name) })),
@@ -2009,12 +2048,27 @@ const open = {
     const body = await json(req);
     const { seller, token } = market.sellerSignIn({ phone: body?.phone, pin: body?.pin }, callerOf(req));
     setSellerCookie(req, res, token, 30 * 86400);
-    return sellerState(seller);
+    return { ...sellerState(seller), features: withCaller({ shop: `seller:${seller.id}`, ip: callerOf(req) }, sellerFeatures) };
   },
   // The made-up demo sellers, listed on the sellers' page only while their PIN is still the demo one
   'GET /api/supplier/demo-accounts': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null, commissionPct: COMMISSION_PCT,
     sellers: market.DEMO_SELLER_PIN === '1234' ? SELLERS.map((s) => ({ name: s.name, business: s.business, phone: s.phone })) : [] }),
-  'GET /api/supplier': (req) => sellerState(signedSeller(req)),
+  'GET /api/supplier': (req) => asSeller(req, (s) => ({ ...sellerState(s), features: sellerFeatures() })),
+  // The board by voice: a sentence in, a proposed action (with the line to say back) out; and the seller's own
+  // speech both ways, with the same fallback as the shop app (cloud, this computer's Whisper, the phone's own)
+  'POST /api/supplier/understand': async (req) => asSeller(req, async (s) => { oneTurn(`u|${s.id}|${callerOf(req)}`); return sellerUnderstand(s, await json(req)); }),
+  'POST /api/supplier/transcriptions': async (req, url) => asSeller(req, (s) => { oneTurn(`t|${s.id}|${callerOf(req)}`); return hearAudio(req, url, () => [
+    ...new Set(market.sellerOrders(s.id).map((o) => o.shopName)), ...market.priceList(s.id).map((it) => baseName(it.name))].slice(0, 80)); }),
+  'POST /api/supplier/speech': async (req) => asSeller(req, async () => voiceOf(await json(req))),
+  // Signing up by voice: one sentence read into the form's fields (never the PIN), limited per caller.
+  // Nothing is made here: the form is still checked and sent as typed.
+  'POST /api/suppliers/understand': async (req) => {
+    oneTurn(`s|${callerOf(req)}`, 20, 10 * 60000);
+    const body = await json(req);
+    const text = String(body?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!text) throw new Problem(400, 'missing', { fields: ['text'] });
+    return { fields: readSignup(text) };
+  },
   'PATCH /api/supplier/orders/:id': async (req) => { const s = signedSeller(req); const body = await json(req); market.sellerMove(s.id, req.params.id, body?.status); return sellerState(s); },
   'DELETE /api/supplier/session': async (req, url, res) => { await json(req); market.sellerSignOut(sellerCookie(req)); setSellerCookie(req, res, '', 0); return { ok: true }; },
   'GET /api/businesses': () => ({ businesses: BUSINESSES.map(publicBusiness), single: SINGLE }),

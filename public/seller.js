@@ -1,8 +1,11 @@
 // The partner sellers' page: sign up (at /suppliers/signup) or sign in, set the price list shops order from,
 // take up the orders VyapariHelp shops send, deliver them, and see the month's sales and the commission owed
 // to VyapariHelp on them. A new seller waits for VyapariHelp's approval before any shop sees them.
+// All of it by voice too ("the board by voice", below): speak or type a command, hear it read back, say yes.
 import { LANGS, LANG_KEYS, t as translate } from './i18n.js';
 import { bizIcon } from './biz-icons.js';
+import { makeVoice, sendWhenDictated } from './voice.js';
+import { plainAnswer } from './answers.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -48,6 +51,7 @@ function announceNew() {
   const arrived = placed.filter((o) => !seen.has(o.id));
   seen = ids;
   fresh = new Set(arrived.map((o) => o.id));
+  if (arrived.length) newOrdersHeard(arrived); // read aloud, when the seller asked for that (the board by voice)
   if (!arrived.length || !alertsOn) return;
   chime();
   if ('Notification' in window && Notification.permission === 'granted') {
@@ -97,6 +101,7 @@ function render() {
     $('#demo-note').textContent = t('sp_demoNote', { pin: demo.pin });
     $('#demo').innerHTML = demo.sellers.map((s) => `<button type="button" class="s-chip" data-demo="${esc(s.phone)}"><span class="w-av" aria-hidden="true">${esc([...s.name][0] ?? '')}</span><span>${esc(s.name)}</span></button>`).join('');
   }
+  renderVoice();
   if (!me) return;
   const { seller, orders, ledger } = me;
   $('#seller-name').textContent = seller.name;
@@ -491,6 +496,248 @@ document.addEventListener('click', async (e) => {
     render();
   }
 });
+
+// ================================================================ the board by voice
+// The same way of working as the shop's Counter: the seller speaks (or types, or dictates with Wispr Flow into the
+// box), the server reads it into one proposed action in their language (POST /api/supplier/understand), the page
+// says it back, "Order 12 from Lakshmi Tailors, ₹100. Mark it delivered? Say yes or no.", and listens for the
+// answer. Only after a yes ("yes", "haan", "అవును", or the Yes button) is anything changed, through the same
+// routes a tap uses; "no" leaves it. Questions ("read my orders", "my commission") are simply answered aloud.
+// Hearing falls back as on the Counter: cloud speech, this computer's Whisper, the phone's own, then typing.
+const V = { card: null, busy: false, answers: 0, features: {}, speakNew: remember('sellerSpeakNew') === '1', state: 'idle' };
+const ANSWER_TRIES = 2; // after a read-back the mic opens by itself for the yes, twice at most, then waits for a tap
+const sayReply = (text) => { $('#sv-reply').textContent = text; };
+const voice = makeVoice({
+  lang: () => lang,
+  features: () => V.features,
+  speechUrl: '/api/supplier/speech',
+  hearUrl: '/api/supplier/transcriptions',
+  speechLang: (l) => LANGS[l]?.speech ?? 'en-IN',
+  // the cloud and Whisper both failed: said in a few words, then this phone listens (or the box is ready to type in)
+  fellBack: async ({ listen }) => {
+    const msg = t(listen ? 'sp_vFell' : 'sp_vFellType');
+    sayReply(msg);
+    await voice.speak(msg, { device: true });
+    if (!listen) $('#sv-input').focus();
+  },
+});
+const MIC_LABEL = { idle: 'sp_vMicIdle', listening: 'sp_vMicListening', working: 'sp_vMicWorking' };
+function voiceState(state) {
+  V.state = state;
+  $('#voice').dataset.state = state;
+  $('#sv-mic').setAttribute('aria-pressed', String(state === 'listening'));
+  $('#sv-label').textContent = t(MIC_LABEL[state]);
+  if (state !== 'listening') $('#sv-mic').style.setProperty('--level', '0');
+}
+// The card waiting for a yes: its buttons, and for a call, the Call button (a phone dials only on a tap)
+function renderVoiceCard() {
+  const c = V.card;
+  $('#sv-card').hidden = !c;
+  if (!c) { $('#sv-actions').innerHTML = ''; return; }
+  $('#sv-wait').hidden = !c.confirm;
+  const phoneIco = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+  const checkIco = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  $('#sv-actions').innerHTML = c.kind === 'call'
+    ? `<a class="btn primary" id="sv-call" href="tel:+91${esc(c.phone)}">${phoneIco}${esc(t('sp_vCallBtn', { shop: c.shop }))} ${esc(fmtPhone(c.phone))}</a>`
+    : `<button type="button" class="btn primary" id="sv-yes">${checkIco}${esc(t('sp_vYes'))}</button><button type="button" class="btn" id="sv-no">${icon('x', 18)}${esc(t('sp_vNo'))}</button>`;
+}
+function renderVoice() {
+  if (me?.features) V.features = me.features;
+  $('#sv-input').placeholder = t('sp_vType');
+  $('#su-say').placeholder = t('sp_vSignupType');
+  $('#sv-speaknew').setAttribute('aria-pressed', String(V.speakNew));
+  voiceState(V.state);
+  renderVoiceCard();
+}
+function setSpeakNew(on) {
+  V.speakNew = on;
+  remember('sellerSpeakNew', on ? '1' : '0');
+  // a browser lets a page make sound only after a tap: the toggle (or the mic) is that tap
+  if (on) { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(() => {}); } catch { audio = null; } }
+  renderVoice();
+}
+// New orders read aloud as they arrive, in the seller's language, when they asked for it (off unless chosen)
+function newOrdersHeard(arrived) {
+  if (!V.speakNew || V.busy || V.state !== 'idle' || V.card) return; // never over the seller talking, or a card waiting
+  const words = arrived.map((o) => t('sp_vNewOrderSay', { id: o.id, shop: o.shopName, amount: money(o.total), pay: t(o.pay === 'upi' ? 'payUpi' : 'payCod'),
+    items: o.items.map((i) => `${i.name.replace(/\s*\([^)]*\)\s*$/, '')} × ${i.qty}`).join(', ') })).join(' ');
+  voice.speak(words);
+}
+
+// One turn of listening: a command, or (answer) the yes or no to the card
+async function listen({ answer = false } = {}) {
+  if (V.busy) return;
+  if (voice.listening()) { voice.stop(); return; }
+  voice.hush();
+  if (!answer) V.answers = 0;
+  voiceState('listening');
+  const got = await voice.hear({
+    onLevel: (level) => $('#sv-mic').style.setProperty('--level', Math.min(1, level * 2.4).toFixed(3)),
+    onWorking: () => voiceState('working'),
+  });
+  voiceState('idle');
+  if (got.error === 'nomic') { sayReply(t('sp_vNoMic')); $('#sv-input').focus(); return; }
+  if (got.error === 'norec') { if (!got.fell) sayReply(t('sp_vFellType')); $('#sv-input').focus(); return; }
+  if (!got.text) { if (!answer) sayReply(t('sp_vNothing')); return; }
+  await heard(got.text, { spoken: true });
+}
+// What was said (or typed): the answer to the card waiting, or a new command
+async function heard(text, { spoken = false } = {}) {
+  const said = String(text ?? '').trim();
+  if (!said) return;
+  $('#sv-heard').hidden = false;
+  $('#sv-heard-text').textContent = said;
+  if (V.card?.confirm) {
+    const a = plainAnswer(said);
+    if (a === 'yes') return doIt();
+    if (a === 'no') return drop();
+  }
+  return understand(said, { spoken });
+}
+async function understand(text, { spoken }) {
+  V.busy = true;
+  voiceState('working');
+  let card;
+  try {
+    card = await call('POST', '/api/supplier/understand', { text, lang });
+  } catch (err) {
+    card = { kind: 'error', say: t(err.status === 429 ? 'sp_vTooFast' : 'sp_vFailed') };
+    if (err.status === 401) { V.busy = false; voiceState('idle'); return refresh(); }
+  }
+  V.busy = false;
+  voiceState('idle');
+  V.card = card.confirm || card.kind === 'call' ? card : null;
+  if (card.kind === 'speak_new') setSpeakNew(card.on);
+  renderVoiceCard();
+  sayReply(card.say);
+  const said = await voice.speak(card.say);
+  // read back: the mic opens by itself for the yes (typed, the box waits for it instead)
+  if (card.confirm && spoken && said && V.card === card && V.answers < ANSWER_TRIES && !document.hidden) { V.answers++; listen({ answer: true }); }
+  else if (card.confirm && !spoken) $('#sv-input').focus({ preventScroll: true });
+}
+const drop = async () => { V.card = null; renderVoiceCard(); sayReply(t('sp_vDropped')); await voice.speak(t('sp_vDropped')); };
+
+// After the yes: the change itself, through the routes a tap uses, then said
+async function doIt() {
+  const c = V.card;
+  if (!c?.confirm || V.busy) return;
+  V.card = null;
+  V.busy = true;
+  renderVoiceCard();
+  voiceState('working');
+  let done;
+  try {
+    if (c.kind === 'move') {
+      for (const status of c.steps) me = await call('PATCH', `/api/supplier/orders/${Number(c.orderId)}`, { status });
+      done = t(`sp_vDone_${c.status}`, { id: c.orderId });
+      render();
+    } else {
+      // the price list as saved on the server, with this one change; anything being typed into the list stays
+      const now = await call('GET', '/api/supplier/price-list');
+      const rows = now.items.map((it) => ({ id: it.id, price: it.price, on: it.on, ...(it.own ? splitName(it.names.en) : {}) }));
+      const row = rows.find((r) => r.id === c.itemId);
+      if (c.kind === 'add_item') rows.push({ name: c.name, unit: c.unit, price: c.price, on: true, business: '' });
+      else if (!row) throw Object.assign(new Error('gone'), { status: 409 });
+      else if (c.kind === 'price') Object.assign(row, { price: c.price, on: true });
+      else if (c.kind === 'item_on') row.on = c.on;
+      const out = await call('PUT', '/api/supplier/price-list', { items: rows });
+      const fresh = shapePrices(out);
+      if (PL) {
+        for (const it of fresh.items) {
+          const mine = PL.items.find((x) => x.id === it.id);
+          if (!mine) PL.items.push(it);
+          else if (it.id === c.itemId) Object.assign(mine, { price: it.price, priceText: String(it.price), on: it.on });
+        }
+      } else PL = fresh;
+      pricesOpen = true; // the change is seen where it lives
+      render();
+      renderPrices();
+      const label = c.kind === 'add_item' ? (c.unit ? `${c.name} (${c.unit})` : c.name) : c.item;
+      done = c.kind === 'price' ? t('sp_vDonePrice', { item: label, price: money(c.price) }) : c.kind === 'add_item' ? t('sp_vDoneAdd', { item: label, price: money(c.price) })
+        : t(c.on ? 'sp_vDoneStart' : 'sp_vDoneStop', { item: label });
+    }
+  } catch (err) {
+    done = t(err.status === 409 ? 'sp_vMoved' : 'sp_vFailed');
+    await refresh();
+  }
+  V.busy = false;
+  voiceState('idle');
+  sayReply(done);
+  await voice.speak(done);
+}
+
+$('#sv-mic').addEventListener('click', () => listen());
+$('#sv-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const box = $('#sv-input');
+  const text = box.value;
+  box.value = '';
+  voice.hush();
+  heard(text, { spoken: false });
+});
+// Wispr Flow (or a phone's voice keyboard) types a whole phrase at once: it is sent by itself, a lone "yes" too
+sendWhenDictated($('#sv-input'), { soonText: () => t('dictSending'), isAnswer: (text) => Boolean(V.card?.confirm && plainAnswer(text)) });
+$('#sv-actions').addEventListener('click', (e) => {
+  if (e.target.closest('#sv-yes')) { voice.hush(); voice.stop(); doIt(); }
+  if (e.target.closest('#sv-no')) { voice.hush(); voice.stop(); drop(); }
+});
+$('#sv-speaknew').addEventListener('click', () => {
+  setSpeakNew(!V.speakNew);
+  const msg = t(V.speakNew ? 'sp_vSpeakNewOn' : 'sp_vSpeakNewOff');
+  sayReply(msg);
+  voice.speak(msg);
+});
+// Signed out, or another seller: nothing of the last one's card stays
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#signout, #nav-signout, #sheet-signout')) return;
+  voice.hush(); voice.stop(); V.card = null; V.features = {}; sayReply(''); $('#sv-heard').hidden = true; renderVoiceCard();
+});
+
+// ---------------------------------------------------------------- signing up by voice
+// One sentence ("Sri Lakshmi Tailoring Materials, owner Ravi, 90000 12345, Begum Bazaar Hyderabad, I sell to tailors
+// and salons") fills the form's fields; each is still checked, and the PIN is typed, never spoken. Someone not signed
+// up yet hears with this phone's own speech (or types, or dictates): the paid cloud is for signed-in sellers.
+const signupVoice = makeVoice({ lang: () => lang, features: () => ({}), speechUrl: '', hearUrl: '', speechLang: (l) => LANGS[l]?.speech ?? 'en-IN' });
+const SU_LABELS = { name: 'sp_fName', ownerName: 'sp_fOwner', phone: 'sp_phone', area: 'sp_fArea', businesses: 'sp_fKinds' };
+async function fillSignup(text) {
+  const said = String(text ?? '').trim();
+  const msg = $('#su-voice-msg');
+  if (!said) return;
+  let fields = {};
+  try { fields = (await call('POST', '/api/suppliers/understand', { text: said, lang })).fields ?? {}; } catch (err) {
+    msg.classList.add('bad');
+    msg.textContent = t(err.status === 429 ? 'sp_vTooFast' : 'sp_errNet');
+    return;
+  }
+  const f = $('#signup-form').elements;
+  for (const k of ['name', 'ownerName', 'phone', 'area']) {
+    if (!fields[k]) continue;
+    f[k].value = k === 'phone' ? fmtPhone(fields[k]) : fields[k];
+    f[k].dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  for (const key of fields.businesses ?? []) {
+    const box = $(`#kind-grid input[value="${CSS.escape(key)}"]`);
+    if (box && !box.checked) { box.checked = true; box.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+  const got = Object.keys(SU_LABELS).filter((k) => (k === 'businesses' ? fields.businesses?.length : fields[k]));
+  msg.classList.toggle('bad', !got.length);
+  msg.textContent = got.length ? t('sp_vSignupFilled', { fields: got.map((k) => t(SU_LABELS[k]).replace(/[?？:：]\s*$/u, '')).join(', ') }) : t('sp_vSignupNothing');
+  if (got.length) f.pin.focus({ preventScroll: false }); // the PIN is the seller's to type
+}
+$('#su-mic').addEventListener('click', async () => {
+  const btn = $('#su-mic');
+  if (signupVoice.listening()) { signupVoice.stop(); return; }
+  btn.setAttribute('aria-pressed', 'true');
+  const got = await signupVoice.hear();
+  btn.setAttribute('aria-pressed', 'false');
+  if (got.error) { $('#su-voice-msg').classList.add('bad'); $('#su-voice-msg').textContent = t(got.error === 'nomic' ? 'sp_vNoMic' : 'sp_vFellType'); $('#su-say').focus(); return; }
+  if (got.text) { $('#su-say').value = got.text; fillSignup(got.text); }
+});
+$('#su-say-go').addEventListener('click', () => fillSignup($('#su-say').value));
+// Enter in this box fills the form from it; it never sends the sign-up itself
+$('#su-say').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fillSignup(e.target.value); } });
+sendWhenDictated($('#su-say'), { soonText: () => t('dictSending'), send: (text) => { fillSignup(text); setTimeout(() => { $('#su-say').value = text; }, 0); } });
+// ================================================================ (end of the board by voice)
 
 [demo, kinds] = await Promise.all([
   call('GET', '/api/supplier/demo-accounts').catch(() => null),

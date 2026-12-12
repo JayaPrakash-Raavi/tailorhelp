@@ -123,6 +123,52 @@
     @media (max-width: 1000px) { .s-cols { grid-template-columns: 1fr; } }
     @media (max-width: 720px) { .s-stats { grid-template-columns: repeat(2, 1fr); } }
 
+    /* ---- The board by voice (seller.js): the shop app's big mic (.mic, .ring, .type-form from style.css), what was
+       heard, what was said back, and the card waiting for a yes. The section carries data-state like the Counter. */
+    .s-voice { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px 28px; align-items: start; scroll-margin-top: 80px; }
+    .s-voice-mic { display: grid; justify-items: center; gap: 10px; text-align: center; padding-top: 4px; }
+    .s-voice-mic .mic { cursor: pointer; }
+    .s-voice-mic .mic svg { position: relative; z-index: 1; }
+    .s-voice-mic .mic-label { margin: 0; font-size: 15px; line-height: 1.35; }
+    .s-voice-body { display: grid; gap: 10px; min-width: 0; align-content: start; }
+    .s-voice-body h2 { margin: 0; font-size: 18px; }
+    .s-voice-hint { margin: 0; font-size: 15px; }
+    .s-voice-heard { margin: 0; color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
+    .s-voice-heard q { color: var(--ink); font-weight: 600; }
+    .s-voice-heard[hidden] { display: none; }
+    .s-voice-reply { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+    .s-voice-reply:empty { display: none; }
+    .s-voice-card { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--wine-ink); border-radius: 14px; background: var(--wine-soft); }
+    .s-voice-card[hidden] { display: none; }
+    .s-voice-wait { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--wine-ink); font-size: 14px; font-weight: 700; }
+    .s-voice-wait[hidden] { display: none; }
+    .s-voice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .s-voice-actions .btn { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+    .s-voice .type-form { max-width: 560px; }
+    .s-voice .type-form svg { color: var(--muted); flex: none; }
+    .s-speaknew { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: start; }
+    .s-speaknew:hover { border-color: var(--wine-ink); }
+    .s-speaknew .s-tick { display: none; }
+    .s-speaknew[aria-pressed="true"] { background: var(--wine-soft); border-color: var(--wine-ink); color: var(--wine-ink); }
+    .s-speaknew[aria-pressed="true"] .s-tick { display: inline; }
+    @media (max-width: 640px) {
+      .s-voice { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+      .s-voice-mic { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; text-align: start; gap: 14px; }
+      .s-voice-mic .mic { width: 80px; height: 80px; }
+      .s-voice-actions .btn { flex: 1 1 auto; justify-content: center; }
+    }
+    /* Signing up by voice, at the top of the sign-up window */
+    .s-svoice { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 14px; }
+    .s-svoice-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .s-svoice-row .btn { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+    .s-svoice-row .btn[aria-pressed="true"] { background: var(--wine); border-color: var(--wine); color: var(--on-wine); }
+    .s-svoice .type-form { max-width: none; }
+    .s-svoice .type-form input { height: 40px; font-size: 16px; }
+    .s-svoice-msg { margin: 0; font-size: 14px; font-weight: 600; color: var(--ready); }
+    .s-svoice-msg.bad { color: var(--owed); }
+    .s-svoice-msg:empty { display: none; }
+
     /* The same footer as the front door, so a seller can always get back */
     .w-footer { margin-top: 64px; border-top: 1px solid var(--line); background: var(--surface); }
     .w-footer-in { max-width: 1120px; margin: 0 auto; padding: 36px 24px 28px; display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 28px; }
@@ -327,6 +373,29 @@
           <button type="button" class="btn primary" id="alerts" data-s="sp_alertsOn"></button>
           <button type="button" class="btn" id="signout" data-s="sp_signout"></button></span>
         </div>
+        <!-- The board by voice (seller.js, "the board by voice"): speak or type a command, hear it read back, say yes -->
+        <section class="s-card s-voice" id="voice" aria-labelledby="voice-title" data-state="idle">
+          <div class="s-voice-mic">
+            <button type="button" class="mic" id="sv-mic" aria-pressed="false" data-label="sp_vMic"><span class="ring r1"></span><span class="ring r2"></span><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button>
+            <p class="mic-label" id="sv-label"></p>
+          </div>
+          <div class="s-voice-body">
+            <h2 id="voice-title" data-s="sp_vTitle"></h2>
+            <p class="muted s-voice-hint" id="sv-hint" data-s="sp_vHint"></p>
+            <p class="s-voice-heard" id="sv-heard" hidden><span data-s="sp_vYou"></span>: <q id="sv-heard-text"></q></p>
+            <p class="s-voice-reply" id="sv-reply" role="status" aria-live="polite"></p>
+            <div class="s-voice-card" id="sv-card" hidden>
+              <p class="s-voice-wait" id="sv-wait"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span data-s="sp_vWaiting"></span></p>
+              <div class="s-voice-actions" id="sv-actions"></div>
+            </div>
+            <form class="type-form" id="sv-form" autocomplete="off">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+              <input id="sv-input" type="text" autocomplete="off" enterkeyhint="send" maxlength="400" data-label="sp_vType">
+              <button type="submit" class="icon-btn primary"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/></svg><span class="sr-only" data-s="sp_vSend"></span></button>
+            </form>
+            <button type="button" class="s-speaknew" id="sv-speaknew" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6M19.36 18.36a9 9 0 0 0 0-12.72"/></svg><span data-s="sp_vSpeakNew"></span><svg class="s-tick" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button>
+          </div>
+        </section>
         <section class="s-card s-prices" id="prices" aria-labelledby="prices-title" hidden>
           <div class="s-prices-head">
             <div><h2 id="prices-title" tabindex="-1" data-s="sp_priceTitle"></h2><p class="muted" data-s="sp_priceSub"></p></div>
@@ -375,6 +444,18 @@
         <button type="button" class="s-x" id="signup-close" data-label="sp_close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="s-dlg-body" id="signup-body">
+        <!-- Signing up by voice (seller.js): one sentence fills the fields below; the PIN is always typed -->
+        <div class="s-svoice" id="su-voice">
+          <div class="s-svoice-row">
+            <button type="button" class="btn" id="su-mic" aria-pressed="false" aria-describedby="su-hint"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span data-s="sp_vSignupMic"></span></button>
+            <small class="s-hint" id="su-hint" data-s="sp_vSignupHint"></small>
+          </div>
+          <div class="type-form">
+            <input id="su-say" type="text" autocomplete="off" enterkeyhint="done" maxlength="400" data-label="sp_vSignupType">
+            <button type="button" class="icon-btn primary" id="su-say-go"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/></svg><span class="sr-only" data-s="sp_vSend"></span></button>
+          </div>
+          <p class="s-svoice-msg" id="su-voice-msg" role="status" aria-live="polite"></p>
+        </div>
         <div class="s-two">
           <label class="field"><span data-s="sp_fName"></span><input name="name" type="text" autocomplete="organization" maxlength="60" required aria-describedby="e-name"><small class="s-ferr" id="e-name"></small></label>
           <label class="field"><span data-s="sp_fOwner"></span><input name="ownerName" type="text" autocomplete="name" maxlength="60" required aria-describedby="e-ownerName"><small class="s-ferr" id="e-ownerName"></small></label>

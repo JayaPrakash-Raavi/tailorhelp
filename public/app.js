@@ -4,6 +4,7 @@ import { supplyIcon } from './supply-icons.js';
 import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
 import { plainAnswer, stopSaid } from './answers.js';
 import { bizIcon } from './biz-icons.js';
+import { browserVoices, bestVoice, voiceSpans, sendWhenDictated as sendDictated } from './voice.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -425,48 +426,15 @@ const hush = () => {
   } catch { /* no speech here */ }
 };
 
-// A browser loads its voices a moment after the page: asked too early the list is empty, and the first
-// reply in Telugu, Hindi or Tamil would be lost. So the list is waited for, briefly.
-const browserVoices = () => new Promise((resolve) => {
-  const have = speechSynthesis.getVoices();
-  if (have.length) { resolve(have); return; }
-  let done = false;
-  const finish = () => { if (!done) { done = true; resolve(speechSynthesis.getVoices()); } };
-  speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
-  setTimeout(finish, 1200);
-});
-// The clearest voice this device has for a language: an Indian one, and a natural-sounding one, first.
-function bestVoice(voices, lang) {
-  const mine = voices.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
-  const score = (v) => (/-in$/i.test(v.lang.replace('_', '-')) ? 4 : 0) + (/natural|neural|online/i.test(v.name) ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
-  return mine.sort((a, b) => score(b) - score(a))[0] ?? null;
-}
-
-// Says the words in the language in use. Resolves when they have been said (or could not be), with
-// false when they were cut short, so the mic can open after them and never hears the app's own voice.
-// A reply cut into sentences for the voice; short ones are kept together. Each part knows where it
-// sits in the text (start, end), so the screen can light up the words while they are being said.
-function voiceSpans(text) {
-  const str = String(text);
-  const found = [...str.matchAll(/[^.!?।]+[.!?।]+["')\]]*\s*|[^.!?।]+$/g)].map((m) => ({ say: m[0].trim(), end: m.index + m[0].length })).filter((p) => p.say);
-  const out = [];
-  for (const p of (found.length ? found : [{ say: str.trim(), end: str.length }])) {
-    const last = out.at(-1);
-    if (last && (last.say.length < 40 || p.say.length < 25)) { last.say += ` ${p.say}`; last.end = p.end; } else out.push({ ...p });
-  }
-  // A long answer (a list of who owes) is said to its end; each part is one request, and stays under its 500 letters
-  const parts = out.slice(0, 16);
-  parts.forEach((p, i) => { p.start = i ? parts[i - 1].end : 0; });
-  // the last part takes in what trails after it, but never words that were left unsaid
-  if (parts.length && parts.length === out.length) parts.at(-1).end = str.length;
-  return parts;
-}
 // The language a sentence is in, by its letters, so the right voice says it.
 function langOfText(text, fallback = S.lang) {
   const found = langOfScript(text, null);
   if (found) return found === 'hi' && fallback === 'mr' ? 'mr' : found; // Marathi shares Hindi's letters
   return /[a-z]{3}/i.test(text) ? 'en' : fallback;
 }
+// Says the words in the language in use. Resolves when they have been said (or could not be), with
+// false when they were cut short, so the mic can open after them and never hears the app's own voice.
+// (The voices and the cutting into sentences are shared with the sellers' page: voice.js.)
 async function speak(text, opts = {}) {
   hush();
   if (!text) return true;
@@ -3462,42 +3430,9 @@ function counterStop() {
   counterShow();
 }
 
-// Typing adds a letter at a time; a dictation app (Wispr Flow on a computer, its keyboard or any voice
-// keyboard on a phone) puts in a whole phrase at once. Three or more words arriving together are taken as
-// said: after a short pause the box is sent by itself, so speaking needs no Enter key. The box shows
-// that it is about to go, and any key pressed in it, or more text, waits instead.
-const DICTATED_WAIT_MS = 1500;
-function sendWhenDictated(input) {
-  if (!input) return;
-  const form = input.closest('form');
-  let before = input.value;
-  let timer = null;
-  const stop = () => { clearTimeout(timer); timer = null; form?.classList.remove('sending-soon'); };
-  input.addEventListener('keydown', (e) => { if (timer && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) stop(); });
-  // what the box held just before this change (the box may have been emptied in between without an input event)
-  input.addEventListener('beforeinput', () => { if (!timer) before = input.value; });
-  input.addEventListener('input', (e) => {
-    const now = input.value;
-    const added = now.length - before.length;
-    const words = (s) => s.trim().split(/\s+/).filter(Boolean).length;
-    const kind = e.inputType ?? '';
-    const atOnce = /^(insertFromPaste|insertReplacementText|insertText|insertFromDrop|insertFromYank|)$/.test(kind);
-    // a phrase arriving whole, or (with a card open) a whole "Yes." / "నో" / "read it back" said into an empty box
-    const chunk = atOnce && ((added >= 12 && words(now) - words(before) >= 3)
-      || (added >= 2 && !before.trim() && S.draft && Boolean(voiceCommand(now))));
-    before = now;
-    if (!chunk) { if (timer) stop(); return; }
-    stop();
-    form?.setAttribute('data-soon', t('dictSending'));
-    form?.classList.add('sending-soon');
-    timer = setTimeout(() => {
-      stop();
-      // sent, then emptied: the next thing said through Flow ("Yes.") starts a fresh box
-      if (input.value.trim()) { form?.requestSubmit(); input.value = ''; before = ''; }
-    }, DICTATED_WAIT_MS);
-  });
-  form?.addEventListener('submit', () => { stop(); setTimeout(() => { before = input.value; }, 0); });
-}
+// A phrase dictated into a box (Wispr Flow, a voice keyboard) is sent by itself: see voice.js. With a card
+// open, a whole "Yes." / "నో" / "read it back" said into an empty box goes the same way.
+const sendWhenDictated = (input) => sendDictated(input, { soonText: () => t('dictSending'), isAnswer: (text) => Boolean(S.draft && voiceCommand(text)) });
 // Wispr Flow (or any dictation app, or a phone's voice keyboard) types what is said into a box. With it chosen
 // as the way of listening, a mic button opens the box for it instead of the browser's own listening.
 const flowMode = () => S.mode === 'flow';
