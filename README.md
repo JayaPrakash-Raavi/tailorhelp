@@ -146,6 +146,17 @@ The owner PIN (4 to 6 digits, stored as a salted scrypt hash) is asked before pr
 
 VyapariHelp installs as an app on a phone or computer (a web app manifest and a service worker). The screen opens without a connection; saving needs the shop computer running the server.
 
+## Supplies: what the shop buys, from partner sellers
+
+A shop also has to buy what its work uses: thread and hooks for a tailor, engine oil and brake pads for a mechanic, rice and oil by the bag for a kirana. **Supplies** (in the side menu, and under More on a phone) lets the owner order them from partner sellers, who deliver and are paid on delivery (UPI or cash). Each seller pays VyapariHelp a commission on every delivered sale (`COMMISSION_PCT`, 5% by default); the shop pays the seller's own price and never sees the commission.
+
+- **Running low:** from the shop's own orders of the last two weeks ("40 blouses: 2 reels of black thread?"), one tap to add.
+- **Said or typed:** *2 reels black thread and one packet blouse hooks* fills the order, in any of the eleven languages' item names (and through Wispr Flow).
+- **Followed to the door:** Sent → Accepted → Out for delivery → Delivered; an order the seller has not taken up yet can be called off.
+- **Partner sellers' page** (`/seller.html`): a seller signs in, sees new orders, accepts, sends out and marks them delivered and paid, and sees the month's sales, VyapariHelp's commission and what they keep. Linked from the welcome page.
+
+The partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses for the demo, one per kind of shop, PIN 1234 via `SUPPLIER_DEMO_PIN`); orders live in their own `market.db`, beside the accounts and apart from every shop's data.
+
 ## Works with Wispr Flow
 
 [Wispr Flow](https://wisprflow.ai) types what is said into any box, on a computer and through its keyboard on a phone. VyapariHelp is built to take that as speech:
@@ -259,6 +270,8 @@ server/
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
   voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in five languages
   ai-refiner.js  optional clean-up of a long dictation by a model (Gemini / Sarvam / Ollama); the rules are the fallback
+  market.js      the supplies marketplace: partner sellers, their price lists, orders and commission (market.db)
+  supplies-data.js the partner sellers and what each kind of shop buys, with how fast its work uses each up
   second-read.js a long sentence read by the model straight into the card, checked, and merged with the rules' reading;
                  the owner's corrections kept and shown to the model as examples
 scripts/

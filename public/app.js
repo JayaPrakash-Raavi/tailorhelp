@@ -532,7 +532,8 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
 // Where the mic's words go: the Ask thread, or the Counter's card.
-const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : understand(text, { spoken: true, mic: true, card: S.listenFor === 'card' }));
+const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : S.listenFor === 'supplies' ? supplyHeard(text)
+  : understand(text, { spoken: true, mic: true, card: S.listenFor === 'card' }));
 
 // A reply key from the server, put into words in the current language.
 function replyText({ key, params = {} }) {
@@ -983,7 +984,7 @@ function renderHeader() {
 }
 
 // Each tab has its own address (#orders), so Back and Forward move between tabs and a refresh stays put.
-const TABS = ['home', 'counter', 'assistant', 'orders', 'customers', 'prices', 'settings'];
+const TABS = ['home', 'counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
 const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
 
 function showTab(tab, { history: how = 'push' } = {}) {
@@ -999,10 +1000,120 @@ function showTab(tab, { history: how = 'push' } = {}) {
   if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
   $('.app').dataset.tab = tab;
   if (tab === 'assistant') renderAgent(); else agentStop(); // the assistant listens only while its page is open
+  if (tab === 'supplies') loadSupplies();
   if (tab !== 'counter') counterStop();
   renderHeader();
   renderDraftBar();
   window.scrollTo({ top: 0 });
+}
+
+// ---------------------------------------------------------------- supplies
+// What the shop buys to do its work (thread, engine oil, rice by the bag) from partner sellers, who deliver
+// and collect on delivery, and pay VyapariHelp a commission on the sale. Said, typed, tapped or suggested
+// from the shop's own orders ("running low"); each order is followed from sent to delivered.
+const SUP = { data: null, cart: new Map(), pay: 'upi', said: '', busy: false };
+const supplyById = (id) => SUP.data?.items.find((i) => i.id === Number(id));
+const supplyName = (it) => it?.names?.[S.lang] || it?.names?.en || '';
+const sellerById = (id) => SUP.data?.sellers.find((s) => s.id === Number(id));
+async function loadSupplies() {
+  try { SUP.data = await api('/api/supplies'); } catch (e) { toast(problemText(e)); return; }
+  renderSupplies();
+}
+function addToCart(id, qty = 1) {
+  const n = Math.max(0, Math.min(999, (SUP.cart.get(Number(id)) ?? 0) + qty));
+  if (n) SUP.cart.set(Number(id), n); else SUP.cart.delete(Number(id));
+}
+function renderSupplies() {
+  const d = SUP.data;
+  if (!d) return;
+  if (!d.items.length) {
+    $('#supplies-from').textContent = t('suppliesSoon');
+    for (const id of ['#supplies-low', '#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = true;
+    $('#supply-form').hidden = true;
+    return;
+  }
+  $('#supply-form').hidden = false;
+  for (const id of ['#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = false;
+  $('#supplies-from').textContent = d.sellers.map((s) => t('suppliesFrom', { seller: s.name, area: s.area })).join(' · ');
+  const money = (n) => `₹${num(n)}`;
+  const stepper = (id) => `<span class="qty-step"><button type="button" data-supply-qty="${id}" data-d="-1" aria-label="−">−</button><output>${SUP.cart.get(id) ?? 0}</output><button type="button" data-supply-qty="${id}" data-d="1" aria-label="+">+</button></span>`;
+  // Running low: from the shop's own orders of the last two weeks
+  const low = d.low.filter((l) => supplyById(l.supplyId));
+  $('#supplies-low').hidden = !low.length;
+  $('#supplies-low').innerHTML = low.length ? `<h2>${esc(t('suppliesLow'))}<small>${esc(t('suppliesLowWhy'))}</small></h2>${low.map((l) => {
+    const it = supplyById(l.supplyId);
+    return `<div class="supply-row"><span><strong>${esc(supplyName(it))}</strong> <span class="price">× ${l.qty}</span></span><span class="price">${money(it.price * l.qty)}</span>
+      <button type="button" class="btn small primary" data-supply-add="${it.id}" data-q="${l.qty}">${esc(t('suppliesAdd'))}</button></div>`;
+  }).join('')}` : '';
+  // The price list, with how many of each are in the order
+  $('#supplies-list').innerHTML = `<h2>${esc(t('suppliesAll'))}</h2>${d.items.map((it) => `<div class="supply-row"><strong>${esc(supplyName(it))}</strong><span class="price">${money(it.price)}</span>${stepper(it.id)}</div>`).join('')}`;
+  // The order being made
+  const lines = [...SUP.cart].map(([id, qty]) => ({ it: supplyById(id), qty })).filter((l) => l.it);
+  const total = lines.reduce((n, l) => n + l.it.price * l.qty, 0);
+  $('#supplies-cart').innerHTML = `<h2>${esc(t('suppliesCart'))}</h2>${lines.length ? `
+    ${lines.map((l) => `<div class="cart-line"><span>${esc(supplyName(l.it))} × ${l.qty}</span><span>${money(l.it.price * l.qty)}</span></div>`).join('')}
+    <div class="cart-total"><span>${esc(t('suppliesTotal'))}</span><span>${money(total)}</span></div>
+    <div class="pay-pick" role="group" aria-label="${esc(t('suppliesPay'))}">${['upi', 'cod'].map((p) => `<button type="button" class="pill${SUP.pay === p ? ' on' : ''}" data-supply-pay="${p}" aria-pressed="${SUP.pay === p}">${SUP.pay === p ? icon('check') : ''}${esc(t(p === 'upi' ? 'payUpi' : 'payCod'))}</button>`).join('')}</div>
+    <button type="button" class="btn primary" id="supply-place"${SUP.busy ? ' disabled' : ''}>${icon('check')}<span>${esc(t('suppliesPlace'))}</span></button>`
+    : `<p class="muted">${esc(t('suppliesEmptyCart'))}</p>`}`;
+  // Orders already sent, and where each one is
+  const STEP = ['placed', 'accepted', 'out', 'delivered'];
+  $('#supplies-orders').innerHTML = `<h2>${esc(t('suppliesOrders'))}</h2>${d.orders.length ? d.orders.map((o) => {
+    const at = STEP.indexOf(o.status);
+    return `<div class="supply-order${o.status === 'cancelled' ? ' cancelled' : ''}"><div class="top"><strong>#${o.id} · ${esc(sellerById(o.sellerId)?.name ?? '')}</strong><span>${money(o.total)}</span></div>
+      <div class="muted">${esc(o.items.map((i) => `${i.names?.[S.lang] || i.name} × ${i.qty}`).join(', '))} · ${esc(t(o.pay === 'upi' ? 'payUpi' : 'payCod'))}</div>
+      <div class="supply-steps" aria-hidden="true">${STEP.map((s, i) => `<span class="${o.status !== 'cancelled' && i <= at ? 'on' : ''}"></span>`).join('')}</div>
+      <span class="supply-status">${esc(t(`supplyStatus_${o.status}`))}</span>${o.status === 'placed' ? ` <button type="button" class="link-btn" data-supply-cancel="${o.id}">${esc(t('suppliesCancel'))}</button>` : ''}</div>`;
+  }).join('') : `<p class="muted">${esc(t('suppliesNone'))}</p>`}`;
+}
+// "2 reels black thread, one packet hooks": read against the seller's price list, and added to the order
+async function supplyHeard(text) {
+  const said = String(text ?? '').trim();
+  if (!said) return;
+  $('#supply-input').value = '';
+  let out;
+  try { out = await api('/api/supplies/read', { text: said }); } catch (e) { toast(problemText(e)); return; }
+  if (!out.lines.length) { $('#supplies-heard').textContent = t('suppliesNotHeard'); return; }
+  for (const l of out.lines) addToCart(l.supplyId, l.qty);
+  SUP.said = [SUP.said, said].filter(Boolean).join(' · ');
+  $('#supplies-heard').textContent = t('suppliesHeard', { items: out.lines.map((l) => `${supplyName(supplyById(l.supplyId))} × ${l.qty}`).join(', ') });
+  renderSupplies();
+}
+async function placeSupplies() {
+  if (SUP.busy || !SUP.cart.size) return;
+  SUP.busy = true;
+  renderSupplies();
+  try {
+    const out = await api('/api/supplies/order', { lines: [...SUP.cart].map(([supplyId, qty]) => ({ supplyId, qty })), pay: SUP.pay, said: SUP.said });
+    const names = [...new Set(out.orders.filter((o) => out.ids.includes(o.id)).map((o) => sellerById(o.sellerId)?.name))].join(', ');
+    SUP.data = out; SUP.cart.clear(); SUP.said = '';
+    toast(t('suppliesPlaced', { seller: names }));
+    $('#supplies-heard').textContent = '';
+  } catch (e) { toast(problemText(e)); }
+  SUP.busy = false;
+  renderSupplies();
+}
+function wireSupplies() {
+  $('#supply-form').addEventListener('submit', (e) => { e.preventDefault(); supplyHeard($('#supply-input').value); });
+  $('#supply-mic').addEventListener('click', () => {
+    S.listenFor = 'supplies';
+    if (flowMode()) { flowFocus($('#supply-input')); return; }
+    toggleMic();
+  });
+  $('#tab-supplies').addEventListener('click', async (e) => {
+    const q = e.target.closest('[data-supply-qty]');
+    if (q) { addToCart(q.dataset.supplyQty, Number(q.dataset.d)); renderSupplies(); return; }
+    const add = e.target.closest('[data-supply-add]');
+    if (add) { addToCart(add.dataset.supplyAdd, Number(add.dataset.q) || 1); renderSupplies(); return; }
+    const pay = e.target.closest('[data-supply-pay]');
+    if (pay) { SUP.pay = pay.dataset.supplyPay; renderSupplies(); return; }
+    if (e.target.closest('#supply-place')) { placeSupplies(); return; }
+    const cancel = e.target.closest('[data-supply-cancel]');
+    if (cancel) {
+      try { SUP.data = await api('/api/supplies/cancel', { id: Number(cancel.dataset.supplyCancel) }); } catch (err) { toast(problemText(err)); }
+      renderSupplies();
+    }
+  });
 }
 
 // ---------------------------------------------------------------- the assistant
@@ -2654,6 +2765,7 @@ function setListening(on) {
   $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
   $('#draft .card-mic')?.classList.toggle('listening', on && S.listenFor === 'card');
+  $('#supply-mic')?.classList.toggle('listening', on && S.listenFor === 'supplies');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
   $('#mic').setAttribute('aria-pressed', String(on));
@@ -2702,6 +2814,7 @@ function listenInBrowser() {
     const cur = [committedText, sessionFinal.trim(), sessionInterim.trim()].filter(Boolean).join(' ').trim();
     if (txEl) txEl.textContent = cur;
     if (S.listenFor === 'ask') askInput().value = cur;
+    if (S.listenFor === 'supplies') $('#supply-input').value = cur;
   };
 
   const finalize = () => {
@@ -3965,7 +4078,8 @@ function wire() {
   });
 
   // What a dictation app types into a box is sent by itself, a moment after it lands
-  for (const id of ['#type-input', '#agent-input', '#ask-input', '#ask-panel-input']) sendWhenDictated($(id));
+  for (const id of ['#type-input', '#agent-input', '#ask-input', '#ask-panel-input', '#supply-input']) sendWhenDictated($(id));
+  wireSupplies();
 
   // An order by hand, with no sentence at all
   $('#new-order-btn').addEventListener('click', blankOrder);

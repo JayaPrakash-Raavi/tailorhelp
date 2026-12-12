@@ -6,7 +6,8 @@
 //   node --env-file=.env scripts/translate.mjs [bn,mr,...]     (needs GEMINI_API_KEY)
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { LANGS, MODEL_FIRST, SOURCE_TEXT, EXAMPLES } from '../public/i18n.js';
+import { LANGS, LANG_KEYS, MODEL_FIRST, SOURCE_TEXT, HAND_WRITTEN, EXAMPLES } from '../public/i18n.js';
+import { SELLERS } from '../server/supplies-data.js';
 import { MORE, WELCOME_MORE, EXAMPLES_MORE } from '../public/i18n-more.js';
 import { W } from '../public/welcome-text.js';
 import { PHRASES } from '../server/lang-more.js';
@@ -17,10 +18,16 @@ const KEY = (process.env.GEMINI_API_KEY || '').trim();
 if (!KEY) { console.error('GEMINI_API_KEY is needed (node --env-file=.env scripts/translate.mjs)'); process.exit(1); }
 const URL_BASE = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
 const MODELS = [process.env.TRANSLATE_MODEL || 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
-const langs = (process.argv[2] ? process.argv[2].split(',') : MODEL_FIRST).filter((l) => MODEL_FIRST.includes(l));
+// Every language but English: the newer six in full; the first four (written by hand) only where they lack something
+const ALL = LANG_KEYS.filter((l) => l !== 'en');
+const langs = (process.argv[2] ? process.argv[2].split(',') : ALL).filter((l) => ALL.includes(l));
 const appDir = path.join(import.meta.dirname, '..');
 
 const STYLE = {
+  te: 'everyday spoken Telugu as used in Andhra Pradesh and Telangana shops',
+  hi: 'everyday spoken Hindi as used in North Indian shops',
+  ta: 'everyday spoken Tamil as used in Tamil Nadu shops',
+  kn: 'everyday spoken Kannada as used in Karnataka shops',
   bn: 'everyday spoken Bengali (চলিত ভাষা) as used in West Bengal shops',
   mr: 'everyday spoken Marathi as used in Maharashtra shops',
   gu: 'everyday spoken Gujarati as used in Gujarat shops',
@@ -101,27 +108,31 @@ const screenMore = { ...MORE };
 const welcomeMore = { ...WELCOME_MORE };
 const examplesMore = { ...EXAMPLES_MORE };
 const phrasesMore = { ...PHRASES };
-const phraseList = [...new Set([...englishPhrases(), ...detailPhrases()])];
+const supplyList = [...new Set(SELLERS.flatMap((s) => s.items.map((i) => i[1])))];
+const phraseList = [...new Set([...englishPhrases(), ...detailPhrases(), ...supplyList])];
 const asObject = (list) => Object.fromEntries(list.map((s, i) => [String(i), s]));
+const lacking = (all, have) => Object.fromEntries(Object.entries(all).filter(([k]) => !have?.[k]));
 
 for (const lang of langs) {
   console.log(`${LANGS[lang].english}:`);
-  const screen = await translate(lang, SOURCE_TEXT, 'These are the app\'s screen texts and spoken replies.', MORE[lang]);
-  screenMore[lang] = screen.out;
-  const welcome = await translate(lang, W.en, 'These are the texts of the app\'s welcome and sign-up page.', WELCOME_MORE[lang]);
-  welcomeMore[lang] = welcome.out;
-  const ex = await translate(lang, asObject(EXAMPLES.en), 'These are example sentences a shop owner says to the app; keep them sounding spoken.', asObject(EXAMPLES_MORE[lang] ?? []));
-  examplesMore[lang] = EXAMPLES.en.map((en, i) => ex.out[String(i)] ?? en);
-  // Phrases are keyed by the English itself
-  const doneBefore = Object.fromEntries(phraseList.map((p, i) => [String(i), PHRASES[lang]?.[p]]).filter(([, v]) => v));
-  const ph = await translate(lang, asObject(phraseList), 'These are kinds of shop, what each shop sells or does (a price list: keep units in brackets, e.g. "Rice (kg)"), stage names of a job, labels of boxes on an order, and short words.', doneBefore);
-  phrasesMore[lang] = Object.fromEntries(phraseList.map((p, i) => [p, ph.out[String(i)]]).filter(([, v]) => v));
+  const handMade = !MODEL_FIRST.includes(lang); // the first four: only what their hand-written text lacks
+  const screen = await translate(lang, handMade ? lacking(SOURCE_TEXT, HAND_WRITTEN[lang]) : SOURCE_TEXT, 'These are the app\'s screen texts and spoken replies.', MORE[lang]);
+  screenMore[lang] = { ...(MORE[lang] ?? {}), ...screen.out };
+  const welcome = await translate(lang, handMade ? lacking(W.en, W[lang]) : W.en, 'These are the texts of the app\'s welcome and sign-up page.', WELCOME_MORE[lang]);
+  welcomeMore[lang] = { ...(WELCOME_MORE[lang] ?? {}), ...welcome.out };
+  const ex = handMade ? { out: {}, failed: [] } : await translate(lang, asObject(EXAMPLES.en), 'These are example sentences a shop owner says to the app; keep them sounding spoken.', asObject(EXAMPLES_MORE[lang] ?? []));
+  if (!handMade) examplesMore[lang] = EXAMPLES.en.map((en, i) => ex.out[String(i)] ?? en);
+  // Phrases are keyed by the English itself; the first four have the business data by hand, so only the supplies are new to them
+  const list = handMade ? supplyList : phraseList;
+  const doneBefore = Object.fromEntries(list.map((p, i) => [String(i), PHRASES[lang]?.[p]]).filter(([, v]) => v));
+  const ph = await translate(lang, asObject(list), 'These are kinds of shop, what each shop sells or does (a price list: keep units in brackets, e.g. "Rice (kg)"), stage names of a job, labels of boxes on an order, and short words.', doneBefore);
+  phrasesMore[lang] = { ...(PHRASES[lang] ?? {}), ...Object.fromEntries(list.map((p, i) => [p, ph.out[String(i)]]).filter(([, v]) => v)) };
   report.push({ lang, screen: screen.failed.length, welcome: welcome.failed.length, examples: ex.failed.length, phrases: ph.failed.length,
     failedKeys: [...screen.failed.map((k) => `screen:${k}`), ...welcome.failed.map((k) => `welcome:${k}`)].slice(0, 20) });
 }
 
 const header = '// Screen text for the languages added later: Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia.\n// Made from the English set by scripts/translate.mjs (and looked over); a key missing here falls back to English.\n';
-const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => MODEL_FIRST.indexOf(a) - MODEL_FIRST.indexOf(b)));
+const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => LANG_KEYS.indexOf(a) - LANG_KEYS.indexOf(b)));
 writeFileSync(path.join(appDir, 'public', 'i18n-more.js'), `${header}export const MORE = ${JSON.stringify(sorted(screenMore), null, 1)};\nexport const WELCOME_MORE = ${JSON.stringify(sorted(welcomeMore), null, 1)};\nexport const EXAMPLES_MORE = ${JSON.stringify(sorted(examplesMore), null, 1)};\n`);
 writeFileSync(path.join(appDir, 'server', 'lang-more.js'), `// Every English phrase of the business data (business names and lines, price-list items, stage and screen\n// words, detail labels, example words) in the languages added later. Made by scripts/translate.mjs;\n// a phrase missing here is shown in English.\nexport const PHRASES = ${JSON.stringify(sorted(phrasesMore), null, 1)};\n`);
 console.log('\nLeft in English (failed the checks):');

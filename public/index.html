@@ -32,6 +32,7 @@
         <button role="tab" data-tab="orders" aria-selected="false"><span class="ico" data-icon="orders"></span><span class="tab-label" data-t="orders"></span><span class="count" id="count-orders"></span></button>
         <button role="tab" data-tab="customers" aria-selected="false"><span class="ico" data-icon="users"></span><span class="tab-label" data-t="customers"></span></button>
         <button role="tab" data-tab="prices" aria-selected="false"><span class="ico" data-icon="tag"></span><span class="tab-label" data-t="prices"></span></button>
+        <button role="tab" data-tab="supplies" aria-selected="false"><span class="ico" data-icon="bag"></span><span class="tab-label" data-t="supplies"></span></button>
         <button role="tab" data-tab="settings" aria-selected="false" class="tab-settings"><span class="ico" data-icon="settings"></span><span class="tab-label" data-t="settings"></span></button>
       </nav>
       <!-- The owner's account, on every page: their businesses (open another, add one) and the way out -->
@@ -242,6 +243,24 @@
             </div>
             <div id="customers-table" class="table-wrap"></div>
           </div>
+        </section>
+
+        <!-- Supplies: what the shop buys from partner sellers, delivered and paid for on delivery -->
+        <section id="tab-supplies" class="tab-panel" hidden>
+          <div class="surface supplies-top">
+            <p class="supplies-lede" data-t="suppliesLede"></p>
+            <p class="muted" id="supplies-from"></p>
+            <form class="type-form" id="supply-form" autocomplete="off">
+              <button type="button" class="icon-btn ask-mic" id="supply-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
+              <input id="supply-input" type="text" enterkeyhint="send" data-t-placeholder="suppliesSay">
+              <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
+            </form>
+            <p class="supplies-heard" id="supplies-heard" role="status" aria-live="polite"></p>
+          </div>
+          <div class="surface supplies-low" id="supplies-low" hidden></div>
+          <div class="surface supplies-cart" id="supplies-cart"></div>
+          <div class="surface" id="supplies-list"></div>
+          <div class="surface" id="supplies-orders"></div>
         </section>
 
         <section id="tab-prices" class="tab-panel" hidden>
@@ -458,6 +477,7 @@
         <button type="button" data-theme-pick="light"><span class="ico" data-icon="sun"></span><span data-t="themeLight"></span></button>
         <button type="button" data-theme-pick="dark"><span class="ico" data-icon="moon"></span><span data-t="themeDark"></span></button>
       </div>
+      <button type="button" class="more-link" data-more-tab="supplies"><span class="ico" data-icon="bag"></span><span data-t="supplies"></span><span class="ico" data-icon="arrow"></span></button>
       <button type="button" class="more-link" data-more-tab="prices"><span class="ico" data-icon="tag"></span><span data-t="prices"></span><span class="ico" data-icon="arrow"></span></button>
       <button type="button" class="more-link" data-more-tab="settings"><span class="ico" data-icon="settings"></span><span data-t="settings"></span><span class="ico" data-icon="arrow"></span></button>
       <button type="button" class="more-link" id="more-shops" data-shops-open hidden><span class="ico" data-icon="bag"></span><span data-t="myBusinesses"></span><span class="ico" data-icon="arrow"></span></button>

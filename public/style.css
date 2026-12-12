@@ -1029,7 +1029,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .side .brand { display: none; }
   .tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
   /* Five in the bar (Home, Orders, Counter, Customers, Price list); Sriram Changes & Settings live under More in the header */
-  .tabs .tab-settings, .tabs .tab-sriram, .tabs [data-tab="prices"] { display: none; } /* on a phone these are under More */
+  .tabs .tab-settings, .tabs .tab-sriram, .tabs [data-tab="prices"], .tabs [data-tab="supplies"] { display: none; } /* on a phone these are under More */
   .phone-only { display: grid; }
   .tabs button { flex-direction: column; justify-content: flex-start; gap: 2px; padding: 6px 2px; font-size: 12px; text-align: center; position: relative; min-height: 52px; }
   /* A long Tamil or Telugu label takes a second line rather than losing its end */
@@ -1350,3 +1350,31 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 .mic-choice { margin: 0 0 12px; }
 .mic-choice p { margin: 0 0 10px; }
 @media (prefers-reduced-motion: reduce) { .card-mic.spotlight { animation: none; } }
+
+/* Supplies: what the shop buys from partner sellers */
+#tab-supplies .surface { margin-bottom: 14px; padding: 16px 18px; }
+.supplies-lede { margin: 0 0 4px; font-weight: 600; }
+#supplies-from { margin: 0 0 12px; font-size: 14px; }
+.supplies-heard { margin: 8px 0 0; min-height: 1.4em; color: var(--wine-ink); font-weight: 600; font-size: 14px; }
+#tab-supplies h2 { margin: 0 0 10px; font-size: 17px; }
+#tab-supplies h2 small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.supplies-low { border-inline-start: 4px solid var(--wine); }
+.supply-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.supply-row:last-child { border-bottom: 0; }
+.supply-row .price { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+.supply-row strong { font-weight: 600; }
+.qty-step { display: inline-flex; align-items: center; gap: 6px; }
+.qty-step button { width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.qty-step output { min-width: 24px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.supplies-cart .cart-line { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.supplies-cart .cart-total { display: flex; justify-content: space-between; padding-top: 8px; margin-top: 6px; border-top: 1px solid var(--line); font-weight: 700; }
+.supplies-cart .pay-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.supply-order { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.supply-order:last-child { border-bottom: 0; }
+.supply-order .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.supply-steps { display: flex; gap: 4px; margin: 6px 0 2px; }
+.supply-steps span { flex: 1; height: 5px; border-radius: 5px; background: var(--line); }
+.supply-steps span.on { background: var(--ready); }
+.supply-order.cancelled .supply-steps span { background: var(--line); }
+.supply-status { font-size: 13px; font-weight: 700; color: var(--ready); }
+.supply-order.cancelled .supply-status { color: var(--muted); }

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VyapariHelp · Partner sellers</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#F5F3F4">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .s-page { max-width: 980px; margin: 0 auto; padding: 16px 20px 64px; }
+    .s-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0 18px; }
+    .s-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+    .s-brand small { font-weight: 600; color: var(--muted); font-size: 15px; }
+    .s-brand .wm-b { color: var(--wine-ink); }
+    .s-top select { min-height: 40px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px; background: var(--surface); color: var(--ink); font: inherit; }
+    .s-lede { color: var(--muted); margin: 0 0 18px; max-width: 70ch; }
+    .s-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; }
+    .s-form { display: grid; gap: 12px; max-width: 360px; }
+    .s-error { color: var(--owed); font-weight: 600; min-height: 1.4em; margin: 0; }
+    .s-demo { margin-top: 14px; font-size: 14px; color: var(--muted); }
+    .s-demo button { margin: 6px 6px 0 0; }
+    .s-who { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .s-who h1 { margin: 0; font-size: 22px; }
+    .s-who p { margin: 2px 0 0; color: var(--muted); }
+    .s-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .s-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .s-stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .s-stat span { color: var(--muted); font-size: 13px; }
+    .s-stat.wine b { color: var(--wine-ink); }
+    .s-col h2 { font-size: 16px; margin: 0 0 8px; }
+    .s-order { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 4px; }
+    .s-order:first-of-type { border-top: 0; }
+    .s-order .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+    .s-order .muted { font-size: 14px; }
+    .s-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .s-foot { margin-top: 24px; font-size: 14px; }
+    .s-foot a { color: var(--wine-ink); font-weight: 600; }
+    @media (max-width: 720px) { .s-stats { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <div class="s-page">
+    <header class="s-top">
+      <div class="s-brand"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span><small data-s="sp_title"></small></div>
+      <label><span class="sr-only">Language</span><select id="lang"></select></label>
+    </header>
+
+    <section id="signed-out" hidden>
+      <p class="s-lede" id="lede"></p>
+      <div class="s-card">
+        <form class="s-form" id="signin" novalidate>
+          <label class="field"><span data-s="sp_phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required></label>
+          <label class="field"><span data-s="sp_pin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
+          <p class="s-error" id="error" role="alert"></p>
+          <div><button type="submit" class="btn primary" data-s="sp_signin"></button></div>
+        </form>
+        <div class="s-demo" id="demo" hidden></div>
+      </div>
+    </section>
+
+    <section id="signed-in" hidden>
+      <div class="s-card s-who">
+        <div><h1 id="seller-name"></h1><p id="seller-area"></p></div>
+        <button type="button" class="btn" id="signout" data-s="sp_signout"></button>
+      </div>
+      <div class="s-stats" id="stats"></div>
+      <div class="s-card s-col" style="margin-top:16px"><h2 data-s="sp_new"></h2><div id="col-new"></div></div>
+      <div class="s-card s-col"><h2 data-s="sp_going"></h2><div id="col-going"></div></div>
+      <div class="s-card s-col"><h2 data-s="sp_done"></h2><div id="col-done"></div></div>
+    </section>
+
+    <p class="s-foot"><a href="/welcome.html" data-s="sp_shopApp"></a></p>
+  </div>
+  <script type="module" src="seller.js"></script>
+</body>
+</html>

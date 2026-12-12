@@ -1,0 +1,107 @@
+// Supplies: a shop orders what it uses from a partner seller (said, tapped, or suggested from its own
+// orders), the seller delivers and is paid, and VyapariHelp's commission is counted on each delivered sale.
+// Each shop sees only its own orders and never the commission; each seller sees only the orders sent to it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const PORT = 3596;
+const B = `http://localhost:${PORT}`;
+const browser = () => {
+  let cookie = '';
+  return async (method, p, body) => {
+    const r = await fetch(B + p, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
+    return { status: r.status, json: await r.json().catch(() => ({})) };
+  };
+};
+
+test('a shop orders supplies, the seller delivers, and the commission is counted', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-market-'));
+  const { SINGLE_SHOP, ...env } = process.env;
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+    cwd: path.join(import.meta.dirname, '..'),
+    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '' },
+  });
+  let out = ''; child.stdout.on('data', (b) => { out += b; });
+  try {
+    for (let i = 0; i < 100 && !out.includes('running on'); i++) await new Promise((r) => setTimeout(r, 100));
+    const shop = browser();
+    await shop('POST', '/api/signup', { phone: '9123400031', pin: '1234', shopName: 'Lakshmi Tailors', business: 'tailor', demo: true });
+    let r = await shop('GET', '/api/supplies');
+    assert.equal(r.status, 200);
+    const S = r.json;
+    assert.deepEqual(S.sellers.map((s) => s.name), ['Sri Lakshmi Tailoring Materials']);
+    assert.equal(S.commissionPct, 5);
+    const byKey = (k) => S.items.find((i) => i.key === k);
+    assert.ok(byKey('thread_black') && byKey('hooks'));
+    for (const l of ['te', 'hi', 'bn']) assert.ok(byKey('thread_black').names[l], `named in ${l}`);
+    // Running low: the sample orders' blouses and garments use up thread and lining
+    assert.ok(S.low.some((l) => l.supplyId === byKey('thread_black').id), JSON.stringify(S.low));
+    // Said as a sentence
+    r = await shop('POST', '/api/supplies/read', { text: '2 reels black thread and one packet blouse hooks' });
+    assert.deepEqual(r.json.lines, [{ supplyId: byKey('thread_black').id, qty: 2 }, { supplyId: byKey('hooks').id, qty: 1 }]);
+    r = await shop('POST', '/api/supplies/read', { text: 'a bag of cement' });
+    assert.deepEqual(r.json.lines, []);
+    // Ordered: priced from the seller's list, whatever the page sent
+    r = await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('thread_black').id, qty: 2, price: 1 }, { supplyId: byKey('hooks').id, qty: 1 }], pay: 'cod', said: '2 reels black thread' });
+    assert.equal(r.status, 200);
+    const [id] = r.json.ids;
+    const mine = r.json.orders.find((o) => o.id === id);
+    assert.deepEqual([mine.total, mine.status, mine.pay], [100, 'placed', 'cod']);
+    assert.equal('commission' in mine, false); // the shop never sees the commission
+    // Thread on its way is not suggested again
+    assert.equal(r.json.low.some((l) => l.supplyId === byKey('thread_black').id), false);
+    // Bad orders are refused
+    assert.equal((await shop('POST', '/api/supplies/order', { lines: [], pay: 'cod' })).status, 400);
+    assert.equal((await shop('POST', '/api/supplies/order', { lines: [{ supplyId: 99999, qty: 1 }], pay: 'cod' })).status, 400);
+    assert.equal((await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('hooks').id, qty: 1 }], pay: 'bitcoin' })).status, 400);
+
+    // The seller: signs in, moves the order along one step at a time
+    const seller = browser();
+    assert.equal((await seller('POST', '/api/seller/signin', { phone: '9000000101', pin: '9999' })).status, 403);
+    r = await seller('POST', '/api/seller/signin', { phone: '90000 00101', pin: '1234' });
+    assert.equal(r.status, 200);
+    const sent = r.json.orders.find((o) => o.id === id);
+    assert.deepEqual([sent.shopName, sent.total, sent.commission, sent.said], ['Lakshmi Tailors', 100, 5, '2 reels black thread']);
+    assert.equal((await seller('POST', '/api/seller/move', { id, status: 'delivered' })).status, 409); // no skipping steps
+    for (const status of ['accepted', 'out', 'delivered']) assert.equal((await seller('POST', '/api/seller/move', { id, status })).status, 200, status);
+    assert.equal((await seller('POST', '/api/seller/move', { id, status: 'cancelled' })).status, 409);
+    r = await seller('GET', '/api/seller/me');
+    assert.deepEqual(r.json.ledger, { pct: 5, orders: 1, sales: 100, commission: 5, monthSales: 100, monthCommission: 5 });
+    assert.equal((await shop('GET', '/api/supplies')).json.orders.find((o) => o.id === id).status, 'delivered');
+
+    // A shop can call off an order not yet taken up, not one the seller has accepted
+    r = await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'upi' });
+    const second = r.json.ids[0];
+    assert.equal((await shop('POST', '/api/supplies/cancel', { id: second })).status, 200);
+    r = await shop('POST', '/api/supplies/order', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'upi' });
+    const third = r.json.ids[0];
+    await seller('POST', '/api/seller/move', { id: third, status: 'accepted' });
+    assert.equal((await shop('POST', '/api/supplies/cancel', { id: third })).status, 409);
+
+    // Kept apart: another seller, another shop, and a shop's sign-in on the sellers' side
+    const mechanicSeller = browser();
+    await mechanicSeller('POST', '/api/seller/signin', { phone: '9000000102', pin: '1234' });
+    assert.equal((await mechanicSeller('GET', '/api/seller/me')).json.orders.length, 0);
+    assert.equal((await mechanicSeller('POST', '/api/seller/move', { id: third, status: 'out' })).status, 404);
+    const other = browser();
+    await other('POST', '/api/signup', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes', business: 'mechanic' });
+    r = await other('GET', '/api/supplies');
+    assert.deepEqual([r.json.sellers[0].name, r.json.orders.length], ['Ravi Auto Spares', 0]);
+    assert.equal((await other('POST', '/api/supplies/cancel', { id: third })).status, 404);
+    assert.equal((await shop('GET', '/api/seller/me')).status, 401);
+    assert.equal((await browser()('GET', '/api/supplies')).status, 401);
+    // The demo sellers are listed for the sellers' page while their PIN is the demo one
+    r = await browser()('GET', '/api/seller/demo');
+    assert.equal(r.json.pin, '1234');
+    assert.ok(r.json.sellers.length >= 10);
+  } finally {
+    child.kill();
+    await new Promise((r) => child.on('exit', r));
+    rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});

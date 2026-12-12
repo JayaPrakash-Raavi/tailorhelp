@@ -46,7 +46,7 @@ export function shopOf(owner) {
   // Each of an owner's businesses has a folder of its own: "7" for their first, "7-12" for one added later.
   const dir = /^\d+(-\d+)?$/.test(String(owner.dir ?? '')) ? String(owner.dir) : String(Number(owner.id));
   const shop = openShop(path.join(dataDir, 'shops', dir), owner.business, { demo: owner.demo });
-  shop.owner = { shopName: owner.shopName, phone: owner.phone, trial: Boolean(owner.trial) };
+  shop.owner = { shopName: owner.shopName, phone: owner.phone, trial: Boolean(owner.trial), dir: String(owner.dir ?? owner.id) };
   return shop;
 }
 export const currentShop = () => current();

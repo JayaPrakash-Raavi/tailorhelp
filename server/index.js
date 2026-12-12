@@ -26,6 +26,9 @@ import { readPriceList, pricePhotoSet } from './price-photo.js';
 import { LANG_KEYS, MODEL_FIRST } from '../public/i18n.js';
 import { allNames } from './more-langs.js';
 import { receiptPage, trackingPage } from './share-pages.js';
+import * as market from './market.js';
+import { SELLERS } from './supplies-data.js';
+import { tr } from './more-langs.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -1256,6 +1259,17 @@ const routes = {
   'POST /api/reset': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
   // Start for real: the sample customers, orders and money go, the price list stays
   'POST /api/start-fresh': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
+  // ---- Supplies: what the shop buys from partner sellers (market.js). The seller pays a commission on each sale.
+  'GET /api/supplies': () => suppliesState(),
+  'POST /api/supplies/read': async (req) => { const body = await json(req); return { lines: readSupplies(String(body?.text ?? '').slice(0, 500)) }; },
+  'POST /api/supplies/order': async (req) => {
+    const body = await json(req);
+    const shop = db.currentShop().owner;
+    const ids = market.placeOrder({ shop: shopKey(), shopName: shop?.shopName || 'VyapariHelp shop', shopPhone: shop?.phone ?? '', business: db.currentBusiness().key,
+      lines: body?.lines, pay: body?.pay, said: body?.said ?? '' });
+    return { ok: true, ids, ...suppliesState() };
+  },
+  'POST /api/supplies/cancel': async (req) => { const body = await json(req); market.cancelByShop(shopKey(), body?.id); return suppliesState(); },
   'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
   'GET /api/share': (req, url) => shareLinks(req, int(url.searchParams.get('orderId'))),
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
@@ -1352,7 +1366,58 @@ const shopList = (owner) => accounts.listShops(owner.id).map((s) => {
 });
 
 // Reached without a shop being open: the list of businesses, signing up, in and out, and the owner's own shops.
+// ---------------------------------------------------------------- supplies
+// The shop this request is in, as the supplies marketplace knows it
+const shopKey = () => (SINGLE ? 'single' : `shop:${db.currentShop().owner?.dir ?? ''}`);
+// A supply named in every language: the newer ones and the first four from the phrase dictionary
+const supplyNames = (en) => Object.fromEntries(LANG_KEYS.map((l) => [l, l === 'en' ? en : tr(l, en)]));
+function suppliesState() {
+  const business = db.currentBusiness().key;
+  const { sellers, items } = market.catalogFor(business);
+  // the shop's own work in the last two weeks, for what is running low
+  const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const sold = db.listOrders().filter((o) => o.createdOn >= since && o.status !== 'cancelled').flatMap((o) => o.items.map((i) => ({ key: i.key, qty: i.qty })));
+  return {
+    commissionPct: sellers[0]?.commissionPct ?? null,
+    sellers: sellers.map(({ id, name, area }) => ({ id, name, area })),
+    items: items.map((it) => ({ id: it.id, sellerId: it.sellerId, key: it.key, price: it.price, names: supplyNames(it.name) })),
+    low: market.runningLow(business, shopKey(), sold),
+    orders: market.shopOrders(shopKey()).map(({ commission, shopPhone, ...o }) => ({ ...o, items: o.items.map((i) => ({ ...i, names: supplyNames(i.name) })) })),
+  };
+}
+// "2 reels black thread, one packet hooks": the supplies in a sentence, read by the counter's own rules
+function readSupplies(text) {
+  const { items } = market.catalogFor(db.currentBusiness().key);
+  const services = items.map((it) => {
+    const names = Object.values(supplyNames(it.name));
+    const said = [...new Set(names.flatMap((n) => [baseName(n), n]).map((n) => n.toLowerCase().trim()).filter(Boolean))];
+    return { id: it.id, key: it.key, kind: 'garment', price: it.price, name_en: it.name, keywords: said.sort((a, b) => b.split(' ').length - a.split(' ').length) };
+  });
+  const d = parser.parse(text, { customers: [], services, tailors: [], today: db.localToday() });
+  return (d.items ?? []).map((i) => ({ supplyId: i.serviceId, qty: Math.max(1, Math.round(Number(i.qty) || 1)) }));
+}
+// A partner seller's own sign-in, apart from the shops'
+const SELLER_COOKIE = 'vh_seller';
+const sellerCookie = (req) => String(req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === SELLER_COOKIE)?.[1] ?? '';
+const setSellerCookie = (req, res, token, seconds) => res.setHeader('set-cookie',
+  `${SELLER_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+const signedSeller = (req) => { const s = market.sellerFor(sellerCookie(req)); if (!s) throw new Problem(401, 'signin_needed'); return s; };
+const sellerState = (s) => ({ seller: s, orders: market.sellerOrders(s.id), ledger: market.sellerLedger(s.id), demoPin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null });
+
 const open = {
+  // ---- Partner sellers: sign in, see the orders sent to them, move them along, and what they owe in commission
+  'POST /api/seller/signin': async (req, url, res) => {
+    const body = await json(req);
+    const { seller, token } = market.sellerSignIn({ phone: body?.phone, pin: body?.pin }, callerOf(req));
+    setSellerCookie(req, res, token, 30 * 86400);
+    return sellerState(seller);
+  },
+  // The made-up demo sellers, listed on the sellers' page only while their PIN is still the demo one
+  'GET /api/seller/demo': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null,
+    sellers: market.DEMO_SELLER_PIN === '1234' ? SELLERS.map((s) => ({ name: s.name, business: s.business, phone: s.phone })) : [] }),
+  'GET /api/seller/me': (req) => sellerState(signedSeller(req)),
+  'POST /api/seller/move': async (req) => { const s = signedSeller(req); const body = await json(req); market.sellerMove(s.id, body?.id, body?.status); return sellerState(s); },
+  'POST /api/seller/signout': async (req, url, res) => { await json(req); market.sellerSignOut(sellerCookie(req)); setSellerCookie(req, res, '', 0); return { ok: true }; },
   'GET /api/businesses': () => ({ businesses: BUSINESSES.map(publicBusiness), single: SINGLE }),
   'GET /api/me': (req) => {
     const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
