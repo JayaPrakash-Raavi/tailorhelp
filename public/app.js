@@ -1177,7 +1177,7 @@ function wireSupplies() {
 // what it is asked to add or change it reads back first; a yes (said, or tapped) saves it.
 // state: idle, listening (the mic is open), hearing (a voice has begun), writing (its words are being
 // written down), thinking (the assistant is working: steps holds what it has done so far), speaking, paused.
-const AG = { log: [], pending: null, busy: false, on: false, state: 'idle', rec: null, silent: 0, steps: [], stops: 0 };
+const AG = { log: [], pending: null, cards: null, busy: false, on: false, state: 'idle', rec: null, silent: 0, steps: [], stops: 0 };
 // "Stop", in any language and however the recogniser spelt it (see answers.js): the conversation ends on it
 const agentStopSaid = (text) => stopSaid(text);
 // Nothing said for this long after it is ready to listen, and it stops listening and says so
@@ -1195,14 +1195,17 @@ function agentBillChip(r) {
 }
 // What a turn saved, as something to tap: the order or the customer opens, so it can be seen.
 function agentRefs(refs) {
-  const made = (refs ?? []).map((r) => (r.bill ? agentBillChip(r) : r.orderId ? `<button type="button" class="chip" data-open-order="${Number(r.orderId)}">${icon('check')}${esc(t('openOrder'))} #${Number(r.orderId)}</button>`
+  const made = (refs ?? []).map((r) => (r.bill ? agentBillChip(r)
+    : r.supplies ? `<button type="button" class="chip" data-open-supplies>${icon('check')}${esc(t('openSupplies'))}${r.supplyOrderIds?.length ? ` #${r.supplyOrderIds.map(Number).join(', #')}` : ''}</button>`
+    : r.orderId ? `<button type="button" class="chip" data-open-order="${Number(r.orderId)}">${icon('check')}${esc(t('openOrder'))} #${Number(r.orderId)}</button>`
     : r.customerId ? `<button type="button" class="chip" data-open-customer="${Number(r.customerId)}">${icon('check')}${esc(customerById(r.customerId)?.name ?? t('customer'))}</button>`
       : `<span class="chip saved-line">${icon('check')}${esc(r.line ?? '')}</span>`));
   return made.length ? `<span class="agent-refs">${made.join('')}</span>` : '';
 }
 // What the assistant did on the way to its answer, one short line each: the person's own words and
 // the shop's own names, so it can be seen that the answer came from the shop's books.
-const AGENT_STEP_ICON = { search_customers: 'search', customer_details: 'users', list_orders: 'orders', order_details: 'orders', shop_summary: 'wallet', price_of: 'wallet', send_bill: 'chat', confirm_save: 'check', cancel_pending: 'x' };
+const AGENT_STEP_ICON = { search_customers: 'search', customer_details: 'users', list_orders: 'orders', order_details: 'orders', shop_summary: 'wallet', price_of: 'wallet', send_bill: 'chat', confirm_save: 'check', cancel_pending: 'x',
+  supplies_catalog: 'bag', supply_orders: 'bag', order_supplies: 'bag', cancel_supply_order: 'bag' };
 function agentStepText(s) {
   const n = s.count ?? 0;
   if (s.tool === 'search_customers') return s.query ? t('agentDidFind', { q: s.query, n }) : t('agentDidCustomers', { n });
@@ -1212,6 +1215,8 @@ function agentStepText(s) {
   if (s.tool === 'send_bill' && !s.failed) return t('agentDidBill', { id: s.orderId });
   if (s.tool === 'confirm_save') return t(s.saved ? 'agentDidSave' : 'agentDidNotSave');
   if (s.tool === 'cancel_pending') return t('agentDidCancel');
+  if (s.tool === 'supplies_catalog') return t(s.failed ? 'agentDidNoSupplies' : 'agentDidSupplies', { n });
+  if (s.tool === 'supply_orders') return t(s.failed ? 'agentDidNoSupplies' : 'agentDidSupplyOrders', { n });
   if (s.failed) return t('agentDidAsk');
   if (s.tool === 'customer_details') return t('agentDidCustomer', { name: s.name });
   if (s.tool === 'order_details') return t('agentDidOrder', { id: s.orderId });
@@ -1264,8 +1269,12 @@ function renderAgent() {
   $('#agent-flow').innerHTML = AGENT_FLOW.map(([label, ic], i) => `<li class="${i === at ? 'on' : i < at ? 'done' : ''}"${i === at ? ' aria-current="step"' : ''}>${icon(i < at ? 'check' : ic)}<span>${esc(t(label))}</span></li>`).join('');
   const pend = $('#agent-pending');
   pend.hidden = !AG.pending?.length;
-  pend.innerHTML = AG.pending?.length ? `<h3>${esc(t('agentToSave'))}</h3><ul>${AG.pending.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-    <div class="actions"><button type="button" class="btn primary small" data-agent-answer="yes" ${AG.busy ? 'disabled' : ''}>${icon('check')}${esc(t('agentYes'))}</button>
+  // A supplies order waiting is shown as the order it will be: each thing, how many, the seller's price, the total and how it is paid
+  const cards = AG.cards ?? [];
+  const lines = (AG.pending ?? []).filter((l, i) => !cards[i]);
+  const onlySupplies = Boolean(AG.pending?.length) && !lines.length;
+  pend.innerHTML = AG.pending?.length ? `<h3>${esc(t('agentToSave'))}</h3>${cards.filter(Boolean).map(agentSupplyCard).join('')}${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+    <div class="actions"><button type="button" class="btn primary small" data-agent-answer="yes" ${AG.busy ? 'disabled' : ''}>${icon('check')}${esc(t(onlySupplies ? 'agentYesOrder' : 'agentYes'))}</button>
     <button type="button" class="btn small" data-agent-answer="no" ${AG.busy ? 'disabled' : ''}>${esc(t('agentNo'))}</button></div>` : '';
   const mic = $('#agent-mic');
   mic.disabled = !ready;
@@ -1279,6 +1288,14 @@ function renderAgent() {
   $('#agent-send').disabled = !ready || AG.busy;
 }
 const agentState = (state) => { AG.state = state; if (S.tab === 'assistant') renderAgent(); };
+function agentSupplyCard(c) {
+  const money = (n) => `₹${num(n)}`;
+  return `<div class="agent-supply" data-supply-card>
+    <div class="as-head">${icon('bag')}<span>${esc(t('agentSupplyFrom', { seller: c.seller }))}</span></div>
+    <div class="as-lines">${c.items.map((it) => { const { name, unit } = supplyParts(it); return `<div class="cart-line">${supplyMark(it)}<span class="cl-name">${esc(name)}<small>${it.qty}${unit ? ` ${esc(unit)}` : ''} × ${money(it.price)}</small></span><span class="cl-amt">${money(it.amount)}</span></div>`; }).join('')}</div>
+    <div class="cart-total"><span>${esc(t('suppliesTotal'))}</span><span>${money(c.total)}</span></div>
+    <div class="as-pay">${icon(c.pay === 'upi' ? 'wallet' : 'bag')}${esc(t(c.pay === 'upi' ? 'payUpi' : 'payCod'))}</div></div>`;
+}
 // The ring around the mic moves with the voice it hears: the proof, on the screen, that it is listening
 function agentLevel(level, voiced) {
   $('#agent-stage')?.style.setProperty('--level', Math.min(1, level * 2.4).toFixed(3));
@@ -1343,6 +1360,9 @@ async function agentSay(text, answer, { wait = true, spoken = false } = {}) {
       (step) => { AG.steps.push(step); if (S.tab === 'assistant') renderAgent(); });
     if (out.state) { S.data = out.state; renderData(); }
     AG.pending = out.pending;
+    AG.cards = out.cards ?? null;
+    // a supplies order placed or called off here: the Supplies page reads it afresh
+    if ((out.refs ?? []).some((r) => r.supplies)) SUP.data = null;
     refs = out.refs ?? [];
     steps = out.steps ?? AG.steps;
     reply = out.reply;
@@ -1537,6 +1557,7 @@ async function agentNew() {
   agentStop();
   AG.log = [];
   AG.pending = null;
+  AG.cards = null;
   renderAgent();
   try { await api('/api/assistant/conversation', {}, 'DELETE'); } catch { /* it forgets by itself in half an hour */ }
 }
@@ -1553,7 +1574,8 @@ function wireAgent() {
     const tryIt = e.target.closest('[data-agent-try]');
     if (tryIt) return agentSay(tryIt.textContent);
     const ans = e.target.closest('[data-agent-answer]');
-    if (ans) agentSay(t(ans.dataset.agentAnswer === 'yes' ? 'agentYes' : 'agentNo'), ans.dataset.agentAnswer);
+    if (ans) agentSay(ans.textContent.trim() || t(ans.dataset.agentAnswer === 'yes' ? 'agentYes' : 'agentNo'), ans.dataset.agentAnswer);
+    if (e.target.closest('[data-open-supplies]')) { showTab('supplies'); return; }
     const copy = e.target.closest('[data-agent-copy]');
     if (copy) navigator.clipboard.writeText(copy.dataset.agentCopy).then(() => toast(t('linkCopied')), () => toast(t('err_share')));
   });

@@ -35,7 +35,7 @@ function sessionFor(key) {
   const now = Date.now();
   for (const [k, s] of sessions) if (now - s.at > SESSION_MS) sessions.delete(k);
   let s = sessions.get(key);
-  if (!s) { s = { messages: [], pending: null, turn: 0, at: now, seen: { customers: new Set(), orders: new Set() } }; sessions.set(key, s); }
+  if (!s) { s = { messages: [], pending: null, turn: 0, at: now, seen: { customers: new Set(), orders: new Set(), supplyOrders: new Set(), bigAsked: new Map() } }; sessions.set(key, s); }
   s.at = now;
   return s;
 }
@@ -392,6 +392,216 @@ const PREPARE = {
   },
 };
 
+// ---------------------------------------------------------------- supplies for the shop itself
+// What the shop buys to do its work (thread, spare parts, rice by the bag) from its partner seller: the
+// Supplies tab's own helpers (index.js hands them in as ctx.supplies), never market.js's tables. Prices are
+// always the seller's list; the model only says what and how many. An order or a cancel is prepared like any
+// other change and placed only after a yes. What VyapariHelp earns on a sale is never given to the model.
+const SUPPLY_BIG = 50; // more of one thing than this is asked about once before it is ordered
+const SUPPLY_OPEN = ['placed', 'accepted', 'out'];
+const supplyLocal = (it, lang) => it?.names?.[lang] || it?.names?.en || it?.name || '';
+const supplyUnit = (name) => /\(([^)]+)\)\s*$/.exec(String(name ?? ''))?.[1] ?? null;
+// "2 Black thread", "1 Blouse hooks": how a line is said; the card shows the unit
+const supplySaid = (qty, it, lang) => `${qty} ${baseName(supplyLocal(it, lang))}`;
+const PAY_WORD = {
+  cod: { en: 'cash on delivery', te: 'డెలివరీ అప్పుడు క్యాష్', hi: 'डिलीवरी पर कैश', ta: 'டெலிவரியின் போது கேஷ்', kn: 'ಡೆಲಿವರಿ ಆದಾಗ ಕ್ಯಾಶ್', bn: 'ডেলিভারির সময় ক্যাশ', mr: 'डिलिव्हरीवर कॅश', gu: 'ડિલિવરી વખતે કેશ', ml: 'ഡെലിവറി സമയത്ത് ക്യാഷ്', pa: 'ਡਿਲੀਵਰੀ ਵੇਲੇ ਕੈਸ਼', or: 'ଡେଲିଭରି ବେଳେ କ୍ୟାସ୍' },
+  upi: { en: 'UPI on delivery', te: 'డెలివరీ అప్పుడు UPI', hi: 'डिलीवरी पर UPI', ta: 'டெலிவரியின் போது UPI', kn: 'ಡೆಲಿವರಿ ಆದಾಗ UPI', bn: 'ডেলিভারির সময় UPI', mr: 'डिलिव्हरीवर UPI', gu: 'ડિલિવરી વખતે UPI', ml: 'ഡെലിവറി സമയത്ത് UPI', pa: 'ਡਿਲੀਵਰੀ ਵੇਲੇ UPI', or: 'ଡେଲିଭରି ବେଳେ UPI' },
+};
+// The read-back of a supplies order, in the language spoken: what, from whom, how much, how it is paid
+const SUPPLY_ASK = {
+  en: (i, t, s, p) => `${i} from ${s}, ${t} rupees in all, ${p}. Shall I place the order?`,
+  te: (i, t, s, p) => `${s} నుండి ${i}, మొత్తం ${t} రూపాయలు, ${p}. ఆర్డర్ పెట్టమంటారా?`,
+  hi: (i, t, s, p) => `${s} से ${i}, कुल ${t} रुपये, ${p}। ऑर्डर भेज दूँ?`,
+  ta: (i, t, s, p) => `${s} இடமிருந்து ${i}, மொத்தம் ${t} ரூபாய், ${p}. ஆர்டர் போடட்டுமா?`,
+  kn: (i, t, s, p) => `${s} ಇಂದ ${i}, ಒಟ್ಟು ${t} ರೂಪಾಯಿ, ${p}. ಆರ್ಡರ್ ಹಾಕಲಾ?`,
+  bn: (i, t, s, p) => `${s} থেকে ${i}, মোট ${t} টাকা, ${p}। অর্ডার দিয়ে দেব?`,
+  mr: (i, t, s, p) => `${s} कडून ${i}, एकूण ${t} रुपये, ${p}. ऑर्डर देऊ का?`,
+  gu: (i, t, s, p) => `${s} પાસેથી ${i}, કુલ ${t} રૂપિયા, ${p}. ઓર્ડર આપી દઉં?`,
+  ml: (i, t, s, p) => `${s} ൽ നിന്ന് ${i}, ആകെ ${t} രൂപ, ${p}. ഓർഡർ ചെയ്യട്ടെ?`,
+  pa: (i, t, s, p) => `${s} ਤੋਂ ${i}, ਕੁੱਲ ${t} ਰੁਪਏ, ${p}। ਆਰਡਰ ਭੇਜ ਦਿਆਂ?`,
+  or: (i, t, s, p) => `${s} ଠାରୁ ${i}, ମୋଟ ${t} ଟଙ୍କା, ${p}। ଅର୍ଡର ଦେଇଦେବି?`,
+};
+// Said once it is placed: the order's number, and that the seller calls before coming
+const SUPPLY_PLACED = {
+  en: (n, s) => `Order ${n} is placed with ${s}. They will call before delivering.`,
+  te: (n, s) => `${s} కి ఆర్డర్ ${n} పెట్టాను. డెలివరీ చేసే ముందు వాళ్ళు ఫోన్ చేస్తారు.`,
+  hi: (n, s) => `${s} को ऑर्डर ${n} भेज दिया। डिलीवरी से पहले वे फ़ोन करेंगे।`,
+  ta: (n, s) => `${s} க்கு ஆர்டர் ${n} போட்டுவிட்டேன். டெலிவரிக்கு முன் அவர்கள் போன் செய்வார்கள்.`,
+  kn: (n, s) => `${s} ಗೆ ಆರ್ಡರ್ ${n} ಹಾಕಿದ್ದೇನೆ. ಡೆಲಿವರಿ ಮಾಡುವ ಮೊದಲು ಅವರು ಫೋನ್ ಮಾಡುತ್ತಾರೆ.`,
+  bn: (n, s) => `${s} কে অর্ডার ${n} পাঠানো হয়েছে। ডেলিভারির আগে ওঁরা ফোন করবেন।`,
+  mr: (n, s) => `${s} ला ऑर्डर ${n} पाठवली. डिलिव्हरीआधी ते फोन करतील.`,
+  gu: (n, s) => `${s} ને ઓર્ડર ${n} મોકલી દીધો. ડિલિવરી પહેલાં તેઓ ફોન કરશે.`,
+  ml: (n, s) => `${s} ന് ഓർഡർ ${n} അയച്ചു. ഡെലിവറിക്ക് മുമ്പ് അവർ വിളിക്കും.`,
+  pa: (n, s) => `${s} ਨੂੰ ਆਰਡਰ ${n} ਭੇਜ ਦਿੱਤਾ। ਡਿਲੀਵਰੀ ਤੋਂ ਪਹਿਲਾਂ ਉਹ ਫ਼ੋਨ ਕਰਨਗੇ।`,
+  or: (n, s) => `${s} କୁ ଅର୍ଡର ${n} ପଠାଇଦେଲି। ଡେଲିଭରି ଆଗରୁ ସେମାନେ ଫୋନ୍ କରିବେ।`,
+};
+const NO_SELLER = { en: 'Ordering supplies is not available for this kind of shop yet.', te: 'ఈ రకం షాపుకి సరుకులు ఆర్డర్ చేయడం ఇంకా అందుబాటులో లేదు.', hi: 'इस तरह की दुकान के लिए सामान मँगाना अभी उपलब्ध नहीं है।',
+  ta: 'இந்த வகைக் கடைக்கு சரக்கு ஆர்டர் செய்வது இன்னும் வரவில்லை.', kn: 'ಈ ರೀತಿಯ ಅಂಗಡಿಗೆ ಸಾಮಾನು ಆರ್ಡರ್ ಮಾಡುವುದು ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ.', bn: 'এই ধরনের দোকানের জন্য মাল অর্ডার করা এখনো চালু হয়নি।', mr: 'या प्रकारच्या दुकानासाठी माल मागवणे अजून उपलब्ध नाही.',
+  gu: 'આ પ્રકારની દુકાન માટે માલ મંગાવવાનું હજી ઉપલબ્ધ નથી.', ml: 'ഈ തരം കടയ്ക്ക് സാധനങ്ങൾ ഓർഡർ ചെയ്യുന്നത് ഇതുവരെ ലഭ്യമല്ല.', pa: 'ਇਸ ਕਿਸਮ ਦੀ ਦੁਕਾਨ ਲਈ ਸਮਾਨ ਮੰਗਵਾਉਣਾ ਹਾਲੇ ਉਪਲਬਧ ਨਹੀਂ।', or: 'ଏହି ପ୍ରକାର ଦୋକାନ ପାଇଁ ଜିନିଷ ଅର୍ଡର କରିବା ଏଯାଏଁ ଉପଲବ୍ଧ ନାହିଁ।' };
+// What was not on the seller's list, and the nearest things that are
+const NOT_FOUND = {
+  en: (m, c) => `${m} is not on the seller's list. The closest are ${c}.`,
+  te: (m, c) => `${m} సెల్లర్ లిస్ట్‌లో లేదు. దగ్గరగా ఉన్నవి ${c}.`,
+  hi: (m, c) => `${m} सेलर की लिस्ट में नहीं है। मिलते-जुलते हैं ${c}।`,
+  ta: (m, c) => `${m} விற்பனையாளர் பட்டியலில் இல்லை. அருகில் உள்ளவை ${c}.`,
+  kn: (m, c) => `${m} ಮಾರಾಟಗಾರರ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ. ಹತ್ತಿರದವು ${c}.`,
+  bn: (m, c) => `${m} বিক্রেতার তালিকায় নেই। কাছাকাছি আছে ${c}।`,
+  mr: (m, c) => `${m} विक्रेत्याच्या यादीत नाही. जवळचे आहेत ${c}.`,
+  gu: (m, c) => `${m} વેચનારની યાદીમાં નથી. નજીકના છે ${c}.`,
+  ml: (m, c) => `${m} വിൽപ്പനക്കാരന്റെ ലിസ്റ്റിൽ ഇല്ല. അടുത്തുള്ളവ ${c}.`,
+  pa: (m, c) => `${m} ਵੇਚਣ ਵਾਲੇ ਦੀ ਲਿਸਟ ਵਿੱਚ ਨਹੀਂ ਹੈ। ਨੇੜੇ ਵਾਲੇ ਹਨ ${c}।`,
+  or: (m, c) => `${m} ବିକ୍ରେତାଙ୍କ ତାଲିକାରେ ନାହିଁ। ପାଖାପାଖି ଅଛି ${c}।`,
+};
+const CANCEL_ASK = {
+  en: (n, s) => `Shall I cancel supply order ${n} from ${s}?`, te: (n, s) => `${s} సరుకుల ఆర్డర్ ${n} రద్దు చేయమంటారా?`, hi: (n, s) => `${s} का सामान का ऑर्डर ${n} रद्द कर दूँ?`,
+  ta: (n, s) => `${s} சரக்கு ஆர்டர் ${n} ரத்து செய்யட்டுமா?`, kn: (n, s) => `${s} ಸಾಮಾನು ಆರ್ಡರ್ ${n} ರದ್ದು ಮಾಡಲಾ?`, bn: (n, s) => `${s} এর মালের অর্ডার ${n} বাতিল করে দেব?`,
+  mr: (n, s) => `${s} ची मालाची ऑर्डर ${n} रद्द करू का?`, gu: (n, s) => `${s} નો માલનો ઓર્ડર ${n} રદ કરી દઉં?`, ml: (n, s) => `${s} ന്റെ സാധന ഓർഡർ ${n} റദ്ദാക്കട്ടെ?`,
+  pa: (n, s) => `${s} ਦਾ ਸਮਾਨ ਦਾ ਆਰਡਰ ${n} ਰੱਦ ਕਰ ਦਿਆਂ?`, or: (n, s) => `${s} ର ଜିନିଷ ଅର୍ଡର ${n} ବାତିଲ କରିଦେବି?`,
+};
+const SUPPLY_CANCELLED = {
+  en: (n) => `Supply order ${n} is cancelled.`, te: (n) => `సరుకుల ఆర్డర్ ${n} రద్దు చేశాను.`, hi: (n) => `सामान का ऑर्डर ${n} रद्द कर दिया।`, ta: (n) => `சரக்கு ஆர்டர் ${n} ரத்து செய்துவிட்டேன்.`,
+  kn: (n) => `ಸಾಮಾನು ಆರ್ಡರ್ ${n} ರದ್ದು ಮಾಡಿದ್ದೇನೆ.`, bn: (n) => `মালের অর্ডার ${n} বাতিল করা হয়েছে।`, mr: (n) => `मालाची ऑर्डर ${n} रद्द केली.`, gu: (n) => `માલનો ઓર્ડર ${n} રદ કરી દીધો.`,
+  ml: (n) => `സാധന ഓർഡർ ${n} റദ്ദാക്കി.`, pa: (n) => `ਸਮਾਨ ਦਾ ਆਰਡਰ ${n} ਰੱਦ ਕਰ ਦਿੱਤਾ।`, or: (n) => `ଜିନିଷ ଅର୍ଡର ${n} ବାତିଲ କରିଦେଲି।`,
+};
+const TOO_MANY = {
+  en: (q, x) => `${q} of ${x} is a lot. Did you mean ${q}?`, te: (q, x) => `${x} ${q} అంటే చాలా ఎక్కువ. నిజంగా ${q} కావాలా?`, hi: (q, x) => `${x} ${q} बहुत ज़्यादा है। सच में ${q} चाहिए?`,
+  ta: (q, x) => `${x} ${q} என்பது மிக அதிகம். உண்மையில் ${q} வேண்டுமா?`, kn: (q, x) => `${x} ${q} ಅಂದರೆ ತುಂಬಾ ಜಾಸ್ತಿ. ನಿಜವಾಗಿ ${q} ಬೇಕಾ?`, bn: (q, x) => `${x} ${q}টা অনেক বেশি। সত্যিই ${q}টা লাগবে?`,
+  mr: (q, x) => `${x} ${q} खूप जास्त आहे. खरंच ${q} हवेत का?`, gu: (q, x) => `${x} ${q} ઘણું વધારે છે. ખરેખર ${q} જોઈએ?`, ml: (q, x) => `${x} ${q} വളരെ കൂടുതലാണ്. ശരിക്കും ${q} വേണോ?`,
+  pa: (q, x) => `${x} ${q} ਬਹੁਤ ਜ਼ਿਆਦਾ ਹੈ। ਸੱਚਮੁੱਚ ${q} ਚਾਹੀਦੇ ਹਨ?`, or: (q, x) => `${x} ${q} ବହୁତ ଅଧିକ। ସତରେ ${q} ଦରକାର?`,
+};
+const inLang = (table, lang) => table[lang] ?? table.en;
+// Where a supply order is, in words the model can say
+const SUPPLY_STATUS = { placed: 'sent; the seller has not accepted it yet', accepted: 'accepted by the seller', out: 'out for delivery', delivered: 'delivered', cancelled: 'cancelled' };
+const noSeller = (lang) => `This kind of shop has no partner seller yet. Say only this: "${inLang(NO_SELLER, lang)}"`;
+
+// The supplies closest to a name that is not on the list: by sound, in any of the names an item has
+function closestSupplies(name, items, lang) {
+  const key = canon(baseName(name));
+  const words = normalize(name).split(' ').map(canon).filter((w) => w.length > 1);
+  const scored = items.map((it) => {
+    const names = [...new Set(Object.values(it.names ?? { en: it.name }).filter(Boolean))];
+    const score = Math.max(0, ...names.flatMap((n) => [similarity(canon(baseName(n)), key),
+      ...normalize(baseName(n)).split(' ').map(canon).filter(Boolean).flatMap((w) => words.map((x) => similarity(w, x) * 0.9))]));
+    return { it, score };
+  }).sort((a, b) => b.score - a.score);
+  const near = scored.filter((x) => x.score >= 0.5).slice(0, 3);
+  return (near.length ? near : scored.slice(0, 3)).map(({ it }) => ({ supplyId: it.id, name: supplyLocal(it, lang), price: it.price }));
+}
+
+const SUPPLY_READ = {
+  // What the shop can order and what it is running low on. No partner seller for this kind of shop: said plainly.
+  supplies_catalog(args, data, { supplies, lang }) {
+    const s = supplies?.state();
+    if (!s?.items?.length) return { available: false, note: noSeller(lang) };
+    const byId = new Map(s.items.map((it) => [it.id, it]));
+    return {
+      available: true,
+      sellers: s.sellers.map((x) => ({ name: x.name, area: x.area })),
+      payment: 'cash on delivery (the usual) or UPI on delivery; the seller delivers and collects the money',
+      items: s.items.map((it) => ({ supplyId: it.id, name: supplyLocal(it, lang), soldBy: supplyUnit(it.names?.en) ?? 'piece', price: it.price, seller: s.sellers.find((x) => x.id === it.sellerId)?.name })),
+      runningLow: s.low.filter((l) => byId.has(l.supplyId)).map((l) => ({ supplyId: l.supplyId, name: supplyLocal(byId.get(l.supplyId), lang), suggestedQty: l.qty, amount: byId.get(l.supplyId).price * l.qty })),
+      note: 'runningLow is worked out from the shop\'s own orders of the last two weeks. Prices are the seller\'s; nothing is ordered by this. To order, call order_supplies.',
+    };
+  },
+  // The shop's own supply orders, newest first, and where each one is
+  supply_orders({ open }, data, { supplies, lang, seen }) {
+    const s = supplies?.state();
+    if (!s?.items?.length && !s?.orders?.length) return { available: false, note: noSeller(lang) };
+    const list = s.orders.filter((o) => open !== true || SUPPLY_OPEN.includes(o.status)).slice(0, 12);
+    for (const o of list) seen.supplyOrders.add(o.id);
+    return { count: list.length, orders: list.map((o) => ({
+      orderNumber: o.id, seller: s.sellers.find((x) => x.id === o.sellerId)?.name ?? '', status: SUPPLY_STATUS[o.status] ?? o.status,
+      items: o.items.map((i) => `${i.qty} ${baseName(i.names?.[lang] || i.name)}`).join(', '), total: o.total, pay: PAY_WORD[o.pay]?.en ?? o.pay,
+      placedOn: new Date(o.createdAt - new Date(o.createdAt).getTimezoneOffset() * 60000).toISOString().slice(0, 10), canCancel: o.status === 'placed' })) };
+  },
+};
+
+const SUPPLY_PREPARE = {
+  // "2 reels black thread and one packet hooks": each line read against the seller's list by the Supplies
+  // tab's own reading; the model gives only what was said and how many, never a price
+  order_supplies({ items, pay, largeConfirmed }, data, { supplies, lang, said, seen, turn }) {
+    const s = supplies?.state();
+    if (!s?.items?.length) return { error: noSeller(lang) };
+    const byId = new Map(s.items.map((it) => [it.id, it]));
+    const wanted = [];
+    const unknown = [];
+    if (Array.isArray(items) && items.length) {
+      for (const it of items.slice(0, 20)) {
+        const name = clean(it?.name, 80);
+        let id = int(it?.supplyId);
+        let qty = it?.qty === undefined || it?.qty === null || it?.qty === '' ? null : Number(it.qty);
+        if (!byId.has(id)) {
+          if (!name) { unknown.push(String(it?.supplyId ?? '?')); continue; }
+          const got = supplies.read(name);
+          const ids = [...new Set(got.map((g) => g.supplyId))];
+          if (ids.length > 1) return { error: `"${name}" could be ${ids.map((x) => supplyLocal(byId.get(x), lang)).join(' or ')}. Nothing is prepared. Ask the person which one.` };
+          if (!ids.length) { unknown.push(name); continue; }
+          id = ids[0];
+          if (qty === null) qty = got[0].qty;
+        }
+        wanted.push({ id, qty: qty ?? 1 });
+      }
+    } else {
+      // nothing given: read from what the person said
+      for (const g of supplies.read(said)) wanted.push({ id: g.supplyId, qty: g.qty });
+      if (!wanted.length) return { error: 'Give items: each with name (as the person said it) or supplyId from supplies_catalog, and qty.' };
+    }
+    if (unknown.length) {
+      const near = closestSupplies(unknown[0], s.items, lang);
+      return { error: `Not on the seller's list: ${unknown.map((u) => `"${u}"`).join(', ')}. Nothing is prepared. Tell the person, and offer the closest: ${near.map((n) => `${n.name} (${n.price} rupees)`).join(', ')}. You may say: "${inLang(NOT_FOUND, lang)(unknown.join(', '), near.map((n) => n.name).join(', '))}"`,
+        notFound: unknown, closest: near };
+    }
+    // the same thing twice is one line
+    const lines = [];
+    for (const w of wanted) {
+      const it = byId.get(w.id);
+      if (!Number.isInteger(w.qty) || w.qty < 1 || w.qty > 999) return { error: `The quantity of ${supplyLocal(it, lang)} must be a whole number from 1 to 999. Ask how many.` };
+      const same = lines.find((l) => l.supplyId === w.id);
+      if (same) same.qty += w.qty; else lines.push({ supplyId: w.id, qty: w.qty });
+    }
+    // an unusual quantity is asked about once, and taken only in a later turn, after the person said it again
+    for (const l of lines) {
+      if (l.qty <= SUPPLY_BIG) continue;
+      const k = `${l.supplyId}:${l.qty}`;
+      const askedAt = seen.bigAsked.get(k);
+      if (largeConfirmed === true && askedAt !== undefined && askedAt < turn) continue;
+      if (askedAt === undefined) seen.bigAsked.set(k, turn);
+      const it = byId.get(l.supplyId);
+      return { error: `${l.qty} of ${it.names?.en ?? it.name} is far more than a shop usually orders. Nothing is prepared. Ask the person to confirm the number: "${inLang(TOO_MANY, lang)(l.qty, baseName(supplyLocal(it, lang)))}" Only when they confirm it in their next message, call order_supplies again with largeConfirmed true.` };
+    }
+    const how = pay === 'upi' ? 'upi' : 'cod';
+    const payWord = PAY_WORD[how][lang] ?? PAY_WORD[how].en;
+    const rows = lines.map((l) => { const it = byId.get(l.supplyId); return { ...l, it, amount: it.price * l.qty }; });
+    const total = rows.reduce((n, r) => n + r.amount, 0);
+    const sellerName = [...new Set(rows.map((r) => s.sellers.find((x) => x.id === r.it.sellerId)?.name).filter(Boolean))].join(', ');
+    const inWords = rows.map((r) => supplySaid(r.qty, r.it, lang));
+    return {
+      draft: { intent: 'supply_order', lines, pay: how, said: clean(said, 300) },
+      card: { kind: 'supplies', seller: sellerName, pay: how, total,
+        items: rows.map((r) => ({ supplyId: r.supplyId, key: r.it.key, names: r.it.names, qty: r.qty, price: r.it.price, amount: r.amount })) },
+      line: `${sellerName}: ${rows.map((r) => `${r.qty} × ${r.it.names?.en ?? r.it.name}`).join(', ')} = ${rupees(total)} · ${PAY_WORD[how].en}`,
+      seller: sellerName, total, pay: payWord, inWords,
+      readBack: inLang(SUPPLY_ASK, lang)(inWords.join(', '), total, sellerName, payWord),
+      next: 'Nothing is ordered yet. Say readBack (or the same in your own words, with these items, this total, the seller and how it is paid), and ask the person to say yes to place the order.',
+    };
+  },
+  // Calling off a supply order: only while the seller has not accepted it, as on the Supplies tab
+  cancel_supply_order({ orderNumber }, data, { supplies, lang, seen, heard }) {
+    const s = supplies?.state();
+    const id = int(orderNumber);
+    const o = s?.orders?.find((x) => x.id === id);
+    if (!o) return { error: 'This shop has no supply order with that number. Call supply_orders to find it.' };
+    if (!seen.supplyOrders.has(id) && !new RegExp(`(^|\\D)${id}(\\D|$)`).test(heard)) return { error: 'You have not looked this supply order up. Call supply_orders first, and use the orderNumber it returns.' };
+    if (o.status === 'cancelled') return { error: `Supply order ${id} is already cancelled.` };
+    if (o.status !== 'placed') return { error: `Supply order ${id} is ${SUPPLY_STATUS[o.status]}, so it can no longer be cancelled from the app. Nothing is prepared. Say so, and that they can call the seller.` };
+    const seller = s.sellers.find((x) => x.id === o.sellerId)?.name ?? '';
+    return { draft: { intent: 'supply_cancel', orderId: o.id, seller }, line: `✕ ${seller} #${o.id}: ${o.items.map((i) => `${i.qty} × ${i.name}`).join(', ')} = ${rupees(o.total)}`,
+      readBack: inLang(CANCEL_ASK, lang)(o.id, seller), next: 'Nothing is cancelled yet. Say readBack and ask the person to say yes.' };
+  },
+};
+Object.assign(READ, SUPPLY_READ);
+Object.assign(PREPARE, SUPPLY_PREPARE);
+
 // ---------------------------------------------------------------- the tools, as the model sees them
 const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const S = { type: 'string' }, N = { type: 'number' }, I = { type: 'integer' };
@@ -426,6 +636,12 @@ function toolList(business) {
     fn('set_order_status', 'Prepare moving an order to a stage.', { orderId: I, status: { type: 'string', enum: STATUSES.filter((s) => s !== 'cancelled') }, evenIfUnpaid: { type: 'boolean' } }, ['orderId', 'status']),
     ...(measures ? [fn('save_measurements', "Prepare a customer's measurements for a garment. unit is in or cm.",
       { customerId: I, customerName: S, itemId: I, unit: { type: 'string', enum: ['in', 'cm'] }, values: { type: 'object', properties: Object.fromEntries(MEASURE_FIELDS.map((f) => [f, N])) } }, ['customerId', 'itemId', 'values'])] : []),
+    fn('supplies_catalog', "What the shop itself can buy from its partner seller (thread, spare parts, bags of rice: the shop's own supplies, not what it sells): items with their prices, the seller, and what is running low with how many to order."),
+    fn('supply_orders', "The shop's own supply orders from its partner seller: number, items, total, seller, how it is paid and where it is (sent, accepted, out for delivery, delivered, cancelled). open true for only those not yet delivered.",
+      { open: { type: 'boolean' } }),
+    fn('order_supplies', "Prepare an order of supplies for the shop from its partner seller (\"2 reels black thread and one packet hooks\"). Each item: name as the person said it (or supplyId from supplies_catalog) and qty, a whole number. Prices always come from the seller's list. pay is cod (cash on delivery, the usual) or upi only when UPI was said. largeConfirmed only after the person confirmed an unusually large quantity. Not placed until the person says yes.",
+      { items: { type: 'array', items: { type: 'object', properties: { name: S, supplyId: I, qty: I }, required: ['qty'] } }, pay: { type: 'string', enum: ['cod', 'upi'] }, largeConfirmed: { type: 'boolean' } }, ['items']),
+    fn('cancel_supply_order', "Prepare calling off one of the shop's supply orders, by its orderNumber from supply_orders. Only possible while the seller has not accepted it yet.", { orderNumber: I }, ['orderNumber']),
     fn('confirm_save', 'Save what was prepared. Call ONLY after the person has heard it read back and has agreed in their latest message.'),
     fn('cancel_pending', 'Drop what was prepared, when the person says no or changes their mind.'),
   ];
@@ -493,6 +709,13 @@ WHAT THIS SHOP NOTES ON AN ORDER
 MEDICINES
 - You keep this shop's sales, customers and accounts. Never suggest a medicine or a dose, never say what to take for an illness, and never say whether medicines can be taken together. If asked, say the pharmacist or a doctor must answer that.
 ` : ''}
+SUPPLIES FOR THE SHOP ITSELF
+- The shop also buys what it uses up (thread and hooks, spare parts, rice by the bag) from its partner seller, through the app. That is not a sale and not the price list below: never use new_order or price_of for it.
+- What can be ordered, its prices, and what is running low: supplies_catalog. The shop's supply orders and where they are ("where is my thread?"): supply_orders.
+- To order: order_supplies, each line as said with its quantity. It is priced from the seller's list; never say a price of your own. It is paid in cash on delivery unless UPI was said. Read back what it returns and ask for a yes; it is placed only by confirm_save. Never say it is placed or ordered before that.
+- If an item is not on the seller's list, say which, and offer the closest ones the tool gives. If supplies are not available for this kind of shop, say just that.
+- To call one off: cancel_supply_order with its number, only while the seller has not accepted it.
+
 THE PRICE LIST (itemId|name|price in rupees)
 ${prices}`;
 }
@@ -634,6 +857,8 @@ function traceOf(name, args, out) {
   if (name === 'shop_summary') return { tool: name };
   if (name === 'price_of') return { tool: name, ...failed };
   if (name === 'send_bill') return { tool: name, orderId: out.orderId ?? null, ...failed };
+  if (name === 'supplies_catalog') return { tool: name, count: out.items?.length ?? 0, ...(out.available === false ? { failed: true } : {}) };
+  if (name === 'supply_orders') return { tool: name, count: out.count ?? 0, ...(out.available === false ? { failed: true } : {}) };
   if (name === 'confirm_save') return { tool: name, saved: (out.results ?? []).filter((r) => r.saved).length, ...failed };
   if (name === 'cancel_pending') return { tool: name, ...failed };
   if (PREPARE[name]) return { tool: name, ...(out.error ? failed : { line: out.prepared }) };
@@ -648,7 +873,8 @@ function traceOf(name, args, out) {
 // saysAnOrder(text, lang): whether the Counter's own rules read the sentence as an order, so an order
 // that was asked for and only talked about is noticed.
 // share(orderId) makes an order's receipt and tracking links (see send_bill).
-export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder, share }) {
+// supplies: the Supplies tab's helpers (state, read, place, cancel), for what the shop itself buys from its partner seller.
+export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder, share, supplies }) {
   let answer = tapped;
   if (!agentSet()) throw fail(503, 'agent_not_set', 'The assistant needs SARVAM_API_KEY in .env.');
   const said = clean(text, 1000);
@@ -661,7 +887,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   const waitedAtStart = Boolean(pending); // a save in this turn clears sess.pending at once (see save)
   let saved = false;
   const refs = []; // what this turn saved, so the page can show it
-  const seen = { customers: new Set(sess.seen.customers), orders: new Set(sess.seen.orders) };
+  const seen = { customers: new Set(sess.seen.customers), orders: new Set(sess.seen.orders), supplyOrders: new Set(sess.seen.supplyOrders), bigAsked: new Map(sess.seen.bigAsked) };
   const spokenLang = langOf(said, lang);
   // A lock code or a password that was said is not passed on to the model: it is typed on the order card
   const messages = [...sess.messages, { role: 'user', content: withoutSecrets(said, business, data.live, spokenLang) }];
@@ -669,6 +895,31 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   const steps = [];
   const step = (s) => { steps.push(s); try { onStep?.(s); } catch { /* nobody is watching any more */ } };
 
+  // A supplies order is placed with the seller (or called off) through the Supplies tab's own helpers.
+  // Refused by the seller's side (taken up in the meantime): not placed, and said so.
+  const supplyDone = []; // what this turn did with supplies: { placed: [ids], seller } or { cancelled: id }
+  const saveSupply = (d, line) => {
+    try {
+      if (d.intent === 'supply_cancel') {
+        supplies.cancel(d.orderId);
+        saved = true;
+        supplyDone.push({ cancelled: d.orderId });
+        refs.push({ supplies: true, line });
+        return { saved: line, cancelled: true, say: inLang(SUPPLY_CANCELLED, spokenLang)(d.orderId) };
+      }
+      const ids = supplies.place({ lines: d.lines, pay: d.pay, said: d.said });
+      const now = supplies.state();
+      const seller = now.sellers.filter((x) => now.orders.some((o) => ids.includes(o.id) && o.sellerId === x.id)).map((x) => x.name).join(', ');
+      saved = true;
+      supplyDone.push({ placed: ids, seller });
+      for (const id of ids) seen.supplyOrders.add(id);
+      refs.push({ supplies: true, supplyOrderIds: ids, line });
+      return { saved: line, supplyOrderNumbers: ids, say: inLang(SUPPLY_PLACED, spokenLang)(ids.join(', '), seller) };
+    } catch (e) {
+      if (!e.code) throw e;
+      return { notSaved: line, reason: e.code === 'supply_taken' ? `the seller has already ${{ accepted: 'accepted it', out: 'sent it out', delivered: 'delivered it' }[e.extra?.status] ?? 'taken it up'}, so it cannot be cancelled from the app; they can call the seller` : e.code };
+    }
+  };
   const save = () => {
     if (!pending?.drafts.length) return { error: 'Nothing is waiting to be saved.' };
     if (pending.turn === turn) return { error: 'The person has not agreed yet. Read back what will be saved and ask them to say yes. Do not claim a save yet.' };
@@ -681,6 +932,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     const added = new Map(); // customers saved earlier in this same batch: an order for one of them is theirs, not a second customer's
     const results = pending.drafts.map(({ draft: prepared, line }) => {
       try {
+        if (prepared.intent === 'supply_order' || prepared.intent === 'supply_cancel') return saveSupply(prepared, line);
         const mine = prepared.intent === 'new_order' && prepared.newCustomer ? added.get(normalize(prepared.newCustomer.name)) : null;
         const draft = mine ? { ...prepared, customer: mine, newCustomer: null } : prepared;
         const done = commit(draft) ?? {};
@@ -735,7 +987,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
         const bad = known(given, data, { seen, heard });
         if (bad) return bad;
       }
-      const out = READ[name](given, data, { day, seen, business, lang: langOf(said, lang), share, refs });
+      const out = READ[name](given, data, { day, seen, business, lang: langOf(said, lang), share, refs, supplies });
       const query = clean(given?.query, 80);
       // a name that was looked up: letters and no digits (a number plate or a phone number is not one)
       if (name === 'search_customers' && /\p{L}/u.test(query) && !/\d/.test(query)) lookedUp.push({ query, ids: (out.customers ?? []).map((c) => c.customerId) });
@@ -767,15 +1019,15 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
       // What the Counter's rules hear of this shop's own details in the person's words: a tick is taken only when heard
       const about = ['new_order', 'edit_order'].includes(name) && detailKeys(business).length
         ? { heardRows: readDetails(heardLately(), business, data.live, spokenLang).rows, heardNow: readDetails(said, business, data.live, spokenLang).rows } : {};
-      const out = known(args, data, { seen, heard }) ?? PREPARE[name](args, data, { day, business, lang: spokenLang, ...about, ...extra });
+      const out = known(args, data, { seen, heard }) ?? PREPARE[name](args, data, { day, business, lang: spokenLang, supplies, said, seen, turn, heard, ...about, ...extra });
       if (out.error) return out;
       // What is prepared in a new turn replaces what was waiting; several in one turn are saved together.
       // The same thing prepared twice in one turn is a correction of the first, never a second copy.
       if (!pending || pending.turn !== turn) pending = { turn, drafts: [] };
       pending.drafts = pending.drafts.filter((p) => targetOf(p.draft) !== targetOf(out.draft));
-      pending.drafts.push({ draft: out.draft, line: out.line });
-      const { draft, line, ...facts } = out;
-      return { prepared: line, ...facts, next: `Not saved yet. Read this back in one natural sentence${facts.inWords ? ', with the amounts as inWords gives them (never converted or rounded)' : ''}, and ask the person to say yes.` };
+      pending.drafts.push({ draft: out.draft, line: out.line, ...(out.card ? { card: out.card } : {}) });
+      const { draft, line, card, ...facts } = out;
+      return { prepared: line, ...facts, next: facts.next ?? `Not saved yet. Read this back in one natural sentence${facts.inWords ? ', with the amounts as inWords gives them (never converted or rounded)' : ''}, and ask the person to say yes.` };
     }
     return { error: `There is no tool named ${name}.` };
   };
@@ -921,14 +1173,21 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   // that question is left unsaid (a "yes" to it would have nothing to save)
   const asks = saved && !pending ? lastQuestion(reply) : null;
   if (asks && SAVE_TALK.test(asks.question)) sayInstead(asks.rest);
+  // A supplies order placed (or called off) is said with its number, and that the seller calls before coming,
+  // whatever the model made of it; that sentence is the news, and needs no "Saved." before it
+  const supplyNews = supplyDone.map((x) => (x.placed ? inLang(SUPPLY_PLACED, spokenLang)(x.placed.join(', '), x.seller) : inLang(SUPPLY_CANCELLED, spokenLang)(x.cancelled)));
+  const numbered = (n) => new RegExp(`(^|\\D)${n}(\\D|$)`).test(reply);
+  if (supplyNews.length && supplyDone.some((x) => !(x.placed ?? [x.cancelled]).every((n) => numbered(n)))) sayInstead(supplyNews.join(' '));
   // A save is always said, so nobody is left wondering whether it happened
   // (talk of saving with nothing new waiting is that save being told, however it is worded)
-  if (saved && !claims(reply) && (pending || !SAVE_TALK.test(reply))) sayInstead([SAVED_WORD[langOf(reply, spokenLang)] ?? SAVED_WORD.en, reply].filter(Boolean).join(' '));
+  else if (saved && !supplyDone.length && !claims(reply) && (pending || !SAVE_TALK.test(reply))) sayInstead([SAVED_WORD[langOf(reply, spokenLang)] ?? SAVED_WORD.en, reply].filter(Boolean).join(' '));
 
   // Only now is the conversation moved on: a turn that failed (or stopped for the owner PIN) can be said again.
   let keep = messages.slice(-KEEP_MESSAGES);
   while (keep.length && keep[0].role !== 'user') keep = keep.slice(1);
   Object.assign(sess, { messages: keep, pending, turn, seen });
-  return { reply, lang: langOf(reply, lang), saved, refs, pending: pending ? pending.drafts.map((d) => d.line) : null, steps,
+  // A supplies order waiting is shown as a card of its own: cards[i] goes with pending[i] (null for a plain line)
+  const cards = pending?.drafts.some((d) => d.card) ? pending.drafts.map((d) => d.card ?? null) : null;
+  return { reply, lang: langOf(reply, lang), saved, refs, pending: pending ? pending.drafts.map((d) => d.line) : null, ...(cards ? { cards } : {}), steps,
     heard: { lang: langOf(said, lang), mixed: /^a mix/.test(mixOf(said, lang)) } };
 }

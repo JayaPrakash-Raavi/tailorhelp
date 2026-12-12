@@ -1562,6 +1562,7 @@ const routes = {
       guard: (drafts) => { if (drafts.some((d) => OWNER_ONLY.has(d.intent))) requireOwner(req); },
       saysAnOrder: (text, lang) => saysAnOrder(text, lang, today(body)),
       share: (orderId) => shareLinks(req, orderId),
+      supplies: SHOP_SUPPLIES,
       onStep,
     });
     const whole = (out) => ({ ...out, ...(out.saved ? { state: state() } : {}) });
@@ -1594,9 +1595,7 @@ const routes = {
   'POST /api/supplies/understand': async (req) => { const body = await json(req); return { lines: readSupplies(String(body?.text ?? '').slice(0, 500)) }; },
   'POST /api/supply-orders': async (req) => {
     const body = await json(req);
-    const shop = db.currentShop().owner;
-    const ids = market.placeOrder({ shop: shopKey(), shopName: shop?.shopName || 'VyapariHelp shop', shopPhone: shop?.phone ?? '', business: db.currentBusiness().key,
-      lines: body?.lines, pay: body?.pay, said: body?.said ?? '' });
+    const ids = placeSupplies({ lines: body?.lines, pay: body?.pay, said: body?.said });
     return { ok: true, ids, ...suppliesState() };
   },
   // A shop can call off an order the seller has not taken up yet; that is the one change it can make
@@ -1721,12 +1720,28 @@ function suppliesState() {
     orders: market.shopOrders(shopKey()).map(({ commission, shopPhone, ...o }) => ({ ...o, items: o.items.map((i) => ({ ...i, names: supplyNames(i.name) })) })),
   };
 }
+// A shop's order to its partner seller, as the Supplies tab and the assistant both place it: priced from the seller's list
+function placeSupplies({ lines, pay, said }) {
+  const shop = db.currentShop().owner;
+  return market.placeOrder({ shop: shopKey(), shopName: shop?.shopName || 'VyapariHelp shop', shopPhone: shop?.phone ?? '', business: db.currentBusiness().key,
+    lines, pay, said: said ?? '' });
+}
+// What the assistant may do with supplies: what the Supplies tab does, through the same helpers, and nothing more
+const SHOP_SUPPLIES = {
+  state: () => suppliesState(),
+  read: (text) => readSupplies(String(text ?? '').slice(0, 500)),
+  place: (order) => placeSupplies(order),
+  cancel: (id) => market.cancelByShop(shopKey(), id),
+};
 // "2 reels black thread, one packet hooks": the supplies in a sentence, read by the counter's own rules
 function readSupplies(text) {
   const { items } = market.catalogFor(db.currentBusiness().key);
-  const services = items.map((it) => {
+  // "one packet hooks": the last word of a name ("hooks", "needles") names the item too, when no other item's name ends in it
+  const heads = items.map((it) => Object.values(supplyNames(it.name)).map((n) => baseName(n).toLowerCase().trim().split(/\s+/)).filter((w) => w.length > 1).map((w) => w.at(-1)));
+  const shared = new Set(heads.flatMap((h, i) => h.filter((w) => heads.some((o, j) => j !== i && o.includes(w)))));
+  const services = items.map((it, i) => {
     const names = Object.values(supplyNames(it.name));
-    const said = [...new Set(names.flatMap((n) => [baseName(n), n]).map((n) => n.toLowerCase().trim()).filter(Boolean))];
+    const said = [...new Set([...names.flatMap((n) => [baseName(n), n]), ...heads[i].filter((w) => !shared.has(w) && [...w].length >= 3)].map((n) => n.toLowerCase().trim()).filter(Boolean))];
     return { id: it.id, key: it.key, kind: 'garment', price: it.price, name_en: it.name, keywords: said.sort((a, b) => b.split(' ').length - a.split(' ').length) };
   });
   const d = parser.parse(text, { customers: [], services, tailors: [], today: db.localToday() });
