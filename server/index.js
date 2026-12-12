@@ -510,6 +510,12 @@ function commandSaid(text, said, ctx, current) {
   if (rest !== null) {
     const lines = readSupplies(rest);
     if (lines.length) return { draft: { intent: 'supplies', lines, missing: [] } };
+    // No partner seller for this shop yet, and what was said is what such a shop buys (read against the usual
+    // items for its kind, only to know it was supplies; nothing of any seller is used): "Supplies coming soon for …"
+    const key = db.currentBusiness().key;
+    if (!market.catalogFor(key, shopDemo()).items.length && readSupplies(rest, market.catalogFor(key, true).items).length) {
+      return { draft: { intent: 'supplies', lines: [], comingSoon: true, missing: [] } };
+    }
   }
   return null;
 }
@@ -1835,11 +1841,19 @@ const shopList = (owner) => accounts.listShops(owner.id).map((s) => {
 // ---------------------------------------------------------------- supplies
 // The shop this request is in, as the supplies marketplace knows it
 const shopKey = () => (SINGLE ? 'single' : `shop:${db.currentShop().owner?.dir ?? ''}`);
+// Demo and real are kept apart in the marketplace: a demo shop (opened with "Try a demo shop", no sign-up)
+// orders only from the made-up demo sellers, whose PIN is public; a signed-up shop only from approved sellers
+// who signed up themselves. SINGLE_SHOP=1 counts as a demo shop: it starts with the sample data, has no
+// sign-in, and its orders carry no shop name or phone ('VyapariHelp shop', none), so nothing real can reach
+// a demo seller from it, and a single-shop install has no real partner sellers to order from anyway.
+const shopDemo = () => (SINGLE ? true : Boolean(db.currentShop().owner?.trial));
+// The kind of shop, in every language, for "Supplies coming soon for Tailor shop"
+const kindNames = () => ({ ...db.currentBusiness().name });
 // A supply named in every language: the newer ones and the first four from the phrase dictionary
 const supplyNames = (en) => Object.fromEntries(LANG_KEYS.map((l) => [l, l === 'en' ? en : tr(l, en)]));
 function suppliesState() {
   const business = db.currentBusiness().key;
-  const { sellers, items } = market.catalogFor(business);
+  const { sellers, items } = market.catalogFor(business, shopDemo());
   // the shop's own work in the last two weeks, for what is running low
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const sold = db.listOrders().filter((o) => o.createdOn >= since && o.status !== 'cancelled').flatMap((o) => o.items.map((i) => ({ key: i.key, qty: i.qty })));
@@ -1847,15 +1861,17 @@ function suppliesState() {
     commissionPct: sellers[0]?.commissionPct ?? null,
     sellers: sellers.map(({ id, name, area }) => ({ id, name, area })),
     items: items.map((it) => ({ id: it.id, sellerId: it.sellerId, key: it.key, price: it.price, names: supplyNames(it.name) })),
-    low: market.runningLow(business, shopKey(), sold),
+    low: market.runningLow(business, shopKey(), sold, shopDemo()),
     orders: market.shopOrders(shopKey()).map(({ commission, shopPhone, ...o }) => ({ ...o, items: o.items.map((i) => ({ ...i, names: supplyNames(i.name) })) })),
+    // No seller for this shop yet (a real shop whose kind has no approved real seller): "Supplies coming soon for …"
+    comingSoon: !items.length, kind: kindNames(),
   };
 }
 // A shop's order to its partner seller, as the Supplies tab and the assistant both place it: priced from the seller's list
 function placeSupplies({ lines, pay, said }) {
   const shop = db.currentShop().owner;
-  return market.placeOrder({ shop: shopKey(), shopName: shop?.shopName || 'VyapariHelp shop', shopPhone: shop?.phone ?? '', business: db.currentBusiness().key,
-    lines, pay, said: said ?? '' });
+  return market.placeOrder({ shop: shopKey(), shopName: shop?.shopName || 'VyapariHelp shop', shopPhone: /^\d{10}$/.test(shop?.phone ?? '') ? shop.phone : '', business: db.currentBusiness().key,
+    lines, pay, said: said ?? '', shopDemo: shopDemo() });
 }
 // What the assistant may do with supplies: what the Supplies tab does, through the same helpers, and nothing more
 const SHOP_SUPPLIES = {
@@ -1865,8 +1881,7 @@ const SHOP_SUPPLIES = {
   cancel: (id) => market.cancelByShop(shopKey(), id),
 };
 // "2 reels black thread, one packet hooks": the supplies in a sentence, read by the counter's own rules
-function readSupplies(text) {
-  const { items } = market.catalogFor(db.currentBusiness().key);
+function readSupplies(text, items = market.catalogFor(db.currentBusiness().key, shopDemo()).items) {
   // "one packet hooks": the last word of a name ("hooks", "needles") names the item too, when no other item's name ends in it
   const heads = items.map((it) => Object.values(supplyNames(it.name)).map((n) => baseName(n).toLowerCase().trim().split(/\s+/)).filter((w) => w.length > 1).map((w) => w.at(-1)));
   const shared = new Set(heads.flatMap((h, i) => h.filter((w) => heads.some((o, j) => j !== i && o.includes(w)))));
@@ -2159,6 +2174,14 @@ if (SINGLE) {
   if (/^\d{4,6}$/.test(startPin) && !db.getSetting('owner_pin')) db.setSetting('owner_pin', hashPin(startPin));
   else if (startPin && !/^\d{4,6}$/.test(startPin)) console.warn('OWNER_PIN must be 4 to 6 digits; ignored.');
 }
+
+// Supply orders from before demo and real were kept apart: each marked with its shop's kind, and any still
+// open across the two called off (market.settleOrders). Before the sweep, so a demo shop about to go still counts as one.
+try {
+  const demoDirs = new Set(accounts.allShops().filter((r) => r.trial === 1).map((r) => `shop:${r.dir}`));
+  const settled = market.settleOrders((key) => key === 'single' || demoDirs.has(key));
+  if (settled.cancelled) console.log(`supplies: ${settled.cancelled} open order(s) between a demo and a real side called off`);
+} catch (e) { console.error('supplies settle:', e.message); }
 
 // Demo shops nobody has used for a day are removed, at start and every hour (never one in use)
 if (!SINGLE) {

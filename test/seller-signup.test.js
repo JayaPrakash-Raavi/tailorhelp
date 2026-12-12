@@ -1,6 +1,7 @@
 // A partner seller signs up on /suppliers: checked fields, a price list started from what their kinds of shop
 // usually buy, then waiting for VyapariHelp's approval, unseen by shops, until approved on the dashboard.
-// Approved, their lower prices reach the shops and the shops' orders reach their board; rejected, they are gone.
+// Approved, they reach the signed-up shops (never the demo sellers, who serve only demo shops), their lower
+// prices win, and the shops' orders reach their board; rejected, they are gone.
 // Sign-ups are limited per caller, and asking which numbers are already sellers is limited too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,13 +79,12 @@ test('a partner seller signs up, waits for approval, and then reaches the shops'
     // The same number again is refused
     assert.equal((await browser('10.1.0.2')('POST', '/api/suppliers', form())).status, 409);
 
-    // Not approved yet: no shop sees them
+    // Not approved yet: no shop sees them, and a signed-up shop has no seller at all yet (never the demo one)
     const shop = browser();
     await shop('POST', '/api/accounts', { phone: '9123400061', pin: '1234', shopName: 'Test Tailors', business: 'tailor', demo: true });
     r = await shop('GET', '/api/supplies');
-    assert.deepEqual(r.json.sellers.map((s) => s.name), ['Sri Lakshmi Tailoring Materials']);
+    assert.deepEqual([r.json.sellers.length, r.json.items.length, r.json.comingSoon, r.json.kind.en], [0, 0, true, 'Tailor shop']);
     const mineId = (await seller('GET', '/api/supplier')).json.seller.id;
-    assert.ok(r.json.items.every((it) => it.sellerId !== mineId));
 
     // Signs out and back in with the PIN they chose
     assert.equal((await seller('DELETE', '/api/supplier/session')).status, 200);
@@ -137,46 +137,63 @@ test('a partner seller signs up, waits for approval, and then reaches the shops'
     assert.ok(decided.decidedAt > 0 && /^admin \(session [0-9a-f]{8}\)$/.test(decided.decidedBy), JSON.stringify(decided.decidedBy));
     assert.equal((await seller('GET', '/api/supplier')).json.seller.status, 'approved');
 
-    // Approved: the shop sees one list, each item from the seller asking least for it (a tie stays with the first)
+    // Approved: the signed-up shop sees them, and only them; a demo shop still sees only the demo seller
+    r = await shop('GET', '/api/supplies');
+    assert.deepEqual([r.json.sellers.map((s) => s.name), r.json.comingSoon], [['Test Thread Traders'], false]);
+    assert.ok(!r.json.items.some((it) => it.names.en === 'Blouse hooks (packet)'), 'hooks they do not sell');
+    const demoShop = browser();
+    await demoShop('POST', '/api/demo-shops', { business: 'tailor' });
+    r = await demoShop('GET', '/api/supplies');
+    assert.deepEqual(r.json.sellers.map((s) => s.name), ['Sri Lakshmi Tailoring Materials']);
+    assert.ok(r.json.items.every((it) => it.sellerId !== mineId));
+    // A second real seller for tailors, approved: the shop sees one list, each item from the seller asking least
+    // for it (a tie stays with the one who joined first)
+    const second = browser('10.1.0.6');
+    r = await second('POST', '/api/suppliers', form({ phone: '9123400055', name: 'Second Thread House', businesses: ['tailor'] }));
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const secondId = r.json.seller.id;
+    assert.equal((await admin('PATCH', `/api/admin/sellers/${secondId}`, { status: 'approved' }, ADMIN)).status, 200);
     r = await shop('GET', '/api/supplies');
     const S = r.json;
-    assert.deepEqual(S.sellers.map((s) => s.name), ['Sri Lakshmi Tailoring Materials', 'Test Thread Traders']);
+    assert.deepEqual(S.sellers.map((s) => s.name), ['Test Thread Traders', 'Second Thread House']);
     const named = (en) => S.items.filter((it) => it.names.en === en);
     assert.deepEqual(named('Black thread (reel)').map((it) => [it.sellerId, it.price]), [[mineId, 25]]);
-    assert.equal(named('White thread (reel)').length, 1);
-    assert.notEqual(named('White thread (reel)')[0].sellerId, mineId);
-    assert.equal(named('Blouse hooks (packet)')[0].sellerId !== mineId, true);
+    assert.deepEqual(named('White thread (reel)').map((it) => it.sellerId), [mineId]);
+    assert.deepEqual(named('Blouse hooks (packet)').map((it) => it.sellerId), [secondId]);
     assert.deepEqual(named('Embroidery thread (box of 10)').map((it) => [it.sellerId, it.price]), [[mineId, 200]]);
     assert.ok(!S.items.some((it) => it.names.en === 'Rice (25 kg bag)'), 'their kirana items are for kirana shops');
     // Said as a sentence, it is their thread
     r = await shop('POST', '/api/supplies/understand', { text: '2 reels black thread' });
     assert.deepEqual(r.json.lines, [{ supplyId: named('Black thread (reel)')[0].id, qty: 2 }]);
 
-    // An order to them, and one to the demo seller, from one basket: each reaches its own seller's board
-    r = await shop('POST', '/api/supply-orders', { lines: [{ supplyId: named('Black thread (reel)')[0].id, qty: 2 }, { supplyId: named('Embroidery thread (box of 10)')[0].id, qty: 1 }, { supplyId: named('Blouse hooks (packet)')[0].id, qty: 1 }], pay: 'upi' });
+    // An order to each of them from one basket: each reaches its own seller's board
+    r = await shop('POST', '/api/supply-orders', { lines: [{ supplyId: named('White thread (reel)')[0].id, qty: 2 }, { supplyId: named('Embroidery thread (box of 10)')[0].id, qty: 1 }, { supplyId: named('Blouse hooks (packet)')[0].id, qty: 1 }], pay: 'upi' });
     assert.equal(r.status, 200);
     assert.equal(r.json.ids.length, 2);
     const board = (await seller('GET', '/api/supplier')).json;
     assert.equal(board.orders.length, 1);
-    assert.deepEqual([board.orders[0].shopName, board.orders[0].total, board.orders[0].commission, board.orders[0].items.map((i) => i.name)], ['Test Tailors', 250, 13, ['Black thread (reel)', 'Embroidery thread (box of 10)']]);
+    assert.deepEqual([board.orders[0].shopName, board.orders[0].shopPhone, board.orders[0].total, board.orders[0].commission, board.orders[0].items.map((i) => i.name)], ['Test Tailors', '9123400061', 260, 13, ['White thread (reel)', 'Embroidery thread (box of 10)']]);
+    assert.deepEqual((await second('GET', '/api/supplier')).json.orders.map((o) => o.total), [40]);
     for (const status of ['accepted', 'out', 'delivered']) assert.equal((await seller('PATCH', `/api/supplier/orders/${board.orders[0].id}`, { status })).status, 200);
-    assert.deepEqual((await seller('GET', '/api/supplier')).json.ledger.sales, 250);
+    assert.deepEqual((await seller('GET', '/api/supplier')).json.ledger.sales, 260);
 
-    // A kirana shop: their kirana list, at the same prices as the demo seller there, so the demo seller keeps those
+    // A kirana shop: their kirana list, and never the demo kirana seller
     const kirana = browser();
     await kirana('POST', '/api/accounts', { phone: '9123400062', pin: '1234', shopName: 'Test Stores', business: 'kirana' });
     r = await kirana('GET', '/api/supplies');
-    assert.deepEqual(r.json.sellers.map((s) => s.name), ['Sharma Wholesale Traders']);
+    assert.deepEqual(r.json.sellers.map((s) => s.name), ['Test Thread Traders']);
 
     // Rejected: gone from the shops at once; their own board still opens, and says so
     r = await admin('PATCH', `/api/admin/sellers/${mineId}`, { status: 'rejected' }, ADMIN);
     assert.equal(r.json.seller.status, 'rejected');
     r = await shop('GET', '/api/supplies');
-    assert.deepEqual(r.json.sellers.map((s) => s.name), ['Sri Lakshmi Tailoring Materials']);
+    assert.deepEqual(r.json.sellers.map((s) => s.name), ['Second Thread House']);
     assert.ok(r.json.items.every((it) => it.sellerId !== mineId));
     assert.equal(r.json.items.find((it) => it.names.en === 'Black thread (reel)').price, 30);
     assert.equal((await seller('GET', '/api/supplier')).json.seller.status, 'rejected');
     assert.deepEqual((await admin('GET', '/api/admin/sellers?status=rejected', null, ADMIN)).json.sellers.map((s) => s.name), ['Test Thread Traders']);
+    r = await kirana('GET', '/api/supplies');
+    assert.deepEqual([r.json.sellers.length, r.json.comingSoon], [0, true]);
 
     // Sign-ups are limited per caller: this one has made one, and may make two more this hour
     const many = browser('10.1.0.1');

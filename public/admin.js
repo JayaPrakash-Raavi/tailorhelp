@@ -21,6 +21,8 @@ function render(d) {
     tile(money(m.sales), 'Supplies sold (delivered)', `${money(m.monthSales)} this month`),
     tile(money(m.pipeline), 'On the way now', `${money(m.pipelineCommission)} commission when delivered`),
     tile(count(m.orders), 'Supply orders', `${count(m.shopsBuying)} shops buying · ${count(m.byStatus.delivered)} delivered`),
+    // Demo shops ordering from the demo sellers: shown apart, never counted as earnings
+    tile(count(m.demo?.orders), 'Demo supply orders', `${money(m.demo?.commission)} demo commission, not counted`),
   ].join('');
   $('#shops').innerHTML = [
     tile(count(d.shops.real), 'Shops signed up', `${count(d.shops.newThisWeek)} new this week`),

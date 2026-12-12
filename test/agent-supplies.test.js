@@ -1,6 +1,8 @@
 // The assistant and the shop's own supplies: what it can order, what is running low, an order read back
 // and placed only after a yes (and seen by the seller), cancelling while the seller has not taken it up,
 // an item that is not sold, a kind of shop with no seller, and a model that tries to set the price.
+// The orders go to the made-up demo sellers, so they come from a demo shop; a signed-up shop never sees a
+// demo seller, and hears "Supplies coming soon" in its own language until a real seller is approved.
 // A stand-in plays Sarvam's chat model, as in agent-shops.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -93,9 +95,11 @@ async function start() {
     };
   };
   let owners = 0;
-  const shop = async (business, demo = false) => {
+  // demoShop: opened with "Try a demo shop" (with the sample orders); otherwise a signed-up shop with none
+  const shop = async (business, demoShop = false) => {
     const call = client();
-    assert.equal((await call('/api/accounts', { phone: `90003${String(10000 + ++owners).slice(-5)}`, pin: '4321', shopName: `Test ${business}`, business, demo })).status, 200);
+    if (demoShop) assert.equal((await call('/api/demo-shops', { shopName: `Test ${business}`, business })).status, 200);
+    else assert.equal((await call('/api/accounts', { phone: `90003${String(10000 + ++owners).slice(-5)}`, pin: '4321', shopName: `Test ${business}`, business, demo: false })).status, 200);
     const say = (text, extra = {}) => call('/api/assistant/messages', { text, lang: 'en', ...extra });
     return { call, say, supplies: async () => (await call('/api/supplies')).json, reset: () => call('/api/assistant/conversation', {}, 'DELETE') };
   };
@@ -292,13 +296,33 @@ test('The assistant orders the shop\'s supplies: read back, placed only after a 
       const petrol = await app.shop('petrol');
       let mark = asked.length;
       let r = await petrol.say('what can I order?');
-      assert.match(toolSaid(mark).at(-1), /Ordering supplies is not available for this kind of shop yet/);
+      assert.match(toolSaid(mark).at(-1), /Supplies coming soon for Petrol bunk\./);
       assert.deepEqual(r.json.steps, [{ tool: 'supplies_catalog', count: 0, failed: true }]);
       mark = asked.length;
       r = await petrol.say('order 2 reels black thread');
       assert.equal(r.json.pending, null);
       assert.match(toolSaid(mark).at(-1), /no partner seller/);
       assert.equal((await petrol.supplies()).orders.length, 0);
+    });
+
+    await t.test('a signed-up tailor never reaches the demo seller: "Supplies coming soon", in its own language', async () => {
+      const real = await app.shop('tailor');
+      let mark = asked.length;
+      let r = await real.say('what can I order?');
+      assert.match(toolSaid(mark).at(-1), /Supplies coming soon for Tailor shop\./);
+      assert.doesNotMatch(toolSaid(mark).join(' '), /Sri Lakshmi/);
+      mark = asked.length;
+      r = await real.say('order 2 reels black thread');
+      assert.equal(r.json.pending, null);
+      assert.doesNotMatch(toolSaid(mark).join(' '), /Sri Lakshmi/);
+      await real.reset();
+      mark = asked.length;
+      r = await real.say('दो रील काला धागा मँगाओ', { lang: 'hi' });
+      assert.match(toolSaid(mark).join(' '), /टेलर की दुकान के लिए सामान जल्द ही आ रहा है।/);
+      assert.equal(r.json.pending, null);
+      // and the demo seller's item, sent as it is, is refused by the server
+      assert.equal((await real.call('/api/supply-orders', { lines: [{ supplyId: byKey('thread_black').id, qty: 1 }], pay: 'cod' })).status, 403);
+      assert.equal((await real.supplies()).orders.length, 0);
     });
   } finally {
     await app.stop();

@@ -1,6 +1,8 @@
 // Supplies: a shop orders what it uses from a partner seller (said, tapped, or suggested from its own
 // orders), the seller delivers and is paid, and VyapariHelp's commission is counted on each delivered sale.
 // Each shop sees only its own orders and never the commission; each seller sees only the orders sent to it.
+// The made-up demo sellers (public PIN 1234) serve only demo shops, so the flow runs in demo shops here; a
+// signed-up shop and the demo sellers are kept apart (test/demo-sellers.test.js has the rest of that).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -30,7 +32,7 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
   try {
     for (let i = 0; i < 100 && !out.includes('running on'); i++) await new Promise((r) => setTimeout(r, 100));
     const shop = browser();
-    await shop('POST', '/api/accounts', { phone: '9123400031', pin: '1234', shopName: 'Lakshmi Tailors', business: 'tailor', demo: true });
+    assert.equal((await shop('POST', '/api/demo-shops', { shopName: 'Lakshmi Tailors', business: 'tailor' })).status, 200);
     let r = await shop('GET', '/api/supplies');
     assert.equal(r.status, 200);
     const S = r.json;
@@ -89,10 +91,16 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     assert.equal((await mechanicSeller('GET', '/api/supplier')).json.orders.length, 0);
     assert.equal((await mechanicSeller('PATCH', `/api/supplier/orders/${third}`, { status: 'out' })).status, 404);
     const other = browser();
-    await other('POST', '/api/accounts', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes', business: 'mechanic' });
+    await other('POST', '/api/demo-shops', { shopName: 'Ravi Bikes', business: 'mechanic' });
     r = await other('GET', '/api/supplies');
     assert.deepEqual([r.json.sellers[0].name, r.json.orders.length], ['Ravi Auto Spares', 0]);
     assert.equal((await other('PATCH', `/api/supply-orders/${third}`, { status: 'cancelled' })).status, 404);
+    // A signed-up shop: no demo seller, and its order to one is refused
+    const real = browser();
+    await real('POST', '/api/accounts', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes Real', business: 'mechanic' });
+    r = await real('GET', '/api/supplies');
+    assert.deepEqual([r.json.sellers.length, r.json.items.length, r.json.comingSoon], [0, 0, true]);
+    assert.equal((await real('POST', '/api/supply-orders', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'cod' })).status, 403);
     assert.equal((await shop('GET', '/api/supplier')).status, 401);
     assert.equal((await browser()('GET', '/api/supplies')).status, 401);
     // VyapariHelp's own dashboard: behind a sign-in with ADMIN_PIN, and it counts what happened above
@@ -101,11 +109,15 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     const admin = browser();
     assert.equal((await admin('POST', '/api/admin/session', { pin: 'test dashboard passphrase' })).status, 200);
     const stats = (await admin('GET', '/api/admin/stats')).json;
-    assert.deepEqual([stats.shops.real, stats.commissionPct, stats.market.sales, stats.market.commission, stats.market.orders, stats.market.shopsBuying], [2, 5, 100, 5, 3, 1]);
-    assert.deepEqual(stats.market.byStatus, { placed: 0, accepted: 1, out: 0, delivered: 1, cancelled: 1 });
-    assert.deepEqual([stats.market.pipeline, stats.market.pipelineCommission], [120, 6]);
+    // Demo shops with demo sellers: counted apart, never as earnings
+    assert.deepEqual([stats.shops.real, stats.shops.demo, stats.commissionPct, stats.market.sales, stats.market.commission, stats.market.orders], [1, 2, 5, 0, 0, 0]);
+    const demo = stats.market.demo;
+    assert.deepEqual([demo.sales, demo.commission, demo.orders, demo.shopsBuying], [100, 5, 3, 1]);
+    assert.deepEqual(demo.byStatus, { placed: 0, accepted: 1, out: 0, delivered: 1, cancelled: 1 });
+    assert.deepEqual([demo.pipeline, demo.pipelineCommission], [120, 6]);
+    assert.deepEqual([stats.market.sellers.length, stats.market.recent.length], [0, 0]);
     assert.ok(stats.real.orders > 0 && stats.real.customers > 0);
-    assert.deepEqual(stats.shops.byBusiness.map((b) => b.key).sort(), ['mechanic', 'tailor']);
+    assert.deepEqual(stats.shops.byBusiness.map((b) => b.key).sort(), ['mechanic']);
 
     // The page's own files travel compressed, and arrive as they are
     const packed = await fetch(`${B}/app.js`, { headers: { 'accept-encoding': 'br' } });

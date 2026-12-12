@@ -46,7 +46,6 @@ export const MORE = {
   "suppliesCancel": "కాన్సెల్ చేయండి",
   "suppliesHeard": "యాడ్ చేశాం: {items}",
   "suppliesNotHeard": "అది ధరల లిస్ట్‌లో లేదు. కింద ఉన్న ఐటమ్‌పై టాప్ చేయండి.",
-  "suppliesSoon": "మీలాంటి షాపుల కోసం పార్టనర్ సెల్లర్లు త్వరలోనే వస్తున్నారు.",
   "supplyStatus_placed": "పంపబడింది",
   "supplyStatus_accepted": "యాక్సెప్ట్ అయింది",
   "supplyStatus_out": "డెలివరీకి బయలుదేరింది",
@@ -258,7 +257,6 @@ export const MORE = {
   "suppliesCancel": "कैंसल करें",
   "suppliesHeard": "जोड़ दिया: {items}",
   "suppliesNotHeard": "यह रेट लिस्ट में नहीं है। नीचे दिए आइटम पर टैप करें।",
-  "suppliesSoon": "आपकी दुकान के लिए पार्टनर सेलर जल्द ही आ रहे हैं।",
   "supplyStatus_placed": "भेजा गया",
   "supplyStatus_accepted": "स्वीकार किया",
   "supplyStatus_out": "डिलीवरी के लिए निकला",
@@ -470,7 +468,6 @@ export const MORE = {
   "suppliesCancel": "கேன்சல்",
   "suppliesHeard": "ஆட் செய்யப்பட்டது: {items}",
   "suppliesNotHeard": "அது விலை பட்டியல்ல இல்லை. கீழ இருக்கிற ஐட்டத்தை டேப் பண்ணுங்க.",
-  "suppliesSoon": "உங்க கடைக்கான பார்ட்னர் வியாபாரிகள் சீக்கிரமே வருவாங்க.",
   "supplyStatus_placed": "அனுப்பியாச்சு",
   "supplyStatus_accepted": "அக்செப்ட் பண்ணியாச்சு",
   "supplyStatus_out": "டெலிவரிக்கு கிளம்பியாச்சு",
@@ -673,7 +670,9 @@ export const MORE = {
   "sp_priceOwnHead": "உங்கள் சொந்த ஐட்டங்கள்",
   "sp_priceNoUsual": "இந்த வகை கடைக்கு வழக்கமான ஐட்டங்கள் எதுவும் இல்லை. கீழே உங்கள் ஐட்டங்களை சேர்க்கவும்.",
   "sp_priceSave": "விலை லிஸ்ட்டை சேவ் செய்",
-  "sp_priceSaved": "சேவ் செய்யப்பட்டது. {n} ஐட்டங்கள் விற்பனையில் உள்ளன."
+  "sp_priceSaved": "சேவ் செய்யப்பட்டது. {n} ஐட்டங்கள் விற்பனையில் உள்ளன.",
+  "suppliesSoonFor": "{kind}-க்கு சப்ளை சீக்கிரம் வருது.",
+  "err_supply_wrong_seller": "அந்த செல்லர் உங்க கடைக்கு சப்ளை பண்றது இல்லை. எதுவும் ஆர்டர் ஆகல."
  },
  "kn": {
   "supplies": "ಸಪ್ಲೈಸ್",
@@ -720,7 +719,6 @@ export const MORE = {
   "suppliesCancel": "ಕ್ಯಾನ್ಸಲ್ ಮಾಡಿ",
   "suppliesHeard": "ಆಡ್ ಮಾಡಲಾಗಿದೆ: {items}",
   "suppliesNotHeard": "ಅದು ಪ್ರೈಸ್ ಲಿಸ್ಟ್‌ನಲ್ಲಿ ಇಲ್ಲ. ಕೆಳಗಿನ ಐಟಂ ಟ್ಯಾಪ್ ಮಾಡಿ.",
-  "suppliesSoon": "ನಿಮ್ಮ ಅಂಗಡಿ ಮಾದರಿಗೆ ಪಾರ್ಟ್‌ನರ್ ಸೆಲ್ಲರ್ಸ್ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದ್ದಾರೆ.",
   "supplyStatus_placed": "ಕಳುಹಿಸಲಾಗಿದೆ",
   "supplyStatus_accepted": "ಆಕ್ಸೆಪ್ಟ್ ಆಗಿದೆ",
   "supplyStatus_out": "ಡೆಲಿವರಿಗೆ ಹೊರಟಿದೆ",
@@ -923,7 +921,9 @@ export const MORE = {
   "sp_priceOwnHead": "ನಿಮ್ಮದೇ ಐಟಂಗಳು",
   "sp_priceNoUsual": "ಈ ತರದ ಅಂಗಡಿಗೆ ಇನ್ನೂ ಮಾಮೂಲಿ ಐಟಂಗಳಿಲ್ಲ. ಕೆಳಗೆ ನಿಮ್ಮದೇ ಐಟಂ ಆಡ್ ಮಾಡಿ.",
   "sp_priceSave": "ಪ್ರೈಸ್ ಲಿಸ್ಟ್ ಸೇವ್ ಮಾಡಿ",
-  "sp_priceSaved": "ಸೇವ್ ಆಗಿದೆ. {n} ಐಟಂಗಳು ಮಾರಾಟಕ್ಕಿವೆ."
+  "sp_priceSaved": "ಸೇವ್ ಆಗಿದೆ. {n} ಐಟಂಗಳು ಮಾರಾಟಕ್ಕಿವೆ.",
+  "suppliesSoonFor": "{kind} ಗೆ ಸಪ್ಲೈಸ್ ಬೇಗ ಬರುತ್ತೆ.",
+  "err_supply_wrong_seller": "ಆ ಸೆಲ್ಲರ್ ನಿಮ್ಮ ಅಂಗಡಿಗೆ ಸಪ್ಲೈ ಮಾಡಲ್ಲ. ಏನೂ ಆರ್ಡರ್ ಆಗಿಲ್ಲ."
  },
  "bn": {
   "selectAllItems": "সব সিলেক্ট করুন",
@@ -1547,7 +1547,6 @@ export const MORE = {
   "suppliesCancel": "বাতিল করুন",
   "suppliesHeard": "অ্যাড হয়েছে: {items}",
   "suppliesNotHeard": "এটা রেট লিস্টে নেই। বদলে নিচের কোনো আইটেমে ট্যাপ করুন।",
-  "suppliesSoon": "আপনার ধরণের দোকানের জন্য পার্টনার সেলার শীঘ্রই আসছে।",
   "supplyStatus_placed": "পাঠানো হয়েছে",
   "supplyStatus_accepted": "একসেপ্ট হয়েছে",
   "supplyStatus_out": "ডেলিভারির জন্য বেরিয়েছে",
@@ -1750,7 +1749,9 @@ export const MORE = {
   "sp_priceOwnHead": "আপনার নিজস্ব আইটেম",
   "sp_priceNoUsual": "এই ধরনের দোকানের জন্য নিয়মিত আইটেম এখনো নেই। নিচে নিজের আইটেম যোগ করুন।",
   "sp_priceSave": "প্রাইস লিস্ট সেভ করুন",
-  "sp_priceSaved": "সেভ হয়েছে। {n}-টি আইটেম বিক্রির জন্য চালু।"
+  "sp_priceSaved": "সেভ হয়েছে। {n}-টি আইটেম বিক্রির জন্য চালু।",
+  "suppliesSoonFor": "{kind}-এর মাল শিগগিরই আসছে।",
+  "err_supply_wrong_seller": "ওই সেলার আপনার দোকানে মাল দেয় না। কোনো অর্ডার করা হয়নি।"
  },
  "mr": {
   "selectAllItems": "सर्व निवडा",
@@ -2374,7 +2375,6 @@ export const MORE = {
   "suppliesCancel": "कॅन्सल करा",
   "suppliesHeard": "अ‍ॅड केले: {items}",
   "suppliesNotHeard": "हे रेट लिस्टमध्ये नाही. त्याऐवजी खालील आयटमवर टॅप करा.",
-  "suppliesSoon": "तुमच्या प्रकारच्या दुकानासाठी पार्टनर सेलर्स लवकरच येत आहेत.",
   "supplyStatus_placed": "पाठवले",
   "supplyStatus_accepted": "स्वीकारले",
   "supplyStatus_out": "डिलिव्हरीसाठी निघाले",
@@ -2577,7 +2577,9 @@ export const MORE = {
   "sp_priceOwnHead": "तुमचे स्वतःचे आयटम",
   "sp_priceNoUsual": "या प्रकारच्या दुकानासाठी अजून नेहमीचे आयटम नाहीत. खाली तुमचे स्वतःचे आयटम जोडा.",
   "sp_priceSave": "रेट लिस्ट सेव्ह करा",
-  "sp_priceSaved": "सेव्ह झाले. {n} आयटम विक्रीसाठी तयार."
+  "sp_priceSaved": "सेव्ह झाले. {n} आयटम विक्रीसाठी तयार.",
+  "suppliesSoonFor": "{kind} चा सामान लवकरच येतोय.",
+  "err_supply_wrong_seller": "तो सप्लायर तुमच्या दुकानाला माल देत नाही. काहीही ऑर्डर झाले नाही."
  },
  "gu": {
   "selectAllItems": "બધા સિલેક્ટ કરો",
@@ -3201,7 +3203,6 @@ export const MORE = {
   "suppliesCancel": "કેન્સલ કરો",
   "suppliesHeard": "એડ કર્યું: {items}",
   "suppliesNotHeard": "તે પ્રાઈસ લિસ્ટમાં નથી. તેના બદલે નીચેની આઈટમ પર ટેપ કરો.",
-  "suppliesSoon": "તમારી દુકાન માટેના પાર્ટનર સેલર્સ જલ્દી જ આવી રહ્યા છે.",
   "supplyStatus_placed": "મોકલેલ",
   "supplyStatus_accepted": "સ્વીકારેલ",
   "supplyStatus_out": "ડિલિવરી માટે નીકળેલ",
@@ -3404,7 +3405,9 @@ export const MORE = {
   "sp_priceOwnHead": "તમારી પોતાની આઇટમ્સ",
   "sp_priceNoUsual": "આ પ્રકારની દુકાન માટે હજુ કોઈ નિયમિત આઇટમ નથી. નીચે તમારી પોતાની આઇટમ ઉમેરો.",
   "sp_priceSave": "પ્રાઇસ લિસ્ટ સેવ કરો",
-  "sp_priceSaved": "સેવ થઈ ગયું. {n} આઇટમ્સ વેચાણ માટે છે."
+  "sp_priceSaved": "સેવ થઈ ગયું. {n} આઇટમ્સ વેચાણ માટે છે.",
+  "suppliesSoonFor": "{kind} માટેનો માલ જલ્દી આવશે.",
+  "err_supply_wrong_seller": "એ સપ્લાયર તમારી દુકાને માલ નથી આપતો. કોઈ ઓર્ડર નથી થયો."
  },
  "ml": {
   "selectAllItems": "എല്ലാം സെലക്ട് ചെയ്യുക",
@@ -4028,7 +4031,6 @@ export const MORE = {
   "suppliesCancel": "ക്യാൻസൽ ചെയ്യുക",
   "suppliesHeard": "ആഡ് ചെയ്തു: {items}",
   "suppliesNotHeard": "അത് പ്രൈസ് ലിസ്റ്റിൽ ഇല്ല. പകരം താഴെയുള്ള ഐറ്റം ടാപ്പ് ചെയ്യൂ.",
-  "suppliesSoon": "നിങ്ങളുടെ കടയ്ക്കുള്ള പാർട്ട്ണർ സെല്ലേഴ്സ് ഉടൻ തന്നെ വരും.",
   "supplyStatus_placed": "അയച്ചു",
   "supplyStatus_accepted": "ആക്സപ്റ്റ് ചെയ്തു",
   "supplyStatus_out": "ഡെലിവറിക്ക് ഇറങ്ങി",
@@ -4231,7 +4233,9 @@ export const MORE = {
   "sp_priceOwnHead": "നിങ്ങളുടെ സ്വന്തം ഐറ്റങ്ങൾ",
   "sp_priceNoUsual": "ഈ തരത്തിലുള്ള കടകൾക്കായി സാധാരണ ഐറ്റങ്ങൾ ഒന്നുമില്ല. താഴെ നിങ്ങളുടെ സ്വന്തം ഐറ്റം ആഡ് ചെയ്യൂ.",
   "sp_priceSave": "പ്രൈസ് ലിസ്റ്റ് സേവ് ചെയ്യൂ",
-  "sp_priceSaved": "സേവ് ചെയ്തു. {n} ഐറ്റങ്ങൾ വിൽപനയിലുണ്ട്."
+  "sp_priceSaved": "സേവ് ചെയ്തു. {n} ഐറ്റങ്ങൾ വിൽപനയിലുണ്ട്.",
+  "suppliesSoonFor": "{kind}-നുള്ള സാധനങ്ങൾ ഉടൻ വരും.",
+  "err_supply_wrong_seller": "ആ സെല്ലർ നിങ്ങളുടെ കടയിലേക്ക് സപ്ലൈ ചെയ്യുന്ന ആളല്ല. ഒന്നും ഓർഡർ ചെയ്തിട്ടില്ല."
  },
  "pa": {
   "dueAmount": "₹{amount} ਬਾਕੀ",
@@ -4855,7 +4859,6 @@ export const MORE = {
   "suppliesCancel": "ਕੈਂਸਲ ਕਰੋ",
   "suppliesHeard": "ਜੋੜਿਆ ਗਿਆ: {items}",
   "suppliesNotHeard": "ਇਹ ਰੇਟ ਲਿਸਟ ਵਿੱਚ ਨਹੀਂ ਹੈ। ਹੇਠਾਂ ਦਿੱਤੀ ਆਈਟਮ 'ਤੇ ਟੈਪ ਕਰੋ।",
-  "suppliesSoon": "ਤੁਹਾਡੀ ਦੁਕਾਨ ਵਰਗੇ ਪਾਰਟਨਰ ਸੇਲਰ ਜਲਦੀ ਹੀ ਆ ਰਹੇ ਹਨ।",
   "supplyStatus_placed": "ਭੇਜਿਆ ਗਿਆ",
   "supplyStatus_accepted": "ਮਨਜ਼ੂਰ",
   "supplyStatus_out": "ਡਿਲੀਵਰੀ ਲਈ ਭੇਜਿਆ",
@@ -5058,7 +5061,9 @@ export const MORE = {
   "sp_priceOwnHead": "ਤੁਹਾਡੀਆਂ ਆਪਣੀਆਂ ਆਈਟਮਾਂ",
   "sp_priceNoUsual": "ਇਸ ਤਰ੍ਹਾਂ ਦੀ ਦੁਕਾਨ ਲਈ ਅਜੇ ਕੋਈ ਆਮ ਆਈਟਮਾਂ ਨਹੀਂ ਹਨ। ਹੇਠਾਂ ਆਪਣੀਆਂ ਆਈਟਮਾਂ ਜੋੜੋ।",
   "sp_priceSave": "ਰੇਟ ਲਿਸਟ ਸੇਵ ਕਰੋ",
-  "sp_priceSaved": "ਸੇਵ ਹੋ ਗਿਆ। {n} ਆਈਟਮਾਂ ਵਿਕਰੀ ਲਈ ਹਨ।"
+  "sp_priceSaved": "ਸੇਵ ਹੋ ਗਿਆ। {n} ਆਈਟਮਾਂ ਵਿਕਰੀ ਲਈ ਹਨ।",
+  "suppliesSoonFor": "{kind} ਲਈ ਸਾਮਾਨ ਜਲਦੀ ਆ ਰਿਹਾ ਹੈ।",
+  "err_supply_wrong_seller": "ਉਹ ਸੇਲਰ ਤੁਹਾਡੀ ਦੁਕਾਨ 'ਤੇ ਸਪਲਾਈ ਨਹੀਂ ਕਰਦਾ। ਕੁਝ ਵੀ ਆਰਡਰ ਨਹੀਂ ਹੋਇਆ।"
  },
  "or": {
   "selectAllItems": "ସବୁ ସିଲେକ୍ଟ କରନ୍ତୁ",
@@ -5682,7 +5687,6 @@ export const MORE = {
   "suppliesCancel": "କ୍ୟାନ୍ସଲ୍ କରନ୍ତୁ",
   "suppliesHeard": "ଯୋଡ଼ାଗଲା: {items}",
   "suppliesNotHeard": "ଏହା ରେଟ୍ ଲିଷ୍ଟରେ ନାହିଁ। ତଳେ ଥିବା ଆଇଟମ୍ ଉପରେ ଟ୍ୟାପ୍ କରନ୍ତୁ।",
-  "suppliesSoon": "ଆପଣଙ୍କ ଦୋକାନ ପାଇଁ ପାର୍ଟନର ସେଲର ଖୁବ୍‌ଶୀଘ୍ର ଆସୁଛନ୍ତି।",
   "supplyStatus_placed": "ପଠାଗଲା",
   "supplyStatus_accepted": "ଅସେପ୍ଟ ହେଲା",
   "supplyStatus_out": "ଡେଲିଭରୀ ପାଇଁ ବାହାରିଛି",
@@ -5885,7 +5889,9 @@ export const MORE = {
   "sp_priceOwnHead": "ଆପଣଙ୍କ ନିଜ ଆଇଟମ୍",
   "sp_priceNoUsual": "ଏହି ପ୍ରକାରର ଦୋକାନ ପାଇଁ ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ସାଧାରଣ ଆଇଟମ୍ ନାହିଁ। ତଳେ ଆପଣଙ୍କ ନିଜ ଆଇଟମ୍ ଯୋଡ଼ନ୍ତୁ।",
   "sp_priceSave": "ପ୍ରାଇସ୍ ଲିଷ୍ଟ ସେଭ୍ କରନ୍ତୁ",
-  "sp_priceSaved": "ସେଭ୍ ହୋଇଗଲା। {n} ଟି ଆଇଟମ୍ ବିକ୍ରି ପାଇଁ ଅଛି।"
+  "sp_priceSaved": "ସେଭ୍ ହୋଇଗଲା। {n} ଟି ଆଇଟମ୍ ବିକ୍ରି ପାଇଁ ଅଛି।",
+  "suppliesSoonFor": "{kind} ପାଇଁ ସପ୍ଲାଇ ଶୀଘ୍ର ଆସୁଛି।",
+  "err_supply_wrong_seller": "ସେହି ସେଲର ଆପଣଙ୍କ ଦୋକାନକୁ ସପ୍ଲାଇ ଦିଅନ୍ତି ନାହିଁ। କିଛି ବି ଅର୍ଡର ହୋଇନାହିଁ।"
  }
 };
 export const WELCOME_MORE = {

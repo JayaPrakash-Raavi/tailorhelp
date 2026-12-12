@@ -262,7 +262,7 @@ try {
   await shot('admin-approved-1300-light');
   // Signed in: the data shows, the passphrase is nowhere in the page's storage, the cookie out of the page's reach
   an = await open(`${BASE}/admin`);
-  ok(await until(`!document.querySelector('#main').hidden && document.querySelectorAll('#earn .a-tile').length === 4`), 'admin: still signed in after a reload, the numbers show');
+  ok(await until(`!document.querySelector('#main').hidden && document.querySelectorAll('#earn .a-tile').length === 5 && /Demo supply orders/.test(document.querySelector('#earn').textContent)`), 'admin: still signed in after a reload, the numbers show (demo supplies on a tile of their own)');
   ok(!(await evalJs(`document.querySelector('#signout').hidden`)), 'admin: Sign out in the header');
   ok(await evalJs(`!JSON.stringify({ ...sessionStorage, ...localStorage }).includes('${ADMIN_PASS}') && !document.cookie.includes('vh_admin')`), 'admin: no passphrase kept, no cookie a script can read');
   await evalJs(`document.querySelector('[data-status="approved"]').click()`);
@@ -285,12 +285,16 @@ try {
   const cookie = shop.headers.get('set-cookie').split(';')[0];
   const sup = await (await fetch(`${BASE}/api/supplies`, { headers: { cookie } })).json();
   const thread = sup.items.find((it) => it.names.en === 'Black thread (reel)');
-  ok(thread.price === 25 && sup.sellers.length === 2, 'the shop sees their lower price', JSON.stringify(thread));
+  ok(thread.price === 25 && sup.sellers.map((x) => x.name).join() === 'Test Thread Traders', 'the signed-up shop sees them, and never the demo seller', JSON.stringify(sup.sellers));
   await fetch(`${BASE}/api/supply-orders`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ lines: [{ supplyId: thread.id, qty: 4 }], pay: 'cod' }) });
   await open(`${BASE}/suppliers`);
   ok(/Test Tailors/.test(await evalJs(`document.querySelector('#col-new').textContent`)), 'the first order is on their board');
   await shot('first-order-1300-en-light');
-  // The shop's Supplies page names the seller on each item now that there are two
+  // A second real seller for tailors, signed up and approved: the shop's Supplies page names the seller on each item now that there are two
+  const second = await (await fetch(`${BASE}/api/suppliers`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Second Thread House', ownerName: 'Test Owner Two', phone: '9123400073', area: 'Test Market, Test City', pin: '1357', pinAgain: '1357', businesses: ['tailor'], agree: true }) })).json();
+  const adminCookie = (await fetch(`${BASE}/api/admin/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: ADMIN_PASS }) })).headers.get('set-cookie').split(';')[0];
+  const approved = await fetch(`${BASE}/api/admin/sellers/${second.seller.id}`, { method: 'PATCH', headers: { cookie: adminCookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'approved' }) });
+  ok(approved.status === 200, 'a second seller is approved', String(approved.status));
   await send('Network.enable', {}, s);
   await send('Network.setCookie', { name: cookie.split('=')[0], value: cookie.split('=')[1], url: BASE }, s);
   n = await open(`${BASE}/supplies`, 2500);
@@ -299,9 +303,22 @@ try {
   await evalJs(`document.querySelector('[role=tab][data-tab="supplies"]').click()`);
   await sleep(1200);
   const tiles = await evalJs(`[...document.querySelectorAll('#supplies-list .sup-item-text')].map((x) => x.textContent)`);
-  ok(tiles.some((x) => x.includes('Test Thread Traders')) && tiles.some((x) => x.includes('Sri Lakshmi')), 'the shop\'s Supplies page says whose each item is', JSON.stringify(tiles.slice(0, 3)));
+  ok(tiles.some((x) => x.includes('Test Thread Traders')) && tiles.some((x) => x.includes('Second Thread House')) && !tiles.some((x) => x.includes('Sri Lakshmi')), 'the shop\'s Supplies page says whose each item is', JSON.stringify(tiles.slice(0, 3)));
   await shot('shop-supplies-1300-en-light');
   ok(!errorsSince(n).length, 'no page errors on the shop\'s Supplies page', JSON.stringify(errorsSince(n)).slice(0, 400));
+  // A signed-up petrol bunk: no real seller for it yet, so "Supplies coming soon", never the demo seller
+  const petrol = await fetch(`${BASE}/api/accounts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9123400074', pin: '1234', shopName: 'Test Fuels', business: 'petrol', demo: true }) });
+  const petrolCookie = petrol.headers.get('set-cookie').split(';')[0];
+  await send('Network.setCookie', { name: petrolCookie.split('=')[0], value: petrolCookie.split('=')[1], url: BASE }, s);
+  n = await open(`${BASE}/supplies`, 2500);
+  await evalJs(`document.querySelector('[data-welcome="skip"]')?.click()`);
+  await sleep(300);
+  await evalJs(`document.querySelector('[role=tab][data-tab="supplies"]').click()`);
+  ok(await until(`document.querySelector('#supplies-from')?.textContent.trim() === 'Supplies coming soon for Petrol bunk.'`), 'a signed-up shop with no real seller: Supplies coming soon',
+    await evalJs(`document.querySelector('#supplies-from')?.textContent`));
+  ok(await evalJs(`document.querySelector('#supplies-list').hidden && document.querySelector('#supply-form').hidden`), 'and nothing to order');
+  await shot('shop-supplies-soon-1300-en-light');
+  ok(!errorsSince(n).length, 'no page errors on the coming-soon Supplies page', JSON.stringify(errorsSince(n)).slice(0, 400));
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);
