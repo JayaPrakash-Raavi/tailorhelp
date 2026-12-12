@@ -16,7 +16,7 @@ Every shop does work the ready-made price list does not have. **Add your own ite
 
 For developers: `npm run corrections` collects those corrections from every shop on the machine into `test/real-sentences.new.json` (phone numbers replaced, names kept: look them over). Move the good ones into `test/real-sentences.json`; `npm test` then checks every one, so a mistake that was corrected once can never come back. `npm run accuracy` reads that file (and any others passed to it) through the rules alone and prints how many were read right, by kind of shop and by language, with the ones that were not; `node --env-file=.env scripts/accuracy.mjs --ai` reads them three ways, the rules alone, the AI alone, and the two together (the card the counter shows), and lists the sentences only one of them got right.
 
-**Every card says how it was read.** Under *Understood as*, **How I understood this** folds open to list the steps the sentence went through: which speech engine heard it and in what language, which AI read it (and which model, so a fallback is seen), what the rules filled in or disagree on, or that the shop's own word lists read it alone, with no AI, and why; any rewrite the AI made; and how long it all took. Nothing is saved until the owner presses Save, and the panel says so.
+**Every card says how it was read.** At the foot of the card, one quiet line, closed until tapped, says who read it and how long it took (*Understood by: rules + Gemini (agreed), in 1.4 s*). Opened, it lists, for that one sentence: the speech engine that heard it (and when the browser listened because cloud speech was not available) and the language, found from the words or taken from the screen; what the shop's own rules for this kind of business read, or left out; whether the AI reader was asked and why (*natural speech*, *a gap*, *Bengali is read by AI first*), or why not (*a short, clear sentence*, *not set up here*); what it filled in or disagrees on; why it did not answer when it did not (*today's limit*, *no reply in time*, *could not be reached*, *resting after a failed try*); the dictation reader's groups; whose reading is shown first and why; how many corrections this shop has taught and how many were shown to the AI for this sentence; and the time on the shop computer. Nothing is saved until the owner presses Save, and the panel says so. **Under the hood** (`/under-the-hood`, linked from the front door's footer, the suppliers' page and Settings) explains the whole path for a visitor, with today's counts for the server (sentences read by the rules alone, by the AI too, AI misses, corrections learned: counts only, nothing of any one shop) from `GET /api/under-the-hood`.
 
 ## The Assistant
 
@@ -249,7 +249,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 
 ## Addresses and API
 
-Pages: `/` (the front door, or the shop once signed in), `/signin`, `/add-business`, the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers`, the business dashboard `/admin`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
+Pages: `/` (the front door, or the shop once signed in), `/signin`, `/add-business`, the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers`, the business dashboard `/admin`, how it works inside `/under-the-hood`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
 
 The JSON API. Every request with a body sends `content-type: application/json`, and a request from another website that would change anything is refused.
 
@@ -262,7 +262,7 @@ The JSON API. Every request with a body sends `content-type: application/json`, 
 | The shop's data | `GET`/`PUT /api/backup` (download, restore) · `PUT /api/sample-data` (put the samples back) · `DELETE /api/sample-data` (start fresh) |
 | Supplies (shop) | `GET /api/supplies` · `POST /api/supplies/understand` · `POST /api/supply-orders` · `PATCH /api/supply-orders/:id` (`{ "status": "cancelled" }`) |
 | Partner sellers | `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
-| VyapariHelp | `GET /api/admin/stats` (`x-admin-pin`) · `GET /api/health` |
+| VyapariHelp | `GET /api/admin/stats` (`x-admin-pin`) · `GET /api/health` · `GET /api/under-the-hood` (today's counts for the whole server, open) |
 
 ## Tests
 

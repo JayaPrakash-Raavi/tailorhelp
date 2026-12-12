@@ -323,6 +323,7 @@ export function addCorrection({ said, lang = null, saidOn, read, saved, fields }
     .run(String(said).slice(0, 1500), lang, saidOn, JSON.stringify(read), JSON.stringify(saved), fields.join(','));
   db.prepare('DELETE FROM corrections WHERE id NOT IN (SELECT id FROM corrections ORDER BY id DESC LIMIT ?)').run(KEEP_CORRECTIONS);
 }
+export const countCorrections = () => Number(db.prepare('SELECT COUNT(*) AS n FROM corrections').get().n);
 export const listCorrections = (limit = 20) => db.prepare('SELECT * FROM corrections ORDER BY id DESC LIMIT ?').all(limit)
   .map((r) => ({ id: r.id, said: r.said, lang: r.lang, saidOn: r.said_on, read: JSON.parse(r.read_json), saved: JSON.parse(r.saved_json), fields: r.fields.split(',').filter(Boolean) }));
 

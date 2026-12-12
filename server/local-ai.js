@@ -96,10 +96,14 @@ async function ask(route, prompt, { json, maxTokens, timeout }) {
 
 // One prompt in, the model's text out, or null on any failure: a missing, slow or failing model
 // never breaks the counter. Thinking is off and replies are short, so a call costs a fraction of a paisa.
-async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 } = {}) {
+// `note`, when given, is told what happened, for the card's "How this was understood": which reader answered
+// (`by`, `model`), or why none did (`miss`: 'limit' the day's limit, 'resting' every reader resting after an
+// earlier failure, 'slow' no reply in time, 'down' unreachable or failing).
+async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000, note = null } = {}) {
+  const tell = (k) => { if (note) note.miss = k; return null; };
   const routes = ROUTES.filter(awake);
-  if (!routes.length) return null;
-  if (routes.some((r) => r.paid) && !take()) return null; // the day's limit for paid services: the rules read it alone
+  if (!routes.length) return tell(ROUTES.length ? 'resting' : 'none');
+  if (routes.some((r) => r.paid) && !take()) return tell('limit'); // the day's limit for paid services: the rules read it alone
   for (const route of routes) {
     let got;
     try {
@@ -107,8 +111,13 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 
     } catch (e) {
       got = { status: e?.name === 'TimeoutError' ? 'no reply in time' : 'unreachable' };
     }
-    if (got?.text !== undefined) { lastRoute = route; return json ? jsonOf(got.text) : got.text; }
-    if (!got || (typeof got.status === 'number' && !RESTING.includes(got.status))) return null; // a bad request is ours, not the model's
+    if (got?.text !== undefined) {
+      lastRoute = route;
+      if (note) { note.by = route.kind; note.model = route.model; delete note.miss; }
+      return json ? jsonOf(got.text) : got.text;
+    }
+    if (!got || (typeof got.status === 'number' && !RESTING.includes(got.status))) return tell('down'); // a bad request is ours, not the model's
+    if (note) note.miss = got.status === 'no reply in time' ? 'slow' : got.status === 429 ? 'limit' : 'down';
     resting.set(nameOf(route), Date.now() + restFor(got.status));
     console.warn(`counter AI: ${nameOf(route)} answered ${got.status}; resting it for ${restFor(got.status) / 60000} minutes${routes.indexOf(route) < routes.length - 1 ? ', trying the next' : ''}`);
   }
@@ -117,8 +126,8 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000 
 
 // A long sentence read straight into the order card's fields (see second-read.js, which writes the
 // prompt and checks every field of the reply). The JSON text, or null when there is no model or it fails.
-export async function readCard(prompt) {
-  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000 }); // a slow model is not waited for: the next one, or the rules, read it
+export async function readCard(prompt, note = null) {
+  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000, note }); // a slow model is not waited for: the next one, or the rules, read it
 }
 
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn', bn: 'bn', mr: 'mr', gu: 'gu', ml: 'ml', pa: 'pa' }; // Whisper has no Odia
@@ -147,7 +156,7 @@ export async function transcribe(audio, contentType, lang) {
 // rules can read. The model only rephrases; matching customers, prices and dates
 // stays in the rule parser, so the model cannot invent a customer or a price.
 // `items` is the shop's own price list in English, so new garments are known without changing this prompt.
-export async function rephrase(text, items = []) {
+export async function rephrase(text, items = [], note = null) {
   if (!localAiSet()) return null;
   const prompt = `You help a small shop's counter in India. People speak any Indian language (Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia), often mixed with English.
 Rewrite the sentence below as ONE short English command in one of these forms, keeping names as spoken but in Latin letters:
@@ -163,7 +172,7 @@ If the sentence is not about the shop's orders, money or customers, reply NONE.
 Reply with the command only.
 
 Sentence: ${text}`;
-  const reply = await generate(prompt, { maxTokens: 80, timeout: 8000 });
+  const reply = await generate(prompt, { maxTokens: 80, timeout: 8000, note });
   const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '')
     // Slots the model left empty ("phone", "advance" with no number) are dropped, so they cannot take another number
     .replace(/\bphone\b(?!\s*\+?\d{7,})/gi, '').replace(/\badvance\b(?!\s*\d)/gi, '')

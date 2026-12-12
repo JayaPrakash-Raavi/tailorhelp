@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Under the hood · VyapariHelp</title>
+  <meta name="description" content="How VyapariHelp turns one spoken sentence into a saved order: the readers, the checks, every fallback, and how it is tested.">
+  <meta name="theme-color" content="#F5F3F4">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    /* The front door's top bar and footer, so this reads as the same site */
+    .w-nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
+    .w-nav-in { max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 28px; }
+    .w-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); text-decoration: none; flex: none; }
+    .w-brand .wm-b { color: var(--wine-ink); }
+    .w-links { display: flex; gap: 2px; flex: 1; flex-wrap: wrap; }
+    .w-links a { padding: 8px 10px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 15px; text-decoration: none; transition: color .15s, background .15s; }
+    .w-links a:hover, .w-links a:focus-visible { color: var(--ink); background: var(--hover); }
+    .w-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+    .w-cta { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--wine); color: var(--on-wine); font: inherit; font-weight: 700; font-size: 15px; text-decoration: none; box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+    .w-cta:hover { background: var(--wine-hover); }
+    .w-ghost { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
+    .w-ghost:hover, .w-ghost[aria-expanded="true"] { background: var(--hover); }
+    .w-menu-btn { display: none; }
+    .w-sheet { display: none; }
+    @media (max-width: 980px) {
+      .w-links, .w-actions .w-cta { display: none; }
+      .w-menu-btn { display: inline-flex; }
+      .w-nav-in { gap: 12px; padding: 10px 16px; }
+      .w-sheet:not([hidden]) { display: grid; gap: 2px; padding: 8px 16px 16px; border-top: 1px solid var(--line); }
+      .w-sheet a { padding: 11px 12px; font-size: 16px; color: var(--ink); text-decoration: none; border-radius: 10px; }
+      .w-sheet a:hover { background: var(--hover); }
+      .w-sheet .w-cta { justify-content: center; min-height: 48px; margin-top: 6px; color: var(--on-wine); }
+    }
+    .w-footer { margin-top: 72px; border-top: 1px solid var(--line); background: var(--surface); }
+    .w-footer-in { max-width: 1120px; margin: 0 auto; padding: 36px 24px 28px; display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 28px; }
+    .w-footer-brand p { margin: 10px 0 0; color: var(--muted); font-size: 14px; max-width: 34ch; }
+    .w-footer-col { display: grid; gap: 8px; align-content: start; }
+    .w-footer-col h3 { margin: 0 0 4px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .w-footer-col a { color: var(--ink); text-decoration: none; font-size: 15px; }
+    .w-footer-col a:hover { color: var(--wine-ink); text-decoration: underline; text-underline-offset: 3px; }
+    .w-footer-col a[aria-current="page"] { color: var(--wine-ink); font-weight: 600; }
+    .w-footer-note { grid-column: 1 / -1; margin: 8px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    @media (max-width: 760px) { .w-footer-in { grid-template-columns: 1fr; gap: 22px; padding: 28px 16px; } }
+
+    /* The page */
+    .h-page { max-width: 1120px; margin: 0 auto; padding: 8px 24px 0; }
+    @media (max-width: 760px) { .h-page { padding: 8px 16px 0; } }
+    .h-hero { padding: 44px 0 8px; display: grid; gap: 16px; }
+    .h-eyebrow { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--wine-soft); color: var(--wine-ink); font-size: 13px; font-weight: 700; }
+    .h-hero h1 { margin: 0; font-size: clamp(30px, 5.4vw, 48px); line-height: 1.12; letter-spacing: -.02em; max-width: 24ch; text-wrap: balance; }
+    .h-hero > p { margin: 0; font-size: 18px; color: var(--muted); max-width: 68ch; }
+    @media (max-width: 600px) { .h-hero > p { font-size: 16px; } .h-hero { padding-top: 28px; } }
+    .h-stats { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .h-stats li { padding: 16px 14px 16px 0; display: grid; gap: 2px; align-content: start; }
+    .h-stats li + li { padding-inline-start: 14px; border-inline-start: 1px solid var(--line); }
+    .h-stats b { font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--wine-ink); }
+    .h-stats span { font-size: 14px; color: var(--muted); line-height: 1.35; }
+    @media (max-width: 900px) { .h-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .h-stats li:nth-child(4) { border-inline-start: 0; padding-inline-start: 0; } .h-stats li:nth-child(n+4) { border-top: 1px solid var(--line); } }
+    @media (max-width: 520px) { .h-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .h-stats li:nth-child(4) { border-inline-start: 1px solid var(--line); padding-inline-start: 14px; } .h-stats li:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; } .h-stats li:nth-child(n+3) { border-top: 1px solid var(--line); } .h-stats b { font-size: 26px; } }
+
+    .h-section { padding-top: 56px; display: grid; gap: 16px; }
+    .h-section > h2 { margin: 0; font-size: 26px; letter-spacing: -.01em; line-height: 1.25; }
+    .h-section > p { margin: 0; color: var(--muted); max-width: 72ch; }
+    .h-kicker { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--wine-ink); }
+    code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .9em; padding: 1px 5px; border-radius: 5px; background: var(--hover); border: 1px solid var(--line); }
+
+    /* The journey diagram */
+    .h-figure { margin: 0; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+    .h-figure figcaption { margin-top: 12px; color: var(--muted); font-size: 14px; }
+    .h-figure svg { display: block; width: 100%; height: auto; }
+    .flow-tall { display: none !important; max-width: 420px; margin: 0 auto; }
+    @media (max-width: 760px) { .flow-wide { display: none !important; } .flow-tall { display: block !important; } .h-figure { padding: 14px 10px; } }
+    .d-box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+    .d-box.key { fill: var(--wine-soft); stroke: var(--wine-ink); stroke-opacity: .45; }
+    .d-box.ai { fill: var(--surface); stroke: var(--wine-ink); stroke-dasharray: 5 4; stroke-opacity: .7; }
+    .d-box.ok { fill: var(--ready-soft); stroke: var(--ready); stroke-opacity: .5; }
+    .d-zone { fill: none; stroke: var(--muted); stroke-opacity: .45; stroke-width: 1.2; stroke-dasharray: 3 5; }
+    .d-pill { fill: var(--bg); stroke: var(--line); }
+    .d-t { fill: var(--ink); font: 700 14px var(--font); }
+    .d-s { fill: var(--muted); font: 400 12px var(--font); }
+    .d-p { fill: var(--ink); font: 600 12px var(--font); }
+    .d-n { fill: var(--wine-ink); font: 800 12px var(--font); letter-spacing: .05em; }
+    .d-z { fill: var(--muted); font: 700 11px var(--font); letter-spacing: .07em; }
+    .d-a { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+    .d-a.main { stroke: var(--wine-ink); stroke-width: 2; }
+    .d-a.maybe { stroke-dasharray: 5 4; }
+    .d-a.back { stroke: var(--ready); stroke-dasharray: 5 4; }
+    .d-head { fill: var(--muted); }
+    .d-head.main { fill: var(--wine-ink); }
+    .d-head.back { fill: var(--ready); }
+    .d-ok { fill: var(--ready); font: 600 12px var(--font); }
+
+    /* Fallback chains */
+    .h-chains { display: grid; gap: 0; border-top: 1px solid var(--line); }
+    .h-chain { display: grid; grid-template-columns: 220px 1fr; gap: 10px 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+    .h-chain h3 { margin: 0; display: flex; gap: 10px; align-items: flex-start; font-size: 16px; line-height: 1.35; }
+    .h-chain h3 svg { flex: none; color: var(--wine-ink); margin-top: 1px; }
+    .h-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; }
+    .h-steps li { display: inline-flex; align-items: center; gap: 6px; }
+    .h-steps li + li::before { content: ""; width: 18px; height: 10px; background: var(--muted); opacity: .7; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 10'%3E%3Cpath d='M1 5h14M11 1l4 4-4 4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 10'%3E%3Cpath d='M1 5h14M11 1l4 4-4 4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+    .h-steps span { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 600; }
+    .h-steps .last span { background: var(--ready-soft); border-color: transparent; color: var(--ink); }
+    .h-chain p { grid-column: 2; margin: 0; color: var(--muted); font-size: 15px; max-width: 76ch; }
+    @media (max-width: 760px) { .h-chain { grid-template-columns: 1fr; } .h-chain p { grid-column: 1; } }
+
+    /* Two-column notes */
+    .h-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+    .h-cols > div { padding: 16px 0; border-top: 1px solid var(--line); }
+    .h-cols h3 { margin: 0 0 6px; font-size: 16px; }
+    .h-cols p { margin: 0; color: var(--muted); font-size: 15px; }
+    .h-cols p + p { margin-top: 8px; }
+    @media (max-width: 760px) { .h-cols { grid-template-columns: 1fr; } }
+
+    /* The businesses table */
+    .h-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .h-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .h-table th, .h-table td { text-align: start; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .h-table tr:last-child td { border-bottom: 0; }
+    .h-table th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+    .h-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
+    .h-table .flow { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--wine-soft); color: var(--wine-ink); white-space: nowrap; }
+    .h-table .flow.sale { background: var(--ready-soft); color: var(--ready); }
+    @media (max-width: 600px) { .h-table th:nth-child(3), .h-table td:nth-child(3) { display: none; } .h-table th, .h-table td { padding: 8px 10px; } }
+
+    /* Live numbers */
+    .h-live { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 18px 20px; display: grid; gap: 14px; }
+    .h-live-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+    .h-live-head h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .h-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ready); box-shadow: 0 0 0 0 var(--ready); animation: h-pulse 2s ease-out infinite; }
+    @keyframes h-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ready) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+    @media (prefers-reduced-motion: reduce) { .h-dot { animation: none; } }
+    .h-live-head small { color: var(--muted); font-size: 13px; }
+    .h-live-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+    .h-live-grid li { padding: 10px 12px 10px 0; display: grid; gap: 2px; }
+    .h-live-grid li + li { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
+    .h-live-grid li:nth-child(5) { border-inline-start: 0; padding-inline-start: 0; }
+    .h-live-grid li:nth-child(n+5) { border-top: 1px solid var(--line); }
+    .h-live-grid b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .h-live-grid span { font-size: 13px; color: var(--muted); }
+    .h-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--hover); }
+    .h-bar i { display: block; height: 100%; }
+    .h-bar .r { background: var(--wine-ink); } .h-bar .a { background: var(--ready); } .h-bar .d { background: var(--late); }
+    .h-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .h-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; }
+    .h-on { display: flex; flex-wrap: wrap; gap: 6px; }
+    .h-on span { padding: 3px 10px; border-radius: 999px; font-size: 13px; border: 1px solid var(--line); color: var(--muted); }
+    .h-on span.yes { color: var(--ink); border-color: transparent; background: var(--ready-soft); }
+    @media (max-width: 760px) {
+      .h-live { padding: 14px; }
+      .h-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .h-live-grid li:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; }
+      .h-live-grid li:nth-child(even) { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
+      .h-live-grid li:nth-child(n+3) { border-top: 1px solid var(--line); }
+    }
+    .h-quote { margin: 0; padding: 14px 18px; border-inline-start: 3px solid var(--wine-ink); background: var(--wine-soft); border-radius: 0 12px 12px 0; color: var(--ink); font-size: 15px; }
+  </style>
+</head>
+<body>
+  <header class="w-nav" id="nav">
+    <div class="w-nav-in">
+      <a class="w-brand" href="/" aria-label="VyapariHelp home"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+      <nav class="w-links" aria-label="On this page">
+        <a href="/under-the-hood" data-to="journey">The journey</a>
+        <a href="/under-the-hood" data-to="fallbacks">Fallbacks</a>
+        <a href="/under-the-hood" data-to="businesses">Businesses</a>
+        <a href="/under-the-hood" data-to="learning">Learning</a>
+        <a href="/under-the-hood" data-to="data">Data and privacy</a>
+        <a href="/under-the-hood" data-to="tests">Tests</a>
+      </nav>
+      <div class="w-actions">
+        <a class="w-cta" href="/">Open VyapariHelp<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <button type="button" class="w-ghost w-menu-btn" id="menu-btn" aria-expanded="false" aria-controls="sheet"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="sr-only">Menu</span></button>
+      </div>
+    </div>
+    <nav class="w-sheet" id="sheet" aria-label="On this page" hidden>
+      <a href="/under-the-hood" data-to="journey">The journey</a>
+      <a href="/under-the-hood" data-to="fallbacks">Fallbacks</a>
+      <a href="/under-the-hood" data-to="businesses">Businesses</a>
+      <a href="/under-the-hood" data-to="learning">Learning</a>
+      <a href="/under-the-hood" data-to="data">Data and privacy</a>
+      <a href="/under-the-hood" data-to="tests">Tests</a>
+      <a class="w-cta" href="/">Open VyapariHelp</a>
+    </nav>
+  </header>
+
+  <div class="h-page">
+    <main>
+      <section class="h-hero">
+        <span class="h-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Under the hood</span>
+        <h1>What happens between a spoken sentence and a saved order</h1>
+        <p>The shop owner sees one microphone and one card. Behind it: rules written for each kind of shop, an AI reader that is checked field by field against the shop's own data, a fallback for every outside service, and over 2,300 automated checks. This page shows the parts, with the numbers taken from the code.</p>
+        <ul class="h-stats" aria-label="VyapariHelp in numbers">
+          <li><b>15</b><span>kinds of business, each with its own price list and words</span></li>
+          <li><b>11</b><span>languages: 5 read by the rules, 6 read by AI first</span></li>
+          <li><b>124</b><span>ready-made price-list items across the 15 businesses</span></li>
+          <li><b>4</b><span>readers for one sentence, plus the owner's past corrections</span></li>
+          <li><b>6</b><span>fallback chains: nothing outside is required to take an order</span></li>
+          <li><b id="stat-tests">2,300+</b><span>automated checks across 5 test suites</span></li>
+        </ul>
+      </section>
+
+      <section class="h-section" id="live" aria-labelledby="live-title">
+        <span class="h-kicker">Live</span>
+        <h2 id="live-title">Today on this server</h2>
+        <p>Counts only, across every shop on this server since it started today. No words, names or shops are kept for this: the numbers say what the counter did, never for whom.</p>
+        <div class="h-live" id="live-panel" aria-live="polite">
+          <div class="h-live-head"><h3><span class="h-dot" aria-hidden="true"></span><span id="live-head">Loading…</span></h3><small id="live-since"></small></div>
+          <ul class="h-live-grid">
+            <li><b id="l-sentences">–</b><span>sentences understood</span></li>
+            <li><b id="l-rules">–</b><span>read by the shop's own rules alone</span></li>
+            <li><b id="l-ai">–</b><span>read by the AI too (agreed: <span id="l-agreed">–</span>)</span></li>
+            <li><b id="l-missed">–</b><span>AI did not answer, rules took over</span></li>
+            <li><b id="l-dict">–</b><span>dictations grouped by the dictation reader</span></li>
+            <li><b id="l-rewrites">–</b><span>rewritten by AI for the rules to read</span></li>
+            <li><b id="l-corr">–</b><span>corrections learned from owners</span></li>
+            <li><b id="l-ms">–</b><span>typical time to understand, on the server</span></li>
+          </ul>
+          <div class="h-bar" id="l-bar" role="img" aria-label="Share of sentences by reader"><i class="r" style="width:0"></i><i class="a" style="width:0"></i><i class="d" style="width:0"></i></div>
+          <div class="h-legend"><span><i style="background:var(--wine-ink)"></i>Rules alone</span><span><i style="background:var(--ready)"></i>Rules and AI</span><span><i style="background:var(--late)"></i>Dictation reader</span></div>
+          <div class="h-on" id="l-on" aria-label="Switched on here"></div>
+        </div>
+      </section>
+
+      <section class="h-section" id="journey" aria-labelledby="journey-title">
+        <span class="h-kicker">The journey</span>
+        <h2 id="journey-title">One sentence, from the microphone to the shop's book</h2>
+        <p>"Lakshmi, two kilos of rice and one oil, on credit." Every sentence takes this path. The dashed readers run only when they can help; the rules always run, and nothing is saved until the owner says yes.</p>
+        <figure class="h-figure">
+          <svg class="flow-wide" viewBox="0 0 1100 430" role="img" aria-labelledby="fw-title fw-desc">
+            <title id="fw-title">The journey of one spoken sentence</title>
+            <desc id="fw-desc">Speech is heard by cloud speech, Whisper on the shop computer, the browser, or typed. On the server, the details reader and the shop's own rules read it; the dictation reader and the AI second reader join only when needed, with the shop's past corrections as examples. Every field is merged and checked against the shop's data. The card is shown, the app asks shall I save it, and on yes it is saved in one transaction. A correction the owner made is kept to teach the AI.</desc>
+            <defs>
+              <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 10 5 0 10z"/></marker>
+              <marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head main" d="M0 0 10 5 0 10z"/></marker>
+              <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head back" d="M0 0 10 5 0 10z"/></marker>
+            </defs>
+            <!-- 1 Hear -->
+            <rect class="d-box" x="8" y="96" width="176" height="226" rx="14"/>
+            <text class="d-n" x="24" y="124">1 · HEAR</text>
+            <text class="d-t" x="24" y="146">Speech to text</text>
+            <rect class="d-pill" x="22" y="160" width="148" height="30" rx="15"/><text class="d-p" x="36" y="180">Sarvam, in the cloud</text>
+            <rect class="d-pill" x="22" y="198" width="148" height="30" rx="15"/><text class="d-p" x="36" y="218">Whisper, this computer</text>
+            <rect class="d-pill" x="22" y="236" width="148" height="30" rx="15"/><text class="d-p" x="36" y="256">The browser's speech</text>
+            <rect class="d-pill" x="22" y="274" width="148" height="30" rx="15"/><text class="d-p" x="36" y="294">Typed, or Wispr Flow</text>
+            <path class="d-a main" d="M184 210 H 212 V 93 H 242" marker-end="url(#ahm)"/>
+            <!-- 2 Understand -->
+            <rect class="d-zone" x="226" y="14" width="520" height="352" rx="18"/>
+            <text class="d-z" x="244" y="38">2 · UNDERSTAND, ON THE SERVER</text>
+            <rect class="d-box" x="244" y="56" width="152" height="74" rx="12"/>
+            <text class="d-t" x="258" y="82">Details reader</text>
+            <text class="d-s" x="258" y="101">bike number, parcel,</text><text class="d-s" x="258" y="117">address, table</text>
+            <path class="d-a main" d="M396 93 H 418" marker-end="url(#ahm)"/>
+            <rect class="d-box key" x="420" y="56" width="176" height="74" rx="12"/>
+            <text class="d-t" x="434" y="82">The shop's own rules</text>
+            <text class="d-s" x="434" y="101">price list and words of</text><text class="d-s" x="434" y="117">this kind of shop</text>
+            <path class="d-a main" d="M596 93 H 640 V 160" marker-end="url(#ahm)"/>
+            <rect class="d-box ai" x="244" y="168" width="152" height="84" rx="12"/>
+            <text class="d-t" x="258" y="194">Dictation reader</text>
+            <text class="d-s" x="258" y="213">measurements and notes,</text><text class="d-s" x="258" y="229">grouped by dress</text>
+            <text class="d-s" x="258" y="244">(tailors)</text>
+            <path class="d-a maybe" d="M320 130 V 166" marker-end="url(#ah)"/>
+            <rect class="d-box ai" x="420" y="168" width="176" height="96" rx="12"/>
+            <text class="d-t" x="434" y="194">AI second reader</text>
+            <text class="d-s" x="434" y="213">Gemini, then Sarvam,</text><text class="d-s" x="434" y="229">then Ollama on this computer</text>
+            <text class="d-s" x="434" y="250">long, gappy or AI-first only</text>
+            <path class="d-a maybe" d="M508 130 V 166" marker-end="url(#ah)"/>
+            <rect class="d-box ok" x="420" y="286" width="176" height="64" rx="12"/>
+            <text class="d-t" x="434" y="311">Owner's corrections</text>
+            <text class="d-s" x="434" y="330">shown to the AI as examples</text>
+            <path class="d-a back" d="M508 286 V 266" marker-end="url(#ahb)"/>
+            <rect class="d-box key" x="614" y="162" width="118" height="156" rx="12"/>
+            <text class="d-t" x="626" y="188">Merge and</text><text class="d-t" x="626" y="206">check</text>
+            <text class="d-s" x="626" y="228">items only from</text><text class="d-s" x="626" y="243">the price list</text>
+            <text class="d-s" x="626" y="263">10-digit phone</text>
+            <text class="d-s" x="626" y="281">a real date</text>
+            <text class="d-s" x="626" y="299">whole rupees</text>
+            <path class="d-a maybe" d="M596 216 H 612" marker-end="url(#ah)"/>
+            <path class="d-a maybe" d="M320 252 V 358 H 605 V 300 H 612" marker-end="url(#ah)"/>
+            <!-- 3 card, 4 ask, 5 saved -->
+            <path class="d-a main" d="M732 240 H 770" marker-end="url(#ahm)"/>
+            <rect class="d-box" x="772" y="140" width="148" height="200" rx="14"/>
+            <text class="d-n" x="786" y="166">3 · THE CARD</text>
+            <text class="d-s" x="786" y="190">what was heard</text>
+            <text class="d-s" x="786" y="210">what was understood</text>
+            <text class="d-s" x="786" y="230">"Also heard": the other</text><text class="d-s" x="786" y="246">reading, one tap away</text>
+            <text class="d-s" x="786" y="268">"How this was</text><text class="d-s" x="786" y="284">understood"</text>
+            <text class="d-s" x="786" y="310">nothing saved yet</text>
+            <path class="d-a main" d="M920 200 H 950" marker-end="url(#ahm)"/>
+            <rect class="d-box key" x="952" y="150" width="140" height="92" rx="14"/>
+            <text class="d-n" x="966" y="176">4 · ASK</text>
+            <text class="d-t" x="966" y="198">"Shall I save it?"</text>
+            <text class="d-s" x="966" y="218">yes by voice or a tap,</text><text class="d-s" x="966" y="233">in any language</text>
+            <path class="d-a main" d="M1022 242 V 266" marker-end="url(#ahm)"/>
+            <rect class="d-box ok" x="952" y="268" width="140" height="84" rx="14"/>
+            <text class="d-n" x="966" y="294">5 · SAVED</text>
+            <text class="d-s" x="966" y="314">checked again, one</text><text class="d-s" x="966" y="330">transaction, the shop's</text><text class="d-s" x="966" y="345">own database</text>
+            <path class="d-a back" d="M1022 352 V 400 H 508 V 352" marker-end="url(#ahb)"/>
+            <text class="d-ok" x="640" y="420">The owner changed a field before saving? It is kept as a correction.</text>
+          </svg>
+          <svg class="flow-tall" viewBox="0 0 360 980" role="img" aria-labelledby="ft-title">
+            <title id="ft-title">The journey of one spoken sentence, top to bottom: hear, understand with up to four readers, merge and check, the card, shall I save it, saved; a correction made before saving teaches the AI.</title>
+            <defs>
+              <marker id="th" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 10 5 0 10z"/></marker>
+              <marker id="thm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head main" d="M0 0 10 5 0 10z"/></marker>
+              <marker id="thb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head back" d="M0 0 10 5 0 10z"/></marker>
+            </defs>
+            <rect class="d-box" x="20" y="8" width="300" height="118" rx="14"/>
+            <text class="d-n" x="36" y="34">1 · HEAR</text>
+            <rect class="d-pill" x="34" y="46" width="134" height="28" rx="14"/><text class="d-p" x="46" y="65">Sarvam, cloud</text>
+            <rect class="d-pill" x="174" y="46" width="134" height="28" rx="14"/><text class="d-p" x="186" y="65">Whisper, here</text>
+            <rect class="d-pill" x="34" y="82" width="134" height="28" rx="14"/><text class="d-p" x="46" y="101">Browser speech</text>
+            <rect class="d-pill" x="174" y="82" width="134" height="28" rx="14"/><text class="d-p" x="186" y="101">Typed, Wispr Flow</text>
+            <path class="d-a main" d="M170 126 V 152" marker-end="url(#thm)"/>
+            <rect class="d-zone" x="8" y="156" width="324" height="476" rx="18"/>
+            <text class="d-z" x="24" y="180">2 · UNDERSTAND, ON THE SERVER</text>
+            <rect class="d-box" x="24" y="194" width="292" height="58" rx="12"/>
+            <text class="d-t" x="40" y="218">Details reader</text><text class="d-s" x="40" y="238">bike number, parcel, address, table</text>
+            <path class="d-a main" d="M170 252 V 270" marker-end="url(#thm)"/>
+            <rect class="d-box key" x="24" y="272" width="292" height="58" rx="12"/>
+            <text class="d-t" x="40" y="296">The shop's own rules</text><text class="d-s" x="40" y="316">price list and words of this kind of shop</text>
+            <path class="d-a maybe" d="M95 330 V 352" marker-end="url(#th)"/>
+            <path class="d-a maybe" d="M245 330 V 352" marker-end="url(#th)"/>
+            <rect class="d-box ai" x="24" y="354" width="142" height="104" rx="12"/>
+            <text class="d-t" x="36" y="378">Dictation</text><text class="d-t" x="36" y="396">reader</text>
+            <text class="d-s" x="36" y="416">measurements,</text><text class="d-s" x="36" y="432">grouped by dress</text>
+            <rect class="d-box ai" x="174" y="354" width="142" height="104" rx="12"/>
+            <text class="d-t" x="186" y="378">AI second</text><text class="d-t" x="186" y="396">reader</text>
+            <text class="d-s" x="186" y="416">Gemini, Sarvam,</text><text class="d-s" x="186" y="432">Ollama; when it helps</text>
+            <rect class="d-box ok" x="174" y="476" width="142" height="50" rx="12"/>
+            <text class="d-t" x="186" y="498">Corrections</text><text class="d-s" x="186" y="516">as examples</text>
+            <path class="d-a back" d="M245 476 V 460" marker-end="url(#thb)"/>
+            <path class="d-a maybe" d="M95 458 V 542" marker-end="url(#th)"/>
+            <path class="d-a main" d="M24 301 H 15 V 582 H 22" marker-end="url(#thm)"/>
+            <path class="d-a maybe" d="M174 440 H 140 V 542" marker-end="url(#th)"/>
+            <rect class="d-box key" x="24" y="544" width="292" height="76" rx="12"/>
+            <text class="d-t" x="40" y="568">Merge and check</text>
+            <text class="d-s" x="40" y="588">items only from the price list, 10-digit</text><text class="d-s" x="40" y="605">phone, a real date, whole rupees</text>
+            <path class="d-a main" d="M170 632 V 654" marker-end="url(#thm)"/>
+            <rect class="d-box" x="20" y="656" width="300" height="92" rx="14"/>
+            <text class="d-n" x="36" y="682">3 · THE CARD</text>
+            <text class="d-s" x="36" y="702">heard, understood, "Also heard" one tap</text><text class="d-s" x="36" y="719">away, "How this was understood"</text>
+            <text class="d-s" x="36" y="737">nothing saved yet</text>
+            <path class="d-a main" d="M170 748 V 770" marker-end="url(#thm)"/>
+            <rect class="d-box key" x="20" y="772" width="300" height="70" rx="14"/>
+            <text class="d-n" x="36" y="798">4 · ASK</text>
+            <text class="d-t" x="36" y="820">"Shall I save it?"</text><text class="d-s" x="190" y="820">yes, said or tapped</text>
+            <path class="d-a main" d="M170 842 V 864" marker-end="url(#thm)"/>
+            <rect class="d-box ok" x="20" y="866" width="300" height="70" rx="14"/>
+            <text class="d-n" x="36" y="892">5 · SAVED</text>
+            <text class="d-s" x="36" y="912">checked again, one transaction,</text><text class="d-s" x="36" y="928">in the shop's own database</text>
+            <path class="d-a back" d="M320 900 H 344 V 501 H 320" marker-end="url(#thb)"/>
+            <text class="d-ok" x="40" y="964">A field changed before saving is kept as a correction.</text>
+          </svg>
+          <figcaption>Solid: always. Dashed: only when it helps. Green: what the owner's own corrections feed back. The card's <b>How this was understood</b> line shows which of these ran for each sentence.</figcaption>
+        </figure>
+        <div class="h-cols">
+          <div><h3>The shop's own rules always read first</h3><p>A parser written for this project (<code>server/parser.js</code>, numbers, dates and names in Telugu, Hindi, Tamil, Kannada and English, and mixes of them) reads every sentence in a few milliseconds, against the open shop's price list and customers. "Lakshmi 2 blouses Friday advance 300" needs nothing else: instant, exact and free.</p></div>
+          <div><h3>The AI reads only when it can help</h3><p>It is asked when the sentence is natural speech (8 words or more), when the rules left a gap (no customer, no items, a number left over), or when the language is one of the 6 the rules do not know yet (Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia). Greetings, digits alone and questions the rules answered are never sent.</p></div>
+          <div><h3>Its answer is checked, field by field</h3><p>The AI's reply is plain JSON. Items must be on the shop's price list, a phone has 10 digits, a date is real and from today on, money is whole rupees, the customer is matched the way the rules match one. Anything else is dropped (<code>cleanCard</code> in <code>server/second-read.js</code>).</p></div>
+          <div><h3>Two readings, one card, nothing hidden</h3><p>Where the rules and the AI disagree, the card shows one and keeps the other under "Also heard", one tap from being used. Gemini's reading is shown first (and any AI's for an AI-first language); Sarvam's and a local model's only fill what the rules left empty.</p></div>
+        </div>
+      </section>
+
+      <section class="h-section" id="fallbacks" aria-labelledby="fallbacks-title">
+        <span class="h-kicker">Fallbacks</span>
+        <h2 id="fallbacks-title">Every outside service can fail, and the counter keeps working</h2>
+        <p>The default setup uses no key and no paid service. Each option below is tried in order; the last step of every chain needs nothing outside the shop's computer and browser.</p>
+        <div class="h-chains">
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>Speech</h3>
+            <ol class="h-steps"><li><span>The engine chosen in Settings</span></li><li><span>The browser's own speech</span></li><li class="last"><span>Typing, or Wispr Flow</span></li></ol>
+            <p>Sarvam (cloud) or Whisper (this computer) is used when chosen and set up. When cloud speech is not set up, or the day's limit is near, the app says so in a card and the browser listens instead, and the card's "How this was understood" says that too. A sentence that fails half-way says "Speech didn't work this time" and offers typing; it is not retried on another engine by itself.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2a2 2 0 0 0 1.2 1.2L20.2 11.2 15 13a2 2 0 0 0-1.2 1.2L12 19.4l-1.8-5.2A2 2 0 0 0 9 13l-5.2-1.8L9 9.4a2 2 0 0 0 1.2-1.2z"/></svg>Understanding</h3>
+            <ol class="h-steps"><li><span>Gemini (up to 3 models)</span></li><li><span>Sarvam's chat model</span></li><li><span>Ollama on this computer</span></li><li class="last"><span>The shop's own rules</span></li></ol>
+            <p>Whichever readers have a key or address are tried in that order (<code>COUNTER_AI_ORDER</code> changes it). The card reading waits 5 seconds at most. A reader that is retired or out of quota (404, 429) rests for 10 minutes; one that is down or slow rests for 2, so later sentences do not pay for a dead call first. When none answers, the rules' card stands and says why: the day's limit, no reply in time, or could not be reached.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>The Assistant</h3>
+            <ol class="h-steps"><li><span>Sarvam: speech, chat model, voice</span></li><li><span>Checks before it speaks</span></li><li class="last"><span>"The Assistant is resting": the Counter</span></li></ol>
+            <p>The conversation page runs on Sarvam end to end, with up to 8 model calls a turn through a fixed set of tools; there is no delete tool. "Saved" may only be said when something was saved; a rupee amount must be one a tool gave; a reply in the wrong language is asked for again. Without the key, or once the day's limit is near, a card says the Assistant is resting and offers the Counter, which needs no key.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16v-4M12 16V8M17 16v-7"/></svg>Limits running out</h3>
+            <ol class="h-steps"><li><span>Paid calls counted per shop and address</span></li><li><span>Reported off just before the limit</span></li><li class="last"><span>Browser speech and the rules</span></li></ol>
+            <p>500 paid calls a day for one shop, 3,000 from one internet address (a market's Wi-Fi is one address), and an optional cap for the whole server (<code>server/usage.js</code>). Twenty calls before a limit (or a tenth of it, if smaller) the cloud is reported off to the page, so a sentence already in progress is never refused.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Server restart</h3>
+            <ol class="h-steps"><li><span>The demo shop is gone</span></li><li><span>A fresh demo of the same kind</span></li><li class="last"><span>The page reloads by itself</span></li></ol>
+            <p>A free host can restart and lose its files. The browser remembers which kind of demo shop it opened, and on the first "not signed in" answer opens a new one of that kind and reloads, at most once a minute, so a demo never stops half-way. An unsaved card is kept in the tab and survives a plain reload (not the switch to a fresh demo shop, which starts clean). What lives only in memory starts over: the Assistant's conversation, the day's usage counts and this page's live numbers.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M19 12.86a10 10 0 0 0-2-1.39M2 8.82a15 15 0 0 1 4.17-2.65M10.66 5c4.01-.36 8.14.9 11.34 3.76M12 20h.01"/></svg>Offline</h3>
+            <ol class="h-steps"><li><span>The network</span></li><li><span>The copy kept by the service worker</span></li><li class="last"><span>"The shop's computer can't be reached": Try again</span></li></ol>
+            <p>The app's pages and scripts are kept on the phone, so it opens without a connection. The shop's data is never cached: saving needs the shop's computer, and until it answers a card that stays (not a toast that goes) says so, with a Try again button.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="h-section" id="businesses" aria-labelledby="biz-title">
+        <span class="h-kicker">Per business</span>
+        <h2 id="biz-title">Fifteen kinds of shop, each with its own words</h2>
+        <p>A tailor takes work in and hands it back on a date; a kirana sells over the counter, paid now or on credit. Each business in <code>server/businesses.js</code> has its own flow, price list (named in all 11 languages), the words its owners use, example sentences, and the details it notes on an order (<code>server/details.js</code>). The rules read a sentence against the open shop's list, so "2 oil" is engine oil at a mechanic's and cooking oil at a kirana.</p>
+        <div class="h-table-wrap">
+          <table class="h-table">
+            <thead><tr><th scope="col">Business</th><th scope="col">Flow</th><th scope="col">Noted on an order</th><th scope="col" class="num">Items</th></tr></thead>
+            <tbody id="biz-rows">
+              <tr><td>Tailor shop</td><td><span class="flow">job</span></td><td>measurements and style notes, grouped by dress</td><td class="num">18</td></tr>
+              <tr><td>Kirana store</td><td><span class="flow sale">sale</span></td><td>delivery, address</td><td class="num">10</td></tr>
+              <tr><td>Petrol bunk</td><td><span class="flow sale">sale</span></td><td>vehicle, full tank</td><td class="num">6</td></tr>
+              <tr><td>Bike mechanic</td><td><span class="flow">job</span></td><td>vehicle number, model, km, problem, urgent</td><td class="num">8</td></tr>
+              <tr><td>Laundry / ironing</td><td><span class="flow">job</span></td><td>clothes, urgent</td><td class="num">6</td></tr>
+              <tr><td>Electrician / plumber</td><td><span class="flow">job</span></td><td>address, work, urgent</td><td class="num">8</td></tr>
+              <tr><td>Flower shop</td><td><span class="flow sale">sale</span></td><td>delivery, address</td><td class="num">6</td></tr>
+              <tr><td>Milk / dairy booth</td><td><span class="flow sale">sale</span></td><td>delivery, address</td><td class="num">6</td></tr>
+              <tr><td>Tiffin centre / mess</td><td><span class="flow sale">sale</span></td><td>parcel, table</td><td class="num">8</td></tr>
+              <tr><td>Medical shop</td><td><span class="flow sale">sale</span></td><td>doctor</td><td class="num">8</td></tr>
+              <tr><td>Stationery / xerox</td><td><span class="flow sale">sale</span></td><td>sides, colour, paper</td><td class="num">8</td></tr>
+              <tr><td>Mobile repair / recharge</td><td><span class="flow">job</span></td><td>device, problem, lock code (never sent to an AI), urgent</td><td class="num">8</td></tr>
+              <tr><td>Vegetable / fruit vendor</td><td><span class="flow sale">sale</span></td><td>delivery, address</td><td class="num">8</td></tr>
+              <tr><td>Salon / barber</td><td><span class="flow sale">sale</span></td><td>–</td><td class="num">8</td></tr>
+              <tr><td>Carpenter</td><td><span class="flow">job</span></td><td>address, work</td><td class="num">8</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="h-cols">
+          <div><h3>Sold by weight, by the litre, or by money</h3><p>"Half a kilo of sugar", "100 grams", "100 rupees of sugar" and "ఒక లీటర్ పాలు" are worked out into quantities and prices (<code>server/quantity.js</code>, <code>public/units.js</code>). A sale with no name is a walk-in, paid in full; "on credit", "udhaar", "ఖాతా", "ধার" puts it on a named customer's account.</p></div>
+          <div><h3>The owner's own items</h3><p>"Add item hair spa 500", in any of the first five languages, adds a line to that one shop's price list, and from then on it is heard, sold and billed like any other. A photographed price list (with a Gemini key) is read into a sheet the owner checks before anything is saved.</p></div>
+        </div>
+      </section>
+
+      <section class="h-section" id="learning" aria-labelledby="learn-title">
+        <span class="h-kicker">Learning</span>
+        <h2 id="learn-title">It learns from the owner's corrections, with nothing to do</h2>
+        <p>Every new order card carries what was first read from the sentence. When it is saved after the owner changed the name, the phone, the items, the date or the advance (by typing, by saying "make it Saturday", or with "Use this"), the shop's own database quietly keeps the sentence, what was read, and what was saved: the latest 200, per shop.</p>
+        <div class="h-cols">
+          <div><h3>Shown to the AI as examples</h3><p>For the next long sentence, the latest corrections of long sentences (up to 5 of the last 12) go into the AI reader's instructions as "this shop's owner corrected these before; read the same way". The card's "How this was understood" says how many were used.</p></div>
+          <div><h3>Turned into tests</h3><p><code>npm run corrections</code> collects corrections from every shop on the machine (phone numbers replaced) for a developer to look over; the good ones go into <code>test/real-sentences.json</code>, which every test run checks, so a mistake corrected once cannot come back. <code>npm run accuracy</code> reads them by rules alone, AI alone and both.</p></div>
+        </div>
+        <p class="h-quote">Honest limit: corrections teach the AI reader. With no AI reader set up, they are kept but the rules do not change by themselves; the card says so.</p>
+      </section>
+
+      <section class="h-section" id="data" aria-labelledby="data-title">
+        <span class="h-kicker">Data and privacy</span>
+        <h2 id="data-title">Each shop's data is its own</h2>
+        <div class="h-cols">
+          <div><h3>One database per shop</h3><p>Every business has its own SQLite file and photo folder under <code>data/shops/</code>, using the SQLite built into Node: no database server. Each request runs inside the signed-in owner's shop (<code>db.inShop</code>, through Node's AsyncLocalStorage), so code deep in the server can only reach that shop. Sign-ins live in <code>accounts.db</code>; supply orders in their own <code>market.db</code>.</p></div>
+          <div><h3>Sign-in and the owner PIN</h3><p>A phone number and a PIN of 4 to 8 digits, stored as a salted scrypt hash; five wrong PINs lock the number for ten minutes. Inside a shop, an owner PIN keeps prices, edits and backups with the owner. The server takes changes only as JSON from its own page, so another site cannot change a shop's data.</p></div>
+          <div><h3>What leaves the machine</h3><p>Nothing, in the default setup, beyond the browser's own speech (Chrome sends audio to Google). With keys set: the sentence and the price list to Gemini or Sarvam to read the card; audio to Sarvam for cloud speech; the Assistant removes a lock code or password said aloud before the sentence reaches its model. Audio is never stored.</p></div>
+          <div><h3>This page's numbers</h3><p><code>GET /api/under-the-hood</code> returns counts for the whole server and what is switched on (the kind of AI reader, never a key or an address). No words, names or shop are kept for it, and it starts again each day and on each restart.</p></div>
+        </div>
+      </section>
+
+      <section class="h-section" id="supplies" aria-labelledby="sup-title">
+        <span class="h-kicker">Supplies marketplace</span>
+        <h2 id="sup-title">How VyapariHelp earns: a commission on supplies</h2>
+        <p>A shop also buys what its work uses: thread and hooks, engine oil, rice by the bag. Under Supplies it orders from partner sellers, by voice or typing, with "running low" suggestions worked out from its own last two weeks of orders. The seller delivers and is paid on delivery; the shop pays the seller's own price, and the seller pays VyapariHelp a commission on each delivered sale.</p>
+        <ul class="h-stats" aria-label="The marketplace in numbers">
+          <li><b>14</b><span>partner sellers in the demo, one per kind of shop that buys</span></li>
+          <li><b>58</b><span>supplies on their lists</span></li>
+          <li><b>5%</b><span>commission on delivered sales (<code>COMMISSION_PCT</code>)</span></li>
+          <li><b>4</b><span>steps: sent, accepted, out for delivery, delivered</span></li>
+          <li><b>1</b><span>database apart from every shop's: <code>market.db</code></span></li>
+          <li><b>0</b><span>commission the shop sees or pays</span></li>
+        </ul>
+        <p>Sellers sign in at <a href="/suppliers">/suppliers</a> to accept, send out and mark orders delivered, with a chime for each new one. Each shop sees only its own supply orders; each seller only the orders sent to them.</p>
+      </section>
+
+      <section class="h-section" id="tests" aria-labelledby="tests-title">
+        <span class="h-kicker">Tested</span>
+        <h2 id="tests-title">How it is tested</h2>
+        <p>No test framework or package to install: Node's own test runner, and Chrome or Edge driven over the DevTools protocol.</p>
+        <div class="h-chains">
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Unit and server tests</h3>
+            <ol class="h-steps"><li><span>21 files</span></li><li><span>245 tests</span></li><li><span>1,632 assertions</span></li></ol>
+            <p>Node's own test runner (<code>npm test</code>): the parser in five languages, quantities and units, what each shop notes, the dictation reader, the AI reader's prompt and the checks on its reply (with a stand-in model), Sarvam and Ollama clients, sign-in and per-shop isolation, the marketplace, an owner's whole first day, and the 14 real sentences in <code>test/real-sentences.json</code> that shops said and were once read wrong. One of them checks this page and the card's provenance for a sentence read by the rules alone.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Every API route</h3>
+            <ol class="h-steps"><li><span>A fresh database</span></li><li><span>264 checks</span></li></ol>
+            <p><code>test/e2e.mjs</code> starts the server on an empty data folder and calls every route, including refusals: a cross-site request, a missing owner PIN, an overpaid order.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>The app in a real browser</h3>
+            <ol class="h-steps"><li><span>Chrome over the DevTools protocol</span></li><li><span>269 checks</span></li></ol>
+            <p><code>test/browser.mjs</code> drives the Counter, Orders, Customers, Prices and Settings in five languages, light and dark, at phone and desktop widths: no untranslated label, no page error, nothing wider than the screen.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Shops and sign-up</h3>
+            <ol class="h-steps"><li><span>129 checks in the script, more in its loops</span></li></ol>
+            <p><code>test/browser-shops.mjs</code>: the front door in every language, sign-up, sales by weight and by money, what a mechanic notes, own items, a photographed price list, a second business and sign-out.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>The Assistant</h3>
+            <ol class="h-steps"><li><span>A stand-in model</span></li><li><span>31 checks</span></li></ol>
+            <p><code>test/browser-agent.mjs</code>: a whole conversation, the Hear, Understand, Answer strip, and the answers saved only after a yes.</p>
+          </div>
+        </div>
+        <p>The Assistant's tests use a stand-in for the chat model that makes, on cue, each mistake the real one has been seen to make (a total of its own, tea for coffee, the wrong language, "saved" when nothing was), and check that what is saved and said is right all the same.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="w-footer">
+    <div class="w-footer-in">
+      <div class="w-footer-brand">
+        <a class="w-brand" href="/"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+        <p>The voice-first counter app for small shops in India.</p>
+      </div>
+      <div class="w-footer-col"><h3>Product</h3><a href="/">Home</a><a href="/signin">Sign in</a><a href="/under-the-hood" aria-current="page">Under the hood</a></div>
+      <div class="w-footer-col"><h3>Partners</h3><a href="/suppliers">Partner seller sign in</a></div>
+      <p class="w-footer-note">Demo data is made up. Audio is never stored by VyapariHelp. Every shop's customers, money and photos stay in its own database on the shop's computer.</p>
+    </div>
+  </footer>
+
+  <script>
+    // The menu on a phone
+    const btn = document.getElementById('menu-btn');
+    const sheet = document.getElementById('sheet');
+    btn.addEventListener('click', () => { const open = sheet.hidden; sheet.hidden = !open; btn.setAttribute('aria-expanded', String(open)); });
+    sheet.addEventListener('click', (e) => { if (e.target.closest('a')) { sheet.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+    // Links to a part of this page scroll to it, and the address stays clean (no #)
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-to]');
+      const to = a && document.getElementById(a.dataset.to);
+      if (!to) return;
+      e.preventDefault();
+      to.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      to.setAttribute('tabindex', '-1'); to.focus({ preventScroll: true });
+    });
+
+    // Today's counts, across the server: nothing about any one shop
+    const $ = (id) => document.getElementById(id);
+    const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+    async function live() {
+      let j;
+      try { const res = await fetch('/api/under-the-hood', { cache: 'no-store' }); if (!res.ok) throw new Error(); j = await res.json(); } catch {
+        $('live-head').textContent = 'Live numbers are not available right now';
+        return;
+      }
+      $('live-head').textContent = j.sentences ? `${fmt(j.sentences)} sentence${j.sentences === 1 ? '' : 's'} understood today` : 'No sentences yet today';
+      const since = new Date(j.since);
+      $('live-since').textContent = `Since ${since.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}, all shops on this server`;
+      $('l-sentences').textContent = fmt(j.sentences);
+      $('l-rules').textContent = fmt(j.rulesAlone);
+      $('l-ai').textContent = fmt(j.aiRead);
+      $('l-agreed').textContent = fmt(j.aiAgreed);
+      $('l-missed').textContent = fmt(j.aiMissed);
+      $('l-dict').textContent = fmt(j.dictation);
+      $('l-rewrites').textContent = fmt(j.rewrites);
+      $('l-corr').textContent = fmt(j.corrections);
+      $('l-ms').textContent = j.medianMs === null ? '–' : `${(j.medianMs / 1000).toFixed(2)} s`;
+      const total = Math.max(1, j.rulesAlone + j.aiRead + j.dictation);
+      const [r, a, d] = $('l-bar').children;
+      r.style.width = `${(100 * j.rulesAlone) / total}%`; a.style.width = `${(100 * j.aiRead) / total}%`; d.style.width = `${(100 * j.dictation) / total}%`;
+      $('l-bar').setAttribute('aria-label', `Rules alone ${j.rulesAlone}, rules and AI ${j.aiRead}, dictation reader ${j.dictation}`);
+      const name = { gemini: 'Gemini', sarvam: 'Sarvam', ollama: 'Ollama' };
+      const on = [
+        ['The shop\'s own rules', true],
+        [j.on.ai ? `AI reader: ${name[j.on.ai] ?? j.on.ai}` : 'AI reader: not set up', Boolean(j.on.ai)],
+        ['Cloud speech', j.on.cloudSpeech], ['Whisper on this computer', j.on.localSpeech],
+        [j.on.dictationAi ? `Dictation tidied by ${name[j.on.dictationAi] ?? j.on.dictationAi}` : 'Dictation reader: rules only', Boolean(j.on.dictationAi)],
+        ['The Assistant', j.on.assistant],
+      ];
+      $('l-on').innerHTML = '';
+      for (const [label, yes] of on) { const s = document.createElement('span'); s.className = yes ? 'yes' : ''; s.textContent = `${label}${yes ? '' : label.includes(':') ? '' : ': off'}`; $('l-on').append(s); }
+    }
+    live();
+    setInterval(() => { if (!document.hidden) live(); }, 30000);
+  </script>
+</body>
+</html>

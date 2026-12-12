@@ -698,6 +698,10 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 
 /* ---------------------------------------------------------------- settings: one surface, rows */
 .settings { max-width: 820px; }
+.settings-foot { margin: 4px 0 8px; font-size: 14px; }
+.settings-foot a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); text-decoration: none; }
+.settings-foot a:hover, .settings-foot a:focus-visible { color: var(--wine-ink); text-decoration: underline; }
+.settings-foot .ico { width: 16px; height: 16px; }
 .setting { display: flex; align-items: center; gap: 24px; padding: 20px 24px; flex-wrap: wrap; }
 .setting + .setting { border-top: 1px solid var(--line); }
 .setting-text { flex: 1; min-width: 240px; display: grid; gap: 4px; }
@@ -1354,16 +1358,30 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .story-tag .ico svg { width: 13px; height: 13px; }
 .story-tag.ai { color: var(--wine-ink); border-color: var(--wine-soft); background: var(--wine-soft); }
 .story-read { color: var(--ink); font-weight: 600; }
-/* "How I understood this": the steps the sentence went through, folded under the story */
-.how { font-size: 13px; color: var(--muted); }
-.how summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; padding: 2px 0; list-style: none; }
+/* "How this was understood": one quiet line at the foot of the card, folded open on a tap */
+.how { font-size: 13px; color: var(--muted); padding: 8px 24px 14px; border-top: 1px dashed var(--line); }
+.how summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; padding: 6px 0; min-height: 32px; list-style: none; border-radius: var(--r-chip); }
 .how summary::-webkit-details-marker { display: none; }
-.how summary::after { content: '▸'; font-size: 11px; transition: transform .15s; }
-.how[open] summary::after { transform: rotate(90deg); }
-.how summary .ico svg { width: 14px; height: 14px; }
-.how ol { margin: 6px 0 4px; padding-left: 22px; display: grid; gap: 3px; color: var(--ink); line-height: 1.4; }
-.how p { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
-.how p .ico svg { width: 13px; height: 13px; }
+.how summary:hover { color: var(--ink); }
+.how summary:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
+.how .how-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.how .how-chev { margin-left: auto; flex: none; transition: transform .15s; }
+.how[open] .how-chev { transform: rotate(180deg); }
+.how .ico { width: 16px; height: 16px; }
+.how .ico svg { stroke-width: 2; }
+.how-rows { margin: 6px 0 4px; display: grid; gap: 0; }
+.how-row { display: grid; grid-template-columns: 18px minmax(120px, 160px) 1fr; gap: 4px 10px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); }
+.how-row:first-child { border-top: 0; }
+.how-row > .ico { margin-top: 2px; color: var(--wine-ink); }
+.how-row dt { font-weight: 700; color: var(--muted); }
+.how-row dd { margin: 0; display: grid; gap: 2px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+.how .how-safe { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+@media (max-width: 860px) {
+  .how { padding-left: 16px; padding-right: 16px; }
+  .how-row { grid-template-columns: 18px 1fr; }
+  .how-row dd { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .how .how-chev { transition: none; } }
 .sheet-note, .sheet-notes { font-style: normal; }
 @media (max-width: 860px) { .story { padding-left: 16px; padding-right: 16px; } .story-line { grid-template-columns: 1fr; } }
 
