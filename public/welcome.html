@@ -11,14 +11,74 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <style>
-    .w-page { max-width: 1080px; margin: 0 auto; padding: 16px 20px 64px; }
-    .w-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0 20px; }
-    .w-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    .w-page { max-width: 1120px; margin: 0 auto; padding: 8px 24px 0; }
+    /* The bar across the top: brand, where to go, language, and the two ways in */
+    .w-nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s; }
+    .w-nav.scrolled { border-bottom-color: var(--line); box-shadow: 0 6px 24px -18px rgb(0 0 0 / .35); }
+    .w-nav-in { max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 28px; }
+    .w-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); text-decoration: none; flex: none; }
     .w-brand .wm-b { color: var(--wine-ink); }
-    .w-langs { display: flex; gap: 6px; flex-wrap: wrap; }
-    .w-langs button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-    .w-langs button[aria-pressed="true"] { background: var(--wine); border-color: var(--wine); color: var(--on-wine); }
-    .w-hero { display: grid; gap: 14px; padding: 28px 0 8px; }
+    .w-links { display: flex; gap: 4px; flex: 1; }
+    .w-links a { padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 15px; text-decoration: none; transition: color .15s, background .15s; }
+    .w-links a:hover, .w-links a:focus-visible { color: var(--ink); background: var(--hover); }
+    .w-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+    .w-ghost { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
+    .w-ghost:hover, .w-ghost[aria-expanded="true"] { background: var(--hover); }
+    .w-ghost svg { color: var(--muted); }
+    .w-cta { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--wine); color: var(--on-wine); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; text-decoration: none; box-shadow: 0 1px 2px rgb(0 0 0 / .12); transition: background .15s, transform .15s; }
+    .w-cta:hover { background: var(--wine-hover); }
+    .w-cta:active { transform: translateY(1px); }
+    .w-menu-btn { display: none; }
+    /* The language menu: one button, the eleven languages in a list under it */
+    .w-lang { position: relative; }
+    .w-lang-code { font-size: 14px; }
+    .w-pop { position: absolute; inset-inline-end: 0; top: calc(100% + 8px); width: 260px; max-height: min(80vh, 540px); overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-float, 0 18px 40px -12px rgb(0 0 0 / .3)); display: grid; gap: 2px; }
+    .w-pop[hidden] { display: none; }
+    .w-pop button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-align: start; cursor: pointer; }
+    .w-pop button small { color: var(--muted); font-weight: 400; font-size: 13px; }
+    .w-pop button:hover, .w-pop button:focus-visible { background: var(--hover); outline: none; }
+    .w-pop button[aria-pressed="true"] { background: var(--wine-soft); color: var(--wine-ink); }
+    .w-pop button[aria-pressed="true"] small::after { content: " ✓"; color: var(--wine-ink); font-weight: 700; }
+    /* On a phone: brand, language, and a menu with the links and the ways in */
+    .w-sheet { display: none; }
+    @media (max-width: 860px) {
+      .w-links, .w-actions .w-signin-link, .w-actions .w-cta { display: none; }
+      .w-menu-btn { display: inline-flex; }
+      .w-nav-in { gap: 12px; padding: 10px 16px; }
+      .w-lang-name { display: none; }
+      .w-sheet:not([hidden]) { display: grid; gap: 4px; padding: 8px 16px 16px; border-top: 1px solid var(--line); }
+      .w-sheet a, .w-sheet button.w-ghost { justify-content: flex-start; padding: 12px; font-size: 16px; color: var(--ink); text-decoration: none; border-radius: 10px; }
+      .w-sheet .w-cta { justify-content: center; min-height: 48px; margin-top: 6px; }
+      .w-page { padding: 8px 16px 0; }
+    }
+    .w-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 20px 48px; align-items: center; padding: 40px 0 8px; }
+    .w-hero-text { display: grid; gap: 16px; align-content: start; }
+    .w-eyebrow { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--wine-soft); color: var(--wine-ink); font-size: 13px; font-weight: 700; }
+    .w-eyebrow svg { width: 16px; height: 16px; }
+    .w-hero .w-steps, .w-hero .w-continue { grid-column: 1 / -1; }
+    /* A look at the app: what was said, the order it became, and the question before saving */
+    .w-preview { position: relative; padding: 18px; border-radius: 22px; background: linear-gradient(160deg, var(--wine-soft), color-mix(in srgb, var(--wine-soft) 30%, var(--surface))); border: 1px solid var(--line); }
+    .w-said { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px 16px 16px 4px; background: var(--surface); box-shadow: 0 6px 20px -14px rgb(0 0 0 / .4); font-size: 15px; line-height: 1.45; }
+    .w-said .w-said-mic { flex: none; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; background: var(--wine); color: var(--on-wine); }
+    .w-said small { display: block; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+    .w-bars { display: flex; gap: 3px; align-items: center; height: 18px; margin: 12px 0 12px 22px; }
+    .w-bars i { width: 3px; border-radius: 3px; background: var(--wine); opacity: .55; animation: w-bar 1.1s ease-in-out infinite; }
+    .w-bars i:nth-child(odd) { animation-delay: -.4s; } .w-bars i:nth-child(3n) { animation-delay: -.7s; }
+    @keyframes w-bar { 0%, 100% { height: 4px; } 50% { height: 18px; } }
+    @media (prefers-reduced-motion: reduce) { .w-bars i { animation: none; height: 10px; } }
+    .w-order { padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 14px 34px -22px rgb(0 0 0 / .45); }
+    .w-order-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .w-order-head strong { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+    .w-av { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; background: var(--wine-soft); color: var(--wine-ink); font-weight: 800; font-size: 14px; }
+    .w-tag { padding: 3px 10px; border-radius: 999px; background: var(--owed-soft); color: var(--owed); font-size: 12px; font-weight: 700; }
+    .w-order-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
+    .w-order-row span:first-child small { color: var(--muted); margin-inline-start: 6px; }
+    .w-order-total { display: flex; justify-content: space-between; padding-top: 10px; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
+    .w-ask { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 15px; }
+    .w-ask b { padding: 6px 14px; border-radius: 10px; background: var(--wine); color: var(--on-wine); font-size: 14px; }
+    @media (max-width: 860px) { .w-hero { grid-template-columns: 1fr; padding-top: 24px; } .w-preview { max-width: 460px; } }
     .w-hero h1 { margin: 0; font-size: clamp(30px, 6vw, 52px); line-height: 1.12; letter-spacing: -.02em; max-width: 24ch; text-wrap: balance; }
     .w-hero h1 em { font-style: normal; }
     :lang(te) .w-hero h1, :lang(hi) .w-hero h1, :lang(ta) .w-hero h1 { line-height: 1.35; letter-spacing: 0; max-width: 22ch; }
@@ -75,37 +135,85 @@
     #signup::backdrop { background: var(--backdrop, rgb(0 0 0 / .45)); }
     #signup h2 { margin: 0 0 4px; font-size: 22px; display: flex; gap: 10px; align-items: center; }
     #signup .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
-    .w-signin { margin-top: 44px; padding-top: 24px; border-top: 1px solid var(--line); }
-    .w-signin .w-form { max-width: 360px; }
+    .w-signin { max-width: 520px; margin-top: 48px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 10px 30px -24px rgb(0 0 0 / .4); }
+    .w-signin .w-form { max-width: 400px; }
+    .w-signin h2 { margin: 0; font-size: 22px; }
+    @media (max-width: 600px) { .w-signin { padding: 20px 16px; } }
     .w-foot { margin-top: 32px; color: var(--muted); font-size: 14px; }
+    .w-footer { margin-top: 64px; border-top: 1px solid var(--line); background: var(--surface); }
+    .w-footer-in { max-width: 1120px; margin: 0 auto; padding: 36px 24px 28px; display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 28px; }
+    .w-footer-brand p { margin: 10px 0 0; color: var(--muted); font-size: 14px; max-width: 34ch; }
+    .w-footer-col { display: grid; gap: 8px; align-content: start; }
+    .w-footer-col h3 { margin: 0 0 4px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .w-footer-col a { color: var(--ink); text-decoration: none; font-size: 15px; }
+    .w-footer-col a:hover { color: var(--wine-ink); text-decoration: underline; text-underline-offset: 3px; }
+    .w-footer-note { grid-column: 1 / -1; margin: 8px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    @media (max-width: 760px) { .w-footer-in { grid-template-columns: 1fr; gap: 22px; padding: 28px 16px; } }
     .w-seller { color: var(--wine-ink); font-weight: 600; }
     @media (max-width: 700px) { .w-steps { grid-template-columns: 1fr; gap: 12px; } .w-hero p { font-size: 16px; } .w-list { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <div class="w-page">
-    <header class="w-top">
-      <div class="w-brand"><img src="icon.svg" alt="" width="34" height="34"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></div>
-      <div class="w-langs" id="langs" role="group" aria-label="Language"></div>
-    </header>
+  <header class="w-nav" id="nav">
+    <div class="w-nav-in">
+      <a class="w-brand" href="#top" aria-label="VyapariHelp"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+      <nav class="w-links" aria-label="Main">
+        <a href="#how" data-w="navHow"></a>
+        <a href="#businesses" data-w="navBusinesses"></a>
+        <a href="/seller.html" data-w="navSellers"></a>
+      </nav>
+      <div class="w-actions">
+        <div class="w-lang">
+          <button type="button" class="w-ghost" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="langs"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg><span class="w-lang-name" id="lang-name"></span><span class="w-lang-code" id="lang-code" hidden></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="w-pop" id="langs" role="group" hidden></div>
+        </div>
+        <a class="w-ghost w-signin-link" href="#signin-section" id="nav-signin" data-w="signIn"></a>
+        <a class="w-cta" href="/" id="nav-go" hidden><span data-w="goShop"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <button type="button" class="w-cta" id="nav-demo"><span data-w="tryDemo"></span></button>
+        <button type="button" class="w-ghost w-menu-btn" id="menu-btn" aria-expanded="false" aria-controls="sheet"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="sr-only" data-w="navMenu"></span></button>
+      </div>
+    </div>
+    <div class="w-sheet" id="sheet" hidden>
+      <a href="#how" data-w="navHow"></a>
+      <a href="#businesses" data-w="navBusinesses"></a>
+      <a href="/seller.html" data-w="navSellers"></a>
+      <a href="#signin-section" class="w-sheet-signin" data-w="signIn"></a>
+      <button type="button" class="w-cta" id="sheet-demo"><span data-w="tryDemo"></span></button>
+    </div>
+  </header>
+  <div class="w-page" id="top">
 
     <main>
       <section class="w-hero">
         <div class="w-continue" id="continue" hidden><span id="continue-text"></span><span><a class="btn primary" href="/" id="continue-go"></a> <button type="button" class="btn" id="signout"></button></span><span class="w-shops" id="continue-shops" hidden></span></div>
+        <div class="w-hero-text">
+        <span class="w-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg><span data-w="footLangs"></span></span>
         <h1 id="hero-title"></h1>
         <p id="hero-sub"></p>
         <div class="w-demo" id="demo-row">
           <button type="button" class="w-mic" id="try-demo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span data-w="tryDemo"></span></button>
           <span class="w-note" data-w="tryDemoNote"></span>
         </div>
-        <ol class="w-steps">
+        </div>
+        <div class="w-preview" aria-hidden="true">
+          <div class="w-said"><span class="w-said-mic"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></span><span><small data-w="mockHeard"></small><span data-w="step1d"></span></span></div>
+          <div class="w-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="w-order">
+            <div class="w-order-head"><strong><span class="w-av" id="mock-av"></span><span data-w="mockCustomer"></span></strong><span class="w-tag" data-w="mockCredit"></span></div>
+            <div class="w-order-row"><span><span data-w="mockRice"></span><small>2 kg</small></span><span>₹120</span></div>
+            <div class="w-order-row"><span><span data-w="mockOil"></span><small>1 L</small></span><span>₹180</span></div>
+            <div class="w-order-total"><span data-w="mockTotal"></span><span>₹300</span></div>
+          </div>
+          <div class="w-ask"><span data-w="mockAsk"></span><b data-w="mockYes"></b></div>
+        </div>
+        <ol class="w-steps" id="how">
           <li><b>1</b><span data-w="step1"></span><small data-w="step1d"></small></li>
           <li><b>2</b><span data-w="step2"></span><small data-w="step2d"></small></li>
           <li><b>3</b><span data-w="step3"></span><small data-w="step3d"></small></li>
         </ol>
       </section>
 
-      <section class="w-section" aria-labelledby="pick-title">
+      <section class="w-section" id="businesses" aria-labelledby="pick-title">
         <h2 id="pick-title" data-w="pickTitle"></h2>
         <p id="pick-sub" data-w="pickSub"></p>
         <div class="w-say">
@@ -126,10 +234,19 @@
       </section>
 
       <p class="w-foot w-flow" data-w="flowNote"></p>
-      <p class="w-foot"><a href="/seller.html" class="w-seller" data-w="sellerLink"></a></p>
-      <p class="w-foot" data-w="privacy"></p>
     </main>
   </div>
+  <footer class="w-footer">
+    <div class="w-footer-in">
+      <div class="w-footer-brand">
+        <a class="w-brand" href="#top"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+        <p data-w="footTag"></p>
+      </div>
+      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="#how" data-w="navHow"></a><a href="#businesses" data-w="navBusinesses"></a><a href="#signin-section" data-w="signIn"></a></div>
+      <div class="w-footer-col"><h3 data-w="footPartners"></h3><a href="/seller.html" class="w-seller" data-w="sellerLink"></a></div>
+      <p class="w-footer-note" data-w="privacy"></p>
+    </div>
+  </footer>
 
   <dialog id="signup" aria-labelledby="signup-title">
     <form class="w-form" id="signup-form" novalidate>

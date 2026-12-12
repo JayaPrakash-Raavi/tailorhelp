@@ -28,7 +28,12 @@ const w = (key, params = {}) => String(W[lang][key] ?? W.en[key] ?? key).replace
 
 function render() {
   document.documentElement.lang = lang;
-  $('#langs').innerHTML = LANG_KEYS.map((k) => `<button type="button" data-lang="${k}" lang="${k}" aria-pressed="${k === lang}">${esc(LANGS[k].label)}</button>`).join('');
+  // The language menu: each language in its own script, with its English name beside it
+  $('#langs').setAttribute('aria-label', w('navLanguage'));
+  $('#langs').innerHTML = LANG_KEYS.map((k) => `<button type="button" data-lang="${k}" lang="${k}" aria-pressed="${k === lang}">${esc(LANGS[k].label)}<small>${esc(LANGS[k].english)}</small></button>`).join('');
+  $('#lang-name').textContent = LANGS[lang].label;
+  $('#lang-btn').setAttribute('aria-label', `${w('navLanguage')}: ${LANGS[lang].english}`);
+  $('#mock-av').textContent = [...w('mockCustomer')][0] ?? '';
   $('#hero-title').innerHTML = w('heroTitle'); // our own text, with one <em>
   $('#hero-sub').textContent = w('heroSub');
   $$('[data-w]').forEach((el) => { el.textContent = w(el.dataset.w); });
@@ -43,6 +48,12 @@ function render() {
   const signedIn = Boolean(me?.shop);
   const owner = signedIn && !me.shop.demo; // in a demo shop the page is still the way to sign up for real
   $('#continue').hidden = !signedIn;
+  // The bar's ways in: signed in, straight back to the shop; otherwise sign in, or a demo with no sign-up
+  $('#nav-go').hidden = !signedIn;
+  $('#nav-demo').hidden = signedIn;
+  $('#nav-signin').hidden = owner;
+  $('#sheet-demo').hidden = signedIn;
+  $$('.w-sheet-signin').forEach((a) => { a.hidden = owner; });
   $('#signin-section').hidden = owner;
   $('#demo-row').hidden = owner;
   if (signedIn) {
@@ -170,7 +181,12 @@ function listen() {
 
 document.addEventListener('click', (e) => {
   const langBtn = e.target.closest('[data-lang]');
-  if (langBtn) { lang = langBtn.dataset.lang; remember('lang', lang); render(); return; }
+  if (langBtn) { lang = langBtn.dataset.lang; remember('lang', lang); toggleMenu('#langs', '#lang-btn', false); render(); $('#lang-btn').focus(); return; }
+  if (e.target.closest('#lang-btn')) { toggleMenu('#langs', '#lang-btn'); return; }
+  if (e.target.closest('#menu-btn')) { toggleMenu('#sheet', '#menu-btn'); return; }
+  if (!e.target.closest('#langs')) toggleMenu('#langs', '#lang-btn', false);
+  if (e.target.closest('#sheet a')) toggleMenu('#sheet', '#menu-btn', false);
+  if (e.target.closest('#nav-signin, .w-sheet-signin, .w-footer-col a[href="#signin-section"]')) setTimeout(() => $('#signin-form [name=phone]')?.focus({ preventScroll: true }), 350);
   const card = e.target.closest('[data-business]');
   if (card) { choose(card.dataset.business); return; }
   if (e.target.closest('#say')) { listen(); return; }
@@ -197,7 +213,7 @@ async function openDemo(key, errorEl) {
   }
 }
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#try-demo')) openDemo('tailor', $('#heard'));
+  if (e.target.closest('#try-demo, #nav-demo, #sheet-demo')) openDemo('tailor', $('#heard'));
   if (e.target.closest('#signup-demo')) openDemo(chosen?.key, $('#signup-error'));
 });
 $('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) $('#signup').close(); }); // a tap outside closes it
@@ -210,6 +226,32 @@ $('#signin-form').addEventListener('submit', (e) => {
   e.preventDefault();
   submit(e.target, '/api/signin', () => ({}), $('#signin-error'));
 });
+
+// Menus open and close from their button; Escape closes them and gives the focus back
+function toggleMenu(menu, btn, open) {
+  const m = $(menu); const b = $(btn);
+  const show = open ?? m.hidden;
+  m.hidden = !show;
+  b.setAttribute('aria-expanded', String(show));
+  if (show && menu === '#langs') m.querySelector('[aria-pressed="true"]')?.focus();
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('#langs').hidden) { toggleMenu('#langs', '#lang-btn', false); $('#lang-btn').focus(); }
+  if (!$('#sheet').hidden) { toggleMenu('#sheet', '#menu-btn', false); $('#menu-btn').focus(); }
+});
+// Up and down move through the languages
+$('#langs').addEventListener('keydown', (e) => {
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  const items = $$('#langs button');
+  const at = items.indexOf(document.activeElement);
+  items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+});
+// The bar gets a line under it once the page is scrolled
+const onScroll = () => $('#nav').classList.toggle('scrolled', scrollY > 8);
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
 
 render();
 try {
