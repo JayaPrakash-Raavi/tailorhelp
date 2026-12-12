@@ -1639,3 +1639,7 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
   .app[data-tab="counter"]:has(#tab-counter :is(input, select, textarea):focus) .side { display: none; }
   .app[data-tab="counter"]:has(#tab-counter :is(input, select, textarea):focus) #draft .draft-foot { bottom: 0; }
 }
+
+/* Moving between pages: a short cross-fade instead of a blank flash (browsers that support it; none with reduced motion) */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }

@@ -4,7 +4,7 @@ import { readFile, writeFile, stat } from 'node:fs/promises';
 import { brotliCompress, brotliCompressSync, gzip, gzipSync, constants as ZLIB } from 'node:zlib';
 import { promisify } from 'node:util';
 import { rmSync } from 'node:fs';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import path from 'node:path';
 import * as db from './db.js';
 import * as parser from './parser.js';
@@ -1483,6 +1483,56 @@ const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supp
 const PAGE_FILES = { '/suppliers': '/seller.html', '/suppliers/signup': '/seller.html', '/admin': '/admin.html', '/under-the-hood': '/under-the-hood.html' };
 // Old addresses lead to the new ones, so links already shared keep working
 const MOVED = { '/favicon.ico': '/icon.svg', '/seller.html': '/suppliers', '/admin.html': '/admin', '/under-the-hood.html': '/under-the-hood', '/index.html': '/', '/welcome': '/', '/home': '/' };
+// Moving between pages must not wait on the network. Each page's scripts and stylesheet are given an address
+// with a fingerprint of their content (/i18n.js?v=3f9a12c0), which the browser keeps for good: a file is
+// fetched again only once it has changed. The scripts' own imports ('./i18n.js') follow the same addresses
+// through an import map, and every module a page needs is asked for at once (modulepreload), not one after
+// another as each import is found.
+const fingerprints = new Map(); // file -> { mtime, size, v, imports }
+async function fingerprint(name) {
+  const file = path.join(PUBLIC, name);
+  const info = await stat(file);
+  const kept = fingerprints.get(name);
+  if (kept && kept.mtime === info.mtimeMs && kept.size === info.size) return kept;
+  const buf = await readFile(file);
+  const text = name.endsWith('.js') ? buf.toString('utf8') : '';
+  const imports = [...text.matchAll(/^\s*import\s[^;]*?from\s+['"]\.\/([\w.-]+\.js)['"]/gm)].map((m) => m[1]);
+  const found = { mtime: info.mtimeMs, size: info.size, v: createHash('sha1').update(buf).digest('hex').slice(0, 10), imports };
+  fingerprints.set(name, found);
+  return found;
+}
+// Every module a page's entry script brings in, the entry first
+async function moduleGraph(entry) {
+  const seen = new Map();
+  const visit = async (name) => {
+    if (seen.has(name)) return;
+    const fp = await fingerprint(name).catch(() => null);
+    if (!fp) return;
+    seen.set(name, fp.v);
+    for (const dep of fp.imports) await visit(dep);
+  };
+  await visit(entry);
+  return seen;
+}
+// The page as sent: its entry script, its modules and its stylesheet at their fingerprinted addresses
+async function withAssets(html) {
+  const entry = /<script type="module" src="\/?([\w.-]+\.js)"><\/script>/.exec(html)?.[1];
+  const graph = entry ? await moduleGraph(entry) : new Map();
+  const css = await fingerprint('style.css').catch(() => null);
+  const at = (name, v) => `/${name}?v=${v}`;
+  const map = { imports: Object.fromEntries([...graph].map(([name, v]) => [`/${name}`, at(name, v)])) };
+  const head = [
+    graph.size ? `<script type="importmap">${JSON.stringify(map)}</script>` : '',
+    ...[...graph].map(([name, v]) => `<link rel="modulepreload" href="${at(name, v)}">`),
+  ].join('\n  ');
+  let out = html;
+  if (css) out = out.replace(/<link rel="stylesheet" href="\/?style\.css">/, `<link rel="stylesheet" href="${at('style.css', css.v)}">`);
+  if (entry) out = out.replace(/<script type="module" src="\/?[\w.-]+\.js"><\/script>/, `<script type="module" src="${at(entry, graph.get(entry))}"></script>`);
+  // before any module script or preload, as an import map must be
+  if (head) out = out.replace(/<link rel="stylesheet"/, `${head}\n  <link rel="stylesheet"`);
+  return out;
+}
+
 async function serveStatic(req, res, as = null) {
   const url = new URL(req.url, 'http://x');
   let rel;
@@ -1501,8 +1551,22 @@ async function serveStatic(req, res, as = null) {
     const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
     const enc = !photo && COMPRESSIBLE.test(type) ? encodingOf(res) : null;
     let body;
-    if (enc) body = await packedFile(file, enc);
-    else body = await readFile(file);
+    const page = !photo && file.endsWith('.html');
+    if (page) {
+      // A page is made fresh each time (it names the current fingerprints), and packed quickly
+      const html = Buffer.from(await withAssets((await readFile(file)).toString('utf8')));
+      body = enc ? squeeze(html, enc) : html;
+      if (!res.getHeader('cache-control')) res.setHeader('cache-control', 'no-cache');
+    } else {
+      // A fingerprinted address never changes what it holds: kept for good. Any other file is checked
+      // with the server each time, and answered "not changed" (304) when it is the same.
+      const info = await stat(file);
+      const tag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
+      if (!photo) res.setHeader('cache-control', url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache');
+      res.setHeader('etag', tag);
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ...SECURITY, ...(enc ? { vary: 'Accept-Encoding' } : {}) }); res.end(); return; }
+      body = enc ? await packedFile(file, enc) : await readFile(file);
+    }
     // An order's photo is the shop's own: never kept by a shared cache, never indexed
     res.writeHead(200, { 'content-type': type, ...SECURITY, ...(photo ? { 'cache-control': 'private, no-store', ...PRIVATE } : {}),
       ...(enc ? { 'content-encoding': enc, vary: 'Accept-Encoding' } : {}) });

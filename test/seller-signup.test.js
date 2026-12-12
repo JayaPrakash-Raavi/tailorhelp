@@ -41,7 +41,7 @@ test('a partner seller signs up, waits for approval, and then reaches the shops'
     // The sign-up window has its own clean address, the sellers' page itself
     let r = await browser()('GET', '/suppliers/signup');
     assert.equal(r.status, 200);
-    assert.ok(r.text.includes('id="signup-dlg"') && r.text.includes('src="/seller.js"'), 'the page, with its files from the site root');
+    assert.ok(r.text.includes('id="signup-dlg"') && /src="\/seller\.js(\?v=[0-9a-f]+)?"/.test(r.text), 'the page, with its files from the site root');
 
     // Each wrong field is named, and nothing is made
     const seller = browser('10.1.0.1');
