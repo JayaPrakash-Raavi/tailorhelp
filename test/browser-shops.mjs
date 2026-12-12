@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
 const PORT = Number(process.argv[3] || 3459);
-const DEBUG_PORT = 9334;
+const DEBUG_PORT = Number(process.env.DEBUG_PORT || 9334); // another run at the same time can set its own
 const CHROME = [process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',

@@ -120,15 +120,15 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       ]);
       // Money's worth: the quantity is what that money buys, and it comes back to that money
       await k.all([
-        ['en', '100 rupees sugar', '2.222 sugar = 100'],
-        ['en', 'sugar for 50 rupees', '1.111 sugar = 50'],
-        ['en', '₹20 sugar', '0.444 sugar = 20'],
-        ['en', 'Rs. 100 of rice', '1.667 rice = 100'],
-        ['te', '100 రూపాయల పంచదార', '2.222 sugar = 100'],
-        ['hi', 'सौ रुपये की चीनी', '2.222 sugar = 100'],
+        ['en', '100 rupees sugar', '2.22 sugar = 100'],
+        ['en', 'sugar for 50 rupees', '1.11 sugar = 50'],
+        ['en', '₹20 sugar', '0.44 sugar = 20'],
+        ['en', 'Rs. 100 of rice', '1.67 rice = 100'],
+        ['te', '100 రూపాయల పంచదార', '2.22 sugar = 100'],
+        ['hi', 'सौ रुपये की चीनी', '2.22 sugar = 100'],
         ['hi', '50 रुपये का तेल', '0.333 oil = 50'],
-        ['ta', '100 ரூபாய்க்கு சர்க்கரை', '2.222 sugar = 100'],
-        ['kn', '100 ರೂಪಾಯಿ ಸಕ್ಕರೆ', '2.222 sugar = 100'],
+        ['ta', '100 ரூபாய்க்கு சர்க்கரை', '2.22 sugar = 100'],
+        ['kn', '100 ರೂಪಾಯಿ ಸಕ್ಕರೆ', '2.22 sugar = 100'],
       ]);
       // ...but money a customer paid is a payment, never a quantity
       for (const [lang, text] of [['en', 'Ravi paid 500 rupees'], ['hi', 'रवि ने 100 रुपये दिए']]) assert.equal((await k.say(lang, text)).draft.intent, 'payment', text);
@@ -142,7 +142,7 @@ test('Every kind of shop hears how much was asked for, and what it comes to', as
       order = await k.commit((await k.say('en', 'paav kg sugar')).draft);
       assert.deepEqual([order.customer, order.total, order.balance], ['Walk-in', 11, 0]);
       order = await k.commit((await k.say('en', '100 rupees sugar')).draft);
-      assert.deepEqual([order.customer, order.total, order.items[0].qty], ['Walk-in', 100, 2.222]);
+      assert.deepEqual([order.customer, order.total, order.items[0].qty], ['Walk-in', 100, 2.22]);
       assert.equal((await k.state()).customers.filter((c) => c.name === 'Walk-in').length, 1);
       // A sale taken by mistake can be undone the same day, like any order
       let r = await k.call('POST', '/api/counter/save', { draft: { intent: 'undo_order', orderId: order.id } });

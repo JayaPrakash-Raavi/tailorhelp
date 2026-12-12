@@ -156,10 +156,17 @@ Rewrite the sentence below as ONE short English command in one of these forms, k
 - "<name> paid <amount> <cash|upi|card>"
 - "<name> order is <cutting|stitching|ready|delivered>"   or, when an order number was said, "order <number> is <cutting|stitching|ready|delivered>"
 - "what is due <day>?" / "how much does <name> owe?" / "what is ready?" / "how much came in today?"
+- "undo"   (take back the last thing saved: "that was wrong", "cancel what I just saved")
+- "change order <number> <what changes, e.g. saturday, 3 blouses>"   or "change <name> order <what changes>"
+- "<item> price <amount>"   (a new price on the shop's price list)
+- "send <name> bill"   /   "find <name>"   /   "call <name>"
+- "speak <english|hindi|telugu|tamil|kannada|bengali|marathi|gujarati|malayalam|punjabi|odia>"
+- "open <orders|customers|prices|settings|home|supplies|assistant|reports>"   or "show <late|ready|due today> orders"
+- "order supplies <quantity> <thing the shop buys from its seller>"
 Leave out any part that was not said. Keep phone numbers, order numbers and amounts exactly as said, in digits.
 The name is the customer's name only, never a word like take, write, book, please or order.
 Write "new order" only when a new order is being taken.
-If the sentence is not about the shop's orders, money or customers, reply NONE.
+If the sentence is not about the shop's orders, money, customers, prices, supplies or this app, reply NONE.
 Reply with the command only.
 
 Sentence: ${text}`;
