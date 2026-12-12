@@ -471,6 +471,11 @@ export function addService(name, price, keywords, names = null) {
   insertService(row, top + 1);
   return db.prepare('SELECT id FROM services WHERE key = ?').get(key).id;
 }
+// The owner's own item under a new name: one name serves every language, as when it was added.
+export function renameService(serviceId, name, keywords) {
+  db.prepare(`UPDATE services SET name_en = ?, name_te = ?, name_hi = ?, name_ta = ?, name_kn = ?, ${MORE_COLS.map((c) => `${c} = ?`).join(', ')}, keywords = ? WHERE id = ?`)
+    .run(name, name, name, name, name, ...MORE_COLS.map(() => name), JSON.stringify(keywords), serviceId);
+}
 // An item that is on an order (or has measurements) stays, so old orders keep their lines.
 export const serviceInUse = (s) => Boolean(db.prepare('SELECT 1 FROM order_items WHERE service_id = ? LIMIT 1').get(s.id)
   || db.prepare('SELECT 1 FROM measurements WHERE garment = ? LIMIT 1').get(s.key));

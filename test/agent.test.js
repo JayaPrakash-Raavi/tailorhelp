@@ -228,6 +228,21 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     assert.match(r.json.reply, /no tool named delete customer/);
     assert.equal((await state()).customers.length, before.customers.length + 3); // Asha, Chitra and Sneaky One
 
+    // "Add maggi 14 rupees" to a model that only talked: prepared the way the Counter reads it, never an order,
+    // and saved only after a yes; several in one sentence wait together; one already on the list is a new price
+    r = await app.say('add maggi 14 rupees');
+    assert.deepEqual([r.json.pending, r.json.saved], [['+ Maggi — ₹14'], false]);
+    assert.equal((await state()).services.some((s) => s.name_en === 'Maggi'), false);
+    r = await app.say('no', { answer: 'no' });
+    assert.equal(r.json.pending, null);
+    r = await app.say('add maggi 14, parle-g 10 and good day 30');
+    assert.deepEqual(r.json.pending, ['+ Maggi — ₹14', '+ Parle-g — ₹10', '+ Good day — ₹30']);
+    r = await app.say('no', { answer: 'no' });
+    r = await app.say('add blouse 650');
+    assert.match(r.json.pending?.[0] ?? '', /^Blouse stitching: ₹\d+ → ₹650$/);
+    r = await app.say('no', { answer: 'no' });
+    assert.equal((await state()).services.some((s) => s.price === 650), false);
+
     // Two items in one breath are saved together; a price is never guessed
     r = await app.say('item no price');
     assert.match(r.json.reply, /do not guess/);

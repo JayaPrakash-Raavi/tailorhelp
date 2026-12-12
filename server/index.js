@@ -33,6 +33,7 @@ import * as admin from './admin.js';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
 import { understandSeller, readSignup, SELLER_COMMANDS } from './seller-voice.js';
+import { priceListSaid } from './price-voice.js';
 import { undoSaid, languageSaid, pageSaid, suppliesAsked, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
@@ -237,6 +238,20 @@ function addItemSaid(text, current) {
   return { draft: { intent: 'add_service', name, price: price > 0 ? price : null, text: text.trim(), missing } };
 }
 
+// "Add maggi 14 rupees", "start selling parle-g at 10", "stop selling maggi", "rename maggi to maggi noodles": the
+// price list by voice (price-voice.js). An item already on the list is a new price for it, and the card says so.
+// Never with another card open, and never when a customer is named: "Lakshmi add 2 blouses" is an order.
+const PRICE_CARDS = ['add_service', 'set_price', 'remove_service', 'restore_service', 'rename_service'];
+function priceListCard(text, said, ctx, current) {
+  if (current && !PRICE_CARDS.includes(current.intent)) return null;
+  const strong = findKw(groupNumbers(tokenize(text)), ADD_ITEM).length > 0;
+  const card = priceListSaid(text, db.listServices(), { strong, also: ADD_ITEM });
+  if (!card) return null;
+  const p = parser.parse(said, ctx);
+  if (p.customer || p.candidates?.length) return null;
+  return card;
+}
+
 // The Counter's own reading of a sentence, when it reads as an order with at least one thing on it
 // (null when it does not): `heard` is what on the price list was heard in it. The assistant uses it to
 // notice an order it was asked for and only talked about, and an item it swapped for another. When
@@ -247,7 +262,7 @@ function saysAnOrder(text, lang, day) {
   const services = db.listServices().filter((s) => !s.hidden);
   const ctx = { lang, customers: db.listCustomers(), services, tailors: [], today: day, measures: business.measures, bareMoney: Boolean(business.bareMoney), jobs: business.flow === 'job' };
   try {
-    if (addItemSaid(text, null)) return null;
+    if (addItemSaid(text, null) || priceListCard(text, text, ctx, null)) return null;
     const det = readDetails(text, business, services, lang);
     const words = shopWords(det.rest, business, ctx.customers);
     const d = asSale(parser.parse(words.said, ctx), words, ctx, business);
@@ -345,7 +360,7 @@ function shareTarget(d) {
 // What voice-commands.js hears (undo, a new price, the language, a page, supplies, a saved order changed,
 // which of two customers) turned into a card, a move or a change of language. Like every card, nothing is
 // saved here: the owner's yes saves it, with the owner PIN where the save needs one.
-const CARD_INTENTS = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service', 'set_price', 'undo_order', 'undo_payment'];
+const CARD_INTENTS = ['new_order', 'edit_order', 'measurement', 'payment', 'status', 'assign_tailor', 'add_service', 'set_price', 'undo_order', 'undo_payment', 'remove_service', 'restore_service', 'rename_service'];
 const UNDOABLE = ['order.create', 'payment.add', 'order.status', 'price.set'];
 // "Undo": the last change saved, as a card that takes it back. The latest change only (or the latest of the
 // kind named: "cancel the last payment"); one already taken back is passed over.
@@ -543,6 +558,8 @@ async function readSentence(body, how) {
   const current = sent && { ...sent,
     ...(sent.items !== undefined ? { items: Array.isArray(sent.items) ? sent.items.filter((it) => it && typeof it === 'object') : [] } : {}),
     ...(sent.sheet !== undefined ? { sheet: Array.isArray(sent.sheet) ? sent.sheet : [] } : {}) };
+  const listed = priceListCard(text, said, ctx, current);
+  if (listed) { how.rules = listed.intent; return { draft: { ...listed, text: text.trim() }, lang }; }
   const own = addItemSaid(text, current);
   if (own) { how.rules = own.draft.intent; if (own.changed) how.amended = own.changed; }
   if (own) return own.changed ? own : { ...own, lang };
@@ -649,9 +666,11 @@ async function readSentence(body, how) {
     const plain = await rephrase(modelHeard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note);
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
     const plainSaid = plain ? shopWords(plain, business, ctx.customers).said : '';
-    const second = plain ? (commandSaid(plain, plainSaid, ctx, null)?.draft ?? customerAsked(plainSaid, parser.parse(plainSaid, ctx)) ?? parser.parse(plainSaid, ctx)) : null;
+    const listedAs = plain && !draft.customer && !draft.candidates?.length ? priceListCard(plain, plainSaid, ctx, null) : null; // never in place of a customer the rules heard
+    const second = listedAs ?? (plain ? (commandSaid(plain, plainSaid, ctx, null)?.draft ?? customerAsked(plainSaid, parser.parse(plainSaid, ctx)) ?? parser.parse(plainSaid, ctx)) : null);
     how.rewrite = { by: note.by ?? aiProvider()?.kind ?? null, kept: false, ...(!plain && note.miss ? { miss: note.miss } : {}) };
-    if (second && gaps(second, sale) < gaps(draft, sale) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
+    // (an item for the price list, said in a language the rules do not read, is kept as the rewrite reads it)
+    if (second && gaps(second, sale) < gaps(draft, sale) && (draft.intent === 'unknown' || second.intent === draft.intent || listedAs)) {
       how.rewrite = { ...how.rewrite, kept: true, as: plain };
       // A phone number the rules heard is kept even if the rewrite dropped it
       if (second.newCustomer && !second.newCustomer.phone && draft.newCustomer?.phone) second.newCustomer.phone = draft.newCustomer.phone;
@@ -1049,7 +1068,7 @@ function pinMatches(pin) {
   const got = scryptSync(String(pin ?? ''), salt, 32);
   return timingSafeEqual(got, Buffer.from(hash, 'hex'));
 }
-const OWNER_ONLY = new Set(['set_price', 'add_service', 'remove_service', 'restore_service', 'edit_order', 'remove_photo', 'set_pin', 'clear_pin']);
+const OWNER_ONLY = new Set(['set_price', 'add_service', 'remove_service', 'restore_service', 'rename_service', 'edit_order', 'remove_photo', 'set_pin', 'clear_pin']);
 // Five wrong PINs in a row lock PIN checks for a minute, so a 4-digit PIN cannot simply be guessed.
 const PIN_TRIES = 5;
 const PIN_LOCK_MS = 60_000;
@@ -1070,6 +1089,45 @@ function requireOwner(req) {
 // Inside a transaction: the existing customer, or the new one created now.
 const customerIdFor = (d, customer) => (customer ? customer.id
   : db.createCustomer(String(d.newCustomer.name).trim().slice(0, 80), String(d.newCustomer.phone ?? '').replace(/[^\d+ ]/g, '').slice(0, 15)));
+
+// One item for the price list, checked now and saved by the function given back (inside the save's transaction).
+// The unit in brackets ("Ragi (kg)") says how it is sold; it is not part of what it is called. The item is
+// asked for, and looked for on the list, by the name alone: "half kg ragi".
+function itemToAdd(d, services) {
+  const missing = [];
+  const name = ownItemName(d.name);
+  const price = money(d.price);
+  if (!name) missing.push('itemName');
+  if (!(price > 0)) missing.push('price');
+  if (missing.length) throw new Problem(400, 'missing', { fields: missing });
+  const toks = tokenize(baseName(name));
+  const same = toks.join(' ');
+  const taken = services.find((s) => allNames(s).some((n) => normalize(n) === normalize(name) || normalize(baseName(n)) === same)
+    || findKw(toks, prepare(s.keywords)).some((h) => h.i === 0 && h.n === toks.length));
+  // An item taken off the list earlier comes back, at the price now given
+  if (taken?.hidden) {
+    return () => {
+      db.setHidden(taken.id, false);
+      db.setPrice(taken.id, price);
+      db.log('item.restore', { serviceId: taken.id, name: taken.name_en, price });
+      return { name: taken.name_en, key: taken.key, price };
+    };
+  }
+  if (taken) throw new Problem(409, 'item_exists', { name: taken.key.startsWith(db.OWN_ITEM) ? taken.name_en : name });
+  if (services.filter((s) => s.key.startsWith(db.OWN_ITEM)).length >= OWN_MAX) throw new Problem(400, 'too_many_items');
+  // From a photographed price list the item carries its name in all five languages, and how it is
+  // sold ("kg"), which lives in brackets in the English name as it does for the ready-made items.
+  const given = d.names && typeof d.names === 'object' && !Array.isArray(d.names) ? d.names : null;
+  const names = given && Object.fromEntries(LANG_KEYS.map((l) => [l, ownItemName(given[l]) || name]));
+  const unit = unitOf(`x (${String(d.unit ?? '').trim().toLowerCase()})`);
+  if (names && unit) names.en = `${baseName(names.en)} (${unit})`;
+  const kws = [...new Set([name, ...Object.values(names ?? {})].map((v) => tokenize(baseName(v)).join(' ')).filter(Boolean))];
+  return () => {
+    const id = db.addService(name, price, kws, names);
+    db.log('item.add', { serviceId: id, name, price });
+    return { name, price };
+  };
+}
 
 const savedOnce = new Map(); // a card's token -> what saving it answered
 
@@ -1284,47 +1342,72 @@ function commit(body) {
   }
 
   // The owner's own item, at the owner's own price. From then on it is said, sold and billed like any other.
-  if (d.intent === 'add_service') {
-    const name = ownItemName(d.name);
-    const price = money(d.price);
-    if (!name) missing.push('itemName');
-    if (!(price > 0)) missing.push('price');
-    if (missing.length) throw new Problem(400, 'missing', { fields: missing });
+  // Several said together ("add maggi 14, parle-g 10") come as a list and are saved together, all or none;
+  // a line that is an item already on the list carries its id and is that item's new price.
+  if (d.intent === 'add_service' && Array.isArray(d.list)) {
+    const rows = d.list.slice(0, 20).filter((r) => r && typeof r === 'object');
+    if (!rows.length) throw new Problem(400, 'missing', { fields: ['itemName'] });
     const services = db.listServices();
-    // The unit in brackets ("Ragi (kg)") says how it is sold; it is not part of what it is called. The item
-    // is asked for, and looked for on the list, by the name alone: "half kg ragi".
-    const toks = tokenize(baseName(name));
-    const same = toks.join(' ');
-    const taken = services.find((s) => allNames(s).some((n) => normalize(n) === normalize(name) || normalize(baseName(n)) === same)
-      || findKw(toks, prepare(s.keywords)).some((h) => h.i === 0 && h.n === toks.length));
-    // An item taken off the list earlier comes back, at the price now given
-    if (taken?.hidden) {
-      return db.tx(() => {
-        db.setHidden(taken.id, false);
-        db.setPrice(taken.id, price);
-        db.log('item.restore', { serviceId: taken.id, name: taken.name_en, price });
-        return { key: 'rItemAdded', params: { name: taken.name_en, key: taken.key, price } };
-      });
-    }
-    if (taken) throw new Problem(409, 'item_exists', { name: taken.key.startsWith(db.OWN_ITEM) ? taken.name_en : name });
-    if (services.filter((s) => s.key.startsWith(db.OWN_ITEM)).length >= OWN_MAX) throw new Problem(400, 'too_many_items');
-    // From a photographed price list the item carries its name in all five languages, and how it is
-    // sold ("kg"), which lives in brackets in the English name as it does for the ready-made items.
-    const given = d.names && typeof d.names === 'object' && !Array.isArray(d.names) ? d.names : null;
-    const names = given && Object.fromEntries(LANG_KEYS.map((l) => [l, ownItemName(given[l]) || name]));
-    const unit = unitOf(`x (${String(d.unit ?? '').trim().toLowerCase()})`);
-    if (names && unit) names.en = `${baseName(names.en)} (${unit})`;
-    const kws = [...new Set([name, ...Object.values(names ?? {})].map((v) => tokenize(baseName(v)).join(' ')).filter(Boolean))];
+    const seen = new Set();
+    const steps = rows.map((r) => {
+      if (r.serviceId !== undefined && r.serviceId !== null) {
+        const s = services.find((x) => x.id === int(r.serviceId));
+        const price = money(r.price);
+        if (!s) throw new Problem(400, 'missing', { fields: ['items'] });
+        if (!(price > 0)) throw new Problem(400, 'missing', { fields: ['price'] });
+        return () => { db.setPrice(s.id, price); db.log('price.set', { serviceId: s.id, from: s.price, to: price }); return { name: s.name_en, price }; };
+      }
+      const name = ownItemName(r.name);
+      if (name && seen.has(normalize(baseName(name)))) throw new Problem(409, 'item_exists', { name });
+      seen.add(normalize(baseName(name)));
+      return itemToAdd({ name: r.name, price: r.price }, services);
+    });
+    if (services.filter((s) => s.key.startsWith(db.OWN_ITEM)).length + steps.length > OWN_MAX) throw new Problem(400, 'too_many_items');
     return db.tx(() => {
-      const id = db.addService(name, price, kws, names);
-      db.log('item.add', { serviceId: id, name, price });
-      return { key: 'rItemAdded', params: { name, price } };
+      const done = steps.map((run) => run());
+      return { key: 'rListSaved', params: { n: done.length, names: done.map((x) => `${x.name} ₹${x.price}`).join(', ') } };
+    });
+  }
+  if (d.intent === 'add_service') {
+    const run = itemToAdd(d, db.listServices());
+    return db.tx(() => {
+      const r = run();
+      return { key: 'rItemAdded', params: { name: r.name, ...(r.key ? { key: r.key } : {}), price: r.price } };
+    });
+  }
+
+  // A new name for an item. The owner's own item keeps its id, its price and its unit, and is still heard by its
+  // old name too. A ready-made item keeps its name (a newer list would bring it back): it is taken off the list,
+  // and an item of the owner's own with the new name takes its place at the same price.
+  if (d.intent === 'rename_service') {
+    const services = db.listServices();
+    const s = services.find((x) => x.id === int(d.serviceId) && !x.hidden);
+    const said = ownItemName(d.name);
+    if (!s) missing.push('items');
+    if (!said) missing.push('itemName');
+    if (missing.length) throw new Problem(400, 'missing', { fields: missing });
+    const unit = unitOf(s.name_en);
+    const name = unit && !unitOf(said) ? `${baseName(said).slice(0, 40 - unit.length - 3).trim()} (${unit})` : said;
+    const toks = tokenize(baseName(name)).join(' ');
+    const taken = services.find((x) => x.id !== s.id && allNames(x).some((n) => normalize(baseName(n)) === toks));
+    if (taken) throw new Problem(409, 'item_exists', { name: taken.name_en });
+    return db.tx(() => {
+      if (s.key.startsWith(db.OWN_ITEM)) {
+        db.renameService(s.id, name, [...new Set([toks, ...s.keywords])].filter(Boolean));
+        db.log('item.rename', { serviceId: s.id, from: s.name_en, to: name });
+      } else {
+        db.setHidden(s.id, true);
+        const id = db.addService(name, s.price, [toks]);
+        db.log('item.rename', { serviceId: s.id, from: s.name_en, to: name, replacedBy: id });
+      }
+      return { key: 'rItemRenamed', params: { from: s.name_en, name } };
     });
   }
 
   if (d.intent === 'remove_service') {
     // One item or several chosen together. An own item no order has is deleted; anything else is only
     // taken off the list, so old orders keep their lines and it can be put back.
+    // Taken off by voice ("stop selling maggi") it is only ever hidden, so "sell maggi again" brings it back.
     const ids = new Set((Array.isArray(d.serviceIds) ? d.serviceIds.slice(0, 500) : [d.serviceId]).map(int));
     const all = db.listServices();
     const gone = all.filter((s) => ids.has(s.id) && !s.hidden);
@@ -1332,7 +1415,7 @@ function commit(body) {
     if (all.filter((s) => !s.hidden).length - gone.length < 1) throw new Problem(409, 'last_item');
     return db.tx(() => {
       for (const s of gone) {
-        if (s.key.startsWith(db.OWN_ITEM) && !db.serviceInUse(s)) db.removeService(s.id); else db.setHidden(s.id, true);
+        if (s.key.startsWith(db.OWN_ITEM) && !db.serviceInUse(s) && d.keep !== true) db.removeService(s.id); else db.setHidden(s.id, true);
         db.log('item.remove', { serviceId: s.id, name: s.name_en, price: s.price });
       }
       return gone.length === 1 ? { key: 'rItemRemoved', params: { name: gone[0].name_en, key: gone[0].key } } : { key: 'rItemsRemoved', params: { n: gone.length } };
@@ -1668,6 +1751,7 @@ const routes = {
       commit: (draft) => commit({ draft, today: body?.today }),
       guard: (drafts) => { if (drafts.some((d) => OWNER_ONLY.has(d.intent))) requireOwner(req); },
       saysAnOrder: (text, lang) => saysAnOrder(text, lang, today(body)),
+      pricesSaid: (text) => { const b = db.currentBusiness(); return priceListCard(text, text, { lang: null, customers: db.listCustomers(), services: db.listServices().filter((s) => !s.hidden), tailors: [], today: today(body), measures: b.measures, bareMoney: Boolean(b.bareMoney), jobs: b.flow === 'job' }, null); },
       share: (orderId) => shareLinks(req, orderId),
       supplies: SHOP_SUPPLIES,
       onStep,

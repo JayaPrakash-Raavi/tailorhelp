@@ -169,6 +169,8 @@ Rewrite the sentence below as ONE short English command in one of these forms, k
 - "undo"   (take back the last thing saved: "that was wrong", "cancel what I just saved")
 - "change order <number> <what changes, e.g. saturday, 3 blouses>"   or "change <name> order <what changes>"
 - "<item> price <amount>"   (a new price on the shop's price list)
+- "add item <item> <price>, <item> <price>"   (new things the shop now sells, one or several, with the price of each; write "per kg", "per litre", "per packet", "per dozen" or "per metre" after a price only when that was said)
+- "stop selling <item>"   /   "sell <item> again"   /   "rename <item> to <new name>"
 - "send <name> bill"   /   "find <name>"   /   "call <name>"
 - "speak <english|hindi|telugu|tamil|kannada|bengali|marathi|gujarati|malayalam|punjabi|odia>"
 - "open <orders|customers|prices|settings|home|supplies|assistant|reports>"   or "show <late|ready|due today> orders"

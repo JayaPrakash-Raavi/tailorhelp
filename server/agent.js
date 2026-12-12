@@ -872,9 +872,11 @@ function traceOf(name, args, out) {
 // page can show the work while the person waits. The same steps come back with the reply.
 // saysAnOrder(text, lang): whether the Counter's own rules read the sentence as an order, so an order
 // that was asked for and only talked about is noticed.
+// pricesSaid(text): the Counter's own card when the sentence is new items for the price list ("add maggi 14,
+// parle-g 10"), so items asked for and only talked about are prepared all the same.
 // share(orderId) makes an order's receipt and tracking links (see send_bill).
 // supplies: the Supplies tab's helpers (state, read, place, cancel), for what the shop itself buys from its partner seller.
-export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder, share, supplies }) {
+export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder, pricesSaid, share, supplies }) {
   let answer = tapped;
   if (!agentSet()) throw fail(503, 'agent_not_set', 'The assistant needs SARVAM_API_KEY in .env.');
   const said = clean(text, 1000);
@@ -1117,9 +1119,34 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     }
     return true;
   };
+  // "Add maggi 14 rupees", "add maggi 14, parle-g 10 and good day 30": items for the price list, plainly said, that the
+  // model did not prepare (it talked, or looked a price up) are prepared the way the Counter reads them: each new
+  // one with add_price_item, one already on the list with change_price. Then the model reads back what is waiting.
+  const asThePriceListReads = async () => {
+    if (saved || answer || waitedAtStart || [...tried].some((t) => PREPARE[t])) return false;
+    let card = null;
+    try { card = pricesSaid?.(said) ?? null; } catch { card = null; }
+    if (!['add_service', 'set_price'].includes(card?.intent)) return false;
+    const rows = card.list ?? [card];
+    const calls = rows.map((r) => (r.serviceId ? ['change_price', { itemId: r.serviceId, price: r.price }] : ['add_price_item', { name: r.name, price: r.price }]));
+    const results = calls.map(([name, args]) => run(name, args));
+    if (results.some((o) => o.error)) { pending = null; return false; }
+    if (messages.at(-1)?.role === 'assistant' && !messages.at(-1).tool_calls) messages.pop();
+    const ids = calls.map((_, i) => `call-list-${turn}-${i}`);
+    messages.push({ role: 'assistant', content: '', tool_calls: calls.map(([name, args], i) => ({ id: ids[i], type: 'function', function: { name, arguments: JSON.stringify(args) } })) });
+    results.forEach((o, i) => messages.push({ role: 'tool', tool_call_id: ids[i], content: JSON.stringify(o) }));
+    const readBack = await think().catch(() => '');
+    if (readBack && !falselyClaims(readBack)) reply = readBack;
+    else {
+      if (readBack) messages.pop();
+      reply = NOT_SAVED.waiting[spokenLang] ?? NOT_SAVED.waiting.en;
+      messages.push({ role: 'assistant', content: reply });
+    }
+    return true;
+  };
   const wantsOrder = Boolean(asked?.args) || (Boolean(asked) && nobodyFound());
   const fault = faults(reply);
-  if (!(await asTheCounterReads()) && (fault.claimed || fault.idle || fault.made.length || wantsOrder)) {
+  if (!(await asThePriceListReads()) && !(await asTheCounterReads()) && (fault.claimed || fault.idle || fault.made.length || wantsOrder)) {
     const first = reply;
     messages.pop();
     const told = [];

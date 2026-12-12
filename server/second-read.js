@@ -40,7 +40,7 @@ ${learned}
 Sentence: ${JSON.stringify(String(text).slice(0, 1200))}
 
 Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0,"qty":1,"price":0}],"ready":"","advance":0,"credit":false}
-- kind: "order" when something is ordered, bought, or handed in for work; "payment" when money is paid against what is owed; "other" for anything else (a question, a status, a greeting).
+- kind: "order" when something is ordered, bought, or handed in for work; "payment" when money is paid against what is owed; "other" for anything else (a question, a status, a greeting, or adding, removing or renaming something on the shop's own price list: "add maggi 14 rupees").
 - name: the customer's name as said, in the script it was said in, without titles (Mr, Mrs, garu, ji, akka, amma) and never words like customer, details, enter, new, order, name. "" if no name was said.
 - phone: the 10-digit mobile number if one was said, else "".
 - items: only ids from the price list above, each with the quantity said (1 if none; decimals allowed for kg or litre). Never add an item that was not said. Cloth handed in (a saree, cloth) is not an item unless work on it is said. An item named twice ("one embroidery ... the embroidery is 1500") is one item, said again to give its price.
