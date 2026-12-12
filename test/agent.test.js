@@ -27,6 +27,9 @@ const SCRIPT = {
   'item no price': [['add_price_item', { name: 'Mystery work' }]],
   'order for lakshmi': [['new_order', { customerId: '$C', customerName: 'Lakshmi Devi', items: [{ itemId: '$I', qty: 2 }], advance: 100, dueDate: '2026-12-20' }]],
   'her orders': [['list_orders', { filter: 'all', customerId: '$C' }]],
+  'send her bill': [['send_bill', { customerId: '$C' }]],
+  'send order bill': [['send_bill', { orderId: '$O' }]],
+  'send bill guess': [['send_bill', { orderId: 424242 }]],
   'paid 50': [['record_payment', { orderId: '$O', amount: 50, method: 'upi' }]],
   'pay order 424242': [['record_payment', { orderId: 424242, amount: 50 }]],
   'mark ready': [['set_order_status', { orderId: '$O', status: 'ready' }]],
@@ -191,6 +194,7 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     assert.equal((await app.call('/api/agent/reset', {})).status, 200);
     r = await app.say('paid 50');
     assert.match(r.json.reply, /not looked this order up/, 'an order number the model made up is refused');
+    assert.match((await app.say('send bill guess')).json.reply, /not looked this order up/, 'nor is a bill sent to one');
     await app.say('find lakshmi');
     await app.say('her orders');
     r = await app.say('paid 50');
@@ -200,6 +204,16 @@ test('The assistant looks things up, prepares changes, and saves only after a ye
     await app.say('mark ready');
     r = await app.say('yes', { answer: 'yes' });
     assert.equal(r.json.state.orders.find((o) => o.id === order.id).status, 'ready');
+    // "Send her bill": the links are made for her latest order, nothing is saved, and the page is handed the
+    // one tap that opens WhatsApp with her number; the model is told to say so, not to read the links
+    r = await app.say('send her bill');
+    assert.deepEqual([r.json.saved, r.json.pending], [false, null]);
+    assert.match(r.json.reply, new RegExp(`"orderId":${order.id},"customer":"Lakshmi Devi","phone":"98765 11111","receiptUrl":"/receipt/`));
+    assert.match(r.json.reply, /tap Open WhatsApp/);
+    assert.deepEqual(r.json.steps.map((s) => [s.tool, s.orderId, s.failed]), [['send_bill', order.id, undefined]]);
+    assert.deepEqual(r.json.refs.map((x) => [x.orderId, x.bill.phone, x.bill.receiptUrl.startsWith('/receipt/'), x.bill.trackUrl.startsWith('/track/')]), [[order.id, '98765 11111', true, true]]);
+    r = await app.say('send order bill');
+    assert.match(r.json.reply, new RegExp(`"orderId":${order.id}`));
     // Nothing is deleted or cancelled by voice
     r = await app.say('cancel order');
     assert.match(r.json.reply, /Cancelling an order is done on the screen/);

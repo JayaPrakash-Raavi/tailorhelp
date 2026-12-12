@@ -2,7 +2,7 @@
 // only when nothing else was said. The Counter's card and the Assistant both use this one reader.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plainAnswer } from '../public/answers.js';
+import { plainAnswer, stopSaid } from '../public/answers.js';
 import * as parser from '../server/parser.js';
 import { BUSINESSES } from '../server/businesses.js';
 
@@ -88,4 +88,19 @@ test('"one more" adds to the one item on a card; a small number alone is never m
   // where work is taken in, an advance the person gave before is corrected by a number alone, as it always was
   const job = { ...parser.parse('Ravi 2 dosa 1 coffee', ctx), advance: 20 };
   assert.equal(parser.amend('30', job, ctx).draft.advance, 30);
+});
+
+
+test('"stop" to the Assistant: in every language, however it is worded or misspelt, and only when nothing else was said', () => {
+  const STOP = ['stop', 'Stop.', 'okay stop', 'stop it please', 'please stop now', 'stop listening', 'stop the conversation', 'that is all', "That's all, thanks", 'bye', 'enough', 'stopped',
+    'aapu', 'aapesi', 'inka aapesi', 'conversation ni aapesi', 'chaalu', 'inka chalu', 'bas', 'bas karo', 'ruko', 'ruk jao', 'band karo', 'niruthu', 'niruthunga', 'podhum', 'nillisu', 'saaku', 'thamo', 'thamba', 'mathi', 'bund karo'.replace('bund', 'bandh'),
+    'ఆపు', 'ఆపేయ్', 'ఆపేసి', 'ఇంక ఆపేసి', 'ఇంకా ఆపేసెయ్', 'ఆపండి', 'ఇక చాలు', 'చాలు', 'conversation ఆపు', 'ఆ పీసీ', 'ఆ పేసి', 'ఆపే సి',
+    'बस', 'बस करो', 'रुको', 'रुक जाओ', 'बंद करो', 'अब बंद करो', 'ठीक है बस', 'चुप',
+    'நிறுத்து', 'நிறுத்துங்க', 'நிறுத்துங்கள்', 'போதும்', 'சரி போதும்',
+    'ನಿಲ್ಲಿಸು', 'ನಿಲ್ಲಿಸಿ', 'ಸಾಕು', 'ಸರಿ ಸಾಕು',
+    'থামো', 'থামুন', 'বন্ধ করো', 'थांबा', 'पुरे', 'બસ', 'બંધ કરો', 'નിർത്തൂ'.replace('ન', 'ന'), 'മതി', 'ਬੱਸ', 'ਰੁਕੋ', 'ਬੰਦ ਕਰੋ', 'ବନ୍ଦ କର', 'ଥାଅ'];
+  for (const said of STOP) assert.equal(stopSaid(said), true, said);
+  const GO_ON = ['', 'stop at 500', 'bas do blouse', 'Lakshmi ki orders kya hain', 'ఆ పని చేయి', 'లక్ష్మి ఆర్డర్ ఆపు', 'रुको मत', 'band ka bill', 'band master order',
+    'hello', 'Hello, మీరు?', 'Jan, happy.', 'యెస్', 'save it', 'yes', 'how much does Fatima owe', 'send bill', 'stop the order and add a blouse', 'నిలిపేసిన ఆర్డర్లు చూపు'];
+  for (const said of GO_ON) assert.equal(stopSaid(said), false, said);
 });

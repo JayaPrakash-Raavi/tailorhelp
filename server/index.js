@@ -263,6 +263,18 @@ async function understand(body) {
   return out;
 }
 
+// An order's receipt and tracking links, for the customer: made for the Counter's "send Lakshmi's bill",
+// the order's own Send button, and the Assistant alike.
+function shareLinks(req, orderId) {
+  const order = db.getOrder(orderId);
+  if (!order) throw new Problem(404, 'not_found');
+  const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
+  const shopDir = SINGLE ? 'single' : (owner?.dir ?? '');
+  if (!SINGLE && !shopDir) throw new Problem(401, 'signin_needed');
+  const token = accounts.createShareLink(shopDir, orderId);
+  return { token, receiptUrl: `/receipt/${token}`, trackUrl: `/track/${token}` };
+}
+
 // "Send Lakshmi's bill": the order said, or else that customer's latest order that was not cancelled.
 function shareTarget(d) {
   const orders = db.listOrders().filter((o) => o.status !== 'cancelled');
@@ -1216,6 +1228,7 @@ const routes = {
       commit: (draft) => commit({ draft, today: body?.today }),
       guard: (drafts) => { if (drafts.some((d) => OWNER_ONLY.has(d.intent))) requireOwner(req); },
       saysAnOrder: (text, lang) => saysAnOrder(text, lang, today(body)),
+      share: (orderId) => shareLinks(req, orderId),
       onStep,
     });
     const whole = (out) => ({ ...out, ...(out.saved ? { state: state() } : {}) });
@@ -1244,16 +1257,7 @@ const routes = {
   // Start for real: the sample customers, orders and money go, the price list stays
   'POST /api/start-fresh': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
   'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
-  'GET /api/share': (req, url) => {
-    const orderId = int(url.searchParams.get('orderId'));
-    const order = db.getOrder(orderId);
-    if (!order) throw new Problem(404, 'not_found');
-    const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
-    const shopDir = SINGLE ? 'single' : (owner?.dir ?? '');
-    if (!SINGLE && !shopDir) throw new Problem(401, 'signin_needed');
-    const token = accounts.createShareLink(shopDir, orderId);
-    return { token, receiptUrl: `/receipt/${token}`, trackUrl: `/track/${token}` };
-  },
+  'GET /api/share': (req, url) => shareLinks(req, int(url.searchParams.get('orderId'))),
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
   // A photographed price list: the photo goes to the reader, and the rows come back for the owner to
   // check. Nothing is saved here; each ticked row is saved through add_service or set_price, PIN and all.

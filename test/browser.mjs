@@ -1067,6 +1067,17 @@ try {
   ok(moreHi.lang === 'hi' && moreHi.open && moreHi.pressed === 'true' && await evalJs(`location.hash === '#settings' && !document.querySelector('#more-sheet').open`), 'phone: More switches the language and opens Settings', JSON.stringify(moreHi));
   const bar3 = await evalJs(`[...document.querySelectorAll('.tabs button')].filter(b => getComputedStyle(b).display !== 'none').sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(b => b.dataset.tab).join(',')`);
   ok(bar3 === 'home,assistant,counter,orders,customers', 'phone: the Counter mic sits in the middle of the bar', bar3);
+  // Something of ours that cannot be used here is said in a card that stays, in plain words, with what still
+  // works and one thing to do: this server has no Sarvam key, so the Assistant's page says she is resting
+  await open(`${BASE}/?lang=en#assistant`);
+  const resting = await evalJs(`(() => { const n = document.querySelector('#notice-assistant .notice'); return n && { title: n.querySelector('strong').textContent, body: n.querySelector('p').textContent, act: n.querySelector('.notice-act')?.textContent, lede: document.querySelector('#agent-lede').textContent, micOff: document.querySelector('#agent-mic').disabled }; })()`);
+  ok(resting && resting.title === 'The Assistant is resting' && /Counter still takes/.test(resting.body) && resting.act === 'Go to the Counter' && resting.lede === '' && resting.micOff,
+    'the Assistant off: a kind card says so, what still works, and where to go', JSON.stringify(resting));
+  await evalJs(`document.querySelector('#notice-assistant .notice-act').click()`);
+  await sleep(300);
+  ok(await evalJs(`location.hash === '#counter' && !document.querySelector('#notice-assistant .notice')`), 'its button leads to the Counter and the card goes');
+  await open(`${BASE}/?lang=te#assistant`);
+  ok(await evalJs(`document.querySelector('#notice-assistant .notice strong')?.textContent`) === 'సహాయకురాలు విశ్రాంతిలో ఉంది', 'the card speaks the screen language');
   await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
   ok(await evalJs(`document.querySelector('#take-order').getBoundingClientRect().top < document.querySelector('.ask-home').getBoundingClientRect().top`), 'phone: Take an order comes before the Ask bar');
   for (const lang of ['te', 'ta']) {

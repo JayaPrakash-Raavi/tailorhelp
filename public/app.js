@@ -1,7 +1,7 @@
 // VyapariHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
 import { LANGS, LANG_KEYS, langOfScript, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
 import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
-import { plainAnswer } from './answers.js';
+import { plainAnswer, stopSaid } from './answers.js';
 import { bizIcon } from './biz-icons.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -242,12 +242,17 @@ const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'rule
 // fetch() only throws when the server could not be reached at all (stopped, or the network is down).
 async function reach(path, init) {
   let res;
-  try { res = await fetch(path, init); } catch (e) { throw Object.assign(e, { offline: true }); }
+  try { res = await fetch(path, init); } catch (e) {
+    // The shop's computer cannot be reached: said in a card that stays until it can, not a toast that goes
+    if (path.startsWith('/api/')) showNotice('top', { key: 'offline', kind: 'offline', title: t('nOfflineTitle'), body: t('nOfflineBody'), action: { label: t('nTryAgain'), run: () => location.reload() } });
+    throw Object.assign(e, { offline: true });
+  }
+  if (path.startsWith('/api/')) hideNotice('top', 'offline');
   // The day's limit for the paid cloud services: from now on this phone's own speech and voice are used
   if (res.status === 429 && path.startsWith('/api/')) {
     const code = (await res.clone().json().catch(() => ({}))).error;
-    if (S.data?.features && code === 'speech_limit') { S.data.features.sarvam = false; S.data.features.sarvamTTS = false; }
-    if (S.data?.features && code === 'agent_limit') S.data.features.agent = false;
+    if (S.data?.features && code === 'speech_limit') { S.data.features.sarvam = false; S.data.features.sarvamTTS = false; noticeSpeech('nSpeechLimitBody'); }
+    if (S.data?.features && code === 'agent_limit') { S.data.features.agent = false; S.agentOff = 'limit'; if (S.tab === 'assistant') renderAgent(); }
   }
   return res;
 }
@@ -357,6 +362,34 @@ const ERR_ALIAS = {
 const hasText = (key) => translate('en', key) !== key; // t() gives the key back when there is no text for it
 
 // Any failure, in the shop's language. Never a raw "Failed to fetch".
+// ---------------------------------------------------------------- notices: something of ours cannot be used here
+// A toast is gone in four seconds. When a whole feature cannot be used here (the mic, the cloud speech,
+// the Assistant, the shop's computer), the person is told in a card that stays: what happened in plain
+// words, what still works, and the one thing to do. No error code, and nobody is blamed.
+const NOTICE_ICON = { mic: 'mic', speech: 'waves', assistant: 'chat', offline: 'alert', info: 'help' };
+function showNotice(where, { key, kind = 'info', title, body, action, hint } = {}) {
+  const slot = $(`#notice-${where}`);
+  if (!slot) return null;
+  const id = `notice-${where}-${key}`;
+  document.getElementById(id)?.remove();
+  const el = document.createElement('div');
+  el.className = `notice notice-${kind}`;
+  el.id = id;
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="notice-ico">${icon(NOTICE_ICON[kind] ?? 'help')}</span><div class="notice-body"><strong>${esc(title)}</strong><p>${esc(body)}</p>${hint ? `<p class="notice-hint">${esc(hint)}</p>` : ''}${action ? `<div class="notice-actions"><button type="button" class="btn small primary notice-act">${esc(action.label)}</button></div>` : ''}</div><button type="button" class="icon-btn notice-x" aria-label="${esc(t('close'))}">${icon('x')}</button>`;
+  $('.notice-x', el).onclick = () => el.remove();
+  if (action) $('.notice-act', el).onclick = () => { el.remove(); action.run(); };
+  slot.prepend(el);
+  announce(`${title}. ${body}`);
+  return el;
+}
+const hideNotice = (where, key) => document.getElementById(`notice-${where}-${key}`)?.remove();
+// The mic cannot be used on this page: told once, with typing offered in its place
+const noticeMic = (where, why) => showNotice(where, { key: 'mic', kind: 'mic', title: t('nMicTitle'), body: t(why),
+  action: where === 'counter' ? { label: t('nTypeInstead'), run: () => $('#type-input')?.focus() } : { label: t('nTypeInstead'), run: () => $('#agent-input')?.focus() } });
+// Cloud speech is not there (not set up, or done for the day): the phone's own speech listens instead
+const noticeSpeech = (why) => showNotice('counter', { key: 'speech', kind: 'speech', title: t('nSpeechTitle'), body: t(why) });
+
 function problemText(e) {
   if (e?.offline) return t('offline');
   const b = e?.body ?? {};
@@ -978,26 +1011,38 @@ function showTab(tab, { history: how = 'push' } = {}) {
 // state: idle, listening (the mic is open), hearing (a voice has begun), writing (its words are being
 // written down), thinking (the assistant is working: steps holds what it has done so far), speaking, paused.
 const AG = { log: [], pending: null, busy: false, on: false, state: 'idle', rec: null, silent: 0, steps: [], stops: 0 };
-const AGENT_STOP = ['stop', 'stop listening', 'stop it', 'please stop', 'that is all', 'thats all', 'bye', 'bas', 'ruko', 'बस', 'रुको', 'रुक जाओ', 'बंद करो', 'ఆపు', 'ఆపేయ్', 'ఆపండి', 'చాలు',
-  'நிறுத்து', 'நிறுத்துங்கள்', 'போதும்', 'ನಿಲ್ಲಿಸು', 'ನಿಲ್ಲಿಸಿ', 'ಸಾಕು'];
-const agentStopSaid = (text) => AGENT_STOP.includes(text.toLowerCase().replace(/[.,!?।|"'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim());
+// "Stop", in any language and however the recogniser spelt it (see answers.js): the conversation ends on it
+const agentStopSaid = (text) => stopSaid(text);
+// Nothing said for this long after it is ready to listen, and it stops listening and says so
+const SILENCE_MS = 4000;
 
+// "Send Lakshmi's bill" to the assistant: the links are made on the server, and the tap that opens WhatsApp
+// (a browser opens it only from a tap, never from a voice) sits in the answer; with no phone, the links are copied.
+function agentBillChip(r) {
+  const o = orderById(r.orderId);
+  if (!o) return '';
+  const text = shareText(o, r.bill);
+  return phone10(r.bill.phone)
+    ? `<a class="chip wa" href="${waLink(r.bill.phone, text)}" target="_blank" rel="noopener">${icon('chat')}${esc(t('openWhatsApp'))}</a>`
+    : `<button type="button" class="chip" data-agent-copy="${esc(text)}">📋 ${esc(t('copyLinks'))}</button>`;
+}
 // What a turn saved, as something to tap: the order or the customer opens, so it can be seen.
 function agentRefs(refs) {
-  const made = (refs ?? []).map((r) => (r.orderId ? `<button type="button" class="chip" data-open-order="${Number(r.orderId)}">${icon('check')}${esc(t('openOrder'))} #${Number(r.orderId)}</button>`
+  const made = (refs ?? []).map((r) => (r.bill ? agentBillChip(r) : r.orderId ? `<button type="button" class="chip" data-open-order="${Number(r.orderId)}">${icon('check')}${esc(t('openOrder'))} #${Number(r.orderId)}</button>`
     : r.customerId ? `<button type="button" class="chip" data-open-customer="${Number(r.customerId)}">${icon('check')}${esc(customerById(r.customerId)?.name ?? t('customer'))}</button>`
       : `<span class="chip saved-line">${icon('check')}${esc(r.line ?? '')}</span>`));
   return made.length ? `<span class="agent-refs">${made.join('')}</span>` : '';
 }
 // What the assistant did on the way to its answer, one short line each: the person's own words and
 // the shop's own names, so it can be seen that the answer came from the shop's books.
-const AGENT_STEP_ICON = { search_customers: 'search', customer_details: 'users', list_orders: 'orders', order_details: 'orders', shop_summary: 'wallet', price_of: 'wallet', confirm_save: 'check', cancel_pending: 'x' };
+const AGENT_STEP_ICON = { search_customers: 'search', customer_details: 'users', list_orders: 'orders', order_details: 'orders', shop_summary: 'wallet', price_of: 'wallet', send_bill: 'chat', confirm_save: 'check', cancel_pending: 'x' };
 function agentStepText(s) {
   const n = s.count ?? 0;
   if (s.tool === 'search_customers') return s.query ? t('agentDidFind', { q: s.query, n }) : t('agentDidCustomers', { n });
   if (s.tool === 'list_orders') return s.query ? t('agentDidOrdersFor', { q: s.query, n }) : t('agentDidOrders', { n });
   if (s.tool === 'shop_summary') return t('agentDidSummary');
   if (s.tool === 'price_of' && !s.failed) return t('agentDidPrice');
+  if (s.tool === 'send_bill' && !s.failed) return t('agentDidBill', { id: s.orderId });
   if (s.tool === 'confirm_save') return t(s.saved ? 'agentDidSave' : 'agentDidNotSave');
   if (s.tool === 'cancel_pending') return t('agentDidCancel');
   if (s.failed) return t('agentDidAsk');
@@ -1024,7 +1069,14 @@ function agentLine(m) {
 }
 function renderAgent() {
   const ready = Boolean(S.data?.features?.agent);
-  $('#agent-lede').textContent = t(ready ? 'agentHello' : 'agentNotSet');
+  $('#agent-lede').textContent = ready ? t('agentHello') : '';
+  // Not here today: a card says so kindly, says what still works, and leads to the Counter
+  if (!ready) {
+    if (!document.getElementById('notice-assistant-off')) {
+      showNotice('assistant', { key: 'off', kind: 'assistant', title: t('nAssistantTitle'), body: t(S.agentOff === 'limit' ? 'nAssistantLimitBody' : 'nAssistantOffBody'),
+        hint: S.agentOff === 'limit' ? '' : t('nAssistantOwnerHint'), action: { label: t('nGoCounter'), run: () => showTab('counter') } });
+    }
+  } else hideNotice('assistant', 'off');
   $('#agent-new').textContent = t('agentNew');
   $('#agent-new').hidden = !AG.log.length;
   $('#agent-input').placeholder = t('agentType');
@@ -1169,14 +1221,15 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
     return new Promise((resolve) => {
       const rec = new Recognition();
       Object.assign(rec, { continuous: false, interimResults: false, lang: LANGS[S.lang].speech });
-      let text = '', done = false;
-      const finish = (v) => { if (done) return; done = true; clearTimeout(timer); AG.rec = null; resolve(v); };
-      rec.onspeechstart = () => onLevel?.(0.5, true);
+      let text = '', done = false, spoke = false;
+      const finish = (v) => { if (done) return; done = true; clearTimeout(timer); clearTimeout(quiet); AG.rec = null; resolve(v); };
+      rec.onspeechstart = () => { spoke = true; onLevel?.(0.5, true); };
       rec.onspeechend = () => { onLevel?.(0, true); onHeard?.(); };
       rec.onresult = (e) => { text = [...e.results].map((r) => r[0]?.transcript ?? '').join(' ').trim(); };
       rec.onerror = (e) => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) finish(null); };
       rec.onend = () => finish(text);
       const timer = setTimeout(() => { try { rec.stop(); } catch { finish(text); } }, 15000);
+      const quiet = setTimeout(() => { if (!spoke) { try { rec.abort(); } catch { finish(''); } } }, SILENCE_MS); // nobody spoke: a silence
       AG.rec = { stop: () => { try { rec.abort(); } catch { /* already stopped */ } finish(''); } };
       try { rec.start(); } catch { finish(null); }
     });
@@ -1265,7 +1318,7 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
         if (peak > 12) { if (!spokeAt) spokeAt = now; lastLoud = now; }
         onLevel?.(peak / 128, Boolean(spokeAt));
         // a little after the voice stops; give up on silence; never longer than Sarvam takes in one clip
-        if ((spokeAt && now - lastLoud > 850) || (!spokeAt && now - started > 8000) || now - started > 25000) finish();
+        if ((spokeAt && now - lastLoud > 850) || (!spokeAt && now - started > SILENCE_MS) || now - started > 25000) finish();
       }, 80);
     } catch {
       spokeAt = 1;
@@ -1275,7 +1328,8 @@ async function agentHear({ speaking = null, onLevel = null, onHeard = null } = {
   });
 }
 
-// Hands-free: listen, answer, listen again. Ends on "stop", a tap, leaving the page, or three silences.
+// Hands-free: listen, answer, listen again. Ends on "stop", a tap, leaving the page, or a silence
+// (SILENCE_MS with nothing said once it is ready to listen): it says it stopped, and a tap starts it again.
 async function agentLoop() {
   if (flowMode()) { flowFocus($('#agent-input')); return; }
   if (AG.on || AG.busy) return;
@@ -1288,8 +1342,8 @@ async function agentLoop() {
     const text = await agentHear({ speaking, onLevel: agentLevel, onHeard: () => { if (AG.on) agentState('writing'); } });
     speaking = null;
     if (!AG.on) break;
-    if (text === null) { AG.on = false; agentState('idle'); toast(t('agentNoMic'), 7000); return; }
-    if (!text) { if (++AG.silent >= 3) { AG.on = false; agentState('paused'); return; } continue; }
+    if (text === null) { AG.on = false; agentState('idle'); noticeMic('assistant', 'nMicBlockedBody'); return; }
+    if (!text) { AG.on = false; agentState('paused'); return; }
     AG.silent = 0;
     if (agentStopSaid(text)) {
       AG.on = false;
@@ -1333,6 +1387,8 @@ function wireAgent() {
     if (tryIt) return agentSay(tryIt.textContent);
     const ans = e.target.closest('[data-agent-answer]');
     if (ans) agentSay(t(ans.dataset.agentAnswer === 'yes' ? 'agentYes' : 'agentNo'), ans.dataset.agentAnswer);
+    const copy = e.target.closest('[data-agent-copy]');
+    if (copy) navigator.clipboard.writeText(copy.dataset.agentCopy).then(() => toast(t('linkCopied')), () => toast(t('err_share')));
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { agentStop(); counterStop(); } });
 }
@@ -2614,7 +2670,7 @@ function updateMicTimer(elapsedSec) {
 
 function listenInBrowser() {
   if (!Recognition) {
-    toast(t('noSpeech'), 7000);
+    noticeMic('counter', 'nNoSpeechBody');
     $('#type-input')?.focus();
     return;
   }
@@ -2690,7 +2746,7 @@ function listenInBrowser() {
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         manualStop = true;
-        toast(t('micBlocked'), 7000);
+        noticeMic('counter', 'nMicBlockedBody');
         finalize();
         return;
       }
@@ -2767,7 +2823,7 @@ const END_QUIET_MS = 3500;
 
 async function listenRecorded(engine) {
   if (!engine.ready()) {
-    toast(t(engine.notSet), 7000);
+    noticeSpeech('nSpeechBody');
     setMode('browser');
     return listenInBrowser();
   }
@@ -2775,7 +2831,7 @@ async function listenRecorded(engine) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
-    toast(t('micBlocked'), 7000);
+    noticeMic('counter', 'nMicBlockedBody');
     return;
   }
 
@@ -2978,7 +3034,7 @@ async function counterLoop() {
     speaking = null;
     setListening(false);
     if (!CT.on) return; // stopped by a tap: counterFinish has taken over
-    if (text === null) { CT.on = false; counterShow(); toast(t('agentNoMic'), 7000); return; }
+    if (text === null) { CT.on = false; counterShow(); noticeMic('counter', 'nMicBlockedBody'); return; }
     if (!text) { if (++CT.silent >= 3) break; continue; }
     CT.silent = 0;
     if (card) { CT.on = false; counterShow(); return understand(text, { spoken: true, mic: true }); }
@@ -3850,7 +3906,8 @@ function wire() {
   $('#speech-mode').addEventListener('change', (e) => {
     setMode(e.target.value);
     const engine = RECORDED[S.mode];
-    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); setMode('browser'); }
+    // Said here on Settings at once, and again on the Counter's page, where the mic is
+    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody'); setMode('browser'); }
   });
   $('#mic').addEventListener('click', () => {
     if (CT.on) return counterFinish();

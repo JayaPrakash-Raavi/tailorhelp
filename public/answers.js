@@ -56,3 +56,58 @@ export function plainAnswer(text) {
   if (n.trim()) return undefined; // more was said: a correction, a question, a new sentence
   return no ? 'no' : yes ? 'yes' : undefined;
 }
+
+
+// "Stop": the Assistant closes its microphone on it, however it is worded and however the recogniser
+// spelt it: "okay stop", "stop it please", "ఇంక ఆపేసి", "bas karo", "நிறுத்துங்க", "nillisu". Like a yes,
+// it is a stop only when nothing else was said with it: "stop at 500" or "bas do blouse" is not one.
+// Indian scripts are compared by their consonant skeleton (the vowel signs taken off), so "ఆ పీసీ", the
+// recogniser's spelling of "ఆపేసి" with a space in it, is still heard as the word it was.
+const STOP_PHRASES = ['stop', 'stop it', 'stop now', 'stop listening', 'stop talking', 'please stop', 'enough', 'that is all', 'thats all', 'thats it', 'that is it',
+  'bye', 'bye bye', 'goodbye', 'good bye', 'quit', 'exit', 'pause', 'finish', 'finished', 'done', 'im done', 'i am done', 'no more', 'nothing else', 'nothing more', 'end'];
+const STOP_WORDS = [
+  // as typed or heard in English letters
+  'aapu', 'apu', 'aapey', 'aapeyi', 'aapesi', 'aapesey', 'apesi', 'apeyi', 'aapandi', 'apandi', 'aapinchu', 'aagu', 'aagandi', 'chaalu', 'chalu', 'challe',
+  'bas', 'bass', 'ruko', 'ruk', 'rukiye', 'rukho', 'band', 'bandh', 'roko', 'chup', 'khatam', 'khatm', 'tham', 'thamb', 'thamba', 'pure',
+  'niruthu', 'niruttu', 'nirutu', 'nirudhu', 'niruthunga', 'niruthungal', 'podhum', 'pothum', 'podum', 'nillisu', 'nillisi', 'nillu', 'saaku', 'saku',
+  'thamo', 'thamun', 'bondho', 'thobho', 'atko', 'nirthu', 'nirth', 'mathi', 'mati',
+  // Telugu, Hindi, Tamil, Kannada
+  'ఆపు', 'ఆపేయ్', 'ఆపేయి', 'ఆపెయ్', 'ఆపెయ్యి', 'ఆపేసి', 'ఆపేసెయ్', 'ఆపేసేయ్', 'ఆపేయండి', 'ఆపండి', 'ఆపించు', 'ఆపించండి', 'ఆగు', 'ఆగండి', 'చాలు', 'చాల్లే', 'చాలండి',
+  'बस', 'रुको', 'रुक', 'रुकिए', 'रुकिये', 'बंद', 'रोको', 'चुप', 'खत्म', 'ख़त्म', 'थम', 'थमो',
+  'நிறுத்து', 'நிறுத்துங்க', 'நிறுத்துங்கள்', 'நிறுத்த', 'போதும்', 'போதுங்க',
+  'ನಿಲ್ಲಿಸು', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲು', 'ಸಾಕು',
+  // Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia
+  'থামো', 'থামুন', 'থাম', 'বাস', 'বস', 'যথেষ্ট', 'বন্ধ', 'শেষ',
+  'थांब', 'थांबा', 'पुरे', 'बास',
+  'બસ', 'રોકો', 'થોભો', 'બંધ', 'અટકો', 'પૂરતું',
+  'നിർത്തൂ', 'നിർത്തുക', 'നിർത്ത്', 'നിറുത്ത്', 'നിർത്തണം', 'മതി',
+  'ਬੱਸ', 'ਬਸ', 'ਰੁਕੋ', 'ਰੁਕ', 'ਬੰਦ', 'ਰੋਕੋ', 'ਚੁੱਪ',
+  'ବନ୍ଦ', 'ଥାଅ', 'ବସ୍', 'ବସ', 'ରୁହ', 'ଯଥେଷ୍ଟ'];
+// Latin spellings the recogniser bends: "stopped", "aapeyyi", "niruthunga", "nillisree"
+const STOP_STARTS = ['stop', 'aape', 'aapi', 'apes', 'apey', 'niru', 'nillis', 'thamb', 'bandh', 'podh', 'poth'];
+// Words that add nothing to a stop: "okay stop NOW", "ఇంక ఆపేసి", "bas KARO", "conversation ని ఆపు"
+const STOP_SMALL = ['ok', 'okay', 'please', 'now', 'then', 'and', 'the', 'this', 'that', 'it', 'me', 'ni', 'nu', 'ko', 'ab', 'bhi', 'hai', 'yaar', 'ji', 'kar', 'karo', 'kardo', 'kar do', 'do', 'de', 'jao', 'ja', 'na',
+  'bye', 'thanks', 'thank', 'you', 'listening', 'talking', 'conversation', 'chat', 'mic', 'microphone', 'recording', 'assistant',
+  'inka', 'inkaa', 'ika', 'ippudu', 'sare', 'sari', 'seri', 'cheyyi', 'cheyi', 'chey', 'cheyandi', 'cheseyi', 'chesey', 'pannu', 'pannunga', 'maadi', 'maadu', 'madi', 'madu',
+  'ఇంక', 'ఇంకా', 'ఇక', 'ఇప్పుడు', 'సరే', 'ఓకే', 'దయచేసి', 'అంతే', 'ఇంతే', 'చేయి', 'చెయ్', 'చెయ్యి', 'చేయండి', 'చేసేయ్', 'చేసెయ్', 'ని', 'ను', 'మాట్లాడటం', 'వినడం', 'ధన్యవాదాలు',
+  'करो', 'कर', 'दो', 'दे', 'जाओ', 'जा', 'है', 'अब', 'भी', 'ठीक', 'ओके', 'यार', 'प्लीज़', 'प्लीज', 'कृपया', 'धन्यवाद', 'ना',
+  'பண்ணு', 'பண்ணுங்க', 'செய்', 'சரி', 'இப்போ', 'தயவுசெய்து', 'நன்றி', 'ஓகே',
+  'ಮಾಡು', 'ಮಾಡಿ', 'ಸರಿ', 'ಈಗ', 'ಇನ್ನು', 'ಇನ್ನೂ', 'ಧನ್ಯವಾದ', 'ಓಕೆ',
+  'করো', 'করুন', 'এখন', 'ঠিক', 'আছে', 'कर', 'करा', 'आता', 'ठीक', 'કરો', 'હવે', 'ઠીક', 'ചെയ്യൂ', 'ഇപ്പോൾ', 'ശരി', 'ਕਰੋ', 'ਹੁਣ', 'ਠੀਕ', 'କର', 'କରନ୍ତୁ', 'ବର୍ତ୍ତମାନ', 'ଠିକ୍'];
+const [STOP_PHRASE_LIST, STOP_SMALL_LIST] = [STOP_PHRASES, STOP_SMALL].map(longestFirst);
+const skeleton = (w) => w.normalize('NFC').replace(/\p{M}/gu, '');
+const STOP_SKELETONS = new Set(STOP_WORDS.map(skeleton));
+const isStopWord = (w) => STOP_SKELETONS.has(skeleton(w)) || STOP_STARTS.some((p) => w.startsWith(p));
+
+export function stopSaid(text) {
+  let n = ` ${String(text ?? '').toLowerCase().replace(/['’‘]/g, '').replace(/[.,!?।|"“”;:()]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  if (!n.trim() || /\d/.test(n) || n.trim().split(' ').length > 6) return false;
+  let stop = false;
+  for (const p of STOP_PHRASE_LIST) while (n.includes(` ${p} `)) { n = n.replace(` ${p} `, ' '); stop = true; }
+  for (const w of STOP_SMALL_LIST) while (n.includes(` ${w} `)) n = n.replace(` ${w} `, ' ');
+  const rest = n.trim().split(' ').filter(Boolean);
+  if (!rest.length) return stop;
+  if (rest.every(isStopWord)) return true;
+  // the recogniser put a space inside the word: "ఆ పీసీ" is "ఆపేసి"
+  return rest.length <= 3 && STOP_SKELETONS.has(skeleton(rest.join('')));
+}

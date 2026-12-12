@@ -149,6 +149,26 @@ const READ = {
     return { lines: got.items.map((i) => ({ item: itemsSaid([i], data, lang)[0], pricePerUnit: i.price, amount: lineTotal(i.qty, i.price) })), total: itemsTotal(got.items),
       note: 'Only the price was worked out; no order is made by this. Say these amounts as they are.' };
   },
+  // "Send Lakshmi's bill on WhatsApp": the order said, or else her latest. Its receipt and tracking links
+  // are made and handed to the page, which shows the one tap that opens WhatsApp: a browser opens another
+  // app only from a tap, never from a voice. Nothing is saved, and nothing is sent by the assistant itself.
+  send_bill({ orderId, customerId }, data, { seen, share, refs }) {
+    const live = data.orders.filter((o) => o.status !== 'cancelled');
+    const byId = orderId !== undefined && orderId !== null;
+    const o = byId ? live.find((x) => x.orderId === int(orderId))
+      : customerId ? live.filter((x) => x.customerId === int(customerId)).sort((a, b) => b.orderId - a.orderId)[0] : null;
+    if (!o) return { error: byId ? 'No order has that number.' : customerId ? 'This customer has no order to send a bill for.' : 'Give the customerId from search_customers, or the orderId that was said.' };
+    seen.orders.add(o.orderId);
+    seen.customers.add(o.customerId);
+    let links = null;
+    try { links = share?.(o.orderId) ?? null; } catch { links = null; }
+    if (!links) return { error: 'The bill links could not be made right now. Say so.' };
+    const phone = o.raw.phone || null;
+    refs?.push({ orderId: o.orderId, bill: { phone, receiptUrl: links.receiptUrl, trackUrl: links.trackUrl } });
+    return { orderId: o.orderId, customer: o.customer, phone, receiptUrl: links.receiptUrl, trackUrl: links.trackUrl, nothingSaved: true,
+      note: phone ? `The bill for ${o.customer} (order ${o.orderId}) is ready. You cannot send it yourself: the page now shows an "Open WhatsApp" button under your answer. Say that the bill is ready and ask the person to tap Open WhatsApp to send it. Never say it was sent: nothing goes until they tap. Do not read the links aloud.`
+        : `${o.customer} has no phone number saved, so WhatsApp cannot be opened. The page shows a "Copy links" button under your answer: say so, and ask the person to tap it and send the links themselves. Do not read the links aloud.` };
+  },
   shop_summary({ from, to }, data, { day, business }) {
     const sale = business?.flow === 'sale';
     const a = realDate(from) ? from : day;
@@ -389,6 +409,7 @@ function toolList(business) {
       { filter: { type: 'string', enum: ['open', 'ready', 'late', 'due_today', 'unpaid', 'taken_today', 'delivered', 'all'] }, customerId: I, search: S, limit: I }),
     fn('order_details', 'One order by its number: lines with prices, total, paid, balance, status, due date, and the details noted on it.', { orderId: I }, ['orderId']),
     fn('shop_summary', `Between two dates (default today): how many ${sale ? 'sales were made' : 'orders were taken'} and what they are worth; and, separately, the money that came in, in all and by cash, UPI and card. Also the shop now: customers, open, ready and late orders, total owed, who owes most. Dates are YYYY-MM-DD.`, { from: S, to: S }),
+    fn('send_bill', "Send a customer's bill on WhatsApp: their receipt and tracking links. Give customerId (from search_customers) for their latest order, or orderId when an order number was said. Nothing is saved; the page shows an Open WhatsApp button for the person to tap.", { customerId: I, orderId: I }),
     fn('price_of', 'Only for a question about price ("how much is half a kilo of sugar?", "what do two soaps and a kilo of rice cost?"): what the items would come to. Nothing is prepared or saved. Items said with no question are an order or a sale: use new_order for those.', { items: ITEMS }, ['items']),
     fn('add_customer', 'Prepare a new customer. Not saved until the person says yes.', { name: S, phone: S, address: S, notes: S }, ['name']),
     fn('edit_customer', "Prepare a change to a customer's details. customerId and customerName (their name as saved now) come from search_customers. Give only the fields that change; name is a NEW name.", { customerId: I, customerName: S, name: S, phone: S, address: S, notes: S }, ['customerId', 'customerName']),
@@ -436,6 +457,7 @@ ANSWERING
 - Never guess or invent shop data. Use the lookup tools, then answer from what they return. If nothing is found, say so.
 - For a customer, ALWAYS call search_customers first to get the customerId, even for one you just added. Never guess a customerId or an orderId. If several customers match, ask which one.
 - When a tool result names the customer or order, that is the truth: read back exactly that name.
+- To send a bill, receipt or tracking link on WhatsApp: search_customers, then send_bill with that customerId (or with the orderId when a number was said). It saves nothing and sends nothing by itself; say the bill is ready and ask the person to tap Open WhatsApp. Never read a link aloud.
 
 CHANGING THINGS
 - The change tools only prepare a change; nothing is saved yet. After preparing, read back in one sentence exactly what will be saved, and ask the person to say yes.
@@ -607,6 +629,7 @@ function traceOf(name, args, out) {
   if (name === 'order_details') return { tool: name, orderId: out.orderId ?? null, ...failed };
   if (name === 'shop_summary') return { tool: name };
   if (name === 'price_of') return { tool: name, ...failed };
+  if (name === 'send_bill') return { tool: name, orderId: out.orderId ?? null, ...failed };
   if (name === 'confirm_save') return { tool: name, saved: (out.results ?? []).filter((r) => r.saved).length, ...failed };
   if (name === 'cancel_pending') return { tool: name, ...failed };
   if (PREPARE[name]) return { tool: name, ...(out.error ? failed : { line: out.prepared }) };
@@ -620,7 +643,8 @@ function traceOf(name, args, out) {
 // page can show the work while the person waits. The same steps come back with the reply.
 // saysAnOrder(text, lang): whether the Counter's own rules read the sentence as an order, so an order
 // that was asked for and only talked about is noticed.
-export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder }) {
+// share(orderId) makes an order's receipt and tracking links (see send_bill).
+export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder, share }) {
   let answer = tapped;
   if (!agentSet()) throw fail(503, 'agent_not_set', 'The assistant needs SARVAM_API_KEY in .env.');
   const said = clean(text, 1000);
@@ -701,7 +725,13 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
       if (name === 'price_of' && !answer && counterRead()?.args) {
         return { quiet: true, error: `The person did not ask what it costs: they said ${business.flow === 'sale' ? 'a sale' : 'an order'} to take down. Call new_order with these items now${business.flow === 'sale' ? ', with no customer when no name was said' : ''}.` };
       }
-      const out = READ[name](given, data, { day, seen, business, lang: langOf(said, lang) });
+      // A bill goes to the customer or order that was looked up, never to a guessed number
+      if (name === 'send_bill') {
+        const heard = [...messages.filter((m) => m.role === 'user').map((m) => m.content)].join(' \n ');
+        const bad = known(given, data, { seen, heard });
+        if (bad) return bad;
+      }
+      const out = READ[name](given, data, { day, seen, business, lang: langOf(said, lang), share, refs });
       const query = clean(given?.query, 80);
       // a name that was looked up: letters and no digits (a number plate or a phone number is not one)
       if (name === 'search_customers' && /\p{L}/u.test(query) && !/\d/.test(query)) lookedUp.push({ query, ids: (out.customers ?? []).map((c) => c.customerId) });
