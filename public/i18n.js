@@ -459,7 +459,7 @@ const en = {
   howTrustHelper: "The rules' reading; {ai} only filled what they left empty", howTrustRules: "The rules' reading", howTrustRewrite: "The rules' reading of the AI's rewrite",
   howLearnedUsed: '{n} corrections kept from this shop; {m} shown to the AI as examples for this sentence', howLearnedKept: '{n} corrections kept from this shop; they teach the AI when it reads a long sentence',
   howLearnedNoAi: '{n} corrections kept from this shop; they are used once an AI reader is set up', howLearnedNone: 'None yet. When you fix a card and save it, the fix is kept to read this shop better next time.',
-  howTook: '{s} seconds on the shop computer', underHood: 'Under the hood: how VyapariHelp works',
+  howTook: 'Took {s} seconds', underHood: 'Under the hood: how VyapariHelp works',
   vbGenerateBill: "Bill / Invoice",
   vbInvoiceTitle: "Customer Invoice",
   vbInvoiceSub: "Stitching items & charges only (measurements hidden for customer)",
