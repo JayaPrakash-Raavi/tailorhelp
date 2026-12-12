@@ -1,17 +1,18 @@
 // VyapariHelp's own dashboard: the shops, the work going through them, and the supplies marketplace with
-// the commission it earns. Refreshes every 30 seconds. With ADMIN_PIN set on the server, it asks for it.
+// the commission it earns. Refreshes every 30 seconds while signed in. With ADMIN_PIN set on the server, it asks
+// for it once: the server answers with an HttpOnly session cookie, and the passphrase is kept nowhere here.
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const count = (n) => Number(n || 0).toLocaleString('en-IN');
-let pin = sessionStorage.getItem('adminPin') ?? '';
+try { sessionStorage.removeItem('adminPin'); } catch { /* left by an older version of this page */ }
+let signedIn = false;
 
 const tile = (value, label, note = '', key = false) => `<div class="a-tile${key ? ' key' : ''}"><b>${esc(value)}</b><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
 const STATUS = { placed: 'Sent', accepted: 'Accepted', out: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
 
 function render(d) {
-  $('#pin-form').hidden = true;
-  $('#main').hidden = false;
+  showSignedIn();
   $('#when').textContent = `Updated ${new Date(d.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
   const m = d.market;
   $('#model').innerHTML = `The app is free for shops. VyapariHelp earns <b>${d.commissionPct}% commission</b> from partner sellers on every delivered supply order (thread for tailors, spare parts for mechanics, stock for kiranas), ordered by voice from inside the app.`;
@@ -44,18 +45,75 @@ function render(d) {
     : '<p class="a-empty">No supply orders yet.</p>';
 }
 
-async function load() {
-  const res = await fetch('/api/admin/stats', { headers: pin ? { 'x-admin-pin': pin } : {} }).catch(() => null);
-  if (!res) return;
-  if (res.status === 403) {
+// ---- admin sign-in (begin): the sign-in card, Sign out, and going back to the card when the session ends
+const NOTES = {
+  admin_pin_not_set: 'This dashboard opens only on the server\'s own computer until ADMIN_PIN is set on the server (on Render: Environment → ADMIN_PIN, a passphrase of 8 or more characters).',
+  admin_pin_weak: 'ADMIN_PIN on the server is shorter than 8 characters, so signing in from here is turned off. Set a passphrase of 8 or more characters and restart the server.',
+};
+function showSignIn(why = null, msg = '') {
+  signedIn = false;
+  $('#main').hidden = true;
+  $('#signout').hidden = true;
+  $('#when').textContent = '';
+  $('#pin-form').hidden = false;
+  const note = NOTES[why];
+  $('#pin-note').hidden = !note;
+  $('#pin-note').textContent = note ?? '';
+  for (const el of [$('#pin'), $('#pin-go')]) el.disabled = Boolean(note);
+  $('#pin-msg').textContent = msg;
+  if (!note) $('#pin').focus();
+}
+function showSignedIn(local = null) {
+  signedIn = true;
+  $('#pin-form').hidden = true;
+  $('#main').hidden = false;
+  if (local !== null) $('#signout').hidden = local; // opened on the server's own computer: nothing to sign out of
+}
+const minutes = (s) => { const m = Math.max(1, Math.ceil(Number(s || 0) / 60)); return `${m} minute${m === 1 ? '' : 's'}`; };
+// A dashboard request: the session cookie goes with it by itself. Signed out (or the session ended), back to the card.
+async function call(path, opts = {}) {
+  const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts }).catch(() => null);
+  if (res && (res.status === 401 || res.status === 403)) {
     const why = (await res.clone().json().catch(() => ({}))).error;
-    $('#main').hidden = true;
-    $('#pin-form').hidden = false;
-    $('#pin-note').hidden = why !== 'admin_pin_not_set';
-    $('#pin').focus();
-    return;
+    showSignIn(why, why === 'admin_signin_needed' && signedIn ? 'Signed out: the session ended. Sign in again.' : '');
+    return null;
   }
-  if (res.ok) { render(await res.json()); loadSellers(); }
+  return res;
+}
+async function start() {
+  const res = await fetch('/api/admin/session', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  const s = res?.ok ? await res.json() : null;
+  if (!s) return;
+  if (!s.signedIn) { showSignIn(s.remote ? null : s.reason); return; }
+  showSignedIn(s.local);
+  load();
+}
+$('#pin-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pin = $('#pin').value;
+  if (!pin) { $('#pin-msg').textContent = 'Type the dashboard passphrase.'; $('#pin').focus(); return; }
+  $('#pin-go').disabled = true;
+  $('#pin-msg').textContent = '';
+  const res = await fetch('/api/admin/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }).catch(() => null);
+  $('#pin').value = ''; // not kept in the page either
+  $('#pin-go').disabled = false;
+  const d = res ? await res.json().catch(() => ({})) : {};
+  if (res?.ok) { showSignedIn(false); load(); return; }
+  if (res?.status === 429) showSignIn(null, `Too many wrong tries. Sign-in is locked; try again in ${minutes(d.seconds)}.`);
+  else if (res?.status === 401) showSignIn(null, 'That passphrase is not right.');
+  else if (res?.status === 403 && NOTES[d.error]) showSignIn(d.error);
+  else showSignIn(null, 'Could not sign in. Try again.');
+});
+$('#signout').addEventListener('click', async () => {
+  await fetch('/api/admin/session', { method: 'DELETE', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+  $('#pin').value = '';
+  showSignIn(null, '');
+});
+// ---- admin sign-in (end)
+
+async function load() {
+  const res = await call('/api/admin/stats');
+  if (res?.ok) { render(await res.json()); loadSellers(); }
 }
 
 // ---- New partner sellers: each one is checked (a call to the number, a look at the price list) and approved
@@ -75,7 +133,8 @@ function renderSellers(d) {
     s.status !== 'approved' && `<button type="button" class="btn small primary" data-decide="${s.id}" data-to="approved" aria-label="Approve ${esc(s.name)}">Approve</button>`,
     s.status !== 'rejected' && `<button type="button" class="btn small danger" data-decide="${s.id}" data-to="rejected" aria-label="Reject ${esc(s.name)}">Reject</button>`,
   ].filter(Boolean).join('');
-  const decided = (s) => (s.status === 'pending' ? '<small class="a-pending">Waiting</small>' : s.decidedAt ? `<small>${s.status === 'approved' ? 'Approved' : 'Rejected'} ${esc(day(s.decidedAt))}</small>` : '');
+  const decided = (s) => (s.status === 'pending' ? '<small class="a-pending">Waiting</small>' : s.decidedAt
+    ? `<small>${s.status === 'approved' ? 'Approved' : 'Rejected'} on ${esc(day(s.decidedAt))}${s.decidedBy ? ` by ${esc(s.decidedBy)}` : ''}</small>` : '');
   $('#new-sellers').innerHTML = `<div class="a-scroll"><table><thead><tr><th>Seller</th><th>Supplies</th><th>Price list</th><th>Signed up</th><th class="n">Decide</th></tr></thead><tbody>${
     d.sellers.map((s) => `<tr>
       <td><b>${esc(s.name)}</b>${s.demo ? ' <small>demo seller</small>' : ''}<small>${esc([s.ownerName, phone(s.phone)].filter(Boolean).join(' · '))}</small><small>${esc(s.area)}</small>${s.upi ? `<small>UPI ${esc(s.upi)}</small>` : ''}</td>
@@ -85,7 +144,7 @@ function renderSellers(d) {
       <td class="n"><div class="a-act">${act(s)}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
 async function loadSellers() {
-  const res = await fetch(`/api/admin/sellers?status=${sellerTab}`, { headers: pin ? { 'x-admin-pin': pin } : {} }).catch(() => null);
+  const res = await call(`/api/admin/sellers?status=${sellerTab}`);
   if (res?.ok) renderSellers(await res.json());
 }
 document.addEventListener('click', async (e) => {
@@ -94,15 +153,14 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-decide]');
   if (!b) return;
   b.disabled = true;
-  const res = await fetch(`/api/admin/sellers/${Number(b.dataset.decide)}`, {
-    method: 'PATCH', headers: { 'content-type': 'application/json', ...(pin ? { 'x-admin-pin': pin } : {}) }, body: JSON.stringify({ status: b.dataset.to }),
-  }).catch(() => null);
+  const res = await call(`/api/admin/sellers/${Number(b.dataset.decide)}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: b.dataset.to }),
+  });
   if (!res?.ok) { b.disabled = false; return; }
   await loadSellers();
   $('#new-title').focus(); // the row is gone from this list: the focus goes back to the heading
 });
 
-$('#pin-form').addEventListener('submit', (e) => { e.preventDefault(); pin = $('#pin').value; try { sessionStorage.setItem('adminPin', pin); } catch { /* private window */ } load(); });
 // The kinds of shop by their English names, for the sellers' table
-fetch('/api/businesses').then((r) => r.json()).then((d) => { kindNames = Object.fromEntries(d.businesses.map((b) => [b.key, b.name.en])); }).catch(() => {}).finally(load);
-setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+fetch('/api/businesses').then((r) => r.json()).then((d) => { kindNames = Object.fromEntries(d.businesses.map((b) => [b.key, b.name.en])); }).catch(() => {}).finally(start);
+setInterval(() => { if (signedIn && document.visibilityState === 'visible') load(); }, 30000);

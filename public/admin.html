@@ -34,6 +34,14 @@
     .a-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .a-empty { color: var(--muted); padding: 12px 0; }
     .a-pin { max-width: 320px; display: grid; gap: 10px; margin-top: 20px; }
+    /* admin sign-in (begin) */
+    .a-who { display: flex; align-items: center; gap: 10px; }
+    .a-signin { max-width: 380px; margin: 32px auto 0; padding: 22px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    .a-signin-h { margin: 0 0 4px; font-size: 20px; }
+    .a-signin-msg { margin: 0; min-height: 1.2em; color: var(--late); font-weight: 600; font-size: 14px; }
+    .a-signin-msg:empty { min-height: 0; }
+    .a-signin-fine { margin: 0; color: var(--muted); font-size: 13px; }
+    /* admin sign-in (end) */
     @media (max-width: 820px) { .a-tiles { grid-template-columns: repeat(2, 1fr); } .a-two { grid-template-columns: 1fr; } }
     /* New partner sellers: checked here before any shop sees them */
     .a-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 26px 0 10px; }
@@ -63,13 +71,23 @@
   <div class="a-page">
     <header class="a-top">
       <div class="a-brand"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span><small>Dashboard</small></div>
-      <span class="a-when" id="when"></span>
+      <!-- admin sign-in: header controls (begin) -->
+      <div class="a-who">
+        <span class="a-when" id="when"></span>
+        <button type="button" class="btn small" id="signout" hidden>Sign out</button>
+      </div>
+      <!-- admin sign-in: header controls (end) -->
     </header>
-    <form class="a-pin" id="pin-form" hidden>
-      <p class="a-empty" id="pin-note" hidden>This dashboard opens on the server's own computer, or with ADMIN_PIN set on the server (on Render: Environment → ADMIN_PIN).</p>
-      <label class="field"><span>Dashboard PIN</span><input id="pin" type="password" inputmode="numeric" autocomplete="current-password"></label>
-      <button type="submit" class="btn primary">Open</button>
+    <!-- admin sign-in: card (begin) -->
+    <form class="a-pin a-signin" id="pin-form" hidden novalidate>
+      <h1 class="a-signin-h">Sign in to the dashboard</h1>
+      <p class="a-empty" id="pin-note" hidden></p>
+      <label class="field"><span>Dashboard passphrase</span><input id="pin" name="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" maxlength="200" required aria-describedby="pin-msg"></label>
+      <p class="a-signin-msg" id="pin-msg" role="alert" aria-live="assertive"></p>
+      <button type="submit" class="btn primary" id="pin-go">Sign in</button>
+      <p class="a-signin-fine">Signed in for 8 hours on this browser. The passphrase is never kept on this device.</p>
     </form>
+    <!-- admin sign-in: card (end) -->
     <main id="main" hidden>
       <p class="a-model" id="model"></p>
 

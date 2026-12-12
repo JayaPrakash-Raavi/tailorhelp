@@ -171,7 +171,7 @@ A shop also has to buy what its work uses: thread and hooks for a tailor, engine
 
 1. **Price list:** signed up, they land on their board with *My price list* open, started from the usual items for the kinds of shop they chose (from `server/supplies-data.js`). They change prices, untick what they do not sell, and add their own items (name, unit, price, and which of their shops it is for). They can change it any time from *My price list*.
 2. **Waiting:** a new seller is *pending*. They can sign in and keep pricing, under *Waiting for VyapariHelp to approve you*, but no shop sees them.
-3. **Approved:** VyapariHelp approves (or rejects) them under *New partner sellers* on `/admin` (behind the same `ADMIN_PIN`). Approved, their items reach the shops of those kinds; rejected, they are hidden from shops again, and their board says so.
+3. **Approved:** VyapariHelp approves (or rejects) them under *New partner sellers* on `/admin` (signed in with the same `ADMIN_PIN`). Approved, their items reach the shops of those kinds; rejected, they are hidden from shops again, and their board says so.
 4. **First order:** a shop's order for their items arrives on their board, with the chime.
 
 **More than one seller for the same kind of shop:** the shop still sees one short list. Each item comes from the approved seller who asks the least for it (on a tie, the seller who joined first), and when there is more than one seller the item's tile says whose it is. A basket with items from two sellers becomes one order to each. So a new seller wins a shop's orders with a better price, and the Supplies page never doubles up (`catalogFor` in `server/market.js`).
@@ -180,7 +180,7 @@ Sign-ups are limited per caller (`SELLER_SIGNUPS_PER_HOUR`, 5 by default); askin
 
 **New-order alerts:** on the sellers' page, *Turn on new-order alerts* makes each new order chime and show a notification ("New order from Lakshmi Tailors: ₹100"), with the count in the tab's title, also while the page is in the background.
 
-**VyapariHelp's dashboard** (`/admin`, locked with `ADMIN_PIN`): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, the latest supply orders, and the new partner sellers waiting to be approved or rejected (with their kinds of shop and price lists). Refreshes by itself; made for showing how the business earns.
+**VyapariHelp's dashboard** (`/admin`, signed in with `ADMIN_PIN`, see Privacy): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, the latest supply orders, and the new partner sellers waiting to be approved or rejected (with their kinds of shop and price lists). Refreshes by itself; made for showing how the business earns.
 
 The demo partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses, one per kind of shop that buys, PIN 1234 via `SUPPLIER_DEMO_PIN`, approved from the start); sellers who sign up are added beside them. Sellers, their price lists and the orders live in their own `market.db`, beside the accounts and apart from every shop's data.
 
@@ -276,6 +276,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 - Demo data is made up. No real customers are included.
 - Each owner signs in with a phone number and a PIN of 4 to 8 digits (stored as a salted scrypt hash). Five wrong PINs lock that number for ten minutes. Every shop has its own database and photo folder under `data/shops/`, and every request is answered from the signed-in owner's shop only. Nothing of a shop is served to a visitor who is not signed in.
 - Inside a shop, the owner PIN from Settings still keeps prices, edits and backups with the owner. The server accepts changes only as JSON from its own page, so another website open in the same browser cannot change the shop's data.
+- **The dashboard** (`/admin`) shows every shop's counts and decides which partner sellers reach the shops, so it is locked apart from the shops. Without `ADMIN_PIN` it opens only on the server's own computer. On a public link (Render) set `ADMIN_PIN` to a passphrase of **at least 8 characters** (words and spaces are fine; it need not be digits). A shorter one is refused at start with a warning, and the dashboard stays closed to everyone but the server's own computer. The passphrase is asked for once: the server answers with a random session token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` over https) for `/api/admin` only, kept on the server as a hash, in memory, for 8 hours from sign-in (`ADMIN_SESSION_SECONDS`); *Sign out*, or a restart of the server, ends it. Nothing of the passphrase is kept in the browser. Five wrong tries from one address lock that address for 15 minutes, and 30 wrong tries from anywhere in an hour lock all dashboard sign-in for 15 minutes (a session already open keeps working); each wrong try and each lock is logged with the time and address, never what was typed. Changes from the dashboard are refused from any other site, and the page runs under a strict Content-Security-Policy. Who approved or rejected each seller, and when, is kept (`decided_by`: the session, which the log ties to the address it signed in from).
 - This is a hackathon build: the sign-in cookie is not marked Secure unless the site is served over HTTPS, and there is no way yet to reset a forgotten PIN.
 
 ## Addresses and API
@@ -293,7 +294,7 @@ The JSON API. Every request with a body sends `content-type: application/json`, 
 | The shop's data | `GET`/`PUT /api/backup` (download, restore) · `PUT /api/sample-data` (put the samples back) · `DELETE /api/sample-data` (start fresh) |
 | Supplies (shop) | `GET /api/supplies` · `POST /api/supplies/understand` · `POST /api/supply-orders` · `PATCH /api/supply-orders/:id` (`{ "status": "cancelled" }`) |
 | Partner sellers | `POST /api/suppliers` (sign up; pending until approved, signed in at once) · `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` · `GET`/`PUT /api/supplier/price-list` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
-| VyapariHelp | `GET /api/admin/stats` (`x-admin-pin`) · `GET /api/admin/sellers?status=pending` · `PATCH /api/admin/sellers/:id` (`{ "status": "approved" }` or `"rejected"`) · `GET /api/health` · `GET /api/under-the-hood` (today's counts for the whole server, open) |
+| VyapariHelp | `GET`/`POST`/`DELETE /api/admin/session` (`{ "pin": "…" }`: is the dashboard signed in, sign in, sign out) · `GET /api/admin/stats` · `GET /api/admin/sellers?status=pending` · `PATCH /api/admin/sellers/:id` (`{ "status": "approved" }` or `"rejected"`) · `GET /api/health` · `GET /api/under-the-hood` (today's counts for the whole server, open) |
 
 ## Tests
 
@@ -323,6 +324,7 @@ server/
   parser.js      sentence -> draft (order, measurements, payment, stage, question, page), and corrections to an open card
   voice-bill.js  dictation reader: measurements grouped by dress, any measurement name, and style notes, in five languages
   ai-refiner.js  optional clean-up of a long dictation by a model (Gemini / Sarvam / Ollama); the rules are the fallback
+  admin.js       the dashboard's sign-in: ADMIN_PIN rules, sessions, lockout after wrong passphrases
   market.js      the supplies marketplace: partner sellers, their price lists, orders and commission (market.db)
   supplies-data.js the partner sellers and what each kind of shop buys, with how fast its work uses each up
   second-read.js a long sentence read by the model straight into the card, checked, and merged with the rules' reading;
@@ -361,6 +363,7 @@ test/
   browser.mjs             the page, in a real browser
   browser-shops.mjs       the front door, a new shop, sales by weight and by money, signing out, in a real browser
   browser-sellers.mjs     a partner seller signs up at /suppliers/signup, prices their list, waits, is approved on /admin, gets an order (1300 and 390 wide)
+  admin-security.test.js  the dashboard's sign-in: no session no data, lockouts (per address and for all), cookie attributes, sign-out, expiry, a short ADMIN_PIN, other sites refused, the passphrase never sent back
   seller-signup.test.js   seller sign-up checks, pending and unseen, the price list, approval and rejection, the cheapest seller per item, rate limits
   browser-agent.mjs       the Assistant page in a real browser: the conversation, its steps, Yes and No
   browser-speech.mjs      cloud speech that never answers, in a real browser: the phone listens at once, the card says why

@@ -24,7 +24,7 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: '4242' },
+    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: 'test dashboard passphrase' },
   });
   let out = ''; child.stdout.on('data', (b) => { out += b; });
   try {
@@ -95,10 +95,12 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     assert.equal((await other('PATCH', `/api/supply-orders/${third}`, { status: 'cancelled' })).status, 404);
     assert.equal((await shop('GET', '/api/supplier')).status, 401);
     assert.equal((await browser()('GET', '/api/supplies')).status, 401);
-    // VyapariHelp's own dashboard: behind ADMIN_PIN, and it counts what happened above
-    assert.equal((await fetch(`${B}/api/admin/stats`)).status, 403);
-    assert.equal((await fetch(`${B}/api/admin/stats`, { headers: { 'x-admin-pin': '0000' } })).status, 403);
-    const stats = await (await fetch(`${B}/api/admin/stats`, { headers: { 'x-admin-pin': '4242' } })).json();
+    // VyapariHelp's own dashboard: behind a sign-in with ADMIN_PIN, and it counts what happened above
+    assert.equal((await fetch(`${B}/api/admin/stats`)).status, 401);
+    assert.equal((await fetch(`${B}/api/admin/stats`, { headers: { 'x-admin-pin': 'test dashboard passphrase' } })).status, 401, 'the PIN as a header opens nothing');
+    const admin = browser();
+    assert.equal((await admin('POST', '/api/admin/session', { pin: 'test dashboard passphrase' })).status, 200);
+    const stats = (await admin('GET', '/api/admin/stats')).json;
     assert.deepEqual([stats.shops.real, stats.commissionPct, stats.market.sales, stats.market.commission, stats.market.orders, stats.market.shopsBuying], [2, 5, 100, 5, 3, 1]);
     assert.deepEqual(stats.market.byStatus, { placed: 0, accepted: 1, out: 0, delivered: 1, cancelled: 1 });
     assert.deepEqual([stats.market.pipeline, stats.market.pipelineCommission], [120, 6]);

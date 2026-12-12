@@ -20,6 +20,8 @@ services:
         sync: false
       # Optional. Leave empty to use only the browser's speech and the built-in rules (no cost).
       # Locks the business dashboard (/admin) on the public link. Render asks for it on first deploy.
+      # A passphrase of at least 8 characters (words and spaces are fine; e.g. four random words). Shorter, or
+      # empty, and /admin cannot be opened on the public link at all. Change it here and redeploy to rotate it.
       - key: ADMIN_PIN
         sync: false
       - key: SARVAM_API_KEY

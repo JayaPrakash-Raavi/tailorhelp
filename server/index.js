@@ -29,6 +29,7 @@ import { LANG_KEYS, MODEL_FIRST } from '../public/i18n.js';
 import { allNames } from './more-langs.js';
 import { receiptPage, trackingPage } from './share-pages.js';
 import * as market from './market.js';
+import * as admin from './admin.js';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
 import { undoSaid, languageSaid, pageSaid, suppliesAsked, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
@@ -1533,6 +1534,16 @@ async function withAssets(html) {
   return out;
 }
 
+// A page's Content-Security-Policy: scripts only from this site, plus its own inline scripts (the theme, and
+// the import map withAssets adds) by their exact hash, so a script slipped into the page would not run.
+// Styles may be inline (the page's own <style>); nothing is loaded from another site, nothing frames it.
+function strictCsp(html) {
+  const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+    .map((m) => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+  return [`default-src 'self'`, `script-src 'self' ${[...new Set(hashes)].join(' ')}`.trim(), `style-src 'self' 'unsafe-inline'`,
+    `img-src 'self' data:`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`].join('; ');
+}
+
 async function serveStatic(req, res, as = null) {
   const url = new URL(req.url, 'http://x');
   let rel;
@@ -1554,7 +1565,14 @@ async function serveStatic(req, res, as = null) {
     const page = !photo && file.endsWith('.html');
     if (page) {
       // A page is made fresh each time (it names the current fingerprints), and packed quickly
-      const html = Buffer.from(await withAssets((await readFile(file)).toString('utf8')));
+      const made = await withAssets((await readFile(file)).toString('utf8'));
+      if (rel === '/admin.html') {
+        // The dashboard: never kept by the browser or a cache, never indexed, and only its own scripts run
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('x-robots-tag', PRIVATE['x-robots-tag']);
+        res.setHeader('content-security-policy', strictCsp(made));
+      }
+      const html = Buffer.from(made);
       body = enc ? squeeze(html, enc) : html;
       if (!res.getHeader('cache-control')) res.setHeader('cache-control', 'no-cache');
     } else {
@@ -1875,18 +1893,30 @@ const priceListOf = (s, items = market.priceList(s.id)) => ({
 
 // ---------------------------------------------------------------- VyapariHelp's own dashboard
 // How the business is doing: shops signed up, the work going through them, and the supplies marketplace
-// with the commission it earns. With ADMIN_PIN set, the page asks for it; without, it is open (a demo).
-const ADMIN_PIN = String(process.env.ADMIN_PIN ?? '').trim();
-function adminAllowed(req) {
-  // No ADMIN_PIN: only from the computer the server runs on (never through a host's proxy, like Render's)
-  if (!ADMIN_PIN) {
-    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress ?? '');
-    if (local && !req.headers['x-forwarded-for']) return true;
-    throw new Problem(403, 'admin_pin_not_set');
+// with the commission it earns. Who may open it is settled in admin.js: a signed-in session (ADMIN_PIN, 8 or
+// more characters), or with no usable ADMIN_PIN, only the server's own computer.
+const ADMIN_COOKIE = 'vh_admin';
+const adminCookie = (req) => String(req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === ADMIN_COOKIE)?.[1] ?? '';
+// HttpOnly: no script on the page can read it. SameSite=Strict: never sent with a request another site starts,
+// not even a link followed from it. Path=/api/admin: only the dashboard's own requests carry it.
+const setAdminCookie = (req, res, token, seconds) => res.setHeader('set-cookie',
+  `${ADMIN_COOKIE}=${token}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+// Who is at the dashboard (for the record of who approved a seller), or why nobody may be
+function adminWho(req) {
+  const s = admin.sessionOf(adminCookie(req));
+  if (s) return { by: `admin (session ${s.id})`, session: s };
+  if (admin.MODE !== 'on') {
+    if (admin.isLocal(req)) return { by: 'admin (this computer)', local: true };
+    throw new Problem(403, admin.MODE === 'weak' ? 'admin_pin_weak' : 'admin_pin_not_set');
   }
-  const given = Buffer.from(String(req.headers['x-admin-pin'] ?? ''));
-  const want = Buffer.from(ADMIN_PIN);
-  return given.length === want.length && timingSafeEqual(given, want);
+  throw new Problem(401, 'admin_signin_needed');
+}
+// A change made from the dashboard: only from its own page (never one another site, even a sister
+// subdomain, starts), and only as JSON
+function adminWrite(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') throw new Problem(403, 'cross_site');
+  if ((req.method === 'POST' || req.method === 'PATCH') && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new Problem(415, 'json_only');
 }
 function adminStats() {
   const weekAgo = Date.now() - 7 * 864e5;
@@ -1924,16 +1954,42 @@ function adminStats() {
 const open = {
   // Counts of what the counter did today across the server, for /under-the-hood: nothing about any one shop
   'GET /api/under-the-hood': () => underTheHood(),
-  'GET /api/admin/stats': (req) => { if (!adminAllowed(req)) throw new Problem(403, 'pin_needed'); return adminStats(); },
+  // ---- VyapariHelp's dashboard: sign in with ADMIN_PIN, see whether signed in, sign out
+  'GET /api/admin/session': (req) => {
+    let who = null;
+    try { who = adminWho(req); } catch { /* not signed in */ }
+    return { signedIn: Boolean(who), local: Boolean(who?.local), remote: admin.MODE === 'on',
+      reason: admin.MODE === 'on' ? null : admin.MODE === 'weak' ? 'admin_pin_weak' : 'admin_pin_not_set', expiresAt: who?.session?.expires ?? null };
+  },
+  'POST /api/admin/session': async (req, url, res) => {
+    adminWrite(req);
+    const body = await json(req);
+    const { token, session } = admin.signIn(body?.pin, callerOf(req));
+    setAdminCookie(req, res, token, admin.SESSION_SECONDS);
+    return { signedIn: true, local: false, remote: true, expiresAt: session.expires };
+  },
+  'DELETE /api/admin/session': async (req, url, res) => {
+    adminWrite(req);
+    await json(req);
+    const s = admin.sessionOf(adminCookie(req));
+    if (s) console.log(`[admin] ${new Date().toISOString()} signed out (session ${s.id})`);
+    admin.endSession(adminCookie(req));
+    setAdminCookie(req, res, '', 0);
+    return { signedIn: false };
+  },
+  'GET /api/admin/stats': (req) => { adminWho(req); return adminStats(); },
   // New partner sellers wait here until VyapariHelp approves (or rejects) them; only approved ones reach shops
   'GET /api/admin/sellers': (req, url) => {
-    if (!adminAllowed(req)) throw new Problem(403, 'pin_needed');
+    adminWho(req);
     return { sellers: market.sellersByStatus(url.searchParams.get('status') || 'pending'), counts: market.sellerCounts() };
   },
   'PATCH /api/admin/sellers/:id': async (req) => {
-    if (!adminAllowed(req)) throw new Problem(403, 'pin_needed');
+    const who = adminWho(req);
+    adminWrite(req);
     const body = await json(req);
-    return { seller: market.setSellerStatus(req.params.id, body?.status), counts: market.sellerCounts() };
+    const seller = market.setSellerStatus(req.params.id, body?.status, who.by);
+    console.log(`[admin] ${new Date().toISOString()} seller ${seller.id} ${seller.status} by ${who.by} from ${callerOf(req) || 'unknown'}`);
+    return { seller, counts: market.sellerCounts() };
   },
   // ---- A new partner seller signs up: pending until approved, signed in at once to set their price list
   'POST /api/suppliers': async (req, url, res) => {

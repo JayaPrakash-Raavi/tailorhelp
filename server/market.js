@@ -43,6 +43,9 @@ function db() {
   add('sellers', 'businesses', "TEXT NOT NULL DEFAULT ''");
   add('sellers', 'created_at', 'INTEGER NOT NULL DEFAULT 0');
   add('sellers', 'decided_at', 'INTEGER');
+  // Who approved or rejected them: 'admin (session 1a2b3c4d)' (the server's log ties a session to the address
+  // it signed in from) or 'admin (this computer)'
+  add('sellers', 'decided_by', "TEXT NOT NULL DEFAULT ''");
   // An item on a seller's list is for one of their kinds of shop (business; '' for all of them), and is
   // either from the usual list for that kind (own = 0: its price can change, its name stays, so it is
   // named in every language) or one the seller added (own = 1: name, unit and price all theirs).
@@ -313,14 +316,14 @@ export function sellersByStatus(status) {
   return db().prepare('SELECT * FROM sellers WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 200').all(status).map((row) => {
     const items = priceList(row.id).filter((it) => it.active);
     const { phone, ...rest } = sellerOf(row);
-    return { ...rest, phone, decidedAt: row.decided_at ?? null, demo: SELLERS.some((s) => s.key === row.key), items: items.map(({ name, price, business, own }) => ({ name, price, business, own })) };
+    return { ...rest, phone, decidedAt: row.decided_at ?? null, decidedBy: row.decided_by || null, demo: SELLERS.some((s) => s.key === row.key), items: items.map(({ name, price, business, own }) => ({ name, price, business, own })) };
   });
 }
-export function setSellerStatus(id, status) {
+export function setSellerStatus(id, status, by = '') {
   if (!SELLER_STATUSES.includes(status) || status === 'pending') throw fail(400, 'missing', { fields: ['status'] });
   const row = db().prepare('SELECT * FROM sellers WHERE id = ?').get(Number(id));
   if (!row) throw fail(404, 'not_found');
-  db().prepare('UPDATE sellers SET status = ?, decided_at = ? WHERE id = ?').run(status, Date.now(), row.id);
+  db().prepare('UPDATE sellers SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?').run(status, Date.now(), String(by).slice(0, 80), row.id);
   return sellerOf(db().prepare('SELECT * FROM sellers WHERE id = ?').get(row.id));
 }
 export const sellerCounts = () => Object.fromEntries(SELLER_STATUSES.map((st) => [st, db().prepare('SELECT COUNT(*) AS n FROM sellers WHERE status = ?').get(st).n]));

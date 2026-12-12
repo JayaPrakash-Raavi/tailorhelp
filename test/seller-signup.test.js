@@ -22,7 +22,8 @@ const browser = (from = '') => {
     return { status: r.status, json, text };
   };
 };
-const ADMIN = { 'x-admin-pin': '4242' };
+const ADMIN = {}; // the admin browser below signs in once; its session cookie goes with each request
+const ADMIN_PASS = 'test dashboard passphrase'; // made up for the test
 // Made-up details: no real person or number
 const form = (over = {}) => ({ name: 'Test Thread Traders', ownerName: 'Test Owner', phone: '9123400051', pin: '2468', pinAgain: '2468', area: 'Test Bazaar, Test City',
   businesses: ['tailor', 'kirana'], upi: 'testtraders@okbank', agree: true, ...over });
@@ -32,7 +33,7 @@ test('a partner seller signs up, waits for approval, and then reaches the shops'
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: '4242', SELLER_SIGNUPS_PER_HOUR: '3' },
+    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: ADMIN_PASS, SELLER_SIGNUPS_PER_HOUR: '3' },
   });
   let out = ''; child.stdout.on('data', (b) => { out += b; });
   try {
@@ -115,20 +116,25 @@ test('a partner seller signs up, waits for approval, and then reaches the shops'
     // Still waiting: still unseen
     assert.ok((await shop('GET', '/api/supplies')).json.items.every((it) => it.sellerId !== mineId));
 
-    // VyapariHelp's dashboard lists them, behind the admin PIN
+    // VyapariHelp's dashboard lists them, once signed in with the admin passphrase
     const admin = browser();
-    assert.equal((await admin('GET', '/api/admin/sellers?status=pending')).status, 403);
-    assert.equal((await admin('GET', '/api/admin/sellers?status=pending', null, { 'x-admin-pin': '0000' })).status, 403);
+    assert.equal((await admin('GET', '/api/admin/sellers?status=pending')).status, 401);
+    assert.equal((await admin('PATCH', `/api/admin/sellers/${mineId}`, { status: 'approved' })).status, 401);
+    assert.equal((await admin('POST', '/api/admin/session', { pin: '0000' })).status, 401);
+    assert.equal((await admin('GET', '/api/admin/sellers?status=pending')).status, 401);
+    assert.equal((await admin('POST', '/api/admin/session', { pin: ADMIN_PASS })).status, 200);
     r = await admin('GET', '/api/admin/sellers?status=pending', null, ADMIN);
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.sellers.map((s) => [s.name, s.phone, s.items.length]), [['Test Thread Traders', '9123400051', 14]]);
     assert.deepEqual(r.json.counts, { pending: 1, approved: 14, rejected: 0 });
     assert.equal((await admin('GET', '/api/admin/sellers?status=everything', null, ADMIN)).status, 400);
-    assert.equal((await admin('PATCH', `/api/admin/sellers/${mineId}`, { status: 'approved' })).status, 403);
     assert.equal((await admin('PATCH', `/api/admin/sellers/${mineId}`, { status: 'maybe' }, ADMIN)).status, 400);
     assert.equal((await admin('PATCH', '/api/admin/sellers/999999', { status: 'approved' }, ADMIN)).status, 404);
     r = await admin('PATCH', `/api/admin/sellers/${mineId}`, { status: 'approved' }, ADMIN);
     assert.deepEqual([r.status, r.json.seller.status, r.json.counts.pending], [200, 'approved', 0]);
+    // and who decided, and when, is kept
+    const decided = (await admin('GET', '/api/admin/sellers?status=approved')).json.sellers.find((s) => s.id === mineId);
+    assert.ok(decided.decidedAt > 0 && /^admin \(session [0-9a-f]{8}\)$/.test(decided.decidedBy), JSON.stringify(decided.decidedBy));
     assert.equal((await seller('GET', '/api/supplier')).json.seller.status, 'approved');
 
     // Approved: the shop sees one list, each item from the seller asking least for it (a tie stays with the first)

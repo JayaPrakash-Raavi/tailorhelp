@@ -20,6 +20,7 @@ const CHROME = [process.env.CHROME_PATH,
 if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const BASE = `http://localhost:${PORT}`;
+const ADMIN_PASS = 'test admin passphrase'; // made up for the test
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-sellers-ui-'));
 const profile = mkdtempSync(path.join(tmpdir(), 'vyapari-chrome-'));
 let pass = 0, fail = 0;
@@ -27,7 +28,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL $
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', OLLAMA_URL: '', ADMIN_PIN: '4242' },
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', OLLAMA_URL: '', ADMIN_PIN: ADMIN_PASS },
 });
 const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1300,900',
@@ -221,19 +222,29 @@ try {
   await open(`${BASE}/suppliers`);
   ok(await noSideways(), 'at 360 wide, the price list does not scroll sideways');
 
-  // 7. VyapariHelp approves them on /admin, behind its PIN
+  // 7. VyapariHelp approves them on /admin, after signing in. A wrong passphrase is refused on the card;
+  // the page runs under its Content-Security-Policy without a single refused script.
   await prefs('en', 'light');
+  await size(1300);
+  let an = await open(`${BASE}/admin`);
+  ok(!(await evalJs(`document.querySelector('#pin-form').hidden`)) && (await evalJs(`document.querySelector('#main').hidden`)), 'admin: the sign-in card, no numbers');
+  ok((await evalJs(`document.querySelector('#pin').autocomplete`)) === 'current-password' && (await evalJs(`document.querySelector('#signout').hidden`)), 'admin: a password field, no Sign out yet');
+  await evalJs(`document.querySelector('#pin').value = 'not the passphrase'; document.querySelector('#pin-form').requestSubmit()`);
+  ok(await until(`/not right/.test(document.querySelector('#pin-msg').textContent)`), 'admin: a wrong passphrase is refused', await evalJs(`document.querySelector('#pin-msg').textContent`));
+  ok((await evalJs(`document.querySelector('#pin').value`)) === '', 'admin: the field is emptied');
+  await shot('admin-signin-1300-light');
   for (const theme of ['light', 'dark']) {
     await prefs('en', theme);
     for (const w of [1300, 390]) {
       await size(w);
       await open(`${BASE}/admin`);
       if (!(await evalJs(`document.querySelector('#pin-form').hidden`))) {
-        await evalJs(`document.querySelector('#pin').value = '4242'; document.querySelector('#pin-form').requestSubmit()`);
-        await sleep(1200);
+        await evalJs(`document.querySelector('#pin').value = '${ADMIN_PASS}'; document.querySelector('#pin-form').requestSubmit()`);
+        await until(`!document.querySelector('#main').hidden && document.querySelector('#n-pending').textContent !== ''`);
       }
       const row = await evalJs(`({ rows: document.querySelectorAll('#new-sellers tbody tr').length, name: document.querySelector('#new-sellers tbody tr b')?.textContent, waiting: document.querySelector('#n-pending').textContent })`);
       ok(row.rows === 1 && row.name === 'Test Thread Traders' && row.waiting === '1', `admin ${w} ${theme}: the new seller waits in the table`, JSON.stringify(row));
+      ok((await evalJs('document.documentElement.dataset.theme')) === theme, `admin ${w} ${theme}: the page's own theme script runs under its Content-Security-Policy`);
       ok(await evalJs('document.documentElement.scrollWidth <= innerWidth'), `admin ${w}: no sideways scrolling`);
       await evalJs(`document.querySelector('#new-title').scrollIntoView({ block: 'start', behavior: 'instant' })`);
       await shot(`admin-${w}-${theme}`);
@@ -249,6 +260,20 @@ try {
   await sleep(600);
   await evalJs(`document.querySelector('#new-title').scrollIntoView({ block: 'start', behavior: 'instant' })`);
   await shot('admin-approved-1300-light');
+  // Signed in: the data shows, the passphrase is nowhere in the page's storage, the cookie out of the page's reach
+  an = await open(`${BASE}/admin`);
+  ok(await until(`!document.querySelector('#main').hidden && document.querySelectorAll('#earn .a-tile').length === 4`), 'admin: still signed in after a reload, the numbers show');
+  ok(!(await evalJs(`document.querySelector('#signout').hidden`)), 'admin: Sign out in the header');
+  ok(await evalJs(`!JSON.stringify({ ...sessionStorage, ...localStorage }).includes('${ADMIN_PASS}') && !document.cookie.includes('vh_admin')`), 'admin: no passphrase kept, no cookie a script can read');
+  await evalJs(`document.querySelector('[data-status="approved"]').click()`);
+  ok(await until(`/Approved on \\d/.test(document.querySelector('#new-sellers').textContent)`), 'admin: when each seller was approved');
+  ok(!errorsSince(an).length, 'admin: no page errors (nothing refused by its Content-Security-Policy)', JSON.stringify(errorsSince(an)).slice(0, 400));
+  // Sign out: back to the card, and a reload stays there
+  await evalJs(`document.querySelector('#signout').click()`);
+  ok(await until(`!document.querySelector('#pin-form').hidden && document.querySelector('#main').hidden`), 'admin: Sign out goes back to the card');
+  await open(`${BASE}/admin`);
+  ok(await until(`!document.querySelector('#pin-form').hidden`) && (await evalJs(`document.querySelector('#main').hidden`)), 'admin: signed out for good, after a reload too');
+  ok((await (await fetch(`${BASE}/api/admin/stats`)).status) === 401, 'admin: the numbers are closed without a session');
 
   // 8. Approved: the board says nothing more about waiting; a tailor shop sees their lower price, and orders it
   await open(`${BASE}/suppliers`);
