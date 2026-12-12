@@ -1023,48 +1023,73 @@ function addToCart(id, qty = 1) {
   const n = Math.max(0, Math.min(999, (SUP.cart.get(Number(id)) ?? 0) + qty));
   if (n) SUP.cart.set(Number(id), n); else SUP.cart.delete(Number(id));
 }
+// "Black thread (reel)" -> name "Black thread", unit "reel": the unit is shown small under the name
+const supplyParts = (it) => { const n = supplyName(it); const m = n.match(/^(.*?)\s*[(（]([^)）]+)[)）]\s*$/); return m ? { name: m[1], unit: m[2] } : { name: n, unit: '' }; };
+// A soft colour per item, the same each time, so the list is easy to scan
+const SUPPLY_TINTS = ['wine', 'ready', 'owed', 'late', 'ink'];
+const supplyTint = (it) => SUPPLY_TINTS[[...String(it.key ?? it.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SUPPLY_TINTS.length];
+const supplyMark = (it) => `<span class="sup-mark t-${supplyTint(it)}" aria-hidden="true">${esc([...supplyParts(it).name.trim()][0] ?? '')}</span>`;
+const initials = (name) => String(name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 function renderSupplies() {
   const d = SUP.data;
   if (!d) return;
   if (!d.items.length) {
-    $('#supplies-from').textContent = t('suppliesSoon');
+    $('#supplies-from').innerHTML = `<p class="muted">${esc(t('suppliesSoon'))}</p>`;
     for (const id of ['#supplies-low', '#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = true;
     $('#supply-form').hidden = true;
     return;
   }
   $('#supply-form').hidden = false;
   for (const id of ['#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = false;
-  $('#supplies-from').textContent = d.sellers.map((s) => t('suppliesFrom', { seller: s.name, area: s.area })).join(' · ');
   const money = (n) => `₹${num(n)}`;
-  const stepper = (id) => `<span class="qty-step"><button type="button" data-supply-qty="${id}" data-d="-1" aria-label="−">−</button><output>${SUP.cart.get(id) ?? 0}</output><button type="button" data-supply-qty="${id}" data-d="1" aria-label="+">+</button></span>`;
+  // Who delivers: the partner seller, with how the shop can pay
+  $('#supplies-from').innerHTML = d.sellers.map((s) => `<div class="sup-seller"><span class="sup-avatar" aria-hidden="true">${esc(initials(s.name))}</span>
+    <span class="sup-seller-text"><strong>${esc(s.name)}</strong><span>${esc(s.area)}</span></span>
+    <span class="sup-pays">${['payUpi', 'payCod'].map((k) => `<span class="sup-chip">${icon(k === 'payUpi' ? 'wallet' : 'bag')}${esc(t(k))}</span>`).join('')}</span></div>`).join('');
+  const stepper = (id, qty) => `<span class="qty-step"><button type="button" data-supply-qty="${id}" data-d="-1" aria-label="−">−</button><output>${qty}</output><button type="button" data-supply-qty="${id}" data-d="1" aria-label="+">+</button></span>`;
   // Running low: from the shop's own orders of the last two weeks
   const low = d.low.filter((l) => supplyById(l.supplyId));
   $('#supplies-low').hidden = !low.length;
-  $('#supplies-low').innerHTML = low.length ? `<h2>${esc(t('suppliesLow'))}<small>${esc(t('suppliesLowWhy'))}</small></h2>${low.map((l) => {
+  $('#supplies-low').innerHTML = low.length ? `<div class="sup-head">${icon('alert')}<h2>${esc(t('suppliesLow'))}<small>${esc(t('suppliesLowWhy'))}</small></h2></div>
+    <div class="sup-low-list">${low.map((l) => {
     const it = supplyById(l.supplyId);
-    return `<div class="supply-row"><span><strong>${esc(supplyName(it))}</strong> <span class="price">× ${l.qty}</span></span><span class="price">${money(it.price * l.qty)}</span>
-      <button type="button" class="btn small primary" data-supply-add="${it.id}" data-q="${l.qty}">${esc(t('suppliesAdd'))}</button></div>`;
-  }).join('')}` : '';
-  // The price list, with how many of each are in the order
-  $('#supplies-list').innerHTML = `<h2>${esc(t('suppliesAll'))}</h2>${d.items.map((it) => `<div class="supply-row"><strong>${esc(supplyName(it))}</strong><span class="price">${money(it.price)}</span>${stepper(it.id)}</div>`).join('')}`;
+    const inCart = SUP.cart.has(it.id);
+    return `<div class="sup-low">${supplyMark(it)}<span class="sup-low-text"><strong>${esc(supplyParts(it).name)} × ${l.qty}</strong><span>${money(it.price * l.qty)}</span></span>
+      ${inCart ? `<span class="sup-added">${icon('check')}</span>` : `<button type="button" class="btn small primary" data-supply-add="${it.id}" data-q="${l.qty}">${icon('plus')}<span>${esc(t('suppliesAdd'))}</span></button>`}</div>`;
+  }).join('')}</div>` : '';
+  // The price list: a tile per item, "Add" until it is in the order, then how many
+  $('#supplies-list').innerHTML = `<div class="sup-head">${icon('tag')}<h2>${esc(t('suppliesAll'))}</h2></div><div class="sup-grid">${d.items.map((it) => {
+    const qty = SUP.cart.get(it.id) ?? 0;
+    const { name, unit } = supplyParts(it);
+    return `<div class="sup-item${qty ? ' in' : ''}">${supplyMark(it)}
+      <div class="sup-item-text"><strong>${esc(name)}</strong>${unit ? `<span>${esc(unit)}</span>` : ''}</div>
+      <div class="sup-item-foot"><b class="sup-price" data-unit="${unit ? esc(` / ${unit}`) : ''}">${money(it.price)}</b>${qty ? stepper(it.id, qty)
+        : `<button type="button" class="btn small sup-add" data-supply-qty="${it.id}" data-d="1">${icon('plus')}<span>${esc(t('suppliesAdd'))}</span></button>`}</div></div>`;
+  }).join('')}</div>`;
   // The order being made
   const lines = [...SUP.cart].map(([id, qty]) => ({ it: supplyById(id), qty })).filter((l) => l.it);
   const total = lines.reduce((n, l) => n + l.it.price * l.qty, 0);
-  $('#supplies-cart').innerHTML = `<h2>${esc(t('suppliesCart'))}</h2>${lines.length ? `
-    ${lines.map((l) => `<div class="cart-line"><span>${esc(supplyName(l.it))} × ${l.qty}</span><span>${money(l.it.price * l.qty)}</span></div>`).join('')}
+  const count = lines.reduce((n, l) => n + l.qty, 0);
+  $('#supplies-cart').classList.toggle('has', lines.length > 0);
+  $('#supplies-cart').innerHTML = `<div class="sup-head">${icon('bag')}<h2>${esc(t('suppliesCart'))}</h2>${count ? `<span class="sup-count">${count}</span>` : ''}</div>${lines.length ? `
+    <div class="sup-lines">${lines.map((l) => `<div class="cart-line">${supplyMark(l.it)}<span class="cl-name">${esc(supplyParts(l.it).name)}<small>${l.qty} × ${money(l.it.price)}</small></span><span class="cl-amt">${money(l.it.price * l.qty)}</span></div>`).join('')}</div>
     <div class="cart-total"><span>${esc(t('suppliesTotal'))}</span><span>${money(total)}</span></div>
-    <div class="pay-pick" role="group" aria-label="${esc(t('suppliesPay'))}">${['upi', 'cod'].map((p) => `<button type="button" class="pill${SUP.pay === p ? ' on' : ''}" data-supply-pay="${p}" aria-pressed="${SUP.pay === p}">${SUP.pay === p ? icon('check') : ''}${esc(t(p === 'upi' ? 'payUpi' : 'payCod'))}</button>`).join('')}</div>
-    <button type="button" class="btn primary" id="supply-place"${SUP.busy ? ' disabled' : ''}>${icon('check')}<span>${esc(t('suppliesPlace'))}</span></button>`
-    : `<p class="muted">${esc(t('suppliesEmptyCart'))}</p>`}`;
-  // Orders already sent, and where each one is
+    <div class="pay-pick" role="group" aria-label="${esc(t('suppliesPay'))}">${['upi', 'cod'].map((p) => `<button type="button" class="seg${SUP.pay === p ? ' on' : ''}" data-supply-pay="${p}" aria-pressed="${SUP.pay === p}">${icon(p === 'upi' ? 'wallet' : 'bag')}<span>${esc(t(p === 'upi' ? 'payUpi' : 'payCod'))}</span></button>`).join('')}</div>
+    <button type="button" class="btn primary sup-place" id="supply-place"${SUP.busy ? ' disabled' : ''}>${icon('send')}<span>${esc(t('suppliesPlace'))}</span><b>${money(total)}</b></button>`
+    : `<div class="sup-empty">${icon('bag')}<p>${esc(t('suppliesEmptyCart'))}</p></div>`}`;
+  // Orders already sent, and where each one is: four named steps
   const STEP = ['placed', 'accepted', 'out', 'delivered'];
-  $('#supplies-orders').innerHTML = `<h2>${esc(t('suppliesOrders'))}</h2>${d.orders.length ? d.orders.map((o) => {
+  const when = (ms) => new Date(ms).toLocaleString(LANGS[S.lang]?.locale ?? 'en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  $('#supplies-orders').innerHTML = `<div class="sup-head">${icon('orders')}<h2>${esc(t('suppliesOrders'))}</h2></div>${d.orders.length ? d.orders.map((o) => {
     const at = STEP.indexOf(o.status);
-    return `<div class="supply-order${o.status === 'cancelled' ? ' cancelled' : ''}"><div class="top"><strong>#${o.id} · ${esc(sellerById(o.sellerId)?.name ?? '')}</strong><span>${money(o.total)}</span></div>
-      <div class="muted">${esc(o.items.map((i) => `${i.names?.[S.lang] || i.name} × ${i.qty}`).join(', '))} · ${esc(t(o.pay === 'upi' ? 'payUpi' : 'payCod'))}</div>
-      <div class="supply-steps" aria-hidden="true">${STEP.map((s, i) => `<span class="${o.status !== 'cancelled' && i <= at ? 'on' : ''}"></span>`).join('')}</div>
-      <span class="supply-status">${esc(t(`supplyStatus_${o.status}`))}</span>${o.status === 'placed' ? ` <button type="button" class="link-btn" data-supply-cancel="${o.id}">${esc(t('suppliesCancel'))}</button>` : ''}</div>`;
-  }).join('') : `<p class="muted">${esc(t('suppliesNone'))}</p>`}`;
+    const off = o.status === 'cancelled';
+    return `<div class="supply-order st-${o.status}">
+      <div class="so-head"><span class="so-title"><strong>${esc(sellerById(o.sellerId)?.name ?? '')}</strong><small>#${o.id}${o.createdAt ? ` · ${esc(when(o.createdAt))}` : ''} · ${esc(t(o.pay === 'upi' ? 'payUpi' : 'payCod'))}</small></span>
+        <span class="so-right"><b>${money(o.total)}</b><span class="so-chip">${esc(t(`supplyStatus_${o.status}`))}</span></span></div>
+      <div class="so-items">${o.items.map((i) => `<span>${esc(i.names?.[S.lang] || i.name)} <b>× ${i.qty}</b></span>`).join('')}</div>
+      ${off ? '' : `<ol class="so-steps">${STEP.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="dot">${i <= at ? icon('check') : ''}</span><span class="lbl">${esc(t(`supplyStatus_${s}`))}</span></li>`).join('')}</ol>`}
+      ${o.status === 'placed' ? `<div class="so-actions"><button type="button" class="btn small" data-supply-cancel="${o.id}">${icon('x')}<span>${esc(t('suppliesCancel'))}</span></button></div>` : ''}</div>`;
+  }).join('') : `<div class="sup-empty">${icon('inbox')}<p>${esc(t('suppliesNone'))}</p></div>`}`;
 }
 // "2 reels black thread, one packet hooks": read against the seller's price list, and added to the order
 async function supplyHeard(text) {
