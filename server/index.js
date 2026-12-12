@@ -276,7 +276,8 @@ function shareLinks(req, orderId) {
   const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
   const shopDir = SINGLE ? 'single' : (owner?.dir ?? '');
   if (!SINGLE && !shopDir) throw new Problem(401, 'signin_needed');
-  const token = accounts.createShareLink(shopDir, orderId);
+  // One shop: the token lives in its own database, where the receipt page looks it up
+  const token = SINGLE ? db.shareToken(orderId) : accounts.createShareLink(shopDir, orderId);
   return { token, receiptUrl: `/receipt/${token}`, trackUrl: `/track/${token}` };
 }
 
@@ -1191,10 +1192,18 @@ function send(res, status, body) {
   res.end(out);
 }
 
-async function serveStatic(req, res) {
+// The pages people see at clean addresses: the shop app at / and its tabs (/orders), the front door for anyone
+// not signed in (also at /signin and /add-business), and the suppliers' and VyapariHelp's own pages.
+const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
+const PAGE_FILES = { '/suppliers': '/seller.html', '/admin': '/admin.html' };
+// Old addresses lead to the new ones, so links already shared keep working
+const MOVED = { '/seller.html': '/suppliers', '/admin.html': '/admin', '/index.html': '/', '/welcome': '/', '/home': '/' };
+async function serveStatic(req, res, as = null) {
   const url = new URL(req.url, 'http://x');
   let rel;
-  try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return send(res, 404, { error: 'not_found' }); }
+  try { rel = as ?? decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { return send(res, 404, { error: 'not_found' }); }
+  // Which page this is, so the offline copy of the app and of the front door are never mixed up
+  if (rel === '/index.html' || rel === '/welcome.html') res.setHeader('x-page', rel === '/index.html' ? 'app' : 'welcome');
   // Order photos live beside the database, not in public/.
   const photo = rel.startsWith('/photos/');
   const root = photo ? db.photoDir() : PUBLIC;
@@ -1565,7 +1574,7 @@ const open = {
     return { ok: true };
   },
 };
-const redirect = (res, to) => { res.writeHead(302, { location: to, 'cache-control': 'no-store', ...SECURITY }); res.end(); };
+const redirect = (res, to, status = 302) => { res.writeHead(status, { location: to, 'cache-control': 'no-store', ...SECURITY }); res.end(); };
 
 const server = http.createServer(async (req, res) => {
   res.acceptEncoding = req.headers['accept-encoding']; // what the replies may be packed with (see send)
@@ -1581,13 +1590,27 @@ const server = http.createServer(async (req, res) => {
     // Public share pages: receipt and tracking, reached by a token with no sign-in needed.
     const shareMatch = req.method === 'GET' && /^\/(receipt|track)\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
     if (shareMatch) return serveSharePage(res, shareMatch[1], shareMatch[2]);
-    const home = url.pathname === '/' || url.pathname === '/index.html';
     const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
-    if (SINGLE && url.pathname === '/welcome.html') return redirect(res, '/');
+    const signedIn = SINGLE || Boolean(owner);
+    const p = url.pathname;
+    if (req.method === 'GET') {
+      if (MOVED[p]) return redirect(res, MOVED[p] + url.search, 301);
+      if (p === '/welcome.html') {
+        const add = url.searchParams.get('add');
+        url.searchParams.delete('add');
+        return redirect(res, (signedIn && !SINGLE ? '/add-business' : add ? '/add-business' : '/') + (url.search === '?' ? '' : url.search), 301);
+      }
+      if (PAGE_FILES[p]) return await serveStatic(req, res, PAGE_FILES[p]);
+      if (p === '/signin' || p === '/add-business') {
+        if (SINGLE || (owner && p === '/signin')) return redirect(res, '/');
+        return await serveStatic(req, res, '/welcome.html');
+      }
+      if (p === '/') return await serveStatic(req, res, signedIn ? '/index.html' : '/welcome.html');
+      if (APP_TABS.includes(p.slice(1))) return signedIn ? await serveStatic(req, res, '/index.html') : redirect(res, '/');
+    }
     if (!SINGLE && !owner) {
-      // Nobody is signed in: the shop's data and photos are closed, and the app's door is the welcome page.
+      // Nobody is signed in: the shop's data and photos are closed; the front door is at /.
       if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/photos/')) throw new Problem(401, 'signin_needed');
-      if (home) return redirect(res, '/welcome.html');
       return await serveStatic(req, res);
     }
     const work = async () => {

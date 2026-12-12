@@ -135,10 +135,27 @@
     #signup::backdrop { background: var(--backdrop, rgb(0 0 0 / .45)); }
     #signup h2 { margin: 0 0 4px; font-size: 22px; display: flex; gap: 10px; align-items: center; }
     #signup .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
-    .w-signin { max-width: 520px; margin-top: 48px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 10px 30px -24px rgb(0 0 0 / .4); }
-    .w-signin .w-form { max-width: 400px; }
-    .w-signin h2 { margin: 0; font-size: 22px; }
-    @media (max-width: 600px) { .w-signin { padding: 20px 16px; } }
+    .w-signin { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; margin-top: 48px; padding: 22px 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 10px 30px -24px rgb(0 0 0 / .4); }
+    .w-signin h2 { margin: 0; font-size: 20px; }
+    .w-signin p { margin: 4px 0 0; color: var(--muted); }
+    .w-signin .w-cta { min-height: 44px; padding: 0 22px; }
+    @media (max-width: 600px) { .w-signin { padding: 18px 16px; } .w-signin .w-cta { width: 100%; justify-content: center; } }
+    .w-dialog { width: min(420px, calc(100vw - 24px)); border: 0; border-radius: 18px; padding: 22px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sheet, 0 24px 60px -16px rgb(0 0 0 / .4)); }
+    .w-dialog::backdrop { background: var(--backdrop, rgb(0 0 0 / .45)); }
+    .w-dialog[open] { animation: w-pop .18s ease-out; }
+    @keyframes w-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+    .w-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .w-dialog h2 { margin: 0; font-size: 22px; }
+    .w-x { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+    .w-x:hover { background: var(--hover); color: var(--ink); }
+    .w-wide { width: 100%; justify-content: center; min-height: 48px; }
+    .w-error .w-to-signin { margin-inline-start: 8px; padding: 0; border: 0; background: none; color: var(--wine-ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    /* The section being read is marked in the bar */
+    .w-links a[aria-current="true"] { color: var(--wine-ink); background: var(--wine-soft); }
+    /* Sections ease in as they come into view (only once the script is running, and never with reduced motion) */
+    .js-reveal .w-reveal { opacity: 0; transform: translateY(14px); transition: opacity .5s ease, transform .5s ease; }
+    .js-reveal .w-reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .js-reveal .w-reveal { opacity: 1; transform: none; transition: none; } }
     .w-foot { margin-top: 32px; color: var(--muted); font-size: 14px; }
     .w-footer { margin-top: 64px; border-top: 1px solid var(--line); background: var(--surface); }
     .w-footer-in { max-width: 1120px; margin: 0 auto; padding: 36px 24px 28px; display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 28px; }
@@ -156,18 +173,18 @@
 <body>
   <header class="w-nav" id="nav">
     <div class="w-nav-in">
-      <a class="w-brand" href="#top" aria-label="VyapariHelp"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+      <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
       <nav class="w-links" aria-label="Main">
         <a href="#how" data-w="navHow"></a>
         <a href="#businesses" data-w="navBusinesses"></a>
-        <a href="/seller.html" data-w="navSellers"></a>
+        <a href="/suppliers" data-w="navSellers"></a>
       </nav>
       <div class="w-actions">
         <div class="w-lang">
           <button type="button" class="w-ghost" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="langs"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg><span class="w-lang-name" id="lang-name"></span><span class="w-lang-code" id="lang-code" hidden></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="w-pop" id="langs" role="group" hidden></div>
         </div>
-        <a class="w-ghost w-signin-link" href="#signin-section" id="nav-signin" data-w="signIn"></a>
+        <a class="w-ghost w-signin-link" href="/signin" id="nav-signin" data-w="signIn"></a>
         <a class="w-cta" href="/" id="nav-go" hidden><span data-w="goShop"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <button type="button" class="w-cta" id="nav-demo"><span data-w="tryDemo"></span></button>
         <button type="button" class="w-ghost w-menu-btn" id="menu-btn" aria-expanded="false" aria-controls="sheet"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="sr-only" data-w="navMenu"></span></button>
@@ -176,8 +193,8 @@
     <div class="w-sheet" id="sheet" hidden>
       <a href="#how" data-w="navHow"></a>
       <a href="#businesses" data-w="navBusinesses"></a>
-      <a href="/seller.html" data-w="navSellers"></a>
-      <a href="#signin-section" class="w-sheet-signin" data-w="signIn"></a>
+      <a href="/suppliers" data-w="navSellers"></a>
+      <a href="/signin" class="w-sheet-signin" data-w="signIn"></a>
       <button type="button" class="w-cta" id="sheet-demo"><span data-w="tryDemo"></span></button>
     </div>
   </header>
@@ -195,7 +212,7 @@
           <span class="w-note" data-w="tryDemoNote"></span>
         </div>
         </div>
-        <div class="w-preview" aria-hidden="true">
+        <div class="w-preview w-reveal" aria-hidden="true">
           <div class="w-said"><span class="w-said-mic"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></span><span><small data-w="mockHeard"></small><span data-w="step1d"></span></span></div>
           <div class="w-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="w-order">
@@ -206,14 +223,14 @@
           </div>
           <div class="w-ask"><span data-w="mockAsk"></span><b data-w="mockYes"></b></div>
         </div>
-        <ol class="w-steps" id="how">
+        <ol class="w-steps w-reveal" id="how">
           <li><b>1</b><span data-w="step1"></span><small data-w="step1d"></small></li>
           <li><b>2</b><span data-w="step2"></span><small data-w="step2d"></small></li>
           <li><b>3</b><span data-w="step3"></span><small data-w="step3d"></small></li>
         </ol>
       </section>
 
-      <section class="w-section" id="businesses" aria-labelledby="pick-title">
+      <section class="w-section w-reveal" id="businesses" aria-labelledby="pick-title">
         <h2 id="pick-title" data-w="pickTitle"></h2>
         <p id="pick-sub" data-w="pickSub"></p>
         <div class="w-say">
@@ -223,14 +240,9 @@
         <div class="w-grid" id="grid"></div>
       </section>
 
-      <section class="w-signin" id="signin-section" aria-labelledby="signin-title">
-        <form class="w-form" id="signin-form" novalidate>
-          <h2 id="signin-title" data-w="signinTitle"></h2>
-          <label class="field"><span data-w="phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required></label>
-          <label class="field"><span data-w="pin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
-          <p class="w-error" id="signin-error" role="alert"></p>
-          <div><button type="submit" class="btn primary" data-w="signIn"></button></div>
-        </form>
+      <section class="w-signin w-reveal" id="signin-section" aria-labelledby="signin-card-title">
+        <div><h2 id="signin-card-title" data-w="signinCard"></h2><p data-w="signinCardSub"></p></div>
+        <a class="w-cta" href="/signin" data-w="signIn"></a>
       </section>
 
       <p class="w-foot w-flow" data-w="flowNote"></p>
@@ -239,14 +251,25 @@
   <footer class="w-footer">
     <div class="w-footer-in">
       <div class="w-footer-brand">
-        <a class="w-brand" href="#top"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+        <a class="w-brand" href="/"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
         <p data-w="footTag"></p>
       </div>
-      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="#how" data-w="navHow"></a><a href="#businesses" data-w="navBusinesses"></a><a href="#signin-section" data-w="signIn"></a></div>
-      <div class="w-footer-col"><h3 data-w="footPartners"></h3><a href="/seller.html" class="w-seller" data-w="sellerLink"></a></div>
+      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="#how" data-w="navHow"></a><a href="#businesses" data-w="navBusinesses"></a><a href="/signin" class="w-foot-signin" data-w="signIn"></a></div>
+      <div class="w-footer-col"><h3 data-w="footPartners"></h3><a href="/suppliers" class="w-seller" data-w="sellerLink"></a></div>
       <p class="w-footer-note" data-w="privacy"></p>
     </div>
   </footer>
+
+  <dialog id="signin-dlg" class="w-dialog" aria-labelledby="signin-title">
+    <form class="w-form" id="signin-form" novalidate>
+      <div class="w-dialog-head"><h2 id="signin-title" data-w="signinTitle"></h2><button type="button" class="w-x" id="signin-close" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <p class="w-note" data-w="signinLede"></p>
+      <label class="field"><span data-w="phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required></label>
+      <label class="field"><span data-w="pin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
+      <p class="w-error" id="signin-error" role="alert"></p>
+      <button type="submit" class="btn primary w-wide" data-w="signIn"></button>
+    </form>
+  </dialog>
 
   <dialog id="signup" aria-labelledby="signup-title">
     <form class="w-form" id="signup-form" novalidate>

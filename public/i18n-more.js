@@ -4054,7 +4054,10 @@ export const WELCOME_MORE = {
   "footProduct": "ప్రొడక్ట్",
   "footPartners": "పార్ట్‌నర్స్",
   "footLangs": "11 భారతీయ భాషల్లో పనిచేస్తుంది",
-  "navSellers": "సప్లయర్ల కోసం"
+  "navSellers": "సప్లయర్ల కోసం",
+  "signinLede": "మీ షాపు ఓపెన్ చేసిన మొబైల్ నంబర్, పిన్ వాడండి.",
+  "signinCard": "ఇప్పటికే షాపు ఉందా?",
+  "signinCardSub": "మీ మొబైల్ నంబర్, పిన్‌తో సైన్ ఇన్ అవ్వండి."
  },
  "hi": {
   "navHow": "कैसे काम करता है",
@@ -4073,7 +4076,10 @@ export const WELCOME_MORE = {
   "footProduct": "प्रोडक्ट",
   "footPartners": "पार्टनर्स",
   "footLangs": "11 भारतीय भाषाओं में काम करता है",
-  "navSellers": "सप्लायर्स के लिए"
+  "navSellers": "सप्लायर्स के लिए",
+  "signinLede": "वही मोबाइल नंबर और PIN इस्तेमाल करें जिससे दुकान खोली थी।",
+  "signinCard": "पहले से दुकान है?",
+  "signinCardSub": "अपने मोबाइल नंबर और PIN से साइन इन करें।"
  },
  "ta": {
   "navHow": "எப்படி வேலை செய்யுது",
@@ -4092,7 +4098,10 @@ export const WELCOME_MORE = {
   "footProduct": "தயாரிப்பு",
   "footPartners": "பார்ட்னர்கள்",
   "footLangs": "11 இந்திய மொழிகளில் வேலை செய்யும்",
-  "navSellers": "சப்ளையர்களுக்கு"
+  "navSellers": "சப்ளையர்களுக்கு",
+  "signinLede": "கடை ஆரம்பிச்சப்ப கொடுத்த மொபைல் நம்பர் மற்றும் பின் நம்பரை பயன்படுத்துங்க.",
+  "signinCard": "ஏற்கனவே கடை இருக்கா?",
+  "signinCardSub": "உங்க மொபைல் நம்பர் மற்றும் பின் நம்பர் போட்டு லாகின் பண்ணுங்க."
  },
  "kn": {
   "navHow": "ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತೆ",
@@ -4111,7 +4120,10 @@ export const WELCOME_MORE = {
   "footProduct": "ಪ್ರಾಡಕ್ಟ್",
   "footPartners": "ಪಾಲುದಾರರು",
   "footLangs": "11 ಭಾರತೀಯ ಭಾಷೆಗಳಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತೆ",
-  "navSellers": "ಸಪ್ಲೈಯರ್‌ಗಳಿಗೆ"
+  "navSellers": "ಸಪ್ಲೈಯರ್‌ಗಳಿಗೆ",
+  "signinLede": "ನಿಮ್ಮ ಅಂಗಡಿ ತೆರೆದ ಮೊಬೈಲ್ ನಂಬರ್ ಮತ್ತು ಪಿನ್ ಬಳಸಿ.",
+  "signinCard": "ಈಗಾಗಲೇ ಅಂಗಡಿ ಇದೆಯಾ?",
+  "signinCardSub": "ನಿಮ್ಮ ಮೊಬೈಲ್ ನಂಬರ್ ಮತ್ತು ಪಿನ್ ಹಾಕಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
  },
  "bn": {
   "heroTitle": "<em>মুখে বলেই</em> দোকান চালান।",
@@ -4181,7 +4193,10 @@ export const WELCOME_MORE = {
   "footProduct": "প্রোডাক্ট",
   "footPartners": "পার্টনার",
   "footLangs": "11টি ভারতীয় ভাষায় কাজ করে",
-  "navSellers": "সাপ্লায়ারদের জন্য"
+  "navSellers": "সাপ্লায়ারদের জন্য",
+  "signinLede": "যে মোবাইল নম্বর আর পিন দিয়ে দোকান খুলেছেন, সেটা দিন।",
+  "signinCard": "আগে থেকেই দোকান আছে?",
+  "signinCardSub": "আপনার মোবাইল নম্বর আর পিন দিয়ে সাইন ইন করুন।"
  },
  "mr": {
   "heroTitle": "तुमचं दुकान चालवा <em>बोलून</em>.",
@@ -4251,7 +4266,10 @@ export const WELCOME_MORE = {
   "footProduct": "प्रॉडक्ट",
   "footPartners": "पार्टनर्स",
   "footLangs": "11 भारतीय भाषांमध्ये चालतं",
-  "navSellers": "सप्लायर्ससाठी"
+  "navSellers": "सप्लायर्ससाठी",
+  "signinLede": "दुकान सुरू करताना वापरलेला मोबाईल नंबर आणि पिन वापरा.",
+  "signinCard": "आधीच दुकान आहे?",
+  "signinCardSub": "तुमच्या मोबाईल नंबर आणि पिनने साइन इन करा."
  },
  "gu": {
   "heroTitle": "તમારી દુકાન ચલાવો <em>બોલીને</em>.",
@@ -4321,7 +4339,10 @@ export const WELCOME_MORE = {
   "footProduct": "પ્રોડક્ટ",
   "footPartners": "ભાગીદારો",
   "footLangs": "11 ભારતીય ભાષાઓમાં કામ કરે છે",
-  "navSellers": "સપ્લાયર્સ માટે"
+  "navSellers": "સપ્લાયર્સ માટે",
+  "signinLede": "જે મોબાઈલ નંબર અને પિનથી દુકાન ખોલી હતી તે વાપરો.",
+  "signinCard": "પહેલેથી દુકાન છે?",
+  "signinCardSub": "તમારા મોબાઈલ નંબર અને પિનથી સાઈન ઈન કરો."
  },
  "ml": {
   "heroTitle": "നിങ്ങളുടെ കട <em>സംസാരിച്ച്</em> നടത്തൂ.",
@@ -4391,7 +4412,10 @@ export const WELCOME_MORE = {
   "footProduct": "പ്രൊഡക്റ്റ്",
   "footPartners": "പാർട്ണേഴ്സ്",
   "footLangs": "11 ഇന്ത്യൻ ഭാഷകളിൽ പ്രവർത്തിക്കും",
-  "navSellers": "സപ്ലയേഴ്സിന്"
+  "navSellers": "സപ്ലയേഴ്സിന്",
+  "signinLede": "കട തുടങ്ങിയ മൊബൈൽ നമ്പറും പിന്നും ഉപയോഗിക്കൂ.",
+  "signinCard": "നേരത്തെ കടയുണ്ടോ?",
+  "signinCardSub": "മൊബൈൽ നമ്പറും പിന്നും കൊടുത്ത് സൈൻ ഇൻ ചെയ്യൂ."
  },
  "pa": {
   "heroTitle": "ਆਪਣੀ ਦੁਕਾਨ ਚਲਾਓ <em>ਬੋਲ ਕੇ</em>।",
@@ -4461,7 +4485,10 @@ export const WELCOME_MORE = {
   "footProduct": "ਪ੍ਰੋਡਕਟ",
   "footPartners": "ਪਾਰਟਨਰ",
   "footLangs": "11 ਭਾਰਤੀ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਕੰਮ ਕਰਦੀ ਹੈ",
-  "navSellers": "ਸਪਲਾਇਰਾਂ ਲਈ"
+  "navSellers": "ਸਪਲਾਇਰਾਂ ਲਈ",
+  "signinLede": "ਉਹੀ ਮੋਬਾਈਲ ਨੰਬਰ ਅਤੇ ਪਿਨ ਵਰਤੋ ਜਿਸ ਨਾਲ ਦੁਕਾਨ ਖੋਲ੍ਹੀ ਸੀ।",
+  "signinCard": "ਪਹਿਲਾਂ ਹੀ ਦੁਕਾਨ ਬਣੀ ਹੋਈ ਹੈ?",
+  "signinCardSub": "ਆਪਣੇ ਮੋਬਾਈਲ ਨੰਬਰ ਅਤੇ ਪਿਨ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ।"
  },
  "or": {
   "heroTitle": "<em>କଥା କହି</em> ଆପଣଙ୍କ ଦୋକାନ ଚଲାନ୍ତୁ।",
@@ -4531,7 +4558,10 @@ export const WELCOME_MORE = {
   "footProduct": "ପ୍ରୋଡକ୍ଟ",
   "footPartners": "ପାର୍ଟନରସ",
   "footLangs": "11ଟି ଭାରତୀୟ ଭାଷାରେ କାମ କରେ",
-  "navSellers": "ସପ୍ଲାୟରଙ୍କ ପାଇଁ"
+  "navSellers": "ସପ୍ଲାୟରଙ୍କ ପାଇଁ",
+  "signinLede": "ଆପଣ ଦୋକାନ ଖୋଲିଥିବା ମୋବାଇଲ ନମ୍ବର ଓ ପିନ୍ ବ୍ୟବହାର କରନ୍ତୁ।",
+  "signinCard": "ଆଗରୁ ଦୋକାନ ଅଛି କି?",
+  "signinCardSub": "ଆପଣଙ୍କ ମୋବାଇଲ ନମ୍ବର ଓ ପିନ୍ ଦେଇ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।"
  }
 };
 export const EXAMPLES_MORE = {

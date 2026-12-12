@@ -265,7 +265,7 @@ const pinHeader = () => (S.pin && Date.now() < S.pinUntil ? { 'x-owner-pin': S.p
 async function request(path, init = {}, tries = 0) {
   const res = await reach(path, { ...init, headers: { ...(init.headers ?? {}), ...pinHeader() } });
   // Signed out (here or on another tab), or the sign-in has run out: back to the door
-  if (res.status === 401 && path.startsWith('/api/')) { forgetShop(); if (!(await demoAgain())) location.replace('/welcome.html'); return new Promise(() => {}); }
+  if (res.status === 401 && path.startsWith('/api/')) { forgetShop(); if (!(await demoAgain())) location.replace('/'); return new Promise(() => {}); }
   if (![403, 429].includes(res.status) || tries >= 3) return res;
   const body = await res.clone().json().catch(() => ({}));
   if (!(await pinAsked(res.status, body))) return res;
@@ -984,9 +984,16 @@ function renderHeader() {
   $('#lang-wrap').hidden = counter;
 }
 
-// Each tab has its own address (#orders), so Back and Forward move between tabs and a refresh stays put.
+// Each tab has its own address (/orders; Home is /), so Back and Forward move between tabs and a refresh stays put.
+// An old link with #orders still opens the tab, and the address is put the new way.
 const TABS = ['home', 'counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
-const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
+const tabFromHash = () => {
+  const old = location.hash.slice(1);
+  if (TABS.includes(old)) return old;
+  const p = location.pathname.slice(1);
+  return p === '' ? 'home' : TABS.includes(p) ? p : null;
+};
+const tabPath = (tab) => (tab === 'home' ? '/' : `/${tab}`);
 
 function showTab(tab, { history: how = 'push' } = {}) {
   if (!TABS.includes(tab)) tab = 'home';
@@ -998,7 +1005,9 @@ function showTab(tab, { history: how = 'push' } = {}) {
   $('#lang-menu').hidden = true;
   $$('.tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
-  if (how !== 'none' && location.hash !== `#${tab}`) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', `#${tab}`);
+  const at = tabPath(tab) + location.search;
+  if (location.hash && TABS.includes(location.hash.slice(1))) history.replaceState(null, '', at); // an old #tab address, put the new way
+  else if (how !== 'none' && location.pathname !== tabPath(tab)) history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', at);
   $('.app').dataset.tab = tab;
   if (tab === 'assistant') renderAgent(); else agentStop(); // the assistant listens only while its page is open
   if (tab === 'supplies') loadSupplies();
@@ -3685,12 +3694,12 @@ async function signOut() {
   if (!res?.ok) { toast(t('offline')); return; } // still signed in: say so instead of pretending
   forgetShop();
   try { localStorage.removeItem('demoBusiness'); } catch { /* private window */ } // signed out on purpose: no demo to bring back
-  location.replace('/welcome.html');
+  location.replace('/');
 }
 // The businesses under this owner's mobile number. The open one is marked; a tap on another opens it.
 async function openShops() {
   const res = await fetch('/api/shops').catch(() => null);
-  if (res?.status === 401) { location.replace('/welcome.html'); return; }
+  if (res?.status === 401) { location.replace('/'); return; }
   const shops = res?.ok ? (await res.json()).shops ?? [] : null;
   if (!shops) { toast(t('offline')); return; }
   $('#shops-lede').textContent = t('shopsLede', { phone: fmtPhone(S.data?.shop?.phone) });

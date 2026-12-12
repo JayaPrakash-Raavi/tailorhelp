@@ -12,6 +12,7 @@ export const W = {
     heardAs: 'Heard: {text}',
     sellerLink: "Sell supplies to shops? Partner sellers sign in here",
     flowNote: "Already dictate with Wispr Flow? Choose it under Settings → Listening: speak into any box and it is read by itself, no Enter needed.",
+    signinLede: 'Use the mobile number and PIN you opened your shop with.', signinCard: 'Already have a shop?', signinCardSub: 'Sign in with your mobile number and PIN.',
     navHow: 'How it works', navBusinesses: 'Businesses', navSellers: 'For suppliers', navMenu: 'Menu', navLanguage: 'Language',
     mockCustomer: 'Lakshmi', mockRice: 'Rice', mockOil: 'Oil', mockTotal: 'Total', mockCredit: 'On credit', mockAsk: 'Shall I save it?', mockYes: 'Yes', mockHeard: 'Heard',
     footTag: 'The voice-first counter app for small shops in India.', footProduct: 'Product', footPartners: 'Partners', footLangs: 'Works in 11 Indian languages',

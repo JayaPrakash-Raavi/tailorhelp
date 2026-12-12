@@ -53,9 +53,8 @@ test('Without signing in the shop is closed; each owner gets a shop no other own
   try {
     const nobody = app.visitor();
     const door = await nobody.get('/');
-    assert.equal(door.status, 302);
-    assert.equal(door.location, '/welcome.html');
-    assert.equal((await nobody.get('/welcome.html')).status, 200);
+    assert.equal(door.status, 200); // the front door itself, at /
+    assert.equal((await nobody.get('/welcome.html')).status, 301);
     for (const p of ['/api/state', '/api/history?orderId=1', '/api/backup', '/photos/x.jpg']) assert.equal((await nobody.get(p)).status, 401, p);
     assert.equal((await nobody.post('/api/parse', { text: 'Lakshmi two blouses' })).status, 401);
     assert.equal((await nobody.post('/api/commit', { draft: { intent: 'new_order' } })).status, 401);

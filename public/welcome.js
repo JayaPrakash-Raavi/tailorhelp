@@ -111,7 +111,8 @@ function problem(e, form) {
     return w(`e_${first}`);
   }
   if (body.error === 'signin_locked') return w('e_signin_locked', { minutes: Math.max(1, Math.ceil((body.seconds ?? 60) / 60)) });
-  if (['phone_taken', 'signin_wrong', 'shop_exists', 'too_many_shops'].includes(body.error)) return w(`e_${body.error}`);
+  if (body.error === 'phone_taken') return { html: `${esc(w('e_phone_taken'))}<button type="button" class="w-to-signin">${esc(w('signIn'))}</button>` };
+  if (['signin_wrong', 'shop_exists', 'too_many_shops'].includes(body.error)) return w(`e_${body.error}`);
   if (body.error === 'signin_needed') { me = null; render(); }
   return w('e_other');
 }
@@ -133,7 +134,8 @@ async function submit(form, path, extra, errorEl) {
     if (path !== '/api/shops') endDemo(); // signed up or in for real: no demo to bring back
     enter();
   } catch (e) {
-    errorEl.textContent = problem(e, form);
+    const said = problem(e, form);
+    if (said?.html) errorEl.innerHTML = said.html; else errorEl.textContent = said;
     btn.disabled = false;
   }
 }
@@ -186,7 +188,16 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#menu-btn')) { toggleMenu('#sheet', '#menu-btn'); return; }
   if (!e.target.closest('#langs')) toggleMenu('#langs', '#lang-btn', false);
   if (e.target.closest('#sheet a')) toggleMenu('#sheet', '#menu-btn', false);
-  if (e.target.closest('#nav-signin, .w-sheet-signin, .w-footer-col a[href="#signin-section"]')) setTimeout(() => $('#signin-form [name=phone]')?.focus({ preventScroll: true }), 350);
+  if (e.target.closest('#signin-close')) { closeSignin(); return; }
+  // "This number already has a shop": straight to signing in, with the number filled in
+  const toSignin = e.target.closest('.w-to-signin');
+  if (toSignin) {
+    const phone = $('#signup-form').elements.phone.value;
+    $('#signup').close();
+    $('#signin-form').elements.phone.value = phone;
+    openSignin();
+    return;
+  }
   const card = e.target.closest('[data-business]');
   if (card) { choose(card.dataset.business); return; }
   if (e.target.closest('#say')) { listen(); return; }
@@ -227,6 +238,51 @@ $('#signin-form').addEventListener('submit', (e) => {
   submit(e.target, '/api/signin', () => ({}), $('#signin-error'));
 });
 
+// Signing in is a window with its own address, /signin: Back closes it, and a link to it opens it.
+// The page underneath is the front door (/), or /add-business for an owner adding one.
+const HOME_PATH = location.pathname === '/add-business' ? '/add-business' : '/';
+let signinPushed = false; // opened by a tap on this page (so Back is the way to close it), not by arriving at /signin
+function route() {
+  const dlg = $('#signin-dlg');
+  if (location.pathname === '/signin') {
+    if (me?.shop && !me.shop.demo) { history.replaceState(null, '', HOME_PATH + location.search); return; }
+    toggleMenu('#sheet', '#menu-btn', false);
+    if (!dlg.open) { dlg.showModal(); $('#signin-error').textContent = ''; }
+    const f = $('#signin-form').elements;
+    (f.phone.value ? f.pin : f.phone).focus();
+  } else {
+    signinPushed = false;
+    if (dlg.open) dlg.close();
+  }
+}
+function openSignin() {
+  if (location.pathname !== '/signin') { history.pushState(null, '', `/signin${location.search}`); signinPushed = true; }
+  route();
+}
+function closeSignin() {
+  if (location.pathname !== '/signin') { $('#signin-dlg').close(); return; }
+  if (signinPushed) history.back(); // back to the page it was opened from, where it was
+  else { history.replaceState(null, '', HOME_PATH + location.search); route(); }
+}
+addEventListener('popstate', route);
+$('#signin-dlg').addEventListener('cancel', (e) => { e.preventDefault(); closeSignin(); }); // Escape
+$('#signin-dlg').addEventListener('click', (e) => { if (e.target === $('#signin-dlg')) closeSignin(); }); // a tap outside
+// Links within the page: Sign in opens its window; the sections scroll into view and the address stays clean
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href]');
+  if (!a || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const href = a.getAttribute('href');
+  if (href === '/signin') { e.preventDefault(); toggleMenu('#sheet', '#menu-btn', false); openSignin(); return; }
+  if (href === '/' && a.classList.contains('w-brand') && HOME_PATH === '/' && location.pathname === '/') { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (href.startsWith('#')) {
+    const el = document.getElementById(href.slice(1));
+    if (!el) return;
+    e.preventDefault();
+    toggleMenu('#sheet', '#menu-btn', false);
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+  }
+});
+
 // Menus open and close from their button; Escape closes them and gives the focus back
 function toggleMenu(menu, btn, open) {
   const m = $(menu); const b = $(btn);
@@ -248,10 +304,34 @@ $('#langs').addEventListener('keydown', (e) => {
   const at = items.indexOf(document.activeElement);
   items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
 });
-// The bar gets a line under it once the page is scrolled
-const onScroll = () => $('#nav').classList.toggle('scrolled', scrollY > 8);
+// The bar gets a line under it once the page is scrolled, and marks the section being read
+const SECTIONS = ['how', 'businesses'];
+let spyQueued = false;
+function onScroll() {
+  $('#nav').classList.toggle('scrolled', scrollY > 8);
+  if (spyQueued) return;
+  spyQueued = true;
+  requestAnimationFrame(() => {
+    spyQueued = false;
+    const line = 120;
+    const nearEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    let at = '';
+    for (const id of SECTIONS) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= line && !el.closest('[hidden]')) at = id; }
+    if (nearEnd && !at) at = SECTIONS.at(-1);
+    $$('.w-links a').forEach((a) => { if (a.getAttribute('href') === `#${at}`) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  });
+}
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
+
+// Sections ease in as they come into view; anything already in view, or without the observer, just shows
+if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.documentElement.classList.add('js-reveal');
+  const seen = new IntersectionObserver((entries) => {
+    for (const en of entries) if (en.isIntersecting) { en.target.classList.add('in'); seen.unobserve(en.target); }
+  }, { rootMargin: '0px 0px -8% 0px' });
+  $$('.w-reveal').forEach((el) => seen.observe(el));
+}
 
 render();
 try {
@@ -260,8 +340,13 @@ try {
   me = who;
   if (who.single) location.replace('/');
   render();
+  route();
+  // An old link to a section (…#businesses) still opens there; the address is then put back clean
+  const opened = SECTIONS.find((id) => location.hash === `#${id}`);
+  if (opened) { document.getElementById(opened).scrollIntoView({ behavior: 'instant' }); history.replaceState(null, '', location.pathname + location.search); }
+  onScroll();
   if (query.get('business')) choose(query.get('business'));
-  else if (query.get('add') && me?.shop) $('#pick-title').scrollIntoView({ block: 'start' });
+  else if (HOME_PATH === '/add-business' && me?.shop) $('#pick-title').scrollIntoView({ block: 'start' });
 } catch {
   $('#heard').textContent = w('e_other');
 }

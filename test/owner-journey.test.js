@@ -52,8 +52,12 @@ test('An owner signs up, works, signs out and in, adds a business, survives rest
 
   note('1. First visit: the front door');
   let r = await A.call('GET', '/');
-  ok(r.status === 302 && r.location === '/welcome.html', 'home sends a stranger to the welcome page', `${r.status} ${r.location}`);
-  r = await A.call('GET', '/welcome.html'); ok(r.status === 200 && r.text.includes('<title>'), 'welcome page loads');
+  ok(r.status === 200 && r.text.includes('w-hero'), 'home shows a stranger the front door, at /', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/welcome.html'); ok(r.status === 301 && r.location === '/', 'the old address leads to /', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/signin'); ok(r.status === 200 && r.text.includes('signin-dlg'), 'signing in has its own address');
+  r = await A.call('GET', '/orders'); ok(r.status === 302 && r.location === '/', 'a shop page sends a stranger to the front door', `${r.status} ${r.location}`);
+  r = await A.call('GET', '/suppliers'); ok(r.status === 200 && r.text.includes('Partner sellers'), 'the suppliers page is at /suppliers');
+  r = await A.call('GET', '/seller.html'); ok(r.status === 301 && r.location === '/suppliers', 'and its old address leads there');
   r = await A.call('GET', '/api/businesses'); ok(r.json?.businesses?.length === 15, '15 businesses offered', r.json?.businesses?.length);
 
   note('2. Sign-up mistakes people make');

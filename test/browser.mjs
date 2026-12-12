@@ -564,7 +564,7 @@ try {
   // ---- Home, navigation, theme
   await fetch(`${BASE}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   await open(`${BASE}/?lang=en`);
-  ok(await evalJs(`location.hash === '#home' && !document.querySelector('#tab-home').hidden && document.querySelector('#page-title').textContent.startsWith('Good')`), 'Home is the first page, with a greeting');
+  ok(await evalJs(`location.pathname === '/' && !location.hash && !document.querySelector('#tab-home').hidden && document.querySelector('#page-title').textContent.startsWith('Good')`), 'Home is the first page, with a greeting');
   // Today's money is counted in the page from today's payments
   const moneyCheck = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => { const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const sum = s.payments.filter(p => p.paidOn === today).reduce((a, p) => a + p.amount, 0);
@@ -575,8 +575,8 @@ try {
     return s.orders.filter(o => !['delivered', 'cancelled', 'ready'].includes(o.status) && o.dueDate === today).length; })`);
   const tileN = await evalJs(`Number(document.querySelector('#home-tiles [data-day-filter="dueToday"] .tile-n').textContent)`);
   await evalJs(`document.querySelector('#home-tiles [data-day-filter="dueToday"]').click()`);
-  const dueList = await evalJs(`({ tab: !document.querySelector('#tab-orders').hidden, hash: location.hash, chip: !document.querySelector('#order-chip').hidden, rows: document.querySelectorAll('#orders-table tbody tr').length })`);
-  ok(dueList.tab && dueList.hash === '#orders' && dueList.chip && dueList.rows === dueNow && tileN === dueNow, 'Due today count opens the due-today orders', JSON.stringify({ dueNow, tileN, ...dueList }));
+  const dueList = await evalJs(`({ tab: !document.querySelector('#tab-orders').hidden, path: location.pathname, chip: !document.querySelector('#order-chip').hidden, rows: document.querySelectorAll('#orders-table tbody tr').length })`);
+  ok(dueList.tab && dueList.path === '/orders' && dueList.chip && dueList.rows === dueNow && tileN === dueNow, 'Due today count opens the due-today orders', JSON.stringify({ dueNow, tileN, ...dueList }));
   await evalJs(`history.back()`);
   await sleep(300);
   await evalJs(`document.querySelector('#home-tiles [data-day-filter="ready"]').click()`);
@@ -592,7 +592,7 @@ try {
   await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click(); document.querySelector('.tabs [data-tab="prices"]').click()`);
   await evalJs(`history.back()`);
   await sleep(300);
-  ok(await evalJs(`location.hash === '#orders' && !document.querySelector('#tab-orders').hidden && document.querySelector('.tabs [data-tab="orders"]').getAttribute('aria-selected') === 'true'`), 'Back goes to the previous tab');
+  ok(await evalJs(`location.pathname === '/orders' && !document.querySelector('#tab-orders').hidden && document.querySelector('.tabs [data-tab="orders"]').getAttribute('aria-selected') === 'true'`), 'Back goes to the previous tab');
   // Orders stand newest arrival first; "By customer" folds them into one folder per customer, and back
   await open(`${BASE}/?lang=en#orders`);
   const newest = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => {
@@ -621,7 +621,7 @@ try {
   await open(`${BASE}/?lang=en#settings`);
   ok(await evalJs(`!document.querySelector('#tab-settings').hidden && document.querySelector('#page-title').textContent === 'Settings'`), 'a #settings link opens Settings');
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Meena paid 50')}#orders`);
-  ok(await evalJs(`!document.querySelector('#tab-counter').hidden && location.hash === '#counter' && !!document.querySelector('#draft h2')`), 'a ?say= link lands on the Counter');
+  ok(await evalJs(`!document.querySelector('#tab-counter').hidden && location.pathname === '/counter' && !!document.querySelector('#draft h2')`), 'a ?say= link lands on the Counter');
   // Theme: starts as the device is set (light here), the header button switches light and dark, and the choice is kept
   await open(`${BASE}/?lang=en`);
   const bg = () => evalJs(`getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toUpperCase()`);
@@ -898,7 +898,7 @@ try {
   const pwa = await evalJs(`(async () => { const m = await fetch('/manifest.webmanifest').then(r => r.json()); const icon = await fetch('/icon-512.png');
     await new Promise(r => setTimeout(r, 500)); const reg = await navigator.serviceWorker.getRegistration();
     return { name: m.name, start: m.start_url, icons: m.icons.length, maskable: m.icons.some(i => i.purpose === 'maskable'), png: icon.headers.get('content-type'), sw: !!reg }; })()`);
-  ok(pwa.name === 'VyapariHelp' && pwa.start === '/#home' && pwa.maskable && pwa.png === 'image/png' && pwa.sw, 'installable: manifest, icons and service worker', JSON.stringify(pwa));
+  ok(pwa.name === 'VyapariHelp' && pwa.start === '/' && pwa.maskable && pwa.png === 'image/png' && pwa.sw, 'installable: manifest, icons and service worker', JSON.stringify(pwa));
   const extraErrs = errorsSince(n).filter((e) => e.params.entry?.source !== 'network' && !JSON.stringify(e).includes('speech'));
   ok(!extraErrs.length, 'no page errors in the order extras, settings and install checks', JSON.stringify(extraErrs.map((e) => e.params)).slice(0, 600));
 
@@ -1000,9 +1000,9 @@ try {
   ok(await evalJs(`!document.querySelector('#draft-bar').hidden`), 'a reload keeps the order not saved yet');
   await evalJs(`document.querySelector('#draft-bar-go').click()`);
   await sleep(400);
-  ok(await evalJs(`location.hash === '#counter' && document.querySelector('#draft h2')?.textContent === 'New order' && document.querySelector('#draft [data-k="advance"]').value === '300'`), 'Continue goes back to the same card');
+  ok(await evalJs(`location.pathname === '/counter' && document.querySelector('#draft h2')?.textContent === 'New order' && document.querySelector('#draft [data-k="advance"]').value === '300'`), 'Continue goes back to the same card');
   await evalJs(`document.querySelector('#side-mic').click()`);
-  ok(await evalJs(`location.hash === '#counter' && document.querySelector('#draft h2')?.textContent === 'New order'`), 'Take an order with a card open goes back to that card, never over it');
+  ok(await evalJs(`location.pathname === '/counter' && document.querySelector('#draft h2')?.textContent === 'New order'`), 'Take an order with a card open goes back to that card, never over it');
   // Noise or a half word with a card open never takes its place; a question is answered in Shop Insights
   const cardSay = async (text) => { await evalJs(`document.querySelector('#type-input').value = ${JSON.stringify(text)}; document.querySelector('#type-form').requestSubmit()`); await sleep(900); };
   await cardSay('hmm wait one second');
@@ -1064,7 +1064,7 @@ try {
   await evalJs(`document.querySelector('#more-sheet [data-more-lang="hi"]').click()`);
   const moreHi = await evalJs(`({ lang: document.documentElement.lang, open: document.querySelector('#more-sheet').open, pressed: document.querySelector('#more-sheet [data-more-lang="hi"]').getAttribute('aria-checked') })`);
   await evalJs(`document.querySelector('#more-sheet [data-more-lang="en"]').click(); document.querySelector('#more-sheet [data-more-tab="settings"]').click()`);
-  ok(moreHi.lang === 'hi' && moreHi.open && moreHi.pressed === 'true' && await evalJs(`location.hash === '#settings' && !document.querySelector('#more-sheet').open`), 'phone: More switches the language and opens Settings', JSON.stringify(moreHi));
+  ok(moreHi.lang === 'hi' && moreHi.open && moreHi.pressed === 'true' && await evalJs(`location.pathname === '/settings' && !document.querySelector('#more-sheet').open`), 'phone: More switches the language and opens Settings', JSON.stringify(moreHi));
   const bar3 = await evalJs(`[...document.querySelectorAll('.tabs button')].filter(b => getComputedStyle(b).display !== 'none').sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(b => b.dataset.tab).join(',')`);
   ok(bar3 === 'home,assistant,counter,orders,customers', 'phone: the Counter mic sits in the middle of the bar', bar3);
   // Something of ours that cannot be used here is said in a card that stays, in plain words, with what still
@@ -1075,7 +1075,7 @@ try {
     'the Assistant off: a kind card says so, what still works, and where to go', JSON.stringify(resting));
   await evalJs(`document.querySelector('#notice-assistant .notice-act').click()`);
   await sleep(300);
-  ok(await evalJs(`location.hash === '#counter' && !document.querySelector('#notice-assistant .notice')`), 'its button leads to the Counter and the card goes');
+  ok(await evalJs(`location.pathname === '/counter' && !document.querySelector('#notice-assistant .notice')`), 'its button leads to the Counter and the card goes');
   await open(`${BASE}/?lang=te#assistant`);
   ok(await evalJs(`document.querySelector('#notice-assistant .notice strong')?.textContent`) === 'సహాయకురాలు విశ్రాంతిలో ఉంది', 'the card speaks the screen language');
   await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);

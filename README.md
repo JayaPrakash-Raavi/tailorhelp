@@ -133,7 +133,7 @@ A link can open the counter with a sentence already said, which is useful for de
 
 ## The app
 
-On the first visit VyapariHelp asks which language you speak and shows a short welcome once. Each page has its own address (`#orders`, `#customers`, ...), so Back works and a refresh stays put.
+On the first visit VyapariHelp asks which language you speak and shows a short welcome once. Every page has a clean address: the front door and the shop are both at `/` (which one depends on being signed in), signing in is `/signin`, and the shop's pages are `/orders`, `/customers`, `/supplies` and so on, so Back works and a refresh stays put. Old `.html` and `#tab` links still lead to the right page.
 
 - **Home**: today's money, split into cash, UPI and card; counts of late, due-today, ready and tomorrow's orders; who still owes; ready orders the customer has not been told about, each with a WhatsApp Send; the latest orders and payments. **Take an order** goes to the Counter and starts listening.
 - **Counter**: the microphone (with the listening language beside it), the card to check, and today's work alongside. Tap **₹X today** to see the day's payments and undo one taken by mistake. The mic keeps listening through pauses until it is tapped again, so a tailor can dictate a whole order in one go: *"Swathi, two dresses. First dress top length 15, waist 30, sleeve 10, back neck deep. Second dress top length 40, shoulder 14."* The card then also shows the measurements and style notes grouped by dress (Dress 1, Dress 2, Top, Pant), each one correctable or removable before Save.
@@ -153,11 +153,11 @@ A shop also has to buy what its work uses: thread and hooks for a tailor, engine
 - **Running low:** from the shop's own orders of the last two weeks ("40 blouses: 2 reels of black thread?"), one tap to add.
 - **Said or typed:** *2 reels black thread and one packet blouse hooks* fills the order, in any of the eleven languages' item names (and through Wispr Flow).
 - **Followed to the door:** Sent → Accepted → Out for delivery → Delivered; an order the seller has not taken up yet can be called off.
-- **Partner sellers' page** (`/seller.html`): a seller signs in, sees new orders, accepts, sends out and marks them delivered and paid, and sees the month's sales, VyapariHelp's commission and what they keep. Linked from the welcome page.
+- **Partner sellers' page** (`/suppliers`): a seller signs in, sees new orders, accepts, sends out and marks them delivered and paid, and sees the month's sales, VyapariHelp's commission and what they keep. Linked from the welcome page.
 
 **New-order alerts:** on the sellers' page, *Turn on new-order alerts* makes each new order chime and show a notification ("New order from Lakshmi Tailors: ₹100"), with the count in the tab's title, also while the page is in the background.
 
-**VyapariHelp's dashboard** (`/admin.html`, locked with `ADMIN_PIN`): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, and the latest supply orders. Refreshes by itself; made for showing how the business earns.
+**VyapariHelp's dashboard** (`/admin`, locked with `ADMIN_PIN`): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, and the latest supply orders. Refreshes by itself; made for showing how the business earns.
 
 The partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses for the demo, one per kind of shop, PIN 1234 via `SUPPLIER_DEMO_PIN`); orders live in their own `market.db`, beside the accounts and apart from every shop's data.
 

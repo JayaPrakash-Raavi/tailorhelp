@@ -92,7 +92,7 @@ try {
 
   // 1. Nobody is signed in: the app's address leads to the front door, with every business on it
   let n = await open(`${BASE}/`);
-  ok((await evalJs('location.pathname')) === '/welcome.html', 'unsigned visit lands on the front door', await evalJs('location.href'));
+  ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'unsigned visit lands on the front door', await evalJs('location.href'));
   const cards = await evalJs(`[...document.querySelectorAll('.w-card')].map(c => c.dataset.business)`);
   ok(cards?.length >= 15 && cards.includes('kirana') && cards.includes('petrol') && cards.includes('mechanic'), 'the businesses are listed', JSON.stringify(cards));
   for (const lang of ['te', 'hi', 'ta', 'kn', 'en']) {
@@ -109,7 +109,7 @@ try {
   await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '12345', pin: '12' });
   await sleep(600);
   ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3, 'a bad phone or PIN is explained');
-  ok((await evalJs('location.pathname')) === '/welcome.html', 'and the shop is not opened');
+  ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'and the shop is not opened');
   await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '9876500011', pin: '4321' });
   await sleep(2500);
   ok((await evalJs('location.pathname')) === '/', 'a new owner lands in their shop', await evalJs('location.href'));
@@ -212,7 +212,7 @@ try {
   ok(!row.hidden && row.title === 'Sri Lakshmi Stores' && row.desc.includes('98765 00011') && row.btn.trim(), 'Settings shows the shop and Sign out', JSON.stringify(row));
   await evalJs(`document.querySelector('#signout-btn').click()`);
   await sleep(1500);
-  ok((await evalJs('location.pathname')) === '/welcome.html', 'signing out leads to the front door');
+  ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'signing out leads to the front door');
   ok((await evalJs(`fetch('/api/state').then(r => r.status)`)) === 401, 'and the shop is closed again');
   await fill('#signin-form', { phone: '9876500011', pin: '0000' });
   await sleep(700);
@@ -224,7 +224,7 @@ try {
 
   // 6. A second owner, in another kind of shop, sees none of the first shop's customers
   await evalJs(`fetch('/api/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
-  await open(`${BASE}/welcome.html`);
+  await open(`${BASE}/`);
   await evalJs(`document.querySelector('.w-card[data-business="mechanic"]').click()`);
   await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);
   await fill('#signup-form', { shopName: 'Ravi Bike Works', phone: '9876500022', pin: '8765' });
@@ -457,7 +457,7 @@ try {
   ok(listed.open && listed.lede.includes('98765 00022') && JSON.stringify(listed.rows) === JSON.stringify([['Ravi Bike Works', 'true']]), 'My businesses lists the shop under the mobile number', JSON.stringify(listed));
   await evalJs(`document.querySelector('#shops-add').click()`);
   await sleep(1500);
-  ok((await evalJs('location.pathname + location.search')) === '/welcome.html?add=1', 'Add a business leads to the list of businesses');
+  ok((await evalJs('location.pathname + location.search')) === '/add-business', 'Add a business leads to the list of businesses');
   const adding = await evalJs(`({ title: document.querySelector('#pick-title').textContent, signin: document.querySelector('#signin-section').hidden,
     sub: document.querySelector('#pick-sub').textContent })`);
   ok(adding.title === 'Add another business' && adding.signin && adding.sub.includes('98765 00022'), 'which now offers to add one under the same number', JSON.stringify(adding));
@@ -467,7 +467,7 @@ try {
   ok(form.open && form.phoneHidden && form.pinHidden && form.button === 'Add this business', 'the form asks only for the new shop, not the number or PIN again', JSON.stringify(form));
   await fill('#signup-form', { shopName: 'Ravi Bike Works' });
   await sleep(700);
-  ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3 && (await evalJs('location.pathname')) === '/welcome.html', 'a name already used is explained');
+  ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3 && (await evalJs('location.pathname')) === '/add-business', 'a name already used is explained');
   await fill('#signup-form', { shopName: 'Ravi Hair Studio' });
   await sleep(2500);
   let now = await evalJs(`fetch('/api/state').then(r => r.json())`);
@@ -492,11 +492,11 @@ try {
   // 8. Sign out from the sidebar; signing in again returns to the business used last, with the other one tap away
   await evalJs(`document.querySelector('#side-account [data-signout]').click()`);
   await sleep(1500);
-  ok((await evalJs('location.pathname')) === '/welcome.html' && (await evalJs(`fetch('/api/state').then(r => r.status)`)) === 401, 'Sign out in the sidebar closes the shop');
+  ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')) && (await evalJs(`fetch('/api/state').then(r => r.status)`)) === 401, 'Sign out in the sidebar closes the shop');
   await fill('#signin-form', { phone: '9876500022', pin: '8765' });
   await sleep(2500);
   ok((await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.business.key)`)) === 'mechanic', 'signing in returns to the business used last');
-  await open(`${BASE}/welcome.html`);
+  await open(`${BASE}/add-business`);
   const chips = await evalJs(`[...document.querySelectorAll('#continue-shops [data-open-shop]')].map(b => b.textContent.trim())`);
   ok(chips.length === 1 && chips[0].includes('Ravi Hair Studio'), 'the front door offers the other business', JSON.stringify(chips));
   await evalJs(`document.querySelector('#continue-shops [data-open-shop]').click()`);
@@ -542,7 +542,7 @@ try {
   ok(more.shops && more.out && more.side === 'none' && more.wide, 'on a phone, My businesses and Sign out are under More', JSON.stringify(more));
   await evalJs(`document.querySelector('#more-signout').click()`);
   await sleep(1500);
-  ok((await evalJs('location.pathname')) === '/welcome.html', 'and Sign out there works too');
+  ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'and Sign out there works too');
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);

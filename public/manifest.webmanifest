@@ -2,7 +2,7 @@
   "name": "VyapariHelp",
   "short_name": "VyapariHelp",
   "description": "Orders, sales, customers and payments for any small business, by voice.",
-  "start_url": "/#home",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#F5F3F4",
