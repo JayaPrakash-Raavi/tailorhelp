@@ -1,10 +1,10 @@
 // VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'vyaparihelp-shell-v59';
+const CACHE = 'vyaparihelp-shell-v60';
 // The files the pages are made of. The pages themselves are kept as they are opened, by what they are
 // (the server says: x-page app or welcome), since / is the shop app for an owner and the front door for anyone else.
-const SHELL = ['/app.js', '/style.css', '/i18n.js', '/i18n-more.js', '/welcome-text.js', '/units.js', '/answers.js', '/biz-icons.js', '/supply-icons.js', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
+const SHELL = ['/app.js', '/style.css', '/i18n.js', '/i18n-more.js', '/welcome-text.js', '/units.js', '/answers.js', '/voice.js', '/biz-icons.js', '/supply-icons.js', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
 const APP_PATHS = ['/', '/counter', '/assistant', '/orders', '/customers', '/prices', '/supplies', '/settings'];
 const pageKey = (kind) => `/__page/${kind}`;
 // A page is kept only when it came straight (not sent on elsewhere) and says which page it is
