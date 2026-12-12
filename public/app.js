@@ -2124,38 +2124,87 @@ function storyHtml(d) {
   const byAi = Boolean(d.sheetBy) || d.via === 'local-ai';
   return `<div class="story">
     <p class="heard story-line"><span class="story-tag">${icon('mic')}${esc(t('heard'))}</span><q>${esc(d.text)}</q></p>
-    ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${byAi ? '✨ ' : icon('check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
-    ${howHtml(d)}
+    ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${icon(byAi ? 'spark' : 'check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
   </div>`;
 }
 
-// "How I understood this": each step the sentence went through on the server (server/index.js understand),
-// folded away under the story, so the owner (or a judge) can see why the card says what it says.
+// "How this was understood": what the server did with this one sentence (server/index.js understand, its `how`),
+// folded away at the foot of the card in one line ("Understood by: rules + Gemini (agreed) · 0.4 s"). Opened, it
+// says which speech engine heard it and in what language, which readers ran and what each added, whose reading is
+// shown first and why, what this shop's own corrections taught, any fallback taken, and how long it took.
 const HOW_FIELD = { customer: 'customer', name: 'name', phone: 'phone', items: 'items', dueDate: 'readyOn', advance: 'advance', discount: 'discount',
   finalPrice: 'discount', trialDate: 'trialDate', tailorId: 'tailor', tailorName: 'tailor', method: 'method', amount: 'amount', status: 'status',
   sheet: 'measured', values: 'measured', garment: 'garment', price: 'amount', itemName: 'itemName' };
 const howFields = (list) => [...new Set((list ?? []).map((f) => HOW_FIELD[f]).filter(Boolean))].map((k) => t(k)).join(', ');
+const HOW_ENGINE = { sarvam: 'howEngCloud', local: 'howEngLocal', browser: 'howEngBrowser', flow: 'howEngFlow', typed: 'howEngTyped' };
+const HOW_MISS = { limit: 'howMissLimit', resting: 'howMissResting', slow: 'howMissSlow', down: 'howMissDown', none: 'howMissNone' };
+const aiName = (kind) => (kind === 'gemini' ? 'Gemini' : kind === 'sarvam' ? 'Sarvam AI' : kind === 'ollama' ? t('howAiLocal') : 'AI');
 function howHtml(d) {
   const h = d.how;
   if (!h) return '';
-  const engine = h.engine === 'typed' ? t('howTyped') : $(`#speech-mode option[value="${h.engine}"]`)?.textContent || h.engine;
-  const lang = LANGS[h.lang]?.label;
-  const steps = [
-    engine && t('howHeard', { engine: [engine, lang].filter(Boolean).join(' · ') }),
-    h.details && t('howDetails', { n: h.details }),
-    h.rules && !(h.model?.answered && h.model.first) && t('howRules'),
-    h.dictation && t('howDictation', { n: h.dictation }),
-    h.model?.answered && t(h.model.first ? 'howModelFirst' : 'howModel', { by: [h.model.by ?? 'AI', h.model.model].filter(Boolean).join(' · ') }),
-    h.model && !h.model.replied && t('howModelOff', { by: [h.model.by ?? 'AI', h.model.model].filter(Boolean).join(' · ') }),
-    h.model?.filled?.length && t('howModelFilled', { fields: howFields(h.model.filled) }),
-    h.model?.doubts?.length && t('howModelDoubts', { fields: howFields(h.model.doubts) }),
-    h.rewrite?.kept && h.rewrite.as && t('howRewrite', { q: h.rewrite.as }),
-    h.amended?.length && howFields(h.amended) && t('howAmended', { fields: howFields(h.amended) }),
-    Number.isFinite(h.ms) && t('howTime', { s: (h.ms / 1000).toFixed(1) }),
-  ].filter(Boolean);
-  return `<details class="how"${S.howOpen ? ' open' : ''}><summary>${icon('help')}${esc(t('howTitle'))}</summary>
-    <ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-    <p class="muted">${icon('check')}${esc(t('howSafe'))}</p></details>`;
+  const langName = (k) => LANGS[k]?.label ?? '';
+  const m = h.model;
+  const ai = aiName(m?.by ?? h.rewrite?.by ?? h.dictationBy);
+  const answered = Boolean(m?.answered);
+  const doubts = m?.doubts?.length ?? 0;
+  // The one line: who read it, how that went, and how long it took
+  const who = h.dictation !== undefined ? t('howWhoDict')
+    : answered || h.rewrite?.kept ? t('howWhoPlus', { ai }) : t('howWhoRules');
+  const tag = answered ? (doubts ? t('howTagDiffer', { n: doubts }) : m.filled?.length ? t('howTagFilled') : t('howTagAgreed'))
+    : h.rewrite?.kept ? t('howTagRewrote') : m && !m.replied ? t('howTagMiss') : '';
+  const secs = Number.isFinite(h.ms) ? (h.ms / 1000).toFixed(h.ms < 100 ? 2 : 1) : '?'; // 0.04 s, 1.2 s
+  const summary = t('howSum', { who: tag ? `${who} (${tag})` : who, s: secs });
+
+  const rows = [];
+  const row = (ico, label, lines) => { const list = lines.filter(Boolean); if (list.length) rows.push({ ico, label, list }); };
+  // Heard: the speech engine (or typed) and the language
+  const engine = t(HOW_ENGINE[h.engine] ?? 'howEngTyped');
+  const lang = h.lang ? t(h.langFrom === 'words' ? 'howLangWords' : 'howLangScreen', { lang: langName(h.lang) }) : '';
+  row(h.engine === 'typed' ? 'keyboard' : 'mic', t('howRowHeard'), [[engine, lang].filter(Boolean).join(', '),
+    h.fellFrom && t('howFellBack', { from: t(HOW_ENGINE[h.fellFrom] ?? 'howEngCloud') })]);
+  // The shop's own rules, for this kind of shop
+  const biz = S.data?.business?.name?.[S.lang] ?? S.data?.business?.name?.en ?? '';
+  const listed = (S.data?.services ?? []).filter((x) => !x.hidden).length;
+  const ruleGaps = (d.missing ?? []).filter((f) => HOW_FIELD[f]);
+  row('tag', t('howRowRules'), [biz && t('howRulesRan', { biz, n: listed }),
+    h.amended?.length && howFields(h.amended) ? t('howAmended', { fields: howFields(h.amended) })
+      : h.rules === 'unknown' ? t('howRulesNone')
+        : answered && howFields(m.filled) ? t('howRulesGap', { fields: howFields(m.filled) }) // what the AI filled, the rules had left out
+          : ruleGaps.length ? t('howRulesGap', { fields: howFields(ruleGaps) }) : t('howRulesFull'),
+    h.details && t('howDetails', { n: h.details })]);
+  // The dictation reader: measurements and style notes grouped by dress
+  if (h.dictation !== undefined) row('ruler', t('howRowDict'), [t('howDictation', { n: h.dictation }), h.dictationBy ? t('howDictBy', { ai: aiName(h.dictationBy) }) : t('howDictRules')]);
+  // The AI reader: asked or not, and why; what it added; or why it did not answer
+  const ask = { lang: t('howAskLang', { lang: langName(h.lang) }), long: t('howAskLong', { n: 8 }), gap: t('howAskGap') };
+  const would = { lang: t('howWouldLang', { lang: langName(h.lang) }), long: t('howWouldLong'), gap: t('howWouldGap') };
+  const aiLines = [];
+  if (m) {
+    aiLines.push(ask[h.why]);
+    if (!m.replied) aiLines.push(t('howAiMiss', { ai, why: t(HOW_MISS[m.miss] ?? 'howMissDown') }));
+    else if (!answered) aiLines.push(t('howAiSawNone', { ai }));
+    else {
+      if (!doubts && !m.filled?.length) aiLines.push(t('howAiAgreed', { ai }));
+      if (m.filled?.length && howFields(m.filled)) aiLines.push(t('howModelFilled', { fields: howFields(m.filled) }));
+      if (doubts) aiLines.push(t('howModelDoubts', { fields: howFields(m.doubts) }), t('howOtherKept'));
+    }
+  } else if (h.why === 'noAi') aiLines.push(t('howAiNone'), would[h.wanted]);
+  else if (!h.rewrite) aiLines.push(t({ clear: 'howAiClear', notOrder: 'howAiNotOrder', nothing: 'howAiNothing', card: 'howAiCard', dictation: 'howAiDictUsed' }[h.why] ?? 'howAiClear'));
+  if (h.rewrite?.kept && h.rewrite.as) aiLines.push(t('howRewrite', { q: h.rewrite.as }));
+  else if (h.rewrite && !m) aiLines.push(h.rewrite.miss ? t('howAiMiss', { ai, why: t(HOW_MISS[h.rewrite.miss] ?? 'howMissDown') }) : t('howAiSawNone', { ai }));
+  row('spark', t('howRowAi'), aiLines);
+  // Whose reading the card shows, and why
+  row('check', t('howRowTrust'), [answered ? (m.trust === 'lang' ? t('howTrustLang', { lang: langName(h.lang) }) : m.first ? t('howTrustAi', { ai }) : t('howTrustHelper', { ai }))
+    : h.rewrite?.kept ? t('howTrustRewrite') : t('howTrustRules')]);
+  // What this shop's own corrections taught
+  if (h.learned !== undefined) {
+    row('refresh', t('howRowLearned'), [!h.learned ? t('howLearnedNone')
+      : m?.examples ? t('howLearnedUsed', { n: h.learned, m: m.examples })
+        : S.data?.features?.localAi ? t('howLearnedKept', { n: h.learned }) : t('howLearnedNoAi', { n: h.learned })]);
+  }
+  row('waves', t('howRowTime'), [Number.isFinite(h.ms) && t('howTook', { s: secs })]);
+  return `<details class="how"${S.howOpen ? ' open' : ''}><summary>${icon('help')}<span class="how-sum">${esc(summary)}</span>${icon('chevron', 'how-chev')}</summary>
+    <dl class="how-rows">${rows.map((r) => `<div class="how-row">${icon(r.ico)}<dt>${esc(r.label)}</dt><dd>${r.list.map((x) => `<span>${esc(x)}</span>`).join('')}</dd></div>`).join('')}</dl>
+    <p class="how-safe">${icon('check')}${esc(t('howSafe'))}</p></details>`;
 }
 
 function renderDraft() {
@@ -2191,7 +2240,8 @@ function renderDraft() {
           ${canSave ? `<button type="submit" class="btn primary">${icon('check')}${esc(t('save'))}</button>` : ''}
         </div>
       </div>
-    </form>`;
+    </form>
+    ${howHtml(d)}`;
   el.hidden = false;
 }
 
@@ -2726,7 +2776,10 @@ async function understand(text, { spoken = false, typed = false, mic = false, ca
     $('#mic-label').textContent = t('micIdle');
   }
   if (!draft) { renderDraft(); return; } // put back whatever was on the card before
-  if (draft.how) draft.how.engine = typed ? 'typed' : S.mode;
+  if (draft.how) {
+    draft.how.engine = typed ? 'typed' : S.mode;
+    if (!typed && S.mode === 'browser' && S.fellFrom) draft.how.fellFrom = S.fellFrom;
+  }
   $('#type-input').value = '';
   // The reply is in the language that was spoken: a Telugu sentence on an English screen turns the screen,
   // the sheet and the voice to Telugu. (A sentence in English letters says nothing, and changes nothing.)
@@ -2974,6 +3027,7 @@ const END_QUIET_MS = 3500;
 async function listenRecorded(engine) {
   if (!engine.ready()) {
     noticeSpeech('nSpeechBody');
+    S.fellFrom = S.mode; // the card's "How this was understood" says the browser listened in its place
     setMode('browser');
     return listenInBrowser();
   }
@@ -4055,6 +4109,7 @@ function wire() {
   $('#speech-mode').value = S.mode;
   $('#speech-mode').addEventListener('change', (e) => {
     setMode(e.target.value);
+    S.fellFrom = null; // chosen here: no longer a fallback
     const engine = RECORDED[S.mode];
     // Said here on Settings at once, and again on the Counter's page, where the mic is
     if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody'); setMode('browser'); }

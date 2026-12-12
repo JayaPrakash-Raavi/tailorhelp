@@ -204,3 +204,59 @@ test('A card sent twice is saved once, and a blank or a greeting is read at once
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('"How this was understood": the rules alone, with why the AI was not asked, and the open /under-the-hood page and its counts', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-hood-'));
+  const port = 3576;
+  const app = await start(port, dataDir);
+  try {
+    // A short command the rules read in full: no AI is asked, and the card says so
+    const { json: { draft: short } } = await app.post('/api/counter/understand', { text: 'Lakshmi 2 blouses Friday advance 500', lang: 'en', today: '2026-12-12' });
+    assert.equal(short.how.rules, 'new_order');
+    assert.equal(short.how.why, 'clear');
+    assert.equal(short.how.lang, 'en');
+    assert.equal(short.how.langFrom, 'screen');
+    assert.equal(short.how.learned, 0);
+    assert.equal(short.how.model, undefined);
+    // Natural speech would have gone to an AI reader, but none is set up: the rules read it alone, and why is said
+    const { json: { draft: long } } = await app.post('/api/counter/understand', { text: 'Lakshmi wants two blouses stitched, she will collect them on Friday evening', lang: 'en', today: '2026-12-12' });
+    assert.equal(long.how.why, 'noAi');
+    assert.equal(long.how.wanted, 'long');
+    assert.equal(long.how.model, undefined);
+    // A Telugu sentence on an English screen: the language is found from the words
+    const { json: { draft: te } } = await app.post('/api/counter/understand', { text: 'లక్ష్మి 2 బ్లౌజులు శుక్రవారం', lang: 'en', today: '2026-12-12' });
+    assert.equal(te.how.lang, 'te');
+    assert.equal(te.how.langFrom, 'words');
+    // A greeting is not worth reading; a question is not an order
+    assert.equal((await app.post('/api/counter/understand', { text: 'hello' })).json.draft.how.why, 'nothing');
+    assert.equal((await app.post('/api/counter/understand', { text: 'what is ready?' })).json.draft.how.why, 'notOrder');
+    // Nothing secret travels with it
+    assert.doesNotMatch(JSON.stringify(long.how), /key|token|http/i);
+
+    // A correction the owner made before saving is counted for the next sentence
+    const fixed = { ...short, advance: 400 };
+    assert.equal((await app.post('/api/counter/save', { draft: fixed, today: '2026-12-12' })).status, 200);
+    const { json: { draft: next } } = await app.post('/api/counter/understand', { text: 'Kavya 1 blouse', today: '2026-12-12' });
+    assert.equal(next.how.learned, 1);
+
+    // The page at its clean address, and its counts: for the whole server, nothing of any one shop
+    const page = await fetch(`http://localhost:${port}/under-the-hood`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Under the hood/);
+    const old = await fetch(`http://localhost:${port}/under-the-hood.html`, { redirect: 'manual' });
+    assert.equal(old.status, 301);
+    assert.equal(old.headers.get('location'), '/under-the-hood');
+    const counts = await (await fetch(`http://localhost:${port}/api/under-the-hood`)).json();
+    assert.equal(counts.sentences, 6);
+    assert.equal(counts.rulesAlone, 6);
+    assert.equal(counts.aiRead, 0);
+    assert.equal(counts.corrections, 1);
+    assert.equal(counts.on.ai, null);
+    assert.equal(counts.businesses, 15);
+    assert.equal(counts.languages, 11);
+    assert.doesNotMatch(JSON.stringify(counts), /Lakshmi|Kavya|blouse/i);
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

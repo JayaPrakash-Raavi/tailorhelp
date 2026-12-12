@@ -15,7 +15,7 @@ export const W = {
     signinLede: 'Use the mobile number and PIN you opened your shop with.', signinCard: 'Already have a shop?', signinCardSub: 'Sign in with your mobile number and PIN.',
     navHow: 'How it works', navBusinesses: 'Businesses', navSellers: 'For suppliers', navMenu: 'Menu', navLanguage: 'Language',
     mockCustomer: 'Lakshmi', mockRice: 'Rice', mockOil: 'Oil', mockTotal: 'Total', mockCredit: 'On credit', mockAsk: 'Shall I save it?', mockYes: 'Yes', mockHeard: 'Heard',
-    footTag: 'The voice-first counter app for small shops in India.', footProduct: 'Product', footPartners: 'Partners', footLangs: 'Works in 11 Indian languages',
+    footTag: 'The voice-first counter app for small shops in India.', footProduct: 'Product', footPartners: 'Partners', footLangs: 'Works in 11 Indian languages', footHood: 'Under the hood',
     tryDemo: "Try a demo shop", tryDemoNote: "No sign-up: a shop with sample customers opens at once.", justTry: "Just try it, no sign-up", demoWord: "demo",
     signupTitle: 'Open your {business}', shopName: 'Shop name', phone: 'Mobile number', pin: 'PIN', newPin: 'Choose a PIN (4 to 8 digits)',
     demo: 'Start with sample customers and orders (you can remove them later)', openShop: 'Open my shop', cancel: 'Cancel',

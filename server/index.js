@@ -264,8 +264,46 @@ async function understand(body) {
   const how = {};
   const out = await readSentence(body, how);
   if (out.draft?.intent === 'share') out.draft = shareTarget(out.draft);
+  how.why ??= how.amended ? 'card' : 'clear';
+  how.learned = db.countCorrections(); // corrections this shop's owner made before saving, kept in its own database // a change to the open card, or a new item for the price list: the rules alone
   out.draft = { ...out.draft, how: { ...how, ms: Date.now() - started } };
+  tally(out.draft.how);
   return out;
+}
+
+// ---------------------------------------------------------------- what the counter did today, in all
+// Counts only, across every shop on this server, since it started today: how many sentences were read, by
+// which reader, and how many corrections were learned. Shown on /under-the-hood. Nothing of any one shop is
+// kept here: no words, no names, no shop.
+const TALLY_KEYS = ['sentences', 'rulesAlone', 'aiRead', 'aiAgreed', 'aiMissed', 'dictation', 'rewrites', 'corrections'];
+let counted = { day: '', ...Object.fromEntries(TALLY_KEYS.map((k) => [k, 0])), times: [] };
+const STARTED = new Date().toISOString();
+function tallyDay() {
+  const day = new Date().toISOString().slice(0, 10);
+  if (counted.day !== day) counted = { day, ...Object.fromEntries(TALLY_KEYS.map((k) => [k, 0])), times: [] };
+  return counted;
+}
+function tally(how) {
+  const c = tallyDay();
+  c.sentences += 1;
+  if (how.model?.answered) { c.aiRead += 1; if (!how.model.doubts?.length) c.aiAgreed += 1; } else if (how.dictation === undefined && !how.rewrite?.kept) c.rulesAlone += 1;
+  if (how.model && !how.model.replied) c.aiMissed += 1;
+  if (how.dictation !== undefined) c.dictation += 1;
+  if (how.rewrite?.kept) c.rewrites += 1;
+  c.times.push(how.ms);
+  if (c.times.length > 500) c.times.shift();
+}
+const middle = (list) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+function underTheHood() {
+  const c = tallyDay();
+  const ai = aiProvider();
+  return {
+    day: c.day, since: STARTED > `${c.day}T00:00:00` ? STARTED : `${c.day}T00:00:00.000Z`,
+    ...Object.fromEntries(TALLY_KEYS.map((k) => [k, c[k]])), medianMs: middle(c.times),
+    // What this server has switched on: kinds only, never a key or an address
+    on: { rules: true, ai: ai?.kind ?? null, cloudSpeech: sarvamSet(), localSpeech: localSpeechSet(), assistant: agentSet(), dictationAi: getAiRefinerConfig()?.kind ?? null },
+    businesses: BUSINESSES.length, languages: LANG_KEYS.length, aiFirstLanguages: MODEL_FIRST.length,
+  };
 }
 
 // An order's receipt and tracking links, for the customer: made for the Counter's "send Lakshmi's bill",
@@ -296,6 +334,8 @@ async function readSentence(body, how) {
   // The language the sheet is written in: the one that was spoken, else the screen's.
   const lang = spokenLang(text, body?.lang);
   how.lang = lang ?? null;
+  // Found from the sentence's own letters, or taken from the language the screen is in
+  how.langFrom = lang && lang !== body?.lang ? 'words' : 'screen';
   const ctx = { lang, customers: db.listCustomers(), services: db.listServices().filter((s) => !s.hidden), tailors: db.listTailors().map(({ id, name }) => ({ id, name })), today: today(body),
     measures: business.measures, bareMoney: Boolean(business.bareMoney), jobs: business.flow === 'job' };
   // What this kind of shop notes on an order (the bike's number, "parcel", an address) is taken out
@@ -343,6 +383,8 @@ async function readSentence(body, how) {
   const dictated = business.measures ? await dictation(text, draft, ctx) : null;
   if (dictated) {
     how.dictation = dictated.sheet?.length ?? 0;
+    how.why = 'dictation';
+    if (dictated.sheetBy) how.dictationBy = dictated.sheetBy; // an AI tidied the measurements; else the dictation rules alone
     return { draft: withRead(withTailor(withRepeat(withBalance(dictated)), ctx)), lang };
   }
   // Over the counter no name is needed (the walk-in customer), so that alone is no gap for the model to fill.
@@ -359,16 +401,28 @@ async function readSentence(body, how) {
   const orderLike = ['new_order', 'unknown'].includes(draft.intent) || (draft.intent === 'status' && draft.missing?.includes('customer'));
   // Nothing to read into (a blank, digits alone, "hello", "thank you") is not sent to a model: it would only make something up
   const worthAsking = /\p{L}/u.test(heard) && !NOISE_ONLY.test(heard.trim());
-  if (localAiSet() && worthAsking && orderLike && (wordCount(heard) >= LONG_WORDS || modelFirst || gaps(draft, sale) > 0)) {
+  // Why the AI reader was asked, or why not: the card's "How this was understood" says it in plain words.
+  // 'lang' a language the rules do not know yet, 'long' natural speech, 'gap' the rules left something out;
+  // 'clear' a short command the rules read in full, 'notOrder' not an order (a payment, a question, a stage),
+  // 'nothing' nothing in it to read, 'noAi' the AI would have helped but none is set up.
+  const askFor = modelFirst ? 'lang' : wordCount(heard) >= LONG_WORDS ? 'long' : gaps(draft, sale) > 0 ? 'gap' : null;
+  how.why = !worthAsking ? 'nothing' : !orderLike ? 'notOrder' : !askFor ? 'clear' : localAiSet() ? askFor : 'noAi';
+  if (how.why === 'noAi') how.wanted = askFor;
+  if (localAiSet() && worthAsking && orderLike && askFor) {
     // The latest readings the owner corrected, as examples of how this shop talks
     const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
-    const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }));
+    const note = {};
+    const reply = await readCard(cardPrompt(heard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }), note);
     const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today }) : null;
     modelKind = model?.kind ?? null;
     // Who answered, and whether its reading is shown over the rules' own (Gemini) or beside it (Sarvam, Ollama)
-    const reader = reply ? lastAnswered() : aiProvider();
+    const reader = reply ? (note.by ? { kind: note.by, model: note.model } : lastAnswered()) : aiProvider();
     const preferModel = modelFirst || trusted(reader);
     how.model = { by: reader?.kind ?? null, model: reader?.model ?? null, first: preferModel, examples: examples.length, replied: Boolean(reply), answered: model?.kind === 'order' };
+    // Why its reading is shown first ('lang', 'trusted') or only fills gaps ('helper'); and why it did not answer
+    how.model.trust = modelFirst ? 'lang' : preferModel ? 'trusted' : 'helper';
+    if (!reply && note.miss) how.model.miss = note.miss;
+    if (reply && model?.kind !== 'order') how.model.saw = model ? model.kind : 'unclear'; // read as no order: the rules' card stands
     if (model?.kind === 'order') {
       // A name is matched the way the rules match one: said with something the shop sells
       const anchor = ctx.services.find((x) => /^[a-z]+$/.test(x.key))?.key ?? '';
@@ -387,10 +441,11 @@ async function readSentence(body, how) {
   // the rules read that. Its reading is kept only when it fills more of the card, so it can never make a good card worse.
   // (not when the rules read nothing and the model has already read it as none of the shop's business: a rewrite would only repeat that, slowly)
   if (!readTwice && gaps(draft, sale) > 0 && localAiSet() && worthAsking && !(modelKind === 'other' && draft.intent === 'unknown')) {
-    const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()));
+    const note = {};
+    const plain = await rephrase(heard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note);
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
     const second = plain ? parser.parse(shopWords(plain, business, ctx.customers).said, ctx) : null;
-    how.rewrite = { by: aiProvider()?.kind ?? null, kept: false };
+    how.rewrite = { by: note.by ?? aiProvider()?.kind ?? null, kept: false, ...(!plain && note.miss ? { miss: note.miss } : {}) };
     if (second && gaps(second, sale) < gaps(draft, sale) && (draft.intent === 'unknown' || second.intent === draft.intent)) {
       how.rewrite = { ...how.rewrite, kept: true, as: plain };
       // A phone number the rules heard is kept even if the rewrite dropped it
@@ -831,7 +886,7 @@ function commit(body) {
         const saved = cardFields({ ...d, customer: customer ? { name: customer.name } : null, newCustomer: customer ? null : d.newCustomer, items, advance: sale ? null : advance });
         const read = { ...cardFields({}), ...d.read, items: Array.isArray(d.read.items) ? d.read.items : [] };
         const fields = changedFields({ ...read, advance: sale ? null : read.advance }, saved, { sale });
-        if (fields.length) db.addCorrection({ said: d.text, lang: body?.lang ?? null, saidOn: day, read, saved, fields });
+        if (fields.length) { db.addCorrection({ said: d.text, lang: body?.lang ?? null, saidOn: day, read, saved, fields }); tallyDay().corrections += 1; }
       }
       db.log('order.create', { id, customerId, items, advance, spoken, ...extras, ...(sale ? { sale: true } : {}) }, id);
       return { key: 'rOrder', params: { id, name, date: d.dueDate || '' } };
@@ -1198,9 +1253,9 @@ function send(res, status, body) {
 // The pages people see at clean addresses: the shop app at / and its tabs (/orders), the front door for anyone
 // not signed in (also at /signin and /add-business), and the suppliers' and VyapariHelp's own pages.
 const APP_TABS = ['counter', 'assistant', 'orders', 'customers', 'prices', 'supplies', 'settings'];
-const PAGE_FILES = { '/suppliers': '/seller.html', '/admin': '/admin.html' };
+const PAGE_FILES = { '/suppliers': '/seller.html', '/admin': '/admin.html', '/under-the-hood': '/under-the-hood.html' };
 // Old addresses lead to the new ones, so links already shared keep working
-const MOVED = { '/seller.html': '/suppliers', '/admin.html': '/admin', '/index.html': '/', '/welcome': '/', '/home': '/' };
+const MOVED = { '/seller.html': '/suppliers', '/admin.html': '/admin', '/under-the-hood.html': '/under-the-hood', '/index.html': '/', '/welcome': '/', '/home': '/' };
 async function serveStatic(req, res, as = null) {
   const url = new URL(req.url, 'http://x');
   let rel;
@@ -1511,6 +1566,8 @@ function adminStats() {
 }
 
 const open = {
+  // Counts of what the counter did today across the server, for /under-the-hood: nothing about any one shop
+  'GET /api/under-the-hood': () => underTheHood(),
   'GET /api/admin/stats': (req) => { if (!adminAllowed(req)) throw new Problem(403, 'pin_needed'); return adminStats(); },
   // ---- Partner sellers: sign in, see the orders sent to them, move them along, and what they owe in commission
   'POST /api/supplier/session': async (req, url, res) => {
