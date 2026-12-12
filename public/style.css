@@ -1473,3 +1473,70 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 .so-steps li.now .lbl { color: var(--ink); font-weight: 700; }
 .so-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 .so-actions .btn svg { width: 14px; height: 14px; }
+
+/* ---------------------------------------------------------------- Home and Counter on a phone */
+@media (max-width: 860px) {
+  /* The two doors (speak, type) share the width instead of pushing the console off the screen
+     when a caption is long (Malayalam, large text) */
+  #tab-counter .console { grid-template-columns: minmax(0, 1fr); }
+  #tab-counter .console:not(.compact) .ways { width: 100%; gap: 8px; }
+  #tab-counter .console:not(.compact) .way { flex: 1 1 0; min-width: 0; }
+  #tab-counter .ways-or { flex: none; font-size: 14px; }
+  #tab-counter .console:not(.compact) :is(.mic-label, .type-open-label) { max-width: 100%; font-size: 16px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+  #tab-counter .lang-pill { min-height: 40px; padding: 0 12px; }
+  /* With a card open the mic, its words and the language pill share a row, and wrap when they can't */
+  #tab-counter .console.compact .mic-area { flex-wrap: wrap; gap: 8px 16px; }
+  #tab-counter .console.compact .way-speak, #tab-counter .console.compact .mic-text { min-width: 0; }
+  /* Under the sticky header, not behind it, when the card or the box is scrolled to */
+  #tab-counter .draft { scroll-margin-top: 152px; }
+  #tab-counter .type-form { scroll-margin-top: 152px; scroll-margin-bottom: 16px; }
+  /* A box the card puts the cursor in lands clear of the header and of the Save bar */
+  #draft .draft-body :is(input, select, textarea) { scroll-margin-top: 160px; scroll-margin-bottom: 260px; }
+  /* The form takes no box of its own, so the sticky Save bar is held by the whole card and not by
+     the form, which starts below "You said": Save then stays above the tab bar however long the story */
+  #draft-form { display: contents; }
+  /* The voice line is the button alone: its "check it, then say Save" was cut to a few letters */
+  #draft .hint > span { display: none; }
+  /* A new order's steps run off the edge: they fade there, so they read as more to scroll */
+  #draft .steps-strip { mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  #draft .steps-strip li:last-child { margin-right: 16px; }
+  /* Home: the sample-data note's button wraps rather than running out of the card */
+  #tab-home .sample-note .btn { max-width: 100%; white-space: normal; text-align: center; }
+  #tab-home .sample-note p { flex: 1 1 100%; }
+  /* Home's Ask bar stays inside the page (at large text its one row of suggestions widened it) */
+  #tab-home .ask-home { grid-template-columns: minmax(0, 1fr); }
+  /* Shared toast: with a card's Save bar on the Counter, news shows at the top, not over Save */
+  body:has(.app[data-tab="counter"] #draft:not([hidden]) .draft-foot) > #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+  /* Shared header: the bar back to an unsaved order keeps its title to one line (it took five in
+     Malayalam); when the words and the button can't share a row, the button goes under them */
+  .draft-bar { flex-wrap: wrap; }
+  .draft-bar-text { flex: 1 1 160px; }
+  .draft-bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .draft-bar .btn { flex: 1 0 auto; }
+  /* Large text: the Save bar took most of the screen (four rows in Malayalam). The voice and
+     read-back buttons become icons beside Cancel, with Save the full width under them; their words
+     stay for a screen reader */
+  :root[data-size="large"] #draft .draft-foot { align-items: flex-start; }
+  :root[data-size="large"] #draft .draft-foot .hint { width: auto; flex: none; }
+  :root[data-size="large"] #draft .draft-foot .actions { flex: 1 1 0; min-width: 0; }
+  :root[data-size="large"] #draft .draft-foot .actions .btn { min-width: 0; }
+  :root[data-size="large"] #draft .draft-foot .actions [data-action="close"] { flex: 1 1 0; }
+  :root[data-size="large"] #draft .draft-foot .actions [type="submit"] { flex: 1 1 100%; }
+  :root[data-size="large"] #draft .draft-foot :is(.card-mic, [data-action="read-card"]) { flex: none; width: 44px; padding: 0; font-size: 0; gap: 0; }
+}
+/* A short screen: a phone on its side, or with the keyboard up. The header scrolls away on Home and
+   the Counter, and the card's Save bar keeps to one row so the box and Save both stay in reach. */
+@media (max-width: 860px) and (max-height: 560px) {
+  .app[data-tab="home"] .top, .app[data-tab="counter"] .top { position: static; }
+  #tab-counter .draft, #tab-counter .type-form { scroll-margin-top: 8px; }
+  #draft .draft-body :is(input, select, textarea) { scroll-margin-top: 8px; scroll-margin-bottom: 80px; }
+  #draft .draft-sum { display: none; }
+  #draft .draft-foot { flex-wrap: nowrap; padding-top: 8px; padding-bottom: 8px; }
+  #draft .draft-foot .hint { width: auto; flex: none; }
+  #draft .draft-foot .actions { flex: 1 1 0; flex-wrap: nowrap; min-width: 0; }
+  /* The voice and read-back buttons keep their icons; their words stay for a screen reader */
+  #draft .draft-foot :is(.card-mic, [data-action="read-card"]) { flex: none; width: 44px; padding: 0; font-size: 0; gap: 0; }
+  /* Typing into the Counter: the tab bar steps aside, as it would under the keyboard */
+  .app[data-tab="counter"]:has(#tab-counter :is(input, select, textarea):focus) .side { display: none; }
+  .app[data-tab="counter"]:has(#tab-counter :is(input, select, textarea):focus) #draft .draft-foot { bottom: 0; }
+}
