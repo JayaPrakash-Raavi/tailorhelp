@@ -187,22 +187,25 @@
             </div>
             <div id="agent-log" class="agent-log" role="log" aria-live="polite"></div>
             <div id="agent-pending" class="agent-pending" hidden></div>
-            <!-- The stage: the ring round the mic moves with the voice it hears, and the three steps
-                 show where it is between hearing and answering -->
-            <div class="agent-stage" id="agent-stage" data-state="idle">
-              <button type="button" class="agent-mic" id="agent-mic" aria-pressed="false">
-                <span class="orb" aria-hidden="true"><span class="orb-halo"></span><span class="orb-core"><span class="ico when-off" data-icon="mic"></span><span class="ico when-on" data-icon="stop"></span></span></span>
-                <span id="agent-mic-label"></span>
-              </button>
-              <div class="agent-live">
-                <ol class="agent-flow" id="agent-flow"></ol>
-                <p class="agent-status" id="agent-status" role="status"></p>
+            <!-- The dock: the stage and the box to type in, kept together (and in reach, on a phone) -->
+            <div class="agent-dock">
+              <!-- The stage: the ring round the mic moves with the voice it hears, and the three steps
+                   show where it is between hearing and answering -->
+              <div class="agent-stage" id="agent-stage" data-state="idle">
+                <button type="button" class="agent-mic" id="agent-mic" aria-pressed="false">
+                  <span class="orb" aria-hidden="true"><span class="orb-halo"></span><span class="orb-core"><span class="ico when-off" data-icon="mic"></span><span class="ico when-on" data-icon="stop"></span></span></span>
+                  <span id="agent-mic-label"></span>
+                </button>
+                <div class="agent-live">
+                  <ol class="agent-flow" id="agent-flow"></ol>
+                  <p class="agent-status" id="agent-status" role="status"></p>
+                </div>
               </div>
+              <form id="agent-form" class="agent-form" autocomplete="off">
+                <input id="agent-input" type="text" maxlength="500" enterkeyhint="send">
+                <button type="submit" class="btn primary" id="agent-send"></button>
+              </form>
             </div>
-            <form id="agent-form" class="agent-form" autocomplete="off">
-              <input id="agent-input" type="text" maxlength="500" enterkeyhint="send">
-              <button type="submit" class="btn primary" id="agent-send"></button>
-            </form>
           </div>
         </section>
 
