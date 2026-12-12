@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { SQL_LINE_TOTAL, itemsTotal, baseName } from '../public/units.js';
 import { normalize } from './text.js';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { CUSTOMERS } from './seed-data.js';
 import { businessOf } from './businesses.js';
@@ -112,6 +113,11 @@ CREATE TABLE IF NOT EXISTS photos (
   id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
   file TEXT NOT NULL, taken_on TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- A token that lets a customer see one order without signing in: its receipt and its live status.
+-- (Looked up through the global share_links table in accounts.db so the token resolves without a session.)
+CREATE TABLE IF NOT EXISTS share_tokens (
+  id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 -- What the counter read from a sentence, and what the owner saved after correcting it. Kept quietly, in
 -- the shop's own database: the latest few teach the model this shop's way of speaking (second-read.js).
 CREATE TABLE IF NOT EXISTS corrections (
@@ -319,6 +325,34 @@ export function addCorrection({ said, lang = null, saidOn, read, saved, fields }
 }
 export const listCorrections = (limit = 20) => db.prepare('SELECT * FROM corrections ORDER BY id DESC LIMIT ?').all(limit)
   .map((r) => ({ id: r.id, said: r.said, lang: r.lang, saidOn: r.said_on, read: JSON.parse(r.read_json), saved: JSON.parse(r.saved_json), fields: r.fields.split(',').filter(Boolean) }));
+
+// A share token for one order: created on demand, reused if one already exists.
+// One order with everything needed for a receipt or tracking page.
+export function getOrder(orderId) {
+  const o = db.prepare(`
+    SELECT o.id, o.status, o.due_date AS dueDate, o.created_on AS createdOn, o.discount,
+           c.name AS customer, c.phone,
+           COALESCE((SELECT SUM(${SQL_LINE_TOTAL}) FROM order_items WHERE order_id = o.id), 0) - o.discount AS total,
+           COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.id), 0) AS paid
+    FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ?`).get(orderId);
+  if (!o) return null;
+  const items = db.prepare(`SELECT i.qty, i.price, s.name_en, s.name_te, s.name_hi, s.name_ta, s.name_kn
+    FROM order_items i JOIN services s ON s.id = i.service_id WHERE i.order_id = ? ORDER BY i.id`).all(orderId);
+  const payments = db.prepare('SELECT amount, method, paid_on FROM payments WHERE order_id = ? ORDER BY id').all(orderId);
+  return { ...o, balance: o.total - o.paid, items, payments };
+}
+
+export function shareToken(orderId) {
+  const row = db.prepare('SELECT token FROM share_tokens WHERE order_id = ?').get(orderId);
+  if (row) return row.token;
+  const token = randomBytes(16).toString('base64url');
+  db.prepare('INSERT INTO share_tokens (order_id, token) VALUES (?, ?)').run(orderId, token);
+  return token;
+}
+export function orderByToken(token) {
+  const row = db.prepare('SELECT order_id FROM share_tokens WHERE token = ?').get(token);
+  return row ? row.order_id : null;
+}
 
 export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
 export const setSetting = (key, value) => (value === null

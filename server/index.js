@@ -25,6 +25,7 @@ import { unitOf, cleanQty, lineTotal, itemsTotal, baseName } from '../public/uni
 import { readPriceList, pricePhotoSet } from './price-photo.js';
 import { LANG_KEYS, MODEL_FIRST } from '../public/i18n.js';
 import { allNames } from './more-langs.js';
+import { receiptPage, trackingPage } from './share-pages.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -1056,6 +1057,29 @@ async function serveStatic(req, res) {
   }
 }
 
+function serveSharePage(res, kind, token) {
+  const link = SINGLE ? null : accounts.resolveShareLink(token);
+  if (!SINGLE && !link) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY }); res.end('<h1>Link not found</h1><p>This link may have expired or the order was removed.</p>'); return; }
+  const render = () => {
+    const orderId = SINGLE ? db.orderByToken(token) : link.order_id;
+    if (!orderId) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY }); res.end('<h1>Order not found</h1>'); return; }
+    const order = db.getOrder(orderId);
+    if (!order) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY }); res.end('<h1>Order not found</h1>'); return; }
+    const shopInfo = { name: link?.shopName ?? '', phone: link?.phone ?? '' };
+    const html = kind === 'receipt' ? receiptPage(order, shopInfo) : trackingPage(order, shopInfo);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY });
+    res.end(html);
+  };
+  if (SINGLE) { render(); return; }
+  try {
+    const shop = db.shopOf({ dir: link.shop_dir, business: link.business, id: 0, shopName: link.shopName, phone: '', demo: false });
+    db.inShop(shop, render);
+  } catch {
+    res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY });
+    res.end('<h1>Shop not found</h1>');
+  }
+}
+
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...features() }),
@@ -1116,6 +1140,16 @@ const routes = {
   // Start for real: the sample customers, orders and money go, the price list stays
   'POST /api/start-fresh': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
   'GET /api/history': (req, url) => ({ events: db.orderHistory(int(url.searchParams.get('orderId'))) }),
+  'GET /api/share': (req, url) => {
+    const orderId = int(url.searchParams.get('orderId'));
+    const order = db.getOrder(orderId);
+    if (!order) throw new Problem(404, 'not_found');
+    const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
+    const shopDir = SINGLE ? 'single' : (owner?.dir ?? '');
+    if (!SINGLE && !shopDir) throw new Problem(401, 'signin_needed');
+    const token = accounts.createShareLink(shopDir, orderId);
+    return { token, receiptUrl: `/receipt/${token}`, trackUrl: `/track/${token}` };
+  },
   // A photo of the cloth or the design, taken at the counter. Kept next to the database, never sent anywhere.
   // A photographed price list: the photo goes to the reader, and the rows come back for the owner to
   // check. Nothing is saved here; each ticked row is saved through add_service or set_price, PIN and all.
@@ -1281,6 +1315,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.headers['sec-fetch-site'] === 'cross-site') throw new Problem(403, 'cross_site');
     if (open[key]) return send(res, 200, await open[key](req, url, res));
     if (key === 'GET /api/health') return send(res, 200, routes[key]());
+    // Public share pages: receipt and tracking, reached by a token with no sign-in needed.
+    const shareMatch = req.method === 'GET' && /^\/(receipt|track)\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
+    if (shareMatch) return serveSharePage(res, shareMatch[1], shareMatch[2]);
     const home = url.pathname === '/' || url.pathname === '/index.html';
     const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
     if (SINGLE && url.pathname === '/welcome.html') return redirect(res, '/');

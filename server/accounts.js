@@ -42,6 +42,11 @@ function db() {
   // An owner from before there could be several businesses: their one shop, in the folder it already has.
   handle.exec(`INSERT INTO shops (owner_id, name, business, demo, dir)
     SELECT id, shop_name, business, demo, CAST(id AS TEXT) FROM owners WHERE id NOT IN (SELECT owner_id FROM shops)`);
+  // A share link maps a public token to a shop folder and order id, so /receipt and /track
+  // work without a session. Kept in accounts.db because the token must resolve before we know the shop.
+  handle.exec(`CREATE TABLE IF NOT EXISTS share_links (
+    token TEXT PRIMARY KEY, shop_dir TEXT NOT NULL, order_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   handle.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
   return handle;
 }
@@ -245,6 +250,22 @@ export function staleDemos(now = Date.now()) {
   }
   return dirs;
 }
+
+// Share links: a public token that resolves to a shop folder and order id.
+export function createShareLink(shopDir, orderId) {
+  const row = db().prepare('SELECT token FROM share_links WHERE shop_dir = ? AND order_id = ?').get(shopDir, orderId);
+  if (row) return row.token;
+  const token = randomBytes(16).toString('base64url');
+  db().prepare('INSERT INTO share_links (token, shop_dir, order_id) VALUES (?, ?, ?)').run(token, shopDir, orderId);
+  return token;
+}
+export function resolveShareLink(token) {
+  const row = db().prepare('SELECT shop_dir, order_id FROM share_links WHERE token = ?').get(String(token ?? ''));
+  if (!row) return null;
+  const shop = db().prepare('SELECT s.*, o.shop_name, o.phone FROM shops s JOIN owners o ON o.id = s.owner_id WHERE s.dir = ?').get(row.shop_dir);
+  return { ...row, business: shop?.business ?? 'tailor', shopName: shop?.name ?? shop?.shop_name ?? '', phone: shop ? maskPhone(shop.phone) : '' };
+}
+const maskPhone = (p) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? `${d.slice(0, 2)}****${d.slice(-4)}` : ''; };
 
 export const signOut = (token) => { if (token) db().prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token)); };
 export const ownerCount = () => db().prepare('SELECT COUNT(*) AS n FROM owners').get().n;

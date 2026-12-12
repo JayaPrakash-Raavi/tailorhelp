@@ -1,7 +1,7 @@
 // VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'vyaparihelp-shell-v31';
+const CACHE = 'vyaparihelp-shell-v40';
 const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n.js', '/i18n-more.js', '/welcome-text.js', '/units.js', '/answers.js', '/biz-icons.js', '/welcome.html', '/welcome.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

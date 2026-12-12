@@ -148,6 +148,14 @@ const owedBy = (customerId) => S.data.orders.filter((o) => o.customerId === cust
 const phone10 = (p) => String(p ?? '').replace(/\D/g, '').slice(-10);
 const fmtPhone = (p) => { const d = phone10(p); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : String(p ?? ''); };
 const waLink = (p, text) => `https://wa.me/91${encodeURIComponent(phone10(p))}?text=${encodeURIComponent(text)}`;
+// The message a customer receives with their links: who it is from, which order, and what each link shows
+const shareText = (o, r) => {
+  const shop = S.data?.shop?.name;
+  const p = { name: o.customer, id: `#${o.id}`, shop };
+  return [shop ? t('shareMsg', p) : t('shareMsgNoShop', p),
+    t('shareBillLine', { url: `${location.origin}${r.receiptUrl}` }),
+    t('shareTrackLine', { url: `${location.origin}${r.trackUrl}` })].join('\n');
+};
 const todaysPayments = () => (S.data.payments ?? []).filter((p) => p.paidOn === todayISO());
 const MEASURE_FIELDS = ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck', 'hip', 'thigh', 'knee', 'bottom'];
 // The boxes a measurement card shows: the chosen garment's own fields, in its order, then any other
@@ -221,6 +229,7 @@ const ICONS = {
   pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/>',
   spark: '<path d="M12 3l1.8 5.2a2 2 0 0 0 1.2 1.2L20.2 11.2 15 13a2 2 0 0 0-1.2 1.2L12 19.4l-1.8-5.2A2 2 0 0 0 9 13l-5.2-1.8L9 9.4a2 2 0 0 0 1.2-1.2z"/><path d="M19 3v4M17 5h4"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
 };
 const icon = (name, cls = '') => `<span class="ico ${cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg></span>`;
 const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) => {
@@ -696,14 +705,16 @@ function renderOrders() {
 
 // The orders as a table: the whole list, or one customer's inside their folder
 const ordersTable = (list) => table(
-  [[t('order'), 'lead'], [t('items'), 'items-col'], [t('takenOn'), 'date'], [t('readyOn'), 'date'], [t('stage'), 'stage'], [t('total'), 'num total-col'], [t('due'), 'num due']],
+  [[t('order'), 'lead'], [t('items'), 'items-col'], [t('takenOn'), 'date'], [t('readyOn'), 'date'], [t('stage'), 'stage'], [t('total'), 'num total-col'], [t('due'), 'num due'], [t('sendCol'), 'share-col']],
   list.map((o) => [
     [`<span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong>`, 'lead'],
     [esc(itemsLine(o)), 'items-col'],
     [`<span class="${o.createdOn === todayISO() ? 'taken-today' : ''}">${esc(fmtDate(o.createdOn))}</span>`, 'date'],
     [`<span class="${isLate(o) ? 'late' : ''}">${esc(fmtDate(o.dueDate))}</span>${isLate(o) ? ` <span class="late-tag">${esc(t('late'))}</span>` : ''}`, 'date'],
     [badge(o.status), 'stage'],
-    [money(o.total), 'num total-col'], [dueCell(owes(o) ? o.balance : 0), 'num due'],
+    [money(o.total), 'num total-col'],
+    [dueCell(owes(o) ? o.balance : 0), 'num due'],
+    [`<button type="button" class="share-row-btn" data-share-row="${o.id}" title="${esc(t('sendToCustomer'))}" aria-label="${esc(t('sendToCustomer'))}">${icon('chat')}</button>`, 'share-col'],
   ]),
   (n) => `data-open-order="${list[n].id}"`,
 );
@@ -1412,6 +1423,15 @@ function orderSheet(o, owedAsk) {
     <div class="sheet-section">
       <details class="timeline" data-history="${o.id}"><summary>${esc(t('history'))}</summary><ol class="tl"></ol></details>
     </div>
+    <div class="sheet-section share-section">
+      <h3>${esc(t('sendToCustomer'))}</h3>
+      <p class="muted share-hint">${esc(t('shareHint'))}</p>
+      <div class="share-links" data-share-for="${o.id}">
+        <button type="button" class="btn small share-btn" data-share-open="receipt">${icon('link')}${esc(t('receiptPage'))}</button>
+        <button type="button" class="btn small share-btn" data-share-open="track">${icon('link')}${esc(t('trackPage'))}</button>
+        <button type="button" class="btn small share-btn" data-share-copy="both">📋 ${esc(t('copyLinks'))}</button>
+      </div>
+    </div>
     <div class="sheet-section sheet-foot">
       <button type="button" class="btn small" data-action="read-order">${icon('speaker')}${esc(t('readToMe'))}</button>
       <button type="button" class="btn small" data-action="invoice">🧾 ${esc(t('vbGenerateBill'))}</button>
@@ -2100,6 +2120,14 @@ function openInvoice(o) {
       <button type="button" class="btn small" data-invoice="print">🖨️ ${esc(t('print'))}</button>
       <button type="button" class="btn small" data-invoice="copy">📋 ${esc(t('copy'))}</button>
       ${phone10(o.phone) ? `<a class="btn small wa" href="${waLink(o.phone, invoiceText(o))}" target="_blank" rel="noopener">${icon('chat')}WhatsApp</a>` : ''}
+    </div>
+    <div class="vb-invoice-share" data-share-for="${o.id}">
+      <p class="share-label">${esc(t('sendToCustomer'))}</p>
+      <div class="share-links">
+        <button type="button" class="btn small share-btn" data-share-open="receipt">${icon('link')}${esc(t('receiptPage'))}</button>
+        <button type="button" class="btn small share-btn" data-share-open="track">${icon('link')}${esc(t('trackPage'))}</button>
+        <button type="button" class="btn small share-btn" data-share-copy="both">📋 ${esc(t('copyLinks'))}</button>
+      </div>
     </div>
   </div>`;
   if (!dlg.open) dlg.showModal();
@@ -3510,6 +3538,47 @@ function wire() {
       if (o) await navigator.clipboard?.writeText(invoiceText(o)).then(() => toast(t('vbCopied')), () => {});
     }
   });
+
+  // Share link buttons: appear in both the invoice dialog and the order detail sheet
+  document.addEventListener('click', async (e) => {
+    const openBtn = e.target.closest('[data-share-open]');
+    const copyBtn = e.target.closest('[data-share-copy]');
+    if (!openBtn && !copyBtn) return;
+    const container = e.target.closest('[data-share-for]');
+    if (!container) return;
+    const orderId = Number(container.dataset.shareFor);
+    try {
+      const r = await api(`/api/share?orderId=${orderId}`);
+      const base = location.origin;
+      if (openBtn) {
+        const kind = openBtn.dataset.shareOpen;
+        const url = kind === 'receipt' ? `${base}${r.receiptUrl}` : `${base}${r.trackUrl}`;
+        window.open(url, '_blank');
+      }
+      if (copyBtn) {
+        const text = shareText(orderById(orderId), r);
+        try { await navigator.clipboard.writeText(text); toast(t('linkCopied')); }
+        catch { toast(t('err_share')); }
+      }
+    } catch { toast(t('err_share')); }
+  });
+  // Send button in the orders table: opens WhatsApp to the customer with the receipt and
+  // tracking links ready to send; with no phone number, the links are copied instead.
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-share-row]');
+    if (!btn) return;
+    e.stopPropagation();
+    const order = orderById(Number(btn.dataset.shareRow));
+    // The tab must open while the tap is still fresh, before the network call, or it is blocked
+    const wa = phone10(order?.phone) ? window.open('', '_blank') : null;
+    try {
+      const r = await api(`/api/share?orderId=${order.id}`);
+      const text = shareText(order, r);
+      if (wa) { wa.location = waLink(order.phone, text); return; }
+      await navigator.clipboard.writeText(text);
+      toast(t('linkCopied'));
+    } catch { wa?.close(); toast(t('err_share')); }
+  });
   wireLangMenu();
   $('#lang-pill').addEventListener('click', () => {
     const menu = $('#lang-menu');
@@ -3713,6 +3782,7 @@ function wire() {
 
   // An order or a customer opens from any list on the page; the day's money from the header
   document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-share-row]')) return;
     const o = e.target.closest('[data-open-order]');
     const c = e.target.closest('[data-open-customer]');
     if (o) openSheet('order', o.dataset.openOrder);
