@@ -167,11 +167,22 @@ A shop also has to buy what its work uses: thread and hooks for a tailor, engine
 - **Followed to the door:** Sent → Accepted → Out for delivery → Delivered; an order the seller has not taken up yet can be called off.
 - **Partner sellers' page** (`/suppliers`): a seller signs in, sees new orders, accepts, sends out and marks them delivered and paid, and sees the month's sales, VyapariHelp's commission and what they keep. Linked from the welcome page.
 
+**Becoming a partner seller:** *Become a partner seller* (in the sellers' page's top bar, its hero, its sign-in card and its footer) opens the sign-up window at `/suppliers/signup` (Back closes it, as `/signin` does for shops). A seller gives their business name, the owner's name, a 10-digit mobile number, a PIN (4 to 8 digits, typed twice), their area and city, which of the 15 kinds of shop they supply, a UPI ID if they like, and ticks that VyapariHelp's commission is 5% of each delivered sale. Each wrong field is named in the seller's own language; a number that is already a seller is told to sign in.
+
+1. **Price list:** signed up, they land on their board with *My price list* open, started from the usual items for the kinds of shop they chose (from `server/supplies-data.js`). They change prices, untick what they do not sell, and add their own items (name, unit, price, and which of their shops it is for). They can change it any time from *My price list*.
+2. **Waiting:** a new seller is *pending*. They can sign in and keep pricing, under *Waiting for VyapariHelp to approve you*, but no shop sees them.
+3. **Approved:** VyapariHelp approves (or rejects) them under *New partner sellers* on `/admin` (behind the same `ADMIN_PIN`). Approved, their items reach the shops of those kinds; rejected, they are hidden from shops again, and their board says so.
+4. **First order:** a shop's order for their items arrives on their board, with the chime.
+
+**More than one seller for the same kind of shop:** the shop still sees one short list. Each item comes from the approved seller who asks the least for it (on a tie, the seller who joined first), and when there is more than one seller the item's tile says whose it is. A basket with items from two sellers becomes one order to each. So a new seller wins a shop's orders with a better price, and the Supplies page never doubles up (`catalogFor` in `server/market.js`).
+
+Sign-ups are limited per caller (`SELLER_SIGNUPS_PER_HOUR`, 5 by default); asking which numbers are already sellers (a sign-up with a taken number) is limited like wrong sign-ins, and a seller's PIN is kept as a salted scrypt hash.
+
 **New-order alerts:** on the sellers' page, *Turn on new-order alerts* makes each new order chime and show a notification ("New order from Lakshmi Tailors: ₹100"), with the count in the tab's title, also while the page is in the background.
 
-**VyapariHelp's dashboard** (`/admin`, locked with `ADMIN_PIN`): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, and the latest supply orders. Refreshes by itself; made for showing how the business earns.
+**VyapariHelp's dashboard** (`/admin`, locked with `ADMIN_PIN`): commission earned and supplies sold (this month and in all), what is on its way and the commission it will bring, shops signed up and demo shops tried, the orders and money going through the shops, each partner seller's sales, the latest supply orders, and the new partner sellers waiting to be approved or rejected (with their kinds of shop and price lists). Refreshes by itself; made for showing how the business earns.
 
-The partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses for the demo, one per kind of shop, PIN 1234 via `SUPPLIER_DEMO_PIN`); orders live in their own `market.db`, beside the accounts and apart from every shop's data.
+The demo partner sellers and their price lists are in `server/supplies-data.js` (made-up businesses, one per kind of shop that buys, PIN 1234 via `SUPPLIER_DEMO_PIN`, approved from the start); sellers who sign up are added beside them. Sellers, their price lists and the orders live in their own `market.db`, beside the accounts and apart from every shop's data.
 
 ## Works with Wispr Flow
 
@@ -261,7 +272,7 @@ The default setup uses no paid service and no key. Cloud API keys (`SARVAM_API_K
 
 ## Addresses and API
 
-Pages: `/` (the front door, or the shop once signed in), `/signin`, `/add-business`, the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers`, the business dashboard `/admin`, how it works inside `/under-the-hood`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
+Pages: `/` (the front door, or the shop once signed in), `/signin`, `/add-business`, the shop's pages `/counter`, `/assistant`, `/orders`, `/customers`, `/prices`, `/supplies`, `/settings`, the partner sellers' `/suppliers` (and its sign-up window, `/suppliers/signup`), the business dashboard `/admin`, how it works inside `/under-the-hood`, and the links sent to customers, `/receipt/<token>` and `/track/<token>`. Old `.html` and `#tab` addresses still lead to the right page.
 
 The JSON API. Every request with a body sends `content-type: application/json`, and a request from another website that would change anything is refused.
 
@@ -273,8 +284,8 @@ The JSON API. Every request with a body sends `content-type: application/json`, 
 | Assistant | `POST /api/assistant/messages` (streams) · `DELETE /api/assistant/conversation` |
 | The shop's data | `GET`/`PUT /api/backup` (download, restore) · `PUT /api/sample-data` (put the samples back) · `DELETE /api/sample-data` (start fresh) |
 | Supplies (shop) | `GET /api/supplies` · `POST /api/supplies/understand` · `POST /api/supply-orders` · `PATCH /api/supply-orders/:id` (`{ "status": "cancelled" }`) |
-| Partner sellers | `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
-| VyapariHelp | `GET /api/admin/stats` (`x-admin-pin`) · `GET /api/health` · `GET /api/under-the-hood` (today's counts for the whole server, open) |
+| Partner sellers | `POST /api/suppliers` (sign up; pending until approved, signed in at once) · `POST`/`DELETE /api/supplier/session` · `GET /api/supplier` · `GET`/`PUT /api/supplier/price-list` · `PATCH /api/supplier/orders/:id` (`{ "status": … }`) · `GET /api/supplier/demo-accounts` |
+| VyapariHelp | `GET /api/admin/stats` (`x-admin-pin`) · `GET /api/admin/sellers?status=pending` · `PATCH /api/admin/sellers/:id` (`{ "status": "approved" }` or `"rejected"`) · `GET /api/health` · `GET /api/under-the-hood` (today's counts for the whole server, open) |
 
 ## Tests
 
@@ -340,6 +351,8 @@ test/
   agent-shops.test.js     the Assistant in other kinds of shop, and each check on what the model does
   browser.mjs             the page, in a real browser
   browser-shops.mjs       the front door, a new shop, sales by weight and by money, signing out, in a real browser
+  browser-sellers.mjs     a partner seller signs up at /suppliers/signup, prices their list, waits, is approved on /admin, gets an order (1300 and 390 wide)
+  seller-signup.test.js   seller sign-up checks, pending and unseen, the price list, approval and rejection, the cheapest seller per item, rate limits
   browser-agent.mjs       the Assistant page in a real browser: the conversation, its steps, Yes and No
 ```
 

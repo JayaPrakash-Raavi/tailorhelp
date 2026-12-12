@@ -1075,12 +1075,15 @@ function renderSupplies() {
     return `<div class="sup-low">${supplyMark(it)}<span class="sup-low-text"><strong>${esc(supplyParts(it).name)} × ${l.qty}</strong><span>${money(it.price * l.qty)}</span></span>
       ${inCart ? `<span class="sup-added">${icon('check')}</span>` : `<button type="button" class="btn small primary" data-supply-add="${it.id}" data-q="${l.qty}">${icon('plus')}<span>${esc(t('suppliesAdd'))}</span></button>`}</div>`;
   }).join('')}</div>` : '';
-  // The price list: a tile per item, "Add" until it is in the order, then how many
+  // The price list: a tile per item, "Add" until it is in the order, then how many. Each item comes from the
+  // seller with the lowest price for it (see catalogFor in market.js); with more than one seller, the tile says whose.
+  const several = d.sellers.length > 1;
   $('#supplies-list').innerHTML = `<div class="sup-head">${icon('tag')}<h2>${esc(t('suppliesAll'))}</h2></div><div class="sup-grid">${d.items.map((it) => {
     const qty = SUP.cart.get(it.id) ?? 0;
     const { name, unit } = supplyParts(it);
+    const from = several ? sellerById(it.sellerId)?.name : '';
     return `<div class="sup-item${qty ? ' in' : ''}">${supplyMark(it)}
-      <div class="sup-item-text"><strong>${esc(name)}</strong>${unit ? `<span>${esc(unit)}</span>` : ''}</div>
+      <div class="sup-item-text"><strong>${esc(name)}</strong>${[unit, from].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>
       <div class="sup-item-foot"><b class="sup-price" data-unit="${unit ? esc(` / ${unit}`) : ''}">${money(it.price)}</b>${qty ? stepper(it.id, qty)
         : `<button type="button" class="btn small sup-add" data-supply-qty="${it.id}" data-d="1">${icon('plus')}<span>${esc(t('suppliesAdd'))}</span></button>`}</div></div>`;
   }).join('')}</div>`;

@@ -35,6 +35,28 @@
     .a-empty { color: var(--muted); padding: 12px 0; }
     .a-pin { max-width: 320px; display: grid; gap: 10px; margin-top: 20px; }
     @media (max-width: 820px) { .a-tiles { grid-template-columns: repeat(2, 1fr); } .a-two { grid-template-columns: 1fr; } }
+    /* New partner sellers: checked here before any shop sees them */
+    .a-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 26px 0 10px; }
+    .a-head .a-h { margin: 0; }
+    .a-head .a-h:focus { outline: none; }
+    .a-tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .a-tabs button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .a-tabs button[aria-pressed="true"] { background: var(--wine-soft); color: var(--wine-ink); }
+    .a-tabs b { margin-inline-start: 4px; font-variant-numeric: tabular-nums; }
+    .a-scroll { overflow-x: auto; }
+    .a-card td { vertical-align: top; }
+    .a-card td small { display: block; color: var(--muted); font-size: 13px; }
+    .a-items { max-width: 34ch; color: var(--muted); font-size: 13px; }
+    .a-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .a-pending { color: var(--late); font-weight: 700; }
+    @media (max-width: 820px) {
+      .a-new table, .a-new tbody, .a-new tr, .a-new td { display: block; }
+      .a-new thead { display: none; }
+      .a-new tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+      .a-new tr:last-child { border-bottom: 0; }
+      .a-new td { border: 0; padding: 2px 0; }
+      .a-new .a-act { justify-content: flex-start; margin-top: 8px; }
+    }
   </style>
 </head>
 <body>
@@ -50,6 +72,14 @@
     </form>
     <main id="main" hidden>
       <p class="a-model" id="model"></p>
+
+      <div class="a-head"><h2 class="a-h" id="new-title" tabindex="-1">New partner sellers</h2>
+        <div class="a-tabs" role="group" aria-label="Which sellers" id="seller-tabs">
+          <button type="button" data-status="pending" aria-pressed="true">Waiting<b id="n-pending"></b></button>
+          <button type="button" data-status="approved" aria-pressed="false">Approved<b id="n-approved"></b></button>
+          <button type="button" data-status="rejected" aria-pressed="false">Rejected<b id="n-rejected"></b></button>
+        </div></div>
+      <div class="a-card a-new" id="new-sellers" aria-labelledby="new-title" aria-live="polite"></div>
 
       <h2 class="a-h">Earnings from supplies</h2>
       <div class="a-tiles" id="earn"></div>

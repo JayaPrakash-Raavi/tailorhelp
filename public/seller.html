@@ -2,13 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- resizes-content: with the phone's keyboard up, the sign-up window and its button shrink to fit above it -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>VyapariHelp · Partner sellers</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#F5F3F4">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/style.css">
   <style>
     /* The bar across the top, as on the front door: brand, where to go, language, and the way in or out */
     .w-nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s; }
@@ -134,12 +135,126 @@
     .w-footer-col a[aria-current="page"] { color: var(--wine-ink); font-weight: 600; }
     .w-footer-note { grid-column: 1 / -1; margin: 8px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
     @media (max-width: 760px) { .w-footer-in { grid-template-columns: 1fr; gap: 22px; padding: 28px 16px; } }
+
+    /* Becoming a partner seller: from the bar, the hero and the sign-in card */
+    .s-hero-cta { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 4px; }
+    .s-hero-cta .btn.primary { min-height: 48px; padding: 0 20px; font-size: 16px; }
+    .s-hero-cta small { color: var(--muted); font-size: 14px; max-width: 36ch; }
+    .s-new { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+    .s-new a { color: var(--wine-ink); font-weight: 700; text-underline-offset: 3px; }
+    .ico { width: 18px; height: 18px; flex: none; }
+
+    /* The sign-up window, at /suppliers/signup: a card on a computer, the whole screen on a phone, with its
+       buttons always in view at the bottom (also above the phone's keyboard) */
+    .s-dlg { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sheet); overflow: hidden; }
+    .s-dlg[open] { display: flex; flex-direction: column; }
+    .s-dlg::backdrop { background: var(--backdrop); }
+    .s-dlg > form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .s-dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 24px 4px; }
+    .s-dlg-head h2 { margin: 0; font-size: 22px; }
+    .s-dlg-head p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+    .s-x { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -4px -8px 0 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+    .s-x:hover, .s-x:focus-visible { background: var(--hover); color: var(--ink); }
+    .s-dlg-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 24px 20px; display: grid; gap: 16px; align-content: start; }
+    .s-dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+    .s-dlg-foot .btn.primary { min-height: 48px; }
+    .s-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .s-dlg .field input { height: 48px; font-size: 17px; }
+    .s-ferr { color: var(--owed); font-size: 14px; font-weight: 600; }
+    .s-ferr:empty { display: none; }
+    .s-hint { color: var(--muted); font-size: 13px; }
+    .field input[aria-invalid="true"], .s-kinds[aria-invalid="true"] { border-color: var(--owed); }
+    .field:has([aria-invalid="true"]) > span { color: var(--owed); }
+    .s-kinds { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+    .s-kinds legend { padding: 0; margin-bottom: 2px; font-size: 14px; font-weight: 600; color: var(--muted); }
+    .s-kinds[aria-invalid="true"] legend { color: var(--owed); }
+    .s-kind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+    .s-kind { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; min-width: 0; }
+    .s-kind:hover { border-color: var(--muted); }
+    .s-kind input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--wine); }
+    .s-kind svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+    .s-kind span { min-width: 0; overflow-wrap: anywhere; }
+    .s-kind:has(input:checked) { border-color: var(--wine-ink); background: var(--wine-soft); color: var(--wine-ink); }
+    .s-kind:has(input:checked) svg { color: var(--wine-ink); }
+    .s-kind:has(input:focus-visible) { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
+    .s-agree { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-weight: 600; cursor: pointer; }
+    .s-agree input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--wine); }
+    .s-agree[aria-invalid="true"] { border-color: var(--owed); }
+    .s-dlg .s-error { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    @media (max-width: 600px) {
+      .s-dlg { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+      .s-dlg-head { padding: 16px 16px 4px; } .s-dlg-body { padding: 12px 16px 18px; } .s-dlg-foot { padding-inline: 16px; }
+      .s-dlg-foot .btn { flex: 1; min-width: 0; }
+      .s-two { grid-template-columns: 1fr; }
+      .s-kind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* A new seller's board: waiting for approval, and their price list */
+    .s-banner { display: grid; grid-template-columns: 44px 1fr; gap: 4px 14px; align-items: start; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--late); background: var(--late-soft); }
+    .s-banner .s-ico { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface); color: var(--late); }
+    .s-banner strong { font-size: 17px; }
+    .s-banner p { margin: 0; color: var(--ink); font-size: 15px; }
+    .s-banner.no { border-color: var(--owed); background: var(--owed-soft); }
+    .s-banner.no .s-ico { color: var(--owed); }
+    .s-banner[hidden] { display: none; }
+    .s-who h1 { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+    .s-status { padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0; background: var(--late-soft); color: var(--late); }
+    .s-status.approved { background: var(--ready-soft); color: var(--ready); }
+    .s-status.rejected { background: var(--owed-soft); color: var(--owed); }
+    .s-status:empty { display: none; }
+    .s-prices { display: grid; gap: 16px; scroll-margin-top: 80px; }
+    .s-prices[hidden] { display: none; }
+    .s-prices-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 16px; flex-wrap: wrap; }
+    .s-prices-head h2 { font-size: 20px; margin: 0; }
+    .s-prices-head h2:focus { outline: none; }
+    .s-prices-head p { margin: 2px 0 0; max-width: 62ch; }
+    .s-on-count { color: var(--muted); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .s-group { display: grid; gap: 0; }
+    #price-groups, .s-add { max-width: 760px; }
+    .s-group h3 { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; font-size: 15px; color: var(--muted); }
+    .s-group h3 svg { width: 20px; height: 20px; }
+    .s-pr { display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+    .s-pr-on { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; cursor: pointer; }
+    .s-pr-on input, .s-pr > input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--wine); }
+    .s-pr-name { display: grid; min-width: 0; line-height: 1.3; }
+    .s-pr-name strong { font-weight: 600; overflow-wrap: anywhere; }
+    .s-pr-name small { color: var(--muted); font-size: 13px; }
+    .s-pr.off .s-pr-name, .s-pr.off .s-money input { color: var(--muted); }
+    .s-pr.off .s-pr-name strong { text-decoration: line-through; text-decoration-thickness: 1px; }
+    .s-money { position: relative; display: block; }
+    .s-money span { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; pointer-events: none; }
+    .s-money input { padding-inline-start: 28px !important; text-align: end; font-variant-numeric: tabular-nums; }
+    .s-prices input[type="text"], .s-prices select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font-size: 16px; }
+    .s-prices input[type="text"]:focus, .s-prices select:focus { outline: none; border-color: var(--wine-ink); box-shadow: 0 0 0 3px var(--wine-soft); }
+    .s-prices input[aria-invalid="true"] { border-color: var(--owed); background: var(--owed-soft); }
+    .s-pr.own { grid-template-columns: 20px minmax(0, 1fr) 120px 128px 40px; }
+    .s-pr .s-rm { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+    .s-pr .s-rm:hover, .s-pr .s-rm:focus-visible { background: var(--owed-soft); color: var(--owed); }
+    .s-kindtag { grid-column: 2 / -1; margin-top: -4px; color: var(--muted); font-size: 13px; }
+    .s-add { margin: 0; padding: 14px; border: 1px dashed var(--line); border-radius: 14px; display: grid; grid-template-columns: minmax(0, 1fr) 140px 128px auto; gap: 10px; align-items: end; min-width: 0; }
+    .s-add.kinds { grid-template-columns: minmax(0, 1fr) 140px 128px minmax(0, 170px) auto; }
+    .s-add legend { padding: 0 6px; font-weight: 700; font-size: 15px; }
+    .s-add .field > span { font-size: 13px; }
+    .s-prices-foot { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; margin: 0 -20px -18px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; background: var(--surface); }
+    .s-prices-foot p { margin: 0; margin-inline-end: auto; font-size: 15px; font-weight: 600; color: var(--ready); }
+    .s-prices-foot p.bad { color: var(--owed); }
+    .s-prices-foot .btn.primary { min-height: 48px; }
+    @media (max-width: 640px) {
+      .s-pr { grid-template-columns: minmax(0, 1fr) 112px; }
+      .s-pr.own { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 40px; grid-template-areas: "on name name rm" ". unit price price"; }
+      .s-pr.own > input[type="checkbox"] { grid-area: on; } .s-pr.own .s-n { grid-area: name; } .s-pr.own .s-u { grid-area: unit; } .s-pr.own .s-money { grid-area: price; } .s-pr.own .s-rm { grid-area: rm; }
+      .s-pr.own .s-kindtag { grid-column: 2 / -1; }
+      .s-add, .s-add.kinds { grid-template-columns: 1fr 1fr; }
+      .s-add .s-add-name, .s-add .s-add-kind, .s-add .btn { grid-column: 1 / -1; }
+      .s-prices-foot .btn.primary { flex: 1; }
+      .s-prices-foot { margin: 0 -18px -18px; padding-inline: 18px; }
+    }
   </style>
 </head>
 <body>
   <header class="w-nav" id="nav">
     <div class="w-nav-in">
-      <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+      <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="/icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
       <nav class="w-links" aria-label="Main">
         <a href="/" data-s="sp_navShops"></a>
         <a href="/suppliers" aria-current="page" data-s="sp_title"></a>
@@ -149,7 +264,8 @@
           <button type="button" class="w-ghost" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="langs"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg><span class="w-lang-name" id="lang-name"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="w-pop" id="langs" role="group" hidden></div>
         </div>
-        <button type="button" class="w-cta w-wide-only" id="nav-signin" data-s="sp_signin"></button>
+        <button type="button" class="w-ghost w-wide-only" id="nav-signin" data-s="sp_signin"></button>
+        <a class="w-cta w-wide-only" href="/suppliers/signup" id="nav-signup" data-s="sp_signupShort"></a>
         <span class="w-who w-wide-only" id="nav-who" hidden><span class="w-av" aria-hidden="true"></span><span class="w-who-name"></span></span>
         <button type="button" class="w-ghost w-wide-only" id="nav-signout" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span data-s="sp_signout"></span></button>
         <button type="button" class="w-ghost w-menu-btn" id="menu-btn" aria-expanded="false" aria-controls="sheet"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="sr-only" data-s="sp_navMenu"></span></button>
@@ -160,7 +276,8 @@
       <a href="/" data-s="sp_navShops"></a>
       <a href="/suppliers" aria-current="page" data-s="sp_title"></a>
       <button type="button" class="w-ghost" id="sheet-signout" hidden><span data-s="sp_signout"></span></button>
-      <button type="button" class="w-cta" id="sheet-signin" data-s="sp_signin"></button>
+      <button type="button" class="w-ghost" id="sheet-signin" data-s="sp_signin"></button>
+      <a class="w-cta" href="/suppliers/signup" id="sheet-signup" data-s="sp_signupCta"></a>
     </div>
   </header>
 
@@ -172,6 +289,10 @@
             <span class="s-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span data-s="sp_eyebrow"></span></span>
             <h1 data-s="sp_heroTitle"></h1>
             <p class="s-lede" id="lede"></p>
+            <div class="s-hero-cta">
+              <a class="btn primary" href="/suppliers/signup" id="hero-signup"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg><span data-s="sp_signupCta"></span></a>
+              <small data-s="sp_heroCtaNote"></small>
+            </div>
           </div>
           <section class="s-panel" aria-labelledby="signin-title">
             <h2 id="signin-title" data-s="sp_signinTitle"></h2>
@@ -182,6 +303,7 @@
               <p class="s-error" id="error" role="alert"></p>
               <button type="submit" class="btn primary" data-s="sp_signin"></button>
             </form>
+            <p class="s-new"><span data-s="sp_signinNew"></span> <a href="/suppliers/signup" id="card-signup" data-s="sp_signupCta"></a></p>
           </section>
           <ul class="s-gets">
             <li><span class="s-ico"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><strong data-s="sp_get1"></strong><small data-s="sp_get1d"></small></li>
@@ -196,11 +318,33 @@
       </section>
 
       <section id="signed-in" class="s-board" hidden>
+        <div class="s-banner" id="status-banner" role="status" hidden>
+          <span class="s-ico" id="status-ico"></span><strong id="status-title"></strong><p id="status-text"></p>
+        </div>
         <div class="s-card s-who">
-          <div><h1 id="seller-name"></h1><p id="seller-area"></p></div>
-          <span class="s-who-actions"><button type="button" class="btn primary" id="alerts" data-s="sp_alertsOn"></button>
+          <div><h1><span id="seller-name"></span><span class="s-status" id="seller-status"></span></h1><p id="seller-area"></p></div>
+          <span class="s-who-actions"><button type="button" class="btn" id="price-btn" aria-expanded="false" aria-controls="prices"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span data-s="sp_priceBtn"></span></button>
+          <button type="button" class="btn primary" id="alerts" data-s="sp_alertsOn"></button>
           <button type="button" class="btn" id="signout" data-s="sp_signout"></button></span>
         </div>
+        <section class="s-card s-prices" id="prices" aria-labelledby="prices-title" hidden>
+          <div class="s-prices-head">
+            <div><h2 id="prices-title" tabindex="-1" data-s="sp_priceTitle"></h2><p class="muted" data-s="sp_priceSub"></p></div>
+            <span class="s-on-count" id="price-count"></span>
+          </div>
+          <form id="price-form" novalidate>
+            <div id="price-groups" style="display: grid; gap: 14px"></div>
+            <fieldset class="s-add" id="price-add" style="margin-top: 16px">
+              <legend data-s="sp_priceAddTitle"></legend>
+              <label class="field s-add-name"><span data-s="sp_priceItemName"></span><input type="text" name="addName" maxlength="60" autocomplete="off"></label>
+              <label class="field"><span data-s="sp_priceUnit"></span><input type="text" name="addUnit" maxlength="24" autocomplete="off"></label>
+              <label class="field"><span data-s="sp_pricePriceLabel"></span><span class="s-money"><span aria-hidden="true">₹</span><input type="text" name="addPrice" inputmode="numeric" maxlength="8" autocomplete="off"></span></label>
+              <label class="field s-add-kind" id="add-kind-field" hidden><span data-s="sp_priceForShop"></span><select name="addKind"></select></label>
+              <button type="button" class="btn" id="price-add-btn"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span data-s="sp_priceAdd"></span></button>
+            </fieldset>
+            <div class="s-prices-foot"><p id="price-msg" role="status" aria-live="polite"></p><button type="submit" class="btn primary" id="price-save" data-s="sp_priceSave"></button></div>
+          </form>
+        </section>
         <div class="s-stats" id="stats"></div>
         <h2 class="sr-only" data-s="sp_board"></h2>
         <div class="s-cols" id="board">
@@ -215,14 +359,47 @@
   <footer class="w-footer">
     <div class="w-footer-in">
       <div class="w-footer-brand">
-        <a class="w-brand" href="/"><img src="icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
+        <a class="w-brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
         <p data-s="sp_footTag"></p>
       </div>
       <div class="w-footer-col"><h3 data-s="sp_footShops"></h3><a href="/" data-s="sp_footHome"></a><a href="/signin" data-s="sp_footOwnerSignin"></a><a href="/under-the-hood" data-s="sp_footHood"></a></div>
-      <div class="w-footer-col"><h3 data-s="sp_footPartners"></h3><a href="/suppliers" aria-current="page" data-s="sp_footSellerSignin"></a></div>
+      <div class="w-footer-col"><h3 data-s="sp_footPartners"></h3><a href="/suppliers" aria-current="page" data-s="sp_footSellerSignin"></a><a href="/suppliers/signup" data-s="sp_signupCta"></a></div>
       <p class="w-footer-note" data-s="sp_footNote"></p>
     </div>
   </footer>
-  <script type="module" src="seller.js"></script>
+
+  <dialog class="s-dlg" id="signup-dlg" aria-labelledby="signup-title" aria-describedby="signup-sub">
+    <form id="signup-form" novalidate>
+      <div class="s-dlg-head">
+        <div><h2 id="signup-title" data-s="sp_signupTitle"></h2><p id="signup-sub" data-s="sp_signupSub"></p></div>
+        <button type="button" class="s-x" id="signup-close" data-label="sp_close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="s-dlg-body" id="signup-body">
+        <div class="s-two">
+          <label class="field"><span data-s="sp_fName"></span><input name="name" type="text" autocomplete="organization" maxlength="60" required aria-describedby="e-name"><small class="s-ferr" id="e-name"></small></label>
+          <label class="field"><span data-s="sp_fOwner"></span><input name="ownerName" type="text" autocomplete="name" maxlength="60" required aria-describedby="e-ownerName"><small class="s-ferr" id="e-ownerName"></small></label>
+          <label class="field"><span data-s="sp_phone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" required aria-describedby="e-phone"><small class="s-ferr" id="e-phone"></small></label>
+          <label class="field"><span data-s="sp_fArea"></span><input name="area" type="text" autocomplete="address-level2" maxlength="80" required aria-describedby="e-area"><small class="s-ferr" id="e-area"></small></label>
+          <label class="field"><span data-s="sp_fPin"></span><input name="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required aria-describedby="e-pin"><small class="s-ferr" id="e-pin"></small></label>
+          <label class="field"><span data-s="sp_fPinAgain"></span><input name="pinAgain" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required aria-describedby="e-pinAgain"><small class="s-ferr" id="e-pinAgain"></small></label>
+        </div>
+        <fieldset class="s-kinds" id="kinds" aria-describedby="kinds-hint e-businesses">
+          <legend data-s="sp_fKinds"></legend>
+          <small class="s-hint" id="kinds-hint" data-s="sp_fKindsHint"></small>
+          <div class="s-kind-grid" id="kind-grid"></div>
+          <small class="s-ferr" id="e-businesses"></small>
+        </fieldset>
+        <label class="field"><span data-s="sp_fUpi"></span><input name="upi" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" aria-describedby="upi-hint e-upi"><small class="s-hint" id="upi-hint" data-s="sp_fUpiHint"></small><small class="s-ferr" id="e-upi"></small></label>
+        <label class="s-agree" id="agree-box"><input name="agree" type="checkbox" required aria-describedby="e-agree"><span id="agree-text"></span></label>
+        <small class="s-ferr" id="e-agree"></small>
+        <p class="s-error" id="signup-error" role="alert"></p>
+      </div>
+      <div class="s-dlg-foot">
+        <button type="button" class="btn" id="signup-cancel" data-s="sp_cancel"></button>
+        <button type="submit" class="btn primary" id="signup-submit" data-s="sp_signupBtn"></button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="/seller.js"></script>
 </body>
 </html>

@@ -1,0 +1,290 @@
+// Drives headless Chrome (or Edge) through a partner seller's first day on /suppliers: the sign-up window at
+// /suppliers/signup (opened from the page, reached directly, closed with Back), its checks in the seller's
+// language, the price list it starts, waiting for approval, VyapariHelp approving them on /admin, and a shop's
+// order arriving on their board. At 1300 and 390 wide (and 360, for sideways scrolling), with the phone's
+// keyboard up. With SHOTS=<folder> it also saves screenshots, light and dark, English and Telugu.
+// Usage: node test/browser-sellers.mjs [appDir] [port]     (DEBUG_PORT=... for a second run at the same time)
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const appDir = process.argv[2] || path.join(import.meta.dirname, '..');
+const PORT = Number(process.argv[3] || 3461);
+const DEBUG_PORT = Number(process.env.DEBUG_PORT || 9336);
+const SHOTS = process.env.SHOTS || '';
+const CHROME = [process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+].find((p) => p && existsSync(p));
+if (!CHROME) { console.log('No Chrome or Edge found: set CHROME_PATH. Skipping the browser test.'); process.exit(0); }
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const dataDir = mkdtempSync(path.join(tmpdir(), 'vyapari-sellers-ui-'));
+const profile = mkdtempSync(path.join(tmpdir(), 'vyapari-chrome-'));
+let pass = 0, fail = 0;
+const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+  cwd: appDir, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SINGLE_SHOP: '', OWNER_PIN: '', TZ: 'Asia/Kolkata', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', OLLAMA_URL: '', ADMIN_PIN: '4242' },
+});
+const chrome = spawn(CHROME, [
+  '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1300,900',
+  ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank',
+]);
+
+let ws, id = 0;
+const pending = new Map();
+const events = [];
+const send = (method, params = {}, sessionId) => new Promise((res) => {
+  const i = ++id; pending.set(i, res);
+  ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+});
+
+try {
+  await sleep(1500);
+  let wsUrl;
+  for (let i = 0; i < 60 && !wsUrl; i++) {
+    try { wsUrl = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
+  }
+  if (!wsUrl) throw new Error(`Chrome did not start (${CHROME})`);
+  ws = new WebSocket(wsUrl);
+  await new Promise((r) => ws.addEventListener('open', r));
+  ws.addEventListener('message', (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg.result ?? msg); pending.delete(msg.id); } else events.push(msg);
+  });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await send('Runtime.enable', {}, s);
+  await send('Page.enable', {}, s);
+  await send('Log.enable', {}, s);
+  const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, s)).result?.value;
+  // Expected along the way: 401 (nobody signed in yet), 400 and 409 (the wrong details tried), 403 (the dashboard before its PIN)
+  const errorsSince = (n) => events.slice(n).filter((e) => e.method === 'Runtime.exceptionThrown'
+    || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')
+    || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/\b(401|400|409|403)\b/.test(e.params.entry.text)));
+  const size = (width, height = width > 600 ? 900 : 844) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: width > 600 ? 1 : 2, mobile: width <= 600 }, s);
+  // The sellers' page says when it has drawn itself (html[data-ready]); other pages are given a moment
+  const open = async (url, wait = 1500) => {
+    const n = events.length;
+    await send('Page.navigate', { url }, s);
+    if (!url.includes('/suppliers')) { await sleep(wait); return n; }
+    for (let i = 0; i < 100 && !(await evalJs('document.documentElement.dataset.ready === "1"')); i++) await sleep(100);
+    await sleep(150);
+    return n;
+  };
+  const prefs = (lang, theme) => evalJs(`localStorage.setItem('lang', '${lang}'); localStorage.setItem('theme', '${theme}')`);
+  const until = async (expr, ms = 8000) => { for (let t = 0; t < ms; t += 100) { if (await evalJs(expr)) return true; await sleep(100); } return false; };
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    await sleep(250);
+    const { data } = await send('Page.captureScreenshot', { format: 'png' }, s);
+    writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
+  };
+  const noSideways = () => evalJs(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open] .s-dlg-body, #prices')].every((el) => el.scrollWidth <= el.clientWidth + 1)`);
+  const empties = () => evalJs(`[...document.querySelectorAll('[data-s]')].filter((e) => !e.textContent.trim()).map((e) => e.dataset.s)`);
+  const fillSignup = (v) => evalJs(`(() => { const f = document.querySelector('#signup-form').elements;
+    for (const [k, x] of Object.entries(${JSON.stringify(v)})) { if (k === 'kinds') continue; if (k === 'agree') f.agree.checked = x; else f[k].value = x; }
+    for (const k of ${JSON.stringify(v.kinds ?? [])}) document.querySelector('#kind-grid input[value="' + k + '"]').checked = true;
+    document.querySelector('#signup-form').requestSubmit(); })()`);
+  const SELLER = { name: 'Test Thread Traders', ownerName: 'Test Owner', phone: '9123400071', area: 'Test Bazaar, Test City', pin: '2468', pinAgain: '2468', upi: 'testtraders@okbank', agree: true, kinds: ['tailor', 'kirana'] };
+
+  // 1. The sellers' page offers sign-up in the bar, the hero and the sign-in card
+  await size(1300);
+  let n = await open(`${BASE}/suppliers`);
+  await prefs('en', 'light');
+  n = await open(`${BASE}/suppliers`);
+  const ways = await evalJs(`['#nav-signup', '#hero-signup', '#card-signup'].map((s) => { const el = document.querySelector(s); return el && el.offsetParent !== null && el.getAttribute('href'); })`);
+  ok(ways.every((h) => h === '/suppliers/signup'), 'sign-up offered in the bar, hero and sign-in card', JSON.stringify(ways));
+  ok(!(await empties()).length, 'the page is fully worded', JSON.stringify(await empties()));
+
+  // 2. Opened from the page: its own address, Back closes it
+  await evalJs(`document.querySelector('#hero-signup').click()`);
+  await sleep(400);
+  ok((await evalJs('location.pathname')) === '/suppliers/signup' && (await evalJs(`document.querySelector('#signup-dlg').open`)), 'the hero button opens the sign-up window at /suppliers/signup');
+  ok((await evalJs(`document.activeElement?.name`)) === 'name', 'the first field has the focus');
+  const kinds = await evalJs(`[...document.querySelectorAll('#kind-grid .s-kind')].map((k) => [k.querySelector('input').value, !!k.querySelector('svg'), k.textContent.trim().length > 2])`);
+  ok(kinds.length === 15 && kinds.every(([, svg, named]) => svg && named), 'all 15 kinds of shop, each with its drawing and name', JSON.stringify(kinds).slice(0, 200));
+  await evalJs('history.back()');
+  await sleep(500);
+  ok((await evalJs('location.pathname')) === '/suppliers' && !(await evalJs(`document.querySelector('#signup-dlg').open`)), 'Back closes it');
+  // Escape closes it too
+  await evalJs(`document.querySelector('#nav-signup').click()`);
+  await sleep(300);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, s);
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, s);
+  await sleep(500);
+  ok((await evalJs('location.pathname')) === '/suppliers' && !(await evalJs(`document.querySelector('#signup-dlg').open`)), 'Escape closes it and the address goes back');
+
+  // 3. Reached at its address: open at once; wrong details are named field by field, in the seller's language
+  for (const [lang, theme] of [['en', 'light'], ['te', 'light'], ['en', 'dark'], ['te', 'dark']]) {
+    await prefs(lang, theme);
+    for (const w of [1300, 390]) {
+      await size(w);
+      await open(`${BASE}/suppliers/signup`);
+      ok(await evalJs(`document.querySelector('#signup-dlg').open`), `${lang} ${w}: /suppliers/signup opens the window`);
+      ok(!(await empties()).length, `${lang} ${w}: sign-up fully worded`, JSON.stringify(await empties()));
+      ok(await noSideways(), `${lang} ${w}: no sideways scrolling`);
+      await shot(`signup-${w}-${lang}-${theme}`);
+      if (theme === 'light') {
+        await fillSignup({ phone: '12345', pin: '12', pinAgain: '12' });
+        await sleep(400);
+        const errs = await evalJs(`({ phone: document.querySelector('#e-phone').textContent, pin: document.querySelector('#e-pin').textContent, kinds: document.querySelector('#e-businesses').textContent,
+          agree: document.querySelector('#e-agree').textContent, invalid: document.querySelector('#signup-form [name=phone]').getAttribute('aria-invalid'), summary: document.querySelector('#signup-error').textContent,
+          focus: document.activeElement?.name })`);
+        ok(errs.phone && errs.pin && errs.kinds && errs.agree && errs.invalid === 'true' && errs.summary && errs.focus === 'name', `${lang} ${w}: each wrong field is named, the first one focused`, JSON.stringify(errs));
+        if (lang === 'te') ok(/[\u0C00-\u0C7F]/.test(errs.phone + errs.agree), 'te: the messages are in Telugu', JSON.stringify(errs));
+        await shot(`signup-errors-${w}-${lang}-${theme}`);
+      }
+    }
+  }
+  // On a phone the window is the whole screen, and with the keyboard up its button is still in reach
+  await prefs('en', 'light');
+  await size(390);
+  await open(`${BASE}/suppliers/signup`);
+  const phone = await evalJs(`(() => { const d = document.querySelector('#signup-dlg').getBoundingClientRect(); const b = document.querySelector('#signup-submit').getBoundingClientRect();
+    return { w: Math.round(d.width), h: Math.round(d.height), btn: b.bottom <= innerHeight && b.top >= 0, iw: innerWidth, ih: innerHeight }; })()`);
+  ok(phone.w === phone.iw && phone.h === phone.ih && phone.btn, 'on a phone: full screen, Sign up in view', JSON.stringify(phone));
+  await size(390, 430); // the keyboard takes half the screen
+  await evalJs(`document.querySelector('[name=area]').focus()`);
+  await sleep(700);
+  const typing = await evalJs(`(() => { const b = document.querySelector('#signup-submit').getBoundingClientRect(); const f = document.querySelector('[name=area]').getBoundingClientRect();
+    return { btn: b.bottom <= innerHeight + 1 && b.top >= 0, field: f.top >= 0 && f.bottom <= innerHeight, ih: innerHeight }; })()`);
+  ok(typing.btn && typing.field, 'with the keyboard up: the field and Sign up both in view', JSON.stringify(typing));
+  await shot('signup-keyboard-390-en-light');
+  await size(360);
+  await open(`${BASE}/suppliers/signup`);
+  ok(await noSideways(), 'at 360 wide, the sign-up window does not scroll sideways');
+  await open(`${BASE}/suppliers`);
+  ok(await noSideways(), 'at 360 wide, the sellers\' page does not scroll sideways');
+
+  // 4. Signing up: a demo seller's number is taken ("sign in" offered), then a new number goes through
+  await size(1300);
+  await open(`${BASE}/suppliers/signup`);
+  n = events.length;
+  await fillSignup({ ...SELLER, phone: '9000000101' });
+  await until(`!!document.querySelector('#signin-instead')`);
+  ok(/sign in/i.test(await evalJs(`document.querySelector('#e-phone').textContent`)) && (await evalJs(`!!document.querySelector('#signin-instead')`)), 'a number already a seller: told to sign in, with the button');
+  await open(`${BASE}/suppliers/signup`);
+  await fillSignup(SELLER);
+  await until(`location.pathname === '/suppliers' && !document.querySelector('#signed-in').hidden && document.querySelectorAll('#price-groups .s-pr').length > 0`);
+  const after = await evalJs(`({ path: location.pathname, open: document.querySelector('#signup-dlg').open, board: !document.querySelector('#signed-in').hidden,
+    banner: !document.querySelector('#status-banner').hidden && document.querySelector('#status-title').textContent, prices: !document.querySelector('#prices').hidden,
+    rows: document.querySelectorAll('#price-groups .s-pr').length, groups: document.querySelectorAll('#price-groups .s-group').length, msg: document.querySelector('#price-msg').textContent,
+    focus: document.activeElement?.id })`);
+  ok(after.path === '/suppliers' && !after.open && after.board, 'signed up: on the board at /suppliers', JSON.stringify(after));
+  ok(after.banner === 'Waiting for VyapariHelp to approve you', 'waiting for approval is said', JSON.stringify(after));
+  ok(after.prices && after.rows === 14 && after.groups === 2 && after.msg && after.focus === 'prices-title', 'the price list is open: the usual tailor and kirana items', JSON.stringify(after));
+  ok(!errorsSince(n).length, 'no page errors signing up', JSON.stringify(errorsSince(n)).slice(0, 400));
+
+  // 5. The price list: a lower price, an item not sold, one of their own; saved
+  await evalJs(`(() => { const rows = [...document.querySelectorAll('#price-groups .s-pr')];
+    const price = rows[0].querySelector('[data-f=price]'); price.value = '25'; price.dispatchEvent(new Event('input', { bubbles: true }));
+    const off = rows[2].querySelector('[data-f=on]'); off.click();
+    const f = document.querySelector('#price-add').elements; f.addName.value = 'Embroidery thread'; f.addUnit.value = 'box'; f.addPrice.value = '200';
+    document.querySelector('#price-add-btn').click(); })()`);
+  await sleep(300);
+  ok((await evalJs(`document.querySelectorAll('#price-groups .s-pr.own').length`)) === 1, 'their own item is on the list');
+  await evalJs(`document.querySelector('#price-save').click()`);
+  await sleep(900);
+  const saved = await evalJs(`fetch('/api/supplier/price-list').then((r) => r.json())`);
+  ok(saved.items.find((it) => it.key === 'thread_black').price === 25 && saved.items.filter((it) => !it.on).length === 1 && saved.items.some((it) => it.own && it.names.en === 'Embroidery thread (box)'),
+    'the price list is saved', JSON.stringify(saved.items.slice(0, 3)));
+  ok(/Saved/.test(await evalJs(`document.querySelector('#price-msg').textContent`)), 'and says so');
+  // A price that is not one is pointed out, and nothing is sent
+  await evalJs(`(() => { const p = document.querySelector('#price-groups .s-pr [data-f=price]'); p.value = 'abc'; p.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#price-save').click(); })()`);
+  await sleep(300);
+  ok((await evalJs(`document.activeElement?.getAttribute('aria-invalid')`)) === 'true', 'a wrong price is marked and focused');
+  await evalJs(`(() => { const p = document.querySelector('#price-groups .s-pr [data-f=price]'); p.value = '25'; p.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+
+  // 6. The waiting board and its price list, in each look
+  for (const [lang, theme] of [['en', 'light'], ['te', 'light'], ['en', 'dark'], ['te', 'dark']]) {
+    await prefs(lang, theme);
+    for (const w of [1300, 390]) {
+      await size(w);
+      await open(`${BASE}/suppliers`);
+      ok(!(await evalJs(`document.querySelector('#status-banner').hidden`)) && !(await evalJs(`document.querySelector('#prices').hidden`)), `${lang} ${w}: waiting, with the price list open`);
+      ok(!(await empties()).length, `${lang} ${w}: board fully worded`, JSON.stringify(await empties()));
+      ok(await noSideways(), `${lang} ${w}: the board does not scroll sideways`);
+      await evalJs('scrollTo(0, 0)');
+      await shot(`pending-${w}-${lang}-${theme}`);
+      await evalJs(`document.querySelector('#prices').scrollIntoView({ block: 'start', behavior: 'instant' })`);
+      await shot(`pricelist-${w}-${lang}-${theme}`);
+      if (lang === 'te' && w === 1300 && theme === 'light') {
+        ok(/[\u0C00-\u0C7F]/.test(await evalJs(`document.querySelector('#price-groups .s-pr-name strong').textContent`)), 'te: the usual items are named in Telugu');
+      }
+    }
+  }
+  await size(360);
+  await open(`${BASE}/suppliers`);
+  ok(await noSideways(), 'at 360 wide, the price list does not scroll sideways');
+
+  // 7. VyapariHelp approves them on /admin, behind its PIN
+  await prefs('en', 'light');
+  for (const theme of ['light', 'dark']) {
+    await prefs('en', theme);
+    for (const w of [1300, 390]) {
+      await size(w);
+      await open(`${BASE}/admin`);
+      if (!(await evalJs(`document.querySelector('#pin-form').hidden`))) {
+        await evalJs(`document.querySelector('#pin').value = '4242'; document.querySelector('#pin-form').requestSubmit()`);
+        await sleep(1200);
+      }
+      const row = await evalJs(`({ rows: document.querySelectorAll('#new-sellers tbody tr').length, name: document.querySelector('#new-sellers tbody tr b')?.textContent, waiting: document.querySelector('#n-pending').textContent })`);
+      ok(row.rows === 1 && row.name === 'Test Thread Traders' && row.waiting === '1', `admin ${w} ${theme}: the new seller waits in the table`, JSON.stringify(row));
+      ok(await evalJs('document.documentElement.scrollWidth <= innerWidth'), `admin ${w}: no sideways scrolling`);
+      await evalJs(`document.querySelector('#new-title').scrollIntoView({ block: 'start', behavior: 'instant' })`);
+      await shot(`admin-${w}-${theme}`);
+    }
+  }
+  await size(1300);
+  await prefs('en', 'light');
+  await open(`${BASE}/admin`);
+  await evalJs(`document.querySelector('[data-decide][data-to="approved"]').click()`);
+  await sleep(1000);
+  ok((await evalJs(`document.querySelectorAll('#new-sellers tbody tr').length`)) === 0 && (await evalJs(`document.querySelector('#n-approved').textContent`)) === '15', 'Approve takes them off the waiting list');
+  await evalJs(`document.querySelector('[data-status="approved"]').click()`);
+  await sleep(600);
+  await evalJs(`document.querySelector('#new-title').scrollIntoView({ block: 'start', behavior: 'instant' })`);
+  await shot('admin-approved-1300-light');
+
+  // 8. Approved: the board says nothing more about waiting; a tailor shop sees their lower price, and orders it
+  await open(`${BASE}/suppliers`);
+  ok(await evalJs(`document.querySelector('#status-banner').hidden && document.querySelector('#prices').hidden`), 'approved: no waiting notice, the price list behind its button');
+  await evalJs(`document.querySelector('#price-btn').click()`);
+  await sleep(500);
+  ok(!(await evalJs(`document.querySelector('#prices').hidden`)) && (await evalJs(`document.querySelector('#price-btn').getAttribute('aria-expanded')`)) === 'true', 'My price list opens it again');
+  const shop = await fetch(`${BASE}/api/accounts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9123400072', pin: '1234', shopName: 'Test Tailors', business: 'tailor', demo: true }) });
+  const cookie = shop.headers.get('set-cookie').split(';')[0];
+  const sup = await (await fetch(`${BASE}/api/supplies`, { headers: { cookie } })).json();
+  const thread = sup.items.find((it) => it.names.en === 'Black thread (reel)');
+  ok(thread.price === 25 && sup.sellers.length === 2, 'the shop sees their lower price', JSON.stringify(thread));
+  await fetch(`${BASE}/api/supply-orders`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ lines: [{ supplyId: thread.id, qty: 4 }], pay: 'cod' }) });
+  await open(`${BASE}/suppliers`);
+  ok(/Test Tailors/.test(await evalJs(`document.querySelector('#col-new').textContent`)), 'the first order is on their board');
+  await shot('first-order-1300-en-light');
+  // The shop's Supplies page names the seller on each item now that there are two
+  await send('Network.enable', {}, s);
+  await send('Network.setCookie', { name: cookie.split('=')[0], value: cookie.split('=')[1], url: BASE }, s);
+  n = await open(`${BASE}/supplies`, 2500);
+  await evalJs(`document.querySelector('[data-welcome="skip"]')?.click()`);
+  await sleep(300);
+  await evalJs(`document.querySelector('[role=tab][data-tab="supplies"]').click()`);
+  await sleep(1200);
+  const tiles = await evalJs(`[...document.querySelectorAll('#supplies-list .sup-item-text')].map((x) => x.textContent)`);
+  ok(tiles.some((x) => x.includes('Test Thread Traders')) && tiles.some((x) => x.includes('Sri Lakshmi')), 'the shop\'s Supplies page says whose each item is', JSON.stringify(tiles.slice(0, 3)));
+  await shot('shop-supplies-1300-en-light');
+  ok(!errorsSince(n).length, 'no page errors on the shop\'s Supplies page', JSON.stringify(errorsSince(n)).slice(0, 400));
+} catch (e) {
+  fail++;
+  console.log('FAIL browser run:', e.stack ?? e);
+} finally {
+  try { ws?.close(); } catch { /* already closed */ }
+  chrome.kill(); server.kill();
+  await sleep(700);
+  for (const dir of [dataDir, profile]) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held by the browser */ } }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
