@@ -109,7 +109,7 @@ export function makeVoice({ lang, features, speechUrl, hearUrl, speechLang, fell
     if (features().sarvamTTS && !device) {
       try {
         const parts = voiceSpans(text);
-        const ask = (p) => fetch(speechUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: p.say, lang: l }) })
+        const ask = (p) => fetch(speechUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: p.say, lang: l }), signal: AbortSignal.timeout(10000) })
           .then((r) => r.json()).catch(() => ({}));
         const clips = parts.map(ask); // all asked for at once: the first is heard while the others are still coming
         if ((await clips[0])?.audio) {
@@ -221,11 +221,13 @@ export function makeVoice({ lang, features, speechUrl, hearUrl, speechLang, fell
     onLevel?.(0);
     if (!blob) return { text: '' };
     onWorking?.();
-    const res = await fetch(`${hearUrl}?lang=${encodeURIComponent(lang())}${engine === 'cloud' ? '&engine=cloud' : ''}`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob }).catch(() => null);
-    const body = await res?.json().catch(() => ({})) ?? {};
-    if (res?.ok) return { text: String(body.text ?? '').trim(), engine: body.engine === 'local' ? 'local' : 'sarvam', fellFrom: body.fellFrom ?? null, why: body.why ?? null };
-    // Neither the cloud nor Whisper wrote it down: said in a few words, then the phone listens once more at once
-    const by = { from: body.from === 'local' ? 'local' : 'cloud', why: body.why || 'down' };
+    let slow = false;
+    const res = await fetch(`${hearUrl}?lang=${encodeURIComponent(lang())}${engine === 'cloud' ? '&engine=cloud' : ''}`, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob, signal: AbortSignal.timeout(45000) })
+      .catch((e) => { slow = e?.name === 'TimeoutError'; return null; });
+    const body = await res?.json().catch((e) => { slow ||= e?.name === 'TimeoutError'; return null; }) ?? {};
+    if (res?.ok && !slow) return { text: String(body.text ?? '').trim(), engine: body.engine === 'local' ? 'local' : 'sarvam', fellFrom: body.fellFrom ?? null, why: body.why ?? null };
+    // Neither the cloud nor Whisper wrote it down (or it took too long): said in a few words, then the phone listens once more at once
+    const by = { from: body.from === 'local' ? 'local' : 'cloud', why: slow ? 'slow' : body.why || 'down' };
     rest.until = Date.now() + (by.why === 'limit' ? 10 : 2) * 60 * 1000;
     const canListen = Boolean(recognition());
     await fellBack({ ...by, listen: canListen });

@@ -8,6 +8,7 @@
 // list, a real phone number, a real date, whole rupees, and a customer matched the way the rules match one.
 
 import { take } from './usage.js';
+import { rest, awake as awakeNamed, whyFailed, restingNow } from './rest.js';
 
 const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/$/, '');
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/$/, '');
@@ -27,10 +28,10 @@ const GEMINI_MODELS = [...new Set([GEMINI_MODEL, 'gemini-3.1-flash-lite', 'gemin
 // model, then a local Ollama. One that is retired, out of quota, down or not answering (404, 429, 5xx,
 // no reply in time) is rested for a while and the next one answers, so every sentence does not pay for a
 // dead call first, and a spent quota on the day never turns the AI off while another key still works.
+// Retired or out of quota for the day: rested long. Down, unreachable or slow: rested briefly, it may be back
+// (rest.js, shared with every other cloud feature). A service that does not answer at all (no reply in time,
+// unreachable) rests with all its models: the next model of the same service would only hang the same way.
 const RESTING = [404, 429, 500, 502, 503, 504];
-// Retired or out of quota for the day: rested long. Down, unreachable or slow: rested briefly, it may be back.
-const restFor = (status) => ([404, 429].includes(status) ? 10 : 2) * 60 * 1000;
-const resting = new Map(); // route name -> when it may be tried again
 // COUNTER_AI_ORDER puts them in another order ("sarvam,gemini": Sarvam first, Gemini when it is resting).
 const BY_KIND = {
   gemini: GEMINI_KEY ? GEMINI_MODELS.map((model) => ({ kind: 'gemini', model, paid: true })) : [],
@@ -40,7 +41,12 @@ const BY_KIND = {
 const ORDER = [...new Set([...(process.env.COUNTER_AI_ORDER || '').split(',').map((k) => k.trim()).filter((k) => BY_KIND[k]), 'gemini', 'sarvam', 'ollama'])];
 const ROUTES = !COUNTER_AI ? [] : ORDER.flatMap((k) => BY_KIND[k]);
 const nameOf = (r) => `${r.kind}:${r.model}`;
-const awake = (r) => (resting.get(nameOf(r)) ?? 0) <= Date.now();
+const restName = (r) => `counter${new URL(import.meta.url).search}:${nameOf(r)}`;
+const awake = (r) => awakeNamed(restName(r));
+// Every reader resting now (none set up is not resting): the counter's rules read alone meanwhile.
+// { why, seconds } of the first to wake, or null.
+export const counterAiResting = () => (ROUTES.length && !ROUTES.some(awake)
+  ? ROUTES.map((r) => restingNow(restName(r))).filter(Boolean).sort((a, b) => a.seconds - b.seconds)[0] ?? null : null);
 
 export const localSpeechSet = () => Boolean(WHISPER_URL);
 // The route that gave the last answer: the card says who read it, and how far that reader is trusted
@@ -99,15 +105,21 @@ async function ask(route, prompt, { json, maxTokens, timeout }) {
 // `note`, when given, is told what happened, for the card's "How this was understood": which reader answered
 // (`by`, `model`), or why none did (`miss`: 'limit' the day's limit, 'resting' every reader resting after an
 // earlier failure, 'slow' no reply in time, 'down' unreachable or failing).
-async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000, note = null } = {}) {
+// timeout: for one reader; budget: for all of them together, so a sentence never waits longer than that
+// however many readers fail one after another.
+async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000, budget = timeout, note = null } = {}) {
   const tell = (k) => { if (note) note.miss = k; return null; };
   const routes = ROUTES.filter(awake);
   if (!routes.length) return tell(ROUTES.length ? 'resting' : 'none');
   if (routes.some((r) => r.paid) && !take()) return tell('limit'); // the day's limit for paid services: the rules read it alone
+  const deadline = Date.now() + budget;
   for (const route of routes) {
+    if (!awake(route)) continue; // rested just now with another model of the same service
+    const left = deadline - Date.now();
+    if (left < 250) return tell('slow'); // out of time: the rules' reading stands
     let got;
     try {
-      got = await ask(route, prompt, { json, maxTokens, timeout });
+      got = await ask(route, prompt, { json, maxTokens, timeout: Math.min(timeout, left) });
     } catch (e) {
       got = { status: e?.name === 'TimeoutError' ? 'no reply in time' : 'unreachable' };
     }
@@ -118,8 +130,9 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000,
     }
     if (!got || (typeof got.status === 'number' && !RESTING.includes(got.status))) return tell('down'); // a bad request is ours, not the model's
     if (note) note.miss = got.status === 'no reply in time' ? 'slow' : got.status === 429 ? 'limit' : 'down';
-    resting.set(nameOf(route), Date.now() + restFor(got.status));
-    console.warn(`counter AI: ${nameOf(route)} answered ${got.status}; resting it for ${restFor(got.status) / 60000} minutes${routes.indexOf(route) < routes.length - 1 ? ', trying the next' : ''}`);
+    const why = typeof got.status === 'number' ? whyFailed({ status: got.status }) : got.status === 'no reply in time' ? 'slow' : 'down';
+    const silent = typeof got.status !== 'number'; // nothing came back at all: every model of this service rests
+    for (const r of silent ? ROUTES.filter((x) => x.kind === route.kind) : [route]) rest(restName(r), why, `counter AI: ${nameOf(r)} answered ${got.status}`);
   }
   return null;
 }
@@ -127,7 +140,7 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000,
 // A long sentence read straight into the order card's fields (see second-read.js, which writes the
 // prompt and checks every field of the reply). The JSON text, or null when there is no model or it fails.
 export async function readCard(prompt, note = null) {
-  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000, note }); // a slow model is not waited for: the next one, or the rules, read it
+  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000, budget: 7000, note }); // a slow model is not waited for: the next one, or the rules, read it
 }
 
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn', bn: 'bn', mr: 'mr', gu: 'gu', ml: 'ml', pa: 'pa' }; // Whisper has no Odia
@@ -182,7 +195,7 @@ If the sentence is not about the shop's orders, money, customers, prices, suppli
 Reply with the command only.
 
 Sentence: ${text}`;
-  const reply = await generate(prompt, { maxTokens: 80, timeout: 8000, note });
+  const reply = await generate(prompt, { maxTokens: 80, timeout: 6000, budget: 8000, note });
   const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '')
     // Slots the model left empty ("phone", "advance" with no number) are dropped, so they cannot take another number
     .replace(/\bphone\b(?!\s*\+?\d{7,})/gi, '').replace(/\badvance\b(?!\s*\d)/gi, '')
@@ -204,7 +217,7 @@ If the sentence is not about their orders, sales, shops or price list, reply NON
 Reply with the command only.
 
 Sentence: ${text}`;
-  const reply = await generate(prompt, { maxTokens: 60, timeout: 8000, note });
+  const reply = await generate(prompt, { maxTokens: 60, timeout: 6000, budget: 8000, note });
   const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '').trim();
   return out && !/^none\b/i.test(out) ? out.slice(0, 200) : null;
 }
@@ -283,7 +296,7 @@ A question with "how many" and a garment is garmentCount.
 
 Question: ${text}`;
   try {
-    const pick = JSON.parse(String(await generate(prompt, { json: true, maxTokens: 80, timeout: 15000 }) ?? ''));
+    const pick = JSON.parse(String(await generate(prompt, { json: true, maxTokens: 80, timeout: 6000, budget: 8000 }) ?? ''));
     if (!pick || typeof pick !== 'object' || !Object.hasOwn(KINDS, pick.kind)) return null;
     if (picks.size >= PICKS_KEPT) picks.delete(picks.keys().next().value);
     picks.set(key, pick);

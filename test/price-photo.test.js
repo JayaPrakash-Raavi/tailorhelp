@@ -71,22 +71,25 @@ test('the photo goes with the asking words, and the rows come back checked', asy
   assert.equal(rows[2].name.length, 40);
 });
 
-test('a busy moment is tried again, and the small model falls back to its bigger sibling', async () => {
+test('a busy answer that comes back at once falls back to the bigger sibling of the small model, once', async () => {
   const { readPriceList } = await load({ GEMINI_API_KEY: 'k', GEMINI_MODEL: 'g-3.5-flash-lite' });
-  replies = [{ status: 503, body: {} }, { status: 503, body: {} }, answer([ROW])];
+  replies = [{ status: 503, body: {} }, answer([ROW])];
   seen.length = 0;
   const rows = await readPriceList(Buffer.from('x'));
   assert.equal(rows.length, 1);
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 2);
   assert.match(seen[0].url, /g-3\.5-flash-lite:/);
-  assert.match(seen[1].url, /g-3\.5-flash-lite:/);
-  assert.match(seen[2].url, /g-3\.5-flash:/); // -lite dropped on the third try
+  assert.match(seen[1].url, /g-3\.5-flash:/); // -lite dropped on the second try
 });
 
-test('still busy after every try is a clear message, not a crash', async () => {
-  const { readPriceList } = await load({ GEMINI_API_KEY: 'k' });
+test('still busy after every try is a clear message, not a crash, and the reader rests: the next photo is told at once', async () => {
+  const { readPriceList, pricePhotoResting } = await load({ GEMINI_API_KEY: 'k' });
   replies = [{ status: 503, body: {} }];
   await assert.rejects(readPriceList(Buffer.from('x')), (e) => e.status === 502 && e.code === 'photo_busy');
+  assert.equal(pricePhotoResting()?.why, 'down');
+  seen.length = 0;
+  await assert.rejects(readPriceList(Buffer.from('x')), (e) => e.status === 503 && e.code === 'photo_busy');
+  assert.equal(seen.length, 0, 'a resting reader is not asked');
 });
 
 test('a plain refusal (a bad key) is not retried and keeps the key out of the message', async () => {

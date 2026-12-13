@@ -13,7 +13,7 @@
     "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.js\"",
     "test:e2e": "node --disable-warning=ExperimentalWarning test/e2e.mjs",
-    "test:browser": "node --disable-warning=ExperimentalWarning test/browser.mjs && node --disable-warning=ExperimentalWarning test/browser-shops.mjs && node --disable-warning=ExperimentalWarning test/browser-agent.mjs && node --disable-warning=ExperimentalWarning test/browser-speech.mjs && node --disable-warning=ExperimentalWarning test/browser-seller-voice.mjs",
+    "test:browser": "node --disable-warning=ExperimentalWarning test/browser.mjs && node --disable-warning=ExperimentalWarning test/browser-shops.mjs && node --disable-warning=ExperimentalWarning test/browser-agent.mjs && node --disable-warning=ExperimentalWarning test/browser-speech.mjs && node --disable-warning=ExperimentalWarning test/browser-seller-voice.mjs && node --disable-warning=ExperimentalWarning test/browser-timeouts.mjs",
     "test:all": "npm test && npm run test:e2e && npm run test:browser",
     "corrections": "node --disable-warning=ExperimentalWarning scripts/corrections.mjs",
     "accuracy": "node --disable-warning=ExperimentalWarning scripts/accuracy.mjs"

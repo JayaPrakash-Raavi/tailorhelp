@@ -242,10 +242,26 @@ const INTENT_ICON = { new_order: 'bag', edit_order: 'pencil', measurement: 'rule
   undo_order: 'reset', undo_payment: 'reset', question: 'speaker', unknown: 'help' };
 
 // ---------------------------------------------------------------- talking to the server
-// fetch() only throws when the server could not be reached at all (stopped, or the network is down).
-async function reach(path, init) {
+// No request waits for ever: each has a time limit (a little longer than the server's own limit for what it
+// asks of a cloud service), and one that runs out ends with "That took too long", the spinner stopped and
+// whatever works without it (the phone's own speech, the rules' reading on the card) still there.
+const REQUEST_MS = 25000;
+const LIMIT_MS = [[/^\/api\/transcriptions/, 45000], [/^\/api\/assistant\/messages/, 35000], [/^\/api\/prices\/from-photo/, 40000],
+  [/^\/api\/speech/, 10000], [/^\/api\/backup/, 120000]];
+// (a test can make every limit shorter: window.__requestScale)
+const limitFor = (path) => (LIMIT_MS.find(([re]) => re.test(path))?.[1] ?? REQUEST_MS) * (Number(globalThis.__requestScale) || 1);
+// The error a request that ran out of time ends with. Speech goes on with the phone's own listening.
+const timedOut = (path) => Object.assign(new Error('timeout'), { timeout: true, status: 0,
+  body: { error: 'timeout', ...(path.startsWith('/api/transcriptions') ? { fallback: 'browser', from: /engine=cloud/.test(path) ? 'cloud' : 'local', why: 'slow' } : {}) } });
+const isTimeout = (e) => e?.name === 'TimeoutError' || e?.timeout === true;
+// fetch() only throws when the server could not be reached at all (stopped, or the network is down), or
+// when the time limit ran out (then the line is up, the answer was only slow: not "no connection").
+async function reach(path, init = {}) {
   let res;
-  try { res = await fetch(path, init); } catch (e) {
+  const limit = AbortSignal.timeout(limitFor(path));
+  const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, limit]) : init.signal ?? limit;
+  try { res = await fetch(path, { ...init, signal }); } catch (e) {
+    if (isTimeout(e) || limit.aborted) throw timedOut(path);
     // The shop's computer cannot be reached: said in a card that stays until it can, not a toast that goes
     if (path.startsWith('/api/')) showNotice('top', { key: 'offline', kind: 'offline', title: t('nOfflineTitle'), body: t('nOfflineBody'), action: { label: t('nTryAgain'), run: () => location.reload() } });
     throw Object.assign(e, { offline: true });
@@ -320,9 +336,32 @@ async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
   const res = await request(path, method === 'GET' ? {} : {
     method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}),
   });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error || String(res.status)), { body: json, status: res.status });
-  return json;
+  // (the time limit covers the answer's body too: one cut off half-way is a timeout, never an empty success)
+  const json = await res.json().catch((e) => { if (isTimeout(e)) throw timedOut(path); return null; });
+  if (!res.ok) throw Object.assign(new Error(json?.error || String(res.status)), { body: json ?? {}, status: res.status });
+  return json ?? {};
+}
+
+// Cloud services resting after a failure (the server's features.resting): when the first wakes, the page asks
+// /api/health again, so the Assistant, the voice and the photo reader come back by themselves.
+function wakeLater() {
+  clearTimeout(wakeLater.timer);
+  const rests = Object.values(S.data?.features?.resting ?? {});
+  if (!rests.length) return;
+  const ms = Math.min(...rests.map((r) => Number(r.seconds) || 60)) * 1000 + 1000;
+  wakeLater.timer = setTimeout(async () => { if (!(await featuresNow())) wakeLater.timer = setTimeout(wakeLater, 60000); }, ms);
+}
+// What the server has on now, and what is resting (the cheap /api/health), put in place of what the page knew
+async function featuresNow() {
+  const f = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!f || !S.data) return false;
+  const { ok, ...flags } = f;
+  S.data.features = { ...S.data.features, ...flags };
+  if (!flags.resting) delete S.data.features.resting;
+  if (S.tab === 'assistant') renderAgent();
+  if ($('#photo-item-btn')) $('#photo-item-btn').hidden = !S.data.features.pricePhoto;
+  wakeLater();
+  return true;
 }
 
 // Tells a screen reader what just happened. Emptied first so the same words are read again.
@@ -396,6 +435,7 @@ const noticeSpeech = (why) => showNotice('counter', { key: 'speech', kind: 'spee
 
 function problemText(e) {
   if (e?.offline) return t('offline');
+  if (e?.timeout) return t('err_timeout');
   const b = e?.body ?? {};
   const fields = b.fields?.map((f) => t(`e_${f}`)).join(', ');
   if (fields) return `${t('missing')} ${fields}`;
@@ -442,7 +482,7 @@ async function speak(text, opts = {}) {
   const lang = opts.lang || S.lang || 'en';
   // Use natural human AI voice (Sarvam bulbul:v3) when available. Not while cloud speech is resting after a
   // failure (the same service would keep the words waiting), nor for `device`: words that must be heard now.
-  if (S.data?.features?.sarvam && !opts.device && !(SP.until > Date.now() && SP.from === 'sarvam')) {
+  if (S.data?.features?.sarvam && S.data.features.sarvamTTS !== false && !opts.device && !(SP.until > Date.now() && SP.from === 'sarvam')) {
     try {
       // Sentence by sentence, all asked for at once: the first is heard while the others are still coming
       const parts = voiceSpans(text);
@@ -858,8 +898,8 @@ async function pickedPriceListPhoto(file) {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) { toast(body.message || t('photoReadFailed'), 8000); return; }
     openPhotoItems(body.rows ?? []);
-  } catch {
-    toast(t('photoReadFailed'), 8000);
+  } catch (e) {
+    toast(e?.timeout ? t('err_timeout') : t('photoReadFailed'), 8000);
   } finally {
     btn.disabled = false;
     btn.innerHTML = `${icon('camera')}${esc(t('addFromPhoto'))}`;
@@ -1234,8 +1274,9 @@ function renderAgent() {
   // Not here today: a card says so kindly, says what still works, and leads to the Counter
   if (!ready) {
     if (!document.getElementById('notice-assistant-off')) {
-      showNotice('assistant', { key: 'off', kind: 'assistant', title: t('nAssistantTitle'), body: t(S.agentOff === 'limit' ? 'nAssistantLimitBody' : 'nAssistantOffBody'),
-        hint: S.agentOff === 'limit' ? '' : t('nAssistantOwnerHint'), action: { label: t('nGoCounter'), run: () => showTab('counter') } });
+      const resting = Boolean(S.data?.features?.resting?.agent) && S.agentOff !== 'limit';
+      showNotice('assistant', { key: 'off', kind: 'assistant', title: t('nAssistantTitle'), body: t(resting ? 'err_agent_slow' : S.agentOff === 'limit' ? 'nAssistantLimitBody' : 'nAssistantOffBody'),
+        hint: S.agentOff === 'limit' || resting ? '' : t('nAssistantOwnerHint'), action: { label: t('nGoCounter'), run: () => showTab('counter') } });
     }
   } else hideNotice('assistant', 'off');
   $('#agent-new').textContent = t('agentNew');
@@ -1321,7 +1362,10 @@ async function agentTurn(payload, onStep, tries = 0) {
       if (ended) break;
     }
     take(rest);
-  } catch (e) { throw Object.assign(e, { offline: true }); } // the line dropped in the middle of the answer
+  } catch (e) {
+    if (isTimeout(e)) throw timedOut('/api/assistant/messages');
+    throw Object.assign(e, { offline: true }); // the line dropped in the middle of the answer
+  }
   if (problem) {
     // A save that needs the owner PIN stops the turn: the PIN is asked for, and the turn is said again
     if (tries < 3 && await pinAsked(problem.status, problem)) return agentTurn(payload, onStep, tries + 1);
@@ -1361,6 +1405,8 @@ async function agentSay(text, answer, { wait = true, spoken = false } = {}) {
     reply = problemText(e);
     problem = true;
     steps = AG.steps;
+    // Slow, or resting after a failure: if it is resting, a card says so, and it comes back by itself when it wakes
+    if (e?.body?.error === 'agent_slow' || e?.timeout) featuresNow();
   }
   const bot = { who: 'bot', text: reply, lang, problem, refs, steps };
   AG.steps = [];
@@ -3219,7 +3265,7 @@ async function transcribeVia(blob, engine, pick = {}) {
   const res = await reach(`/api/transcriptions?lang=${cloud && S.anyLang ? 'auto' : S.lang}${cloud ? '&engine=cloud' : ''}`, {
     method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob,
   });
-  const body = await res.json().catch(() => ({}));
+  const body = await res.json().catch((e) => { if (isTimeout(e)) throw timedOut(`/api/transcriptions?${cloud ? 'engine=cloud' : ''}`); return {}; });
   if (!res.ok) throw Object.assign(new Error(body.error || String(res.status)), { body, status: res.status });
   const got = { text: String(body.text ?? '').trim(), engine: ENGINE_OF[body.engine] ?? engine,
     fellFrom: ENGINE_OF[body.fellFrom] ?? pick.fellFrom ?? null, why: body.why ?? pick.why ?? null };
@@ -4176,10 +4222,12 @@ async function downloadBackup(btn) {
 
 // Restore: choose the file (first step), then tap the red button that names what happens (second).
 let restoreText = null;
+const BACKUP_MAX = 15e6; // as the server takes (server/index.js)
 async function pickRestore(file) {
   restoreText = null;
   $('#restore-go').hidden = true;
   if (!file) return;
+  if (file.size > BACKUP_MAX) { toast(t('restoreTooBig', { mb: BACKUP_MAX / 1e6 })); return; }
   const text = await file.text();
   try {
     const json = JSON.parse(text);
@@ -4208,7 +4256,7 @@ async function doRestore(btn) {
     renderDraft();
     toast(t('restoreDone'));
   } catch (e) {
-    toast(['not_a_backup', 'bad_json'].includes(e.body?.error) ? t('restoreBad') : problemText(e));
+    toast(['not_a_backup', 'bad_json'].includes(e.body?.error) ? t('restoreBad') : e.body?.error === 'backup_too_large' ? t('restoreTooBig', { mb: e.body.mb ?? 15 }) : problemText(e));
   } finally {
     btn.disabled = false;
   }
@@ -4295,6 +4343,7 @@ function renderMore() {
 }
 
 function renderData() {
+  wakeLater(); // a service resting now is asked about again when it wakes
   renderToday(); renderHome(); renderOrders(); renderCustomers(); renderPrices(); renderSettings(); renderHeader();
 }
 

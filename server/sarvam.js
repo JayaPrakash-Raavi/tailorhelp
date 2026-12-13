@@ -1,4 +1,5 @@
 import { LANGS } from '../public/i18n.js';
+import { rest, awake, wake, whyFailed, jsonBody, restingNow } from './rest.js';
 // Optional speech-to-text through Sarvam (docs.sarvam.ai). Off unless SARVAM_API_KEY is set.
 // The browser sends audio to this server, which adds the key, so the key never reaches the page.
 //   SARVAM_MODEL  saaras:v4 by default; it also takes customer and service names as hints
@@ -11,8 +12,13 @@ const URL_BASE = (process.env.SARVAM_URL || 'https://api.sarvam.ai').replace(/\/
 // How long one sentence may take to come back. Sarvam answers in a second or two; a hung request is given
 // up on so the sentence can go to Whisper or the phone's own speech instead of spinning (server/index.js).
 const STT_TIMEOUT = Math.max(200, Number(process.env.SARVAM_STT_TIMEOUT_MS) || 12000);
+// The voice is only worth waiting for briefly: past this the phone's own voice says the words instead.
+const TTS_TIMEOUT = Math.max(200, Number(process.env.SARVAM_TTS_TIMEOUT_MS) || 6000);
 
 export const sarvamSet = () => Boolean(KEY);
+const TTS = `tts${new URL(import.meta.url).search}`; // (a test's fresh copy of this file rests on its own)
+// The voice resting after a failure, and for how long: { why, seconds }, or null
+export const ttsResting = () => restingNow(TTS);
 
 // A locked language is passed straight through, so Telugu is heard as Telugu. "auto" (and anything unknown)
 // is left to Sarvam to detect, which is what "Any language" sends.
@@ -44,7 +50,9 @@ export async function transcribeSarvam(audio, contentType, lang, hints = []) {
     if (e?.name === 'TimeoutError') throw fail(502, 'sarvam_slow', `Sarvam did not answer within ${STT_TIMEOUT / 1000} seconds.`);
     throw fail(502, 'sarvam_unreachable', 'Could not reach Sarvam. Check the internet, or switch Listening to the browser.');
   }
-  const body = await res.json().catch(() => ({}));
+  let body;
+  // Headers in time and then a body that stalls is the same slow service, not "no words"
+  try { body = await jsonBody(res); } catch { throw fail(502, 'sarvam_slow', `Sarvam did not answer within ${STT_TIMEOUT / 1000} seconds.`); }
   if (!res.ok) {
     if (res.status === 403) throw fail(502, 'sarvam_key', 'Sarvam refused the key. Check SARVAM_API_KEY in .env.');
     if (res.status === 402 || res.status === 429) throw fail(502, 'sarvam_quota', 'Sarvam credit or rate limit reached. Switch Listening to the browser for now.');
@@ -118,7 +126,9 @@ export async function synthesizeSarvam(text, lang = 'te') {
   const cleanText = String(text ?? '').trim().slice(0, 500);
   if (!cleanText) return null;
 
-  let res;
+  // Resting after a failure: the phone's own voice says it at once, instead of after another wait
+  if (!awake(TTS)) throw fail(503, 'tts_resting', 'Sarvam voice is resting after a failure.');
+  let res, body;
   try {
     res = await fetch(`${URL_BASE}/text-to-speech`, {
       method: 'POST',
@@ -133,17 +143,18 @@ export async function synthesizeSarvam(text, lang = 'te') {
         pace: PACE,
         model: 'bulbul:v3',
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(TTS_TIMEOUT),
     });
+    body = await jsonBody(res);
   } catch (err) {
+    rest(TTS, whyFailed({ error: err }));
     throw fail(502, 'sarvam_unreachable', `Could not reach Sarvam TTS: ${err.message}`);
   }
-
-  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    rest(TTS, whyFailed({ status: res.status }));
     throw fail(502, 'sarvam_error', body.error?.message || `Status ${res.status}`);
   }
-
+  wake(TTS);
   return body.audios?.[0] || null;
 }
 

@@ -5,6 +5,7 @@
 import { findDate, normalize, tokenize, groupNumbers, isNum, canon, similarity } from './text.js';
 import { KEYWORDS } from './lexicon.js';
 import { take } from './usage.js';
+import { rest, awake, wake, whyFailed, jsonBody, restingNow } from './rest.js';
 import { LANGS } from '../public/i18n.js';
 import {
   parseVoiceBill,
@@ -123,9 +124,38 @@ Spoken transcript:
 """${rawText}"""`;
 }
 
+// One reading may take this long; past it the rules' own reading stands (and the model rests a while).
+const REFINER_TIMEOUT = Math.max(200, Number(process.env.REFINER_TIMEOUT_MS) || 8000);
+const REST = `refiner${new URL(import.meta.url).search}`;
+// Resting after a failure, and for how long: { why, seconds }, or null
+export const refinerResting = () => restingNow(REST);
+
+// One reading, or null. A model that fails, stalls or is out of credit is rested (rest.js), so the next
+// dictation is read by the rules at once instead of waiting on it again.
 async function callProvider(cfg, prompt) {
+  if (!awake(REST)) return null;
   if (!take()) return null; // the day's limit for paid services: the rules read it instead
-  const timeout = AbortSignal.timeout(12000);
+  try {
+    const raw = await askProvider(cfg, prompt);
+    if (raw === null) return null;
+    wake(REST);
+    const m = String(raw).trim().match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try { return JSON.parse(m[0]); } catch { return null; }
+  } catch (error) {
+    rest(REST, error.status ? whyFailed({ status: error.status }) : whyFailed({ error }));
+    return null;
+  }
+}
+
+// The model's text; null for a request refused as ours (a 4xx); it throws (with .status) for one that should rest
+async function askProvider(cfg, prompt) {
+  const timeout = AbortSignal.timeout(REFINER_TIMEOUT);
+  const check = (res) => {
+    if (res.ok) return true;
+    if (whyFailed({ status: res.status })) throw Object.assign(new Error(`status ${res.status}`), { status: res.status });
+    return false;
+  };
   let raw = '';
   if (cfg.kind === 'gemini') {
     // the key goes in a header, never in the address, where proxies and logs would keep it
@@ -138,8 +168,8 @@ async function callProvider(cfg, prompt) {
       }),
       signal: timeout,
     });
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => ({}));
+    if (!check(res)) return null;
+    const data = await jsonBody(res);
     raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
   } else if (cfg.kind === 'sarvam') {
     const res = await fetch(`${cfg.url}/v1/chat/completions`, {
@@ -156,8 +186,8 @@ async function callProvider(cfg, prompt) {
       }),
       signal: timeout,
     });
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => ({}));
+    if (!check(res)) return null;
+    const data = await jsonBody(res);
     raw = data.choices?.[0]?.message?.content ?? '';
   } else if (cfg.kind === 'ollama') {
     const res = await fetch(`${cfg.url}/api/generate`, {
@@ -172,18 +202,12 @@ async function callProvider(cfg, prompt) {
       }),
       signal: timeout,
     });
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => ({}));
+    if (!check(res)) return null;
+    const data = await jsonBody(res);
     raw = data.response ?? '';
   }
 
-  const m = String(raw).trim().match(/\{[\s\S]*\}/);
-  if (!m) return null;
-  try {
-    return JSON.parse(m[0]);
-  } catch {
-    return null;
-  }
+  return raw;
 }
 
 function cleanCategoryLabel(rawCat) {
@@ -528,11 +552,9 @@ export async function refineVoiceBill(raw, ctx = {}) {
 
   try {
     const prompt = buildRefinePrompt(text, ctx);
-    // A reading that does not match what was said is asked for once more; after that the rules' reading stands.
-    // The model is asked three times at once, since two readings of the same words can differ. A reading that
-    // does not match what was said is dropped; of those that do, the one that named the most measurements
-    // is kept. If neither holds, the rules' reading stands.
-    const readings = (await Promise.all([0, 1, 2].map(() => callProvider(cfg, prompt).catch(() => null))))
+    // The model is asked once, within a few seconds (three readings at once cost three times the credit and
+    // waited on the slowest). A reading that does not match what was said is dropped, and the rules' reading stands.
+    const readings = [await callProvider(cfg, prompt).catch(() => null)]
       .filter((j) => j && typeof j === 'object')
       .map((j) => reconcileAiBill(text, j, ctx, fallback))
       .filter((b) => b.aiFields);

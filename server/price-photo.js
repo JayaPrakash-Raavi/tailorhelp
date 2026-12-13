@@ -6,13 +6,20 @@
 //   GEMINI_URL    points the tests at a stand-in server
 import { unitOf } from '../public/units.js';
 import { take } from './usage.js';
+import { rest, awake, wake, whyFailed, jsonBody, restingNow } from './rest.js';
 import { LANG_KEYS, LANGS as LANG_INFO } from '../public/i18n.js';
 
 const KEY = (process.env.GEMINI_API_KEY || '').trim();
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const URL_BASE = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
 
+// The whole reading may take this long, whatever is tried within it: the owner is holding the phone.
+const PHOTO_TIMEOUT = Math.max(200, Number(process.env.PHOTO_TIMEOUT_MS) || 20000);
+
 export const pricePhotoSet = () => Boolean(KEY);
+const REST = `photo${new URL(import.meta.url).search}`; // (a test's fresh copy of this file rests on its own)
+// Resting after a failure, and for how long: { why, seconds }, or null
+export const pricePhotoResting = () => restingNow(REST);
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 
@@ -28,8 +35,8 @@ For each line that is an item with a price:
 - names: the item in every one of those languages. Keep the written one exactly as written. Translate the others when a plain everyday word exists; otherwise write how it is pronounced, in that language's own script. "en" must be in Latin letters.
 Skip headings, totals, dates and phone numbers. Nothing but the JSON.`;
 
-async function ask(model, image, type) {
-  let res;
+async function ask(model, image, type, ms) {
+  let res, data;
   try {
     // the key goes in a header, never in the address, where proxies and logs would keep it
     res = await fetch(`${URL_BASE}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -39,17 +46,15 @@ async function ask(model, image, type) {
         contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: type, data: image.toString('base64') } }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(ms),
     });
-  } catch {
-    return { again: true }; // out of reach or slow: worth one more try
+    data = await jsonBody(res);
+  } catch (error) {
+    return { failed: whyFailed({ error }) }; // out of reach or slow: not asked again in the same reading
   }
-  if ([429, 500, 503].includes(res.status)) return { again: true }; // a busy moment, not a refusal
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw fail(502, 'photo_error', `The photo could not be read: ${String(body.error?.message ?? `status ${res.status}`).slice(0, 160)}`);
-  }
-  const data = await res.json().catch(() => ({}));
+  if ([429, 500, 503].includes(res.status)) return { again: true, failed: whyFailed({ status: res.status }) }; // a busy moment, not a refusal
+  if (whyFailed({ status: res.status }) === 'key') rest(REST, 'key'); // a refused key will not mend itself in a minute
+  if (!res.ok) throw fail(502, 'photo_error', `The photo could not be read: ${String(data.error?.message ?? `status ${res.status}`).slice(0, 160)}`);
   return { text: data.candidates?.[0]?.content?.parts?.[0]?.text ?? '' };
 }
 
@@ -72,15 +77,25 @@ export function cleanRows(parsed) {
 
 export async function readPriceList(image, type = 'image/jpeg') {
   if (!KEY) throw fail(503, 'photo_not_set', 'Reading a photo needs GEMINI_API_KEY in .env.');
+  // Resting after a failure: said at once, and the items can be added by hand meanwhile
+  if (!awake(REST)) throw fail(503, 'photo_busy', 'The reader is busy just now. Try again in a minute.');
   if (!take()) throw fail(429, 'photo_limit', 'Photos have been read enough for today. Add the items by hand, or try again tomorrow.');
-  // A busy moment is tried once more; the small "-lite" model's busy hour falls back to its bigger sibling.
-  const models = [MODEL, MODEL, MODEL.endsWith('-lite') ? MODEL.slice(0, -'-lite'.length) : MODEL];
+  // One try. Only a busy answer that comes back at once (429, 5xx) is tried again, on the bigger sibling of a
+  // small "-lite" model, within the same time: a reader that hangs is never waited for twice.
+  const deadline = Date.now() + PHOTO_TIMEOUT;
+  const models = [...new Set([MODEL, MODEL.endsWith('-lite') ? MODEL.slice(0, -'-lite'.length) : MODEL])];
   let out = null;
   for (const model of models) {
-    out = await ask(model, image, type);
+    const left = deadline - Date.now();
+    if (out && left < 1000) break;
+    out = await ask(model, image, type, Math.max(left, 200));
     if (!out.again) break;
   }
-  if (!out || out.again) throw fail(502, 'photo_busy', 'The reader is busy just now. Try again in a minute.');
+  if (out.failed) {
+    rest(REST, out.failed);
+    throw fail(502, 'photo_busy', 'The reader is busy just now. Try again in a minute.');
+  }
+  wake(REST);
   let parsed;
   try {
     parsed = JSON.parse(String(out.text).replace(/^```(?:json)?\s*|\s*```$/g, ''));

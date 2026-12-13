@@ -13,6 +13,7 @@ import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
 import { detailKeys, detailKind, isSecret, detailNames, detailsForTools, secretDetails, rowsFrom, mergeDetails, detailsLine, readDetails, withoutSecrets } from './details.js';
 import { LANGS, LANG_KEYS } from '../public/i18n.js';
 import { allNames } from './more-langs.js';
+import { rest, awake, wake, whyFailed, jsonBody, restingNow } from './rest.js';
 
 const KEY = process.env.SARVAM_API_KEY || '';
 const MODEL = process.env.SARVAM_AGENT_MODEL || 'sarvam-105b-conversations';
@@ -23,6 +24,15 @@ const DEBUG = process.env.AGENT_DEBUG === '1'; // prints each step the model tak
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code, expose: true });
 const LANG_NAME = Object.fromEntries(Object.entries(LANGS).map(([k, v]) => [k, v.english]));
 const MAX_ROUNDS = 8; // model calls in one turn: look up, look up again, prepare, speak, and a second try when a check sends it back
+// How long one model call may take, and one whole turn (every round in it): past either the person is told the
+// assistant is slow just now, in their language, instead of the page waiting on it. A call that does not
+// answer in time, or fails, rests the assistant for a while (rest.js): the next turn is told at once.
+const ROUND_MS = Math.max(200, Number(process.env.AGENT_ROUND_MS) || 12000);
+const TURN_MS = Math.max(ROUND_MS, Number(process.env.AGENT_TURN_MS) || 25000);
+const REST = `agent${new URL(import.meta.url).search}`;
+// Resting after a failure, and for how long: { why, seconds }, or null
+export const agentResting = () => restingNow(REST);
+const slow = () => fail(503, 'agent_slow', 'The assistant is slow just now. Try again in a minute; the Counter still takes everything.');
 const KEEP_MESSAGES = 30;
 const SESSION_MS = 30 * 60 * 1000;
 const OPEN = (o) => !['delivered', 'cancelled'].includes(o.status);
@@ -732,26 +742,36 @@ ${prices}`;
 }
 
 // ---------------------------------------------------------------- the model
-async function chat(messages, tools) {
-  let res;
+// deadline: when the whole turn must be answered by (Date.now() time)
+async function chat(messages, tools, deadline = Date.now() + TURN_MS) {
+  if (!awake(REST)) throw slow();
+  const left = deadline - Date.now();
+  if (left < 500) throw slow(); // the turn's time is used up: the rounds so far were slow, not failing
+  let res, body;
   try {
     res = await fetch(`${URL_BASE}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'api-subscription-key': KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 320 }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(Math.min(ROUND_MS, left)),
     });
-  } catch {
+    body = await jsonBody(res);
+  } catch (error) {
+    const why = whyFailed({ error });
+    // Out of time for this call: slow if it was the call's own limit (rested), else the turn's
+    if (why === 'slow') { if (left >= ROUND_MS) rest(REST, 'slow'); throw slow(); }
+    rest(REST, why);
     throw fail(502, 'agent_unreachable', 'Could not reach the assistant. Check the internet.');
   }
-  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    rest(REST, whyFailed({ status: res.status }));
     if (res.status === 402 || res.status === 429) throw fail(502, 'agent_quota', 'Sarvam credit or rate limit reached.');
     if (res.status === 401 || res.status === 403) throw fail(502, 'agent_key', 'Sarvam refused the key. Check SARVAM_API_KEY in .env.');
     throw fail(502, 'agent_error', `The assistant could not answer: ${String(body.error?.message ?? res.status).slice(0, 200)}`);
   }
   const m = body.choices?.[0]?.message;
   if (!m) throw fail(502, 'agent_error', 'The assistant gave no answer.');
+  wake(REST);
   return m;
 }
 
@@ -1054,10 +1074,11 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
   }
 
   let rounds = 0;
+  const deadline = Date.now() + TURN_MS; // every round of this turn, together
   const think = async () => {
     for (; rounds < MAX_ROUNDS; rounds++) {
       const system = { role: 'system', content: systemPrompt({ shopName, lang, day, data, business, spokenIn: mixOf(said, lang), spoke: spokenLang }) };
-      const m = await chat([system, ...messages], tools);
+      const m = await chat([system, ...messages], tools, deadline);
       const calls = Array.isArray(m.tool_calls) ? m.tool_calls.filter((c) => c?.function?.name) : [];
       if (DEBUG) console.log(`[agent] ${calls.length ? calls.map((c) => `${c.function.name}(${c.function.arguments})`).join(' ; ') : `says: ${m.content}`}`);
       if (!calls.length) { rounds++; const words = spoken(m.content); messages.push({ role: 'assistant', content: words }); return words; }
