@@ -34,7 +34,7 @@ test('a partner seller signs up, waits for approval, and then reaches the shops'
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: ADMIN_PASS, SELLER_SIGNUPS_PER_HOUR: '3' },
+    env: { ...env, PORT: String(PORT), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_PIN: ADMIN_PASS, SELLER_SIGNUPS_PER_HOUR: '3', TRUST_PROXY: '1' },
   });
   let out = ''; child.stdout.on('data', (b) => { out += b; });
   try {

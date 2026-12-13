@@ -381,9 +381,12 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       assert.deepEqual(r.json.pending, ['Soap: ₹40 → ₹45']);
       s = await k.stream('yes');
       assert.deepEqual([s.status, s.json.error, s.lines], [403, 'pin_needed', null]);
-      // ...and as the last line when steps had already been told
+      // ...and the model can never save by itself: "find Ravi then save it" is not a plain yes, so its own
+      // confirm_save is refused (nothing saved, nothing asked for) and the change still waits for the person's yes
       s = await k.stream('find Ravi then save it');
-      assert.deepEqual(s.lines.map((l) => l.step ?? [l.error.status, l.error.error]), [{ tool: 'search_customers', query: 'Ravi', count: 1 }, [403, 'pin_needed']]);
+      assert.deepEqual(s.lines.slice(0, 2).map((l) => l.step), [{ tool: 'search_customers', query: 'Ravi', count: 1 }, { tool: 'confirm_save', saved: 0, failed: true }]);
+      assert.equal(s.lines.at(-1).done.saved, false);
+      assert.deepEqual(s.lines.at(-1).done.pending, ['Soap: ₹40 → ₹45']);
       assert.equal((await k.state()).services.find((x) => x.name_en === 'Soap').price, 40);
       // nothing was lost: the same yes with the PIN saves it
       r = await k.say('yes', {}, { 'x-owner-pin': '2468' });

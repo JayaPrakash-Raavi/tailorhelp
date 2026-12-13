@@ -4,7 +4,10 @@
 // so the page quietly uses the browser's own speech and the built-in rules instead.
 //   AI_SHOP_DAILY    calls a day for one shop (default 500)
 //   AI_CALLER_DAILY  calls a day from one address (default 3000: a market's or a hall's Wi-Fi is one address)
-//   AI_ALL_DAILY     calls a day for the whole server (default 0: no limit)
+//   AI_ALL_DAILY     calls a day for the whole server (default 0: no limit; render.yaml sets 20000, a cap on the
+//                    day's bill whatever the number of shops and addresses: each call is one speech clip, one
+//                    voice reply or one AI reading)
+// A day runs midnight to midnight in India (Asia/Kolkata).
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const num = (v, d) => (Number.isFinite(Number(v)) && String(v ?? '').trim() !== '' ? Math.max(0, Math.floor(Number(v))) : d);
@@ -17,7 +20,11 @@ const counts = new Map(); // `${key}|${day}` -> calls
 // Everything a request does runs inside this, so a call deep in the code knows whose it is
 export const withCaller = (who, fn) => caller.run(who, fn);
 
-const day = () => new Date().toISOString().slice(0, 10);
+// A day is India's day (Asia/Kolkata), whatever the server's own clock is set to: the limits start afresh at
+// midnight for the shops, not at 05:30 (midnight UTC)
+const IST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const dayOf = (ms = Date.now()) => IST.format(new Date(ms));
+const day = () => dayOf();
 const keysOf = (who) => [['shop', `shop:${who.shop}`], ['ip', `ip:${who.ip}`], ['all', 'all']].filter(([kind]) => LIMITS[kind] > 0);
 const used = (key) => counts.get(`${key}|${day()}`) ?? 0;
 

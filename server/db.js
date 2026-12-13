@@ -9,7 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { SQL_LINE_TOTAL, itemsTotal, baseName } from '../public/units.js';
 import { normalize } from './text.js';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, existsSync, statSync } from 'node:fs';
+import { makeAutoincrement, raiseSequence } from './keep-ids.js';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { CUSTOMERS } from './seed-data.js';
@@ -49,6 +50,15 @@ export function shopOf(owner) {
   shop.owner = { shopName: owner.shopName, phone: owner.phone, trial: Boolean(owner.trial), dir: String(owner.dir ?? owner.id) };
   return shop;
 }
+// A shop that is already there, for a share link (no sign-in): opened as it is, or null when its folder is gone.
+// Never makes a folder or a database, and never changes who the open shop's owner is.
+export function existingShop(dir, business) {
+  if (!/^\d+(-\d+)?$/.test(String(dir ?? ''))) return null;
+  const key = path.resolve(path.join(dataDir, 'shops', String(dir)));
+  if (shops.has(key)) return shops.get(key);
+  if (!existsSync(path.join(key, 'tailorhelp.db'))) return null;
+  return openShop(key, business, { demo: false });
+}
 export const currentShop = () => current();
 export const currentBusiness = () => businessOf(current().business);
 // Order photos live beside the shop's database.
@@ -66,6 +76,7 @@ function openShop(dir, business, { demo = true } = {}) {
       db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
       db.exec(SCHEMA);
       addColumns();
+      keepOrderIds(shop.db, path.join(key, 'photos'));
       if (!db.prepare('SELECT COUNT(*) AS n FROM services').get().n) {
         if (demo) seed();
         else tx(() => catalog().forEach((row, i) => insertService(row, i)));
@@ -90,7 +101,7 @@ CREATE TABLE IF NOT EXISTS services (
   price INTEGER NOT NULL CHECK (price >= 0), name_en TEXT NOT NULL, name_te TEXT NOT NULL, name_hi TEXT NOT NULL,
   name_ta TEXT NOT NULL, keywords TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS orders (
-  id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers (id),
+  id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL REFERENCES customers (id),
   status TEXT NOT NULL DEFAULT 'received'
     CHECK (status IN ('received', 'cutting', 'stitching', 'ready', 'delivered', 'cancelled')),
   due_date TEXT, created_on TEXT NOT NULL, spoken TEXT);
@@ -138,6 +149,18 @@ CREATE TABLE IF NOT EXISTS voice_bills (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `;
+
+// An order's number is never given out again (keep-ids.js): a receipt link, a photo or a line in the history made
+// for an order that was undone must never come to show the next order. A shop database from before this has its
+// orders table rebuilt once, every row kept, and its count starts above every number it has used anywhere.
+function keepOrderIds(handle, photos) {
+  if (!makeAutoincrement(handle, 'orders')) return;
+  const most = (sql) => Number(handle.prepare(sql).get()?.n ?? 0) || 0;
+  let photoMost = 0;
+  try { for (const f of readdirSync(photos)) photoMost = Math.max(photoMost, Number(/^(\d+)-/.exec(f)?.[1] ?? 0)); } catch { /* no photos yet */ }
+  raiseSequence(handle, 'orders', Math.max(most('SELECT MAX(id) AS n FROM orders'), most('SELECT MAX(order_id) AS n FROM history'),
+    most('SELECT MAX(order_id) AS n FROM share_tokens'), most('SELECT MAX(order_id) AS n FROM photos'), photoMost));
+}
 
 // Columns added after the first release: added in place, so an existing shop database keeps its data.
 const addColumn = (table, column, type) => {
@@ -194,8 +217,13 @@ export function seed() {
   const today = localToday();
   db.exec('BEGIN');
   try {
-    db.exec('DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM tailors; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
+    db.exec('DELETE FROM share_tokens; DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM tailors; DELETE FROM measurements; DELETE FROM customers; DELETE FROM services; DELETE FROM history;');
     for (const f of readdirSync(photoDir())) rmSync(path.join(photoDir(), f), { force: true });
+    // Putting the samples back is the one time order numbers start again from 1 (the samples are always orders
+    // 1 to 6): everything that could name an old order (its receipt links, history, photos, payments) has just
+    // gone with it, and a link from before links were tied to their orders is refused once its shop was renumbered.
+    db.prepare("DELETE FROM sqlite_sequence WHERE name = 'orders'").run();
+    setSetting('orders_renumbered_at', db.prepare("SELECT datetime('now') AS t").get().t);
     const addTailor = db.prepare('INSERT INTO tailors (name) VALUES (?)');
     const tailorIds = ['Ravi', 'Salma'].map((n) => Number(addTailor.run(n).lastInsertRowid));
     catalog().forEach((row, i) => insertService(row, i));
@@ -298,13 +326,20 @@ export const setOrderExtras = (orderId, { discount, trialDate }) =>
 
 export const addPhoto = (orderId, file, day) => Number(db.prepare('INSERT INTO photos (order_id, file, taken_on) VALUES (?, ?, ?)').run(orderId, file, day).lastInsertRowid);
 export const getPhoto = (id) => db.prepare('SELECT id, order_id AS orderId, file FROM photos WHERE id = ?').get(id);
+export const photoCount = (orderId) => Number(db.prepare('SELECT COUNT(*) AS n FROM photos WHERE order_id = ?').get(orderId).n);
+// The bytes the shop's photos take on disk
+export function photoBytes() {
+  let n = 0;
+  for (const f of readdirSync(photoDir())) { try { n += statSync(path.join(photoDir(), f)).size; } catch { /* removed meanwhile */ } }
+  return n;
+}
 export const deletePhoto = (id) => db.prepare('DELETE FROM photos WHERE id = ?').run(id);
 
 // Starting for real: the made-up customers, orders, money, measurements, staff and photos go; the
 // price list stays as the owner has it (prices changed, items added), and so does the owner PIN.
 export function clearSample() {
   tx(() => {
-    db.exec('DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM measurements; DELETE FROM customers; DELETE FROM tailors; DELETE FROM history;');
+    db.exec('DELETE FROM share_tokens; DELETE FROM voice_bills; DELETE FROM payments; DELETE FROM photos; DELETE FROM order_items; DELETE FROM orders; DELETE FROM measurements; DELETE FROM customers; DELETE FROM tailors; DELETE FROM history;');
     setSetting('sample', '0');
   });
   for (const f of readdirSync(photoDir())) rmSync(path.join(photoDir(), f), { force: true });
@@ -350,6 +385,8 @@ export function shareToken(orderId) {
   db.prepare('INSERT INTO share_tokens (order_id, token) VALUES (?, ?)').run(orderId, token);
   return token;
 }
+// A link made before tokens were kept with their order (see serveSharePage), tied to its order from now on
+export const bindShareToken = (orderId, token) => db.prepare('INSERT OR IGNORE INTO share_tokens (order_id, token) VALUES (?, ?)').run(orderId, token);
 export function orderByToken(token) {
   const row = db.prepare('SELECT order_id FROM share_tokens WHERE token = ?').get(token);
   return row ? row.order_id : null;
@@ -380,6 +417,7 @@ const SAFE_FILE = /^[\w-]+\.(jpg|png|webp)$/;
 export function load(data) {
   // A backup is a file someone hands us: a photo row may only name a plain file in the photo folder.
   if ((data.photos ?? []).some((p) => !SAFE_FILE.test(String(p?.file ?? '')))) throw new Error('bad photo file name');
+  db.exec('DELETE FROM share_tokens'); // links given out before the restore open nothing: the orders are the backup's now
   for (const t of [...TABLES].reverse()) db.exec(`DELETE FROM ${t}`);
   for (const t of TABLES) {
     const rows = Array.isArray(data[t]) ? data[t] : [];
@@ -497,6 +535,7 @@ export function addMeasurement({ customerId, garment, unit, values, today }) {
 
 // Undo of an order taken by mistake: removes it with its items and payments, as if never said.
 export function deleteOrder(orderId) {
+  db.prepare('DELETE FROM share_tokens WHERE order_id = ?').run(orderId); // its receipt and tracking links open nothing now
   db.prepare('DELETE FROM payments WHERE order_id = ?').run(orderId);
   db.prepare('DELETE FROM order_items WHERE order_id = ?').run(orderId);
   db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);

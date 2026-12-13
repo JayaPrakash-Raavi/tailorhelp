@@ -887,6 +887,8 @@ function traceOf(name, args, out) {
 // parle-g 10"), so items asked for and only talked about are prepared all the same.
 // share(orderId) makes an order's receipt and tracking links (see send_bill).
 // supplies: the Supplies tab's helpers (state, read, place, cancel), for what the shop itself buys from its partner seller.
+// What the model is told when it calls confirm_save in a turn where the person did not say yes
+const WAIT_FOR_YES = 'The person has not agreed yet: this message is not a plain yes. Read back what is waiting and ask them to say yes. Do not claim a save yet.';
 export async function converse({ key, text, answer: tapped, lang = 'en', day, shopName = '', commit, guard, onStep, saysAnOrder, pricesSaid, share, supplies }) {
   let answer = tapped;
   if (!agentSet()) throw fail(503, 'agent_not_set', 'The assistant needs SARVAM_API_KEY in .env.');
@@ -987,7 +989,11 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     return out;
   };
   const act = (name, given, extra = {}) => {
-    if (name === 'confirm_save') return save();
+    // A save is the person's own decision, never the model's: confirm_save runs only in a turn where the person
+    // said a plain yes (or tapped Yes). Whatever the model was led to believe (a customer's note, a name, words in
+    // a looked-up record), it cannot save anything the person did not agree to in their own words.
+    // (With nothing waiting, save() only says so.)
+    if (name === 'confirm_save') return !pending?.drafts.length || extra.person || answer === 'yes' ? save() : { error: WAIT_FOR_YES };
     if (name === 'cancel_pending') { const had = Boolean(pending); pending = null; return had ? { cancelled: true } : { error: 'Nothing was waiting.' }; }
     if (READ[name]) {
       // Things said with no question are an order, not a question about price: the Counter's rules can tell
@@ -1050,7 +1056,7 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
     const name = answer === 'yes' ? 'confirm_save' : 'cancel_pending';
     const id = `call-answer-${turn}`;
     messages.push({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: '{}' } }] });
-    messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(run(name, {})) });
+    messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(run(name, {}, { person: true })) });
   }
 
   let rounds = 0;
