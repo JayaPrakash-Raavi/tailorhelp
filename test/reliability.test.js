@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, utimesSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, utimesSync, statSync } from 'node:fs';
 import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -254,7 +254,8 @@ test('a packed copy older than its file is not used: the file as it is now is se
   const packedCopy = `${file}.br`;
   if (existsSync(packedCopy)) return; // a real build's copy is here: leave it alone
   writeFileSync(packedCopy, brotliCompressSync(Buffer.from('export const stale = 1;\n')));
-  const old = new Date(Date.now() - 3600_000);
+  // older than the file itself, however long ago the file was last changed
+  const old = new Date(statSync(file).mtimeMs - 3600_000);
   utimesSync(packedCopy, old, old);
   try {
     await run(3690, { SARVAM_API_KEY: '', GEMINI_API_KEY: '' }, async (app) => {
