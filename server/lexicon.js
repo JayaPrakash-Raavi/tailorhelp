@@ -94,8 +94,16 @@ export const KEYWORDS = {
     'nahi diya', 'nahi diye', 'paise nahi diye', 'नहीं दिया', 'नहीं दिए',
     'కట్టాలి', 'చెల్లించాలి', 'கட்டணும்', 'கட்டனும்'],
 
+  // Goods brought back and money given back: "Meena returned the blouse, refund 350", "paisa wapas 150", "लौटाया",
+  // "వాపస్", "திருப்பி". Never a sale and never a payment (voice-commands.js refundSaid).
+  refundWord: ['return', 'returned', 'returns', 'returning', 'refund', 'refunded', 'refunds', 'refun', 'refand', 'rifund', 'ritarn', 'ritern',
+    'wapas', 'wapis', 'vapas', 'vapis', 'waapas', 'vaapas', 'paisa wapas', 'paise wapas', 'paisa vapas', 'lauta', 'lautaya', 'lautaye', 'lauta diya', 'lauta di',
+    'वापस', 'वापिस', 'पैसा वापस', 'पैसे वापस', 'लौटा', 'लौटाया', 'लौटाये', 'लौटा दिया', 'लौटा दी', 'रिटर्न', 'रिफंड', 'रिफ़ंड',
+    'తిరిగి', 'వాపస', 'వాపసు', 'రిటర్న', 'రీఫండ', 'రిఫండ', 'వెనక్కి ఇచ్చ', 'తిరిగి ఇచ్చ', 'thirigi', 'tirigi', 'vapasu', 'venakki ichcha',
+    'திருப்பி', 'திரும்ப', 'ரிட்டர்ன', 'ரீஃபண்ட', 'ரீபண்ட', 'ரிபண்ட', 'thiruppi', 'thirumba', 'ವಾಪಸ', 'ಹಿಂತಿರುಗಿಸ', 'ರಿಟರ್ನ', 'ರೀಫಂಡ', 'ರಿಫಂಡ'],
   // Price changes on an order: "give 50 less", "50 discount", "50 kam karo", "650 final"
-  discountWord: ['discount', 'less', 'off', 'kam', 'kum', 'chhoot', 'chhut', 'कम', 'छूट', 'डिस्काउंट',
+  discountWord: ['discount', 'discaunt', 'diskount', 'less', 'off', 'kam', 'kum', 'chhoot', 'chhut', 'choot', 'chut', 'chhoot do', 'chhut do', 'kam karo', 'kam kar do',
+    'discount do', 'discount de do', 'कम', 'छूट', 'छूट दो', 'कम करो', 'डिस्काउंट', 'डिस्काउंट दो',
     'తగ్గించ', 'తగ్గింపు', 'తగ్గించండి', 'thagginchandi', 'taggincandi', 'డిస్కౌంట', 'குறை', 'kurachu', 'kuraichu', 'டிஸ்கவுண்ட'],
   finalWord: ['final', 'total', 'फाइनल', 'फ़ाइनल', 'टोटल', 'ఫైనల', 'టోటల', 'பைனல', 'ஃபைனல', 'டோட்டல'],
   // "trial Wednesday", "ట్రయల్ బుధవారం": a fitting date, apart from the due date
@@ -297,6 +305,16 @@ export const NUMBER_WORDS = new Map([
     ['adtees', 38], ['artees', 38], ['untalees', 39], ['chalees', 40], ['chalis', 40], ['chaalis', 40], ['chaalees', 40],
     ['iktalees', 41], ['bayalees', 42], ['taintalees', 43], ['chavalees', 44], ['paintalees', 45],
     ['pachaas', 50], ['pachas', 50], ['sattar', 70], ['assi', 80], ['nabbe', 90],
+    // The spellings people type and recognisers write: "dus kilo aata", "chhe blouse", "pachpan rupaye"
+    // ("saath" and "sath" stay out: they are "with"; "saat" is 7)
+    ['dus', 10], ['dush', 10], ['dass', 10], ['chah', 6], ['cheh', 6], ['chhey', 6], ['aat', 8], ['nav', 9], ['gyaara', 11], ['baara', 12],
+    ['chauda', 14], ['sola', 16], ['satra', 17], ['athara', 18], ['unnees', 19], ['pachis', 25], ['battis', 32], ['paintis', 35],
+    ['chalish', 40], ['satar', 70], ['navve', 90],
+    ['ikyavan', 51], ['bavan', 52], ['tirpan', 53], ['chauvan', 54], ['pachpan', 55], ['chhappan', 56], ['sattavan', 57], ['atthavan', 58], ['unsath', 59],
+    ['iksath', 61], ['basath', 62], ['tirsath', 63], ['chausath', 64], ['painsath', 65], ['chhiyasath', 66], ['sadsath', 67], ['adsath', 68], ['unhattar', 69],
+    ['ikhattar', 71], ['bahattar', 72], ['tihattar', 73], ['chauhattar', 74], ['pachhattar', 75], ['pachattar', 75], ['chhihattar', 76], ['sattattar', 77], ['athhattar', 78], ['unyasi', 79],
+    ['ikyasi', 81], ['bayasi', 82], ['tirasi', 83], ['chaurasi', 84], ['pachasi', 85], ['chhiyasi', 86], ['sattasi', 87], ['atthasi', 88], ['navasi', 89],
+    ['ikyanve', 91], ['banve', 92], ['tiranve', 93], ['chauranve', 94], ['pachanve', 95], ['chhiyanve', 96], ['sattanve', 97], ['atthanve', 98], ['ninyanve', 99],
     ['dedh', 1.5], ['dedhh', 1.5], ['dhai', 2.5], ['dhaai', 2.5], ['adhai', 2.5],
     // Romanised Telugu
     ['okati', 1], ['oka', 1], ['rendu', 2], ['moodu', 3], ['mudu', 3], ['naalugu', 4], ['nalugu', 4], ['aidu', 5],
@@ -305,10 +323,13 @@ export const NUMBER_WORDS = new Map([
     ['padihedu', 17], ['paddenimidi', 18], ['pandommidi', 19], ['iravai', 20], ['muppai', 30], ['nalabhai', 40],
     ['nalabai', 40], ['yabhai', 50], ['yaabhai', 50], ['yabai', 50], ['aravai', 60], ['debbai', 70], ['enabhai', 80],
     ['tombhai', 90],
+    ['okka', 1], ['yedu', 7], ['yenimidi', 8], ['thommidi', 9], ['padhi', 10], ['iruvai', 20], ['thombhai', 90], ['tombai', 90],
     // Romanised Tamil
     ['onnu', 1], ['oru', 1], ['moonu', 3], ['munu', 3], ['naalu', 4], ['nalu', 4], ['anju', 5], ['ainthu', 5],
     ['ezhu', 7], ['ettu', 8], ['onbadhu', 9], ['ombodhu', 9], ['pathu', 10], ['patthu', 10], ['irubathu', 20],
     ['muppathu', 30], ['naarpathu', 40], ['aimbathu', 50],
+    ['onbathu', 9], ['ombathu', 9], ['irubadhu', 20], ['muppadhu', 30], ['naappadhu', 40], ['narpadhu', 40], ['ambadhu', 50], ['aimbadhu', 50],
+    ['arubadhu', 60], ['ezhubadhu', 70], ['enbadhu', 80],
     // Romanised Tamil teens, tens and the forms tens take before another number ("muppathi aaru" = 36)
     ['pathinonnu', 11], ['pannendu', 12], ['panirendu', 12], ['pathimoonu', 13], ['pathinaalu', 14], ['pathinanju', 15],
     ['pathinaaru', 16], ['pathinezhu', 17], ['pathinettu', 18], ['pathonbathu', 19],
@@ -325,7 +346,12 @@ export const NUMBER_WORDS = new Map([
     ['चौबीस', 24], ['पच्चीस', 25], ['छब्बीस', 26], ['सत्ताईस', 27], ['अट्ठाईस', 28], ['उनतीस', 29], ['तीस', 30],
     ['इकतीस', 31], ['बत्तीस', 32], ['तैंतीस', 33], ['चौंतीस', 34], ['पैंतीस', 35], ['छत्तीस', 36], ['सैंतीस', 37],
     ['अड़तीस', 38], ['उनतालीस', 39], ['चालीस', 40], ['इकतालीस', 41], ['बयालीस', 42], ['तैंतालीस', 43], ['चवालीस', 44],
-    ['पैंतालीस', 45], ['पचास', 50], ['साठ', 60], ['सत्तर', 70], ['अस्सी', 80], ['नब्बे', 90],
+    ['पैंतालीस', 45], ['पचास', 50], ['साठ', 60], ['सत्तर', 70], ['अस्सी', 80], ['नब्बे', 90], ['छ', 6],
+    ['इक्यावन', 51], ['बावन', 52], ['तिरपन', 53], ['चौवन', 54], ['पचपन', 55], ['छप्पन', 56], ['सत्तावन', 57], ['अट्ठावन', 58], ['उनसठ', 59],
+    ['इकसठ', 61], ['बासठ', 62], ['तिरसठ', 63], ['चौंसठ', 64], ['पैंसठ', 65], ['छियासठ', 66], ['सड़सठ', 67], ['अड़सठ', 68], ['उनहत्तर', 69],
+    ['इकहत्तर', 71], ['बहत्तर', 72], ['तिहत्तर', 73], ['चौहत्तर', 74], ['पचहत्तर', 75], ['छिहत्तर', 76], ['सतहत्तर', 77], ['अठहत्तर', 78], ['उनासी', 79],
+    ['इक्यासी', 81], ['बयासी', 82], ['तिरासी', 83], ['चौरासी', 84], ['पचासी', 85], ['छियासी', 86], ['सतासी', 87], ['अठासी', 88], ['नवासी', 89],
+    ['इक्यानवे', 91], ['बानवे', 92], ['तिरानवे', 93], ['चौरानवे', 94], ['पचानवे', 95], ['छियानवे', 96], ['सत्तानवे', 97], ['अट्ठानवे', 98], ['निन्यानवे', 99],
     ['डेढ़', 1.5], ['डेढ', 1.5], ['ढाई', 2.5], ['अढ़ाई', 2.5],
     // Telugu
     ['ఒకటి', 1], ['ఒక', 1], ['రెండు', 2], ['మూడు', 3], ['నాలుగు', 4], ['ఐదు', 5], ['అయిదు', 5], ['ఆరు', 6], ['ఏడు', 7],
@@ -334,6 +360,7 @@ export const NUMBER_WORDS = new Map([
     ['ముప్పై', 30], ['నలభై', 40], ['యాభై', 50], ['అరవై', 60], ['డెబ్బై', 70], ['ఎనభై', 80], ['తొంభై', 90],
     ['రెండొందలు', 200], ['మూడొందలు', 300], ['నాలుగొందలు', 400], ['ఐదొందలు', 500], ['ఆరొందలు', 600],
     ['ఏడొందలు', 700], ['ఎనిమిదొందలు', 800], ['తొమ్మిదొందలు', 900],
+    ['ఒక్క', 1], ['ఒక్కటి', 1], ['ఏబై', 50], ['యాబై', 50],
     // Tamil
     ['ஒன்று', 1], ['ஒரு', 1], ['இரண்டு', 2], ['ரெண்டு', 2], ['மூன்று', 3], ['மூணு', 3], ['நான்கு', 4], ['நாலு', 4],
     ['ஐந்து', 5], ['அஞ்சு', 5], ['ஆறு', 6], ['ஏழு', 7], ['எட்டு', 8], ['ஒன்பது', 9], ['பத்து', 10],
@@ -341,6 +368,7 @@ export const NUMBER_WORDS = new Map([
     ['ஐம்பது', 50], ['ஐம்பத்து', 50], ['அறுபது', 60], ['எழுபது', 70], ['எண்பது', 80], ['தொண்ணூறு', 90],
     ['இருநூறு', 200], ['முந்நூறு', 300], ['நானூறு', 400], ['ஐந்நூறு', 500], ['அறுநூறு', 600], ['எழுநூறு', 700],
     ['எண்ணூறு', 800], ['தொள்ளாயிரம்', 900],
+    ['ஒண்ணு', 1], ['ஒன்னு', 1], ['அம்பது', 50],
     // Tamil numbers change form when another number follows: "இருநூற்று ஐம்பது" = 250, "முப்பத்தி நான்கு" = 34
     ['பதினொன்று', 11], ['பன்னிரண்டு', 12], ['பதிமூன்று', 13], ['பதினான்கு', 14], ['பதினைந்து', 15], ['பதினாறு', 16],
     ['பதினேழு', 17], ['பதினெட்டு', 18], ['பத்தொன்பது', 19],

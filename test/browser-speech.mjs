@@ -24,12 +24,18 @@ let pass = 0, fail = 0;
 const ok = (c, n, x = '') => { if (c) pass++; else { fail++; console.log(`FAIL ${n} ${x}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// The stand-in Sarvam: speech-to-text never answers (the server gives up after its timeout); its voice fails.
+// The stand-in Sarvam: speech-to-text never answers (the server gives up after its timeout); its voice fails. Its chat
+// model reads one sentence for the Counter (Sunil's), with three blouses where the rules heard two; any other fails.
 const sarvam = { stt: 0 };
 const standIn = http.createServer((req, res) => {
-  req.on('data', () => {});
+  let body = '';
+  req.on('data', (c) => { body += c; });
   req.on('end', () => {
     if (req.url.includes('/speech-to-text')) { sarvam.stt++; return; } // hangs
+    if (req.url.includes('chat/completions') && body.includes('Sunil two blouses')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ kind: 'order', name: 'Sunil', items: [{ id: 1, qty: 3 }, { id: 3, qty: 1 }], advance: 300 }) } }] }));
+    }
     res.writeHead(500, { 'content-type': 'application/json' });
     res.end('{}');
   });
@@ -47,13 +53,15 @@ const chrome = spawn(CHROME, [
 
 // Before the page's own scripts: a microphone that hears a voice for 0.6 s, a recorder that gives a clip,
 // a meter that follows that voice, a voice that finishes at once, and the browser's speech recognition
-// saying the next of window.__says. ?norec: a browser with no speech recognition at all.
+// saying the next of window.__says. ?norec: a browser with no speech recognition at all. ?nomic: the mic is blocked
+// (the browser refuses the microphone, and its speech recognition answers "not-allowed").
 const STUBS = `(() => {
   window.__log = { recognised: 0, recorded: 0 };
   window.__says = [];
   window.__loudUntil = 0;
   const stream = { getTracks: () => [{ stop() {} }] };
-  try { Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => { window.__loudUntil = performance.now() + 600; return stream; } }, configurable: true }); } catch {}
+  const blocked = location.search.includes('nomic');
+  try { Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => { if (blocked) throw new DOMException('Permission denied', 'NotAllowedError'); window.__loudUntil = performance.now() + 600; return stream; } }, configurable: true }); } catch {}
   window.MediaRecorder = class {
     constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
     start() { this.state = 'recording'; window.__log.recorded++; }
@@ -74,6 +82,7 @@ const STUBS = `(() => {
     // One sentence each time it is started. Kept open (continuous) it waits to be stopped, as Chrome does.
     start() {
       window.__log.recognised++;
+      if (blocked) { setTimeout(() => { this.onerror?.({ error: 'not-allowed' }); this.end(); }, 30); return; }
       const said = window.__says.shift() ?? '';
       this.ended = false;
       setTimeout(() => {
@@ -288,6 +297,57 @@ try {
   ok(await cloudPosted(k10b), "the Assistant's mic posts to the cloud the same way", String(cloudPosts(k10b)));
   await evalJs(`document.querySelector('#agent-mic').click()`); // stop talking
   ok((await evalJs(`localStorage.getItem('mode')`)) === null, 'neither mic remembered a mode');
+
+  // 11. The mic blocked: every mic says so where it was pressed. Supplies, the Price list and Home's Ask said nothing
+  // (their failure went to the Counter's notice, on a tab not shown); now the notice at the top of the page and a toast.
+  for (const [where, url, mic] of [['Supplies', '/supplies', '#supply-mic'], ['the Price list', '/prices', '#price-mic'], ['Home', '/', '#ask-mic']]) {
+    await evalJs(`sessionStorage.clear()`);
+    const k = await openReady(`${BASE}${url}?lang=en&nomic=1`);
+    await evalJs(`document.querySelector('${mic}').click()`);
+    ok(await until(`/microphone can't be used/i.test(document.querySelector('#notice-top-mic')?.textContent ?? '') && !!document.querySelector('#notice-top-mic')?.offsetParent`, 8000),
+      `${where}: a blocked mic says so on the page`, await evalJs(`JSON.stringify([location.pathname, document.querySelector('#notice-top')?.textContent, document.querySelector('#notice-counter')?.textContent, window.__log])`));
+    ok(await until(`/microphone can't be used/i.test(document.querySelector('#toast .toast-text')?.textContent ?? '')`, 3000), `${where}: and in a toast`, await evalJs(`document.querySelector('#toast .toast-text')?.textContent`));
+    ok(!(await evalJs(`Boolean(document.querySelector('#notice-counter-mic'))`)), `${where}: not on the Counter's hidden notice`);
+    // (a reply still coming back to the Assistant's mic of the part above, from the failing stand-in, is not this page's)
+    const errs = errorsSince(k).filter((e) => !/api\/assistant/.test(e.params?.entry?.url ?? ''));
+    ok(!errs.length, `${where} blocked mic: no page errors`, JSON.stringify(errs.map((e) => e.params)).slice(0, 600));
+  }
+  // The Counter's own mic keeps its own notice
+  await evalJs(`sessionStorage.clear()`);
+  await openReady(`${BASE}/?lang=en&nomic=1#counter`);
+  await evalJs(`document.querySelector('#mic').click()`);
+  ok(await until(`/microphone can't be used/i.test(document.querySelector('#notice-counter-mic')?.textContent ?? '')`, 8000), "the Counter's blocked mic says so on the Counter",
+    await evalJs(`document.querySelector('#notice-counter')?.textContent`));
+
+  // 12. Two readings that differ on a count, neither sure (the rules left a number over): the card is amber, says
+  // "Two readings: pick one", and a spoken yes does not save it; once one is picked, it is a plain card again
+  await evalJs(`sessionStorage.clear(); localStorage.setItem('mode', 'browser'); localStorage.setItem('modeChosen', '1')`);
+  const k12 = await openReady(`${BASE}/?lang=en#counter`);
+  const before12 = (await (await fetch(`${BASE}/api/state`)).json()).orders.length;
+  await evalJs(`window.__says = ['Sunil two blouses and one kurti please, advance 300, and 45', 'stop', 'yes']; document.querySelector('#mic').click()`);
+  ok(await until(`!document.querySelector('#draft').hidden && /Sunil/.test(document.querySelector('#draft').textContent)`, 12000), 'the card for Sunil opens');
+  ok(await until(`/Two readings: pick one/.test(document.querySelector('#draft .story-tag.warn')?.textContent ?? '')`, 5000), 'the card is amber: two readings, pick one',
+    await evalJs(`document.querySelector('#draft .story')?.textContent`));
+  ok(await evalJs(`Boolean(document.querySelector('#draft .also-heard.torn p.warn [data-action="use-doubt"]'))`), "the other reading is beside it, amber, one tap away");
+  ok(await until(`/heard this two ways/.test(document.querySelector('#toast .toast-text')?.textContent ?? '')`, 10000), 'a spoken yes is answered "I heard this two ways"',
+    await evalJs(`JSON.stringify([document.querySelector('#toast .toast-text')?.textContent, window.__log, window.__says])`));
+  await sleep(600);
+  ok((await (await fetch(`${BASE}/api/state`)).json()).orders.length === before12, 'and nothing is saved');
+  await evalJs(`document.querySelector('#draft [data-action="use-doubt"]').click()`);
+  ok(await until(`!document.querySelector('#draft .story-tag.warn') && /3 × Blouse|Blouse × 3|3 Blouse/i.test(document.querySelector('#draft .story')?.textContent ?? '')`, 4000), 'one picked: no longer amber, with the reading picked',
+    await evalJs(`document.querySelector('#draft .story')?.textContent`));
+  ok(!errorsSince(k12).length, 'two readings: no page errors', JSON.stringify(errorsSince(k12).map((e) => e.params)).slice(0, 600));
+
+  // 13. An advance more than the order comes to (the server refuses it: 409 overpaid): the card says so first, in amber,
+  // and the warning goes once the advance is put right
+  await evalJs(`sessionStorage.clear()`);
+  const k13 = await openReady(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi one blouse advance 900')}`);
+  ok(await until(`/₹900 is more than this order's ₹350/.test(document.querySelector('#draft .story-over')?.textContent ?? '')`, 8000), 'an advance above the total: an amber line on the card',
+    await evalJs(`document.querySelector('#draft .story')?.textContent`));
+  ok(/Check the amount/.test(await evalJs(`document.querySelector('#draft .story-over .story-tag.warn')?.textContent ?? ''`)), 'with an amber chip');
+  await evalJs(`(() => { const a = document.querySelector('#draft [data-k="advance"]'); a.value = '300'; a.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  ok(await until(`!document.querySelector('#draft .story-over')`, 3000), 'put right, the warning goes');
+  ok(!errorsSince(k13).length, 'overpaid: no page errors', JSON.stringify(errorsSince(k13).map((e) => e.params)).slice(0, 600));
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);

@@ -67,12 +67,15 @@ test('a price said for an item goes on it, whichever reader heard it; a count it
   // The model heard "embroidery ... 1500": that is the item's price, not the shop's 100
   const m = cleanCard(JSON.stringify({ kind: 'order', name: 'Sriram', items: [{ id: 3, qty: 1, price: 1500 }, { id: 1, qty: 2, price: 0 }, { id: 2, qty: 1, price: 'lots' }] }), { services, today });
   assert.deepEqual(m.items.map((i) => [i.key, i.qty, i.price, i.priced]), [['fall', 1, 1500, true], ['blouse', 2, 350, undefined], ['pant', 1, 550, undefined]]);
-  // The same items read by both: the said price fills in, and nothing else is in doubt
-  const same = mergeCards(rulesCard({ newCustomer: { name: 'Sriram', phone: '' }, items: [{ serviceId: 3, qty: 1, price: 100 }, { serviceId: 1, qty: 2, price: 350 }, { serviceId: 2, qty: 1, price: 550 }], unused: ['1500'] }), m, who);
+  // The same items read by both: the said price the rules left over fills in. The total now differs from the rules'
+  // reading, so theirs is kept beside it and the items are unsure (amber; a spoken yes asks which)
+  const sameRules = rulesCard({ newCustomer: { name: 'Sriram', phone: '' }, items: [{ serviceId: 3, qty: 1, price: 100 }, { serviceId: 1, qty: 2, price: 350 }, { serviceId: 2, qty: 1, price: 550 }], unused: ['1500'] });
+  const same = mergeCards(sameRules, m, who);
   assert.deepEqual(same.items.map((i) => [i.key ?? i.serviceId, i.qty, i.price]), [[3, 1, 1500], [1, 2, 350], [2, 1, 550]]);
   assert.deepEqual(same.checked, ['price']);
   assert.equal(same.unused, undefined);
-  assert.equal(same.doubts, undefined);
+  assert.deepEqual(same.doubts, { items: { items: sameRules.items } });
+  assert.deepEqual(same.unsure, ['items']);
   // The model read first (preferModel): its count wins, a price only the rules heard stays on the item, and
   // the rules' reading is kept beside it; the "1" the rules could not place was a count the model placed
   const rules = rulesCard({ newCustomer: { name: 'Sriram', phone: '' }, items: [{ serviceId: 3, qty: 2, price: 1500 }, { serviceId: 1, qty: 2, price: 350 }], unused: ['1', '7'] });
@@ -227,4 +230,39 @@ test('past the day\'s limit the rules read alone, nothing fails, and the page is
     gemini.close();
     rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+});
+
+// "lakshmi do blouse ek saree fall teen sau advance": the AI's one blouse was shown first, the rules' right two under
+// "Also heard". When the two differ on a count or on money, the rules' reading is shown first if they placed every number
+// said; otherwise the other is shown first and the field is unsure (amber, and a spoken yes asks which).
+test('readings that differ on a count or money: the rules first when they placed every number, else unsure', () => {
+  const lakshmi = { customer: { id: 1, name: 'Lakshmi Devi' } };
+  const rules = rulesCard({ ...lakshmi, text: 'lakshmi do blouse ek saree fall teen sau advance', items: [{ serviceId: 1, qty: 2, price: 350 }, { serviceId: 3, qty: 1, price: 100 }], advance: 300 });
+  const ai = model({ name: 'Lakshmi', items: [{ serviceId: 1, qty: 1 }, { serviceId: 3, qty: 1 }], advance: 300 });
+  for (const preferModel of [true, false]) {
+    const out = mergeCards(rules, ai, who, { preferModel });
+    assert.deepEqual(out.items.map((i) => [i.serviceId, i.qty]), [[1, 2], [3, 1]], `the rules' two blouses first (preferModel ${preferModel})`);
+    assert.deepEqual(out.doubts.items.items.map((i) => [i.serviceId, i.qty]), [[1, 1], [3, 1]], "the AI's reading beside it");
+    assert.equal(out.unsure, undefined, 'nothing to pick: the rules placed every number');
+    assert.equal(out.rulesFirst, preferModel ? true : undefined, 'and the card says whose reading is first');
+  }
+  // An advance they differ on, the rules sure: the rules' advance, the AI's beside it
+  const adv = mergeCards(rules, model({ name: 'Lakshmi', items: [{ serviceId: 1, qty: 2 }, { serviceId: 3, qty: 1 }], advance: 200 }), who, { preferModel: true });
+  assert.deepEqual([adv.advance, adv.doubts, adv.unsure], [300, { advance: { advance: 200 } }, undefined]);
+  // A number the rules left over: the trusted reader's reading first, the field unsure
+  const loose = { ...rules, unused: ['5'] };
+  const unsureItems = mergeCards(loose, ai, who, { preferModel: true });
+  assert.deepEqual(unsureItems.items.map((i) => [i.serviceId, i.qty]), [[1, 1], [3, 1]]);
+  assert.deepEqual(unsureItems.unsure, ['items']);
+  const unsureAdv = mergeCards({ ...loose, items: [{ serviceId: 1, qty: 1, price: 350 }, { serviceId: 3, qty: 1, price: 100 }] }, model({ name: 'Lakshmi', items: [{ serviceId: 1, qty: 1 }, { serviceId: 3, qty: 1 }], advance: 200 }), who, { preferModel: true });
+  assert.deepEqual([unsureAdv.advance, unsureAdv.doubts.advance, unsureAdv.unsure], [200, { advance: 300 }, ['advance']]);
+  // The helper reader (not preferred) with the rules unsure: the rules' reading stays first, still unsure
+  const helper = mergeCards(loose, ai, who);
+  assert.deepEqual([helper.items.map((i) => i.qty), helper.unsure], [[2, 1], ['items']]);
+  // A language the rules do not read (Bengali): the model first, the field unsure, however the numbers fell
+  const bn = mergeCards(rules, ai, who, { preferModel: true, rulesRead: false });
+  assert.deepEqual([bn.items.map((i) => i.qty), bn.unsure], [[1, 1], ['items']]);
+  // When they agree, nothing changes: no doubt, nothing unsure
+  const agreed = mergeCards(rules, model({ name: 'Lakshmi', items: [{ serviceId: 1, qty: 2 }, { serviceId: 3, qty: 1 }], advance: 300 }), who, { preferModel: true });
+  assert.deepEqual([agreed.doubts, agreed.unsure, agreed.items.map((i) => i.qty), agreed.advance], [undefined, undefined, [2, 1], 300]);
 });

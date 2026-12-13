@@ -107,12 +107,13 @@ async function ask(route, prompt, { json, maxTokens, timeout }) {
 // earlier failure, 'slow' no reply in time, 'down' unreachable or failing).
 // timeout: for one reader; budget: for all of them together, so a sentence never waits longer than that
 // however many readers fail one after another.
-async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000, budget = timeout, note = null } = {}) {
+// until: a time (ms) none of it may run past, shared by every reader asked for one sentence (the Counter's wait).
+async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000, budget = timeout, note = null, until = Infinity } = {}) {
   const tell = (k) => { if (note) note.miss = k; return null; };
   const routes = ROUTES.filter(awake);
   if (!routes.length) return tell(ROUTES.length ? 'resting' : 'none');
   if (routes.some((r) => r.paid) && !take()) return tell('limit'); // the day's limit for paid services: the rules read it alone
-  const deadline = Date.now() + budget;
+  const deadline = Math.min(Date.now() + budget, until);
   for (const route of routes) {
     if (!awake(route)) continue; // rested just now with another model of the same service
     const left = deadline - Date.now();
@@ -139,8 +140,14 @@ async function generate(prompt, { json = false, maxTokens = 80, timeout = 15000,
 
 // A long sentence read straight into the order card's fields (see second-read.js, which writes the
 // prompt and checks every field of the reply). The JSON text, or null when there is no model or it fails.
-export async function readCard(prompt, note = null) {
-  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000, budget: 7000, note }); // a slow model is not waited for: the next one, or the rules, read it
+// The Counter waits this long in all for its AI readers on one sentence (COUNTER_AI_WAIT_MS, 2.5 s): the card reader,
+// and the rewrite or the question picker after it, share it (counterDeadline). The rules' card is on the screen by
+// then whatever the AI does: a reader that has not answered is cut off, its reading dropped (it would come too late to
+// be shown), and it rests a while, as any slow reader does. The Assistant keeps its own, longer, budgets (agent.js).
+export const COUNTER_AI_WAIT = Number(process.env.COUNTER_AI_WAIT_MS) > 0 ? Number(process.env.COUNTER_AI_WAIT_MS) : 2500;
+export const counterDeadline = () => Date.now() + COUNTER_AI_WAIT;
+export async function readCard(prompt, note = null, until = counterDeadline()) {
+  return generate(prompt, { json: true, maxTokens: 400, timeout: 5000, budget: COUNTER_AI_WAIT, note, until }); // a slow model is not waited for: the rules read it
 }
 
 const WHISPER_LANG = { en: 'en', hi: 'hi', te: 'te', ta: 'ta', kn: 'kn', bn: 'bn', mr: 'mr', gu: 'gu', ml: 'ml', pa: 'pa' }; // Whisper has no Odia
@@ -170,7 +177,7 @@ export async function transcribe(audio, contentType, lang, { timeout = 60000 } =
 // rules can read. The model only rephrases; matching customers, prices and dates
 // stays in the rule parser, so the model cannot invent a customer or a price.
 // `items` is the shop's own price list in English, so new garments are known without changing this prompt.
-export async function rephrase(text, items = [], note = null) {
+export async function rephrase(text, items = [], note = null, until = counterDeadline()) {
   if (!localAiSet()) return null;
   const prompt = `You help a small shop's counter in India. People speak any Indian language (Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia), often mixed with English.
 Rewrite the sentence below as ONE short English command in one of these forms, keeping names as spoken but in Latin letters:
@@ -195,7 +202,7 @@ If the sentence is not about the shop's orders, money, customers, prices, suppli
 Reply with the command only.
 
 Sentence: ${text}`;
-  const reply = await generate(prompt, { maxTokens: 80, timeout: 6000, budget: 8000, note });
+  const reply = await generate(prompt, { maxTokens: 80, timeout: 6000, budget: COUNTER_AI_WAIT, note, until });
   const out = String(reply ?? '').split('\n')[0].trim().replace(/^["'`]+|["'`]+$/g, '')
     // Slots the model left empty ("phone", "advance" with no number) are dropped, so they cannot take another number
     .replace(/\bphone\b(?!\s*\+?\d{7,})/gi, '').replace(/\badvance\b(?!\s*\d)/gi, '')
@@ -282,7 +289,7 @@ export function questionFrom(pick) {
 const picks = new Map(); // the same words asked again skip the model
 const PICKS_KEPT = 200;
 
-export async function pickQuestion(text, garments = []) {
+export async function pickQuestion(text, garments = [], until = counterDeadline()) {
   if (!localAiSet()) return null;
   const key = String(text).trim().toLowerCase();
   if (picks.has(key)) return picks.get(key);
@@ -296,7 +303,7 @@ A question with "how many" and a garment is garmentCount.
 
 Question: ${text}`;
   try {
-    const pick = JSON.parse(String(await generate(prompt, { json: true, maxTokens: 80, timeout: 6000, budget: 8000 }) ?? ''));
+    const pick = JSON.parse(String(await generate(prompt, { json: true, maxTokens: 80, timeout: 6000, budget: COUNTER_AI_WAIT, until }) ?? ''));
     if (!pick || typeof pick !== 'object' || !Object.hasOwn(KINDS, pick.kind)) return null;
     if (picks.size >= PICKS_KEPT) picks.delete(picks.keys().next().value);
     picks.set(key, pick);

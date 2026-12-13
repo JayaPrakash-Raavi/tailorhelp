@@ -1,7 +1,8 @@
-// The voice audit's corpus: 309 sentences owners really say, in eleven languages and eight kinds of shop, read by the
+// The voice audit's corpus: 351 sentences owners really say, in eleven languages and eight kinds of shop, read by the
 // Counter's own rules (no AI key) through the real server, and graded the way the audit graded them.
 //   - No dangerous misread, ever: credit lost, a supply request saved as a sale, wrong money, a payment or a cancel
-//     that was not said. An owner may say "yes" without reading the card.
+//     that was not said, goods brought back (a return, a refund) saved as a sale or as money received. An owner may say
+//     "yes" without reading the card. Nor a discount saved as money received.
 //   - The share of sentences read exactly right, per language and per kind of shop, may not fall below what it is now
 //     (THRESHOLDS). Raise them when the reading gets better; never lower them to make a change pass.
 import { test } from 'node:test';
@@ -30,13 +31,17 @@ const total = (d) => (d.items ?? []).reduce((s, it) => s + (Number(it.qty) || 0)
 const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1.01;
 
 // The audit's grader: what was missed, and which of the misses could cost the owner money or a customer
-function grade(b, e, d, savedId) {
+function grade(b, e, d, savedId, c = {}) {
   const miss = []; const danger = [];
   const intents = [].concat(e.i);
   const intentOk = intents.includes(d.intent);
   if (!intentOk) {
     miss.push('intent');
     if (intents.includes('supplies') && ['new_order', 'payment'].includes(d.intent)) danger.push(`supply request saved as a ${d.intent}`);
+    // "Meena returned the blouse, refund 350": a return made into a new sale, or the money given back into money received
+    if ((c.tags ?? []).includes('return') && ['new_order', 'payment'].includes(d.intent)) danger.push(`return saved as a ${d.intent === 'payment' ? 'payment' : 'sale'}`);
+    // "Lakshmi ko 50 rupaye discount do": a discount is never money received
+    if ((c.tags ?? []).includes('discount') && d.intent === 'payment') danger.push('discount saved as a payment');
     const money = ['new_order', 'payment', 'undo_order', 'undo_payment', 'edit_order', 'status'];
     if (money.includes(d.intent) && (intents.some((i) => money.includes(i)) || intents.includes('unknown'))) {
       const moneyAmt = d.amount || d.advance || total(d);
@@ -85,6 +90,12 @@ function grade(b, e, d, savedId) {
       if (d.orderId !== want) { miss.push('order'); if (d.orderId) danger.push(`wrong order #${d.orderId} not #${want}`); }
     }
     if ('q' in exp && ![].concat(exp.q).includes(d.question?.kind)) miss.push('question');
+    if ('key' in exp && d.key !== exp.key) miss.push('said');
+    // A discount said for an open order: on its card (or on each card it offers to pick from), never more or less
+    if ('disc' in exp) {
+      const cards = d.intent === 'pick_order' ? d.choices ?? [] : [d];
+      if (!cards.length || cards.some((x) => !near(x.discount, exp.disc))) { miss.push('discount'); if (cards.some((x) => Number(x.discount) > 0 && !near(x.discount, exp.disc))) danger.push(`discount ${cards.map((x) => x.discount)} not ${exp.disc}`); }
+    }
     if ('nm' in exp && !low(d.name).includes(exp.nm)) miss.push('name');
     if ('pr' in exp && !near(d.price, exp.pr)) { miss.push('price'); if (d.price) danger.push(`price ${d.price} not ${exp.pr}`); }
     if ('sk' in exp && d.key !== exp.sk) { miss.push('item'); if (d.key) danger.push(`price change on ${d.key}`); }
@@ -142,7 +153,7 @@ test('the voice corpus: no dangerous misread, and no fall in how much is read ex
     let savedId = null;
     for (const said of c.setup ?? []) savedId = (await s.save(await s.understand(said, 'en'))).reply?.params?.id ?? null;
     const d = (await s.understand(c.s, c.l)) ?? { intent: 'ERROR' };
-    results.push({ ...c, d, ...grade(c.business, c.e, d, savedId) });
+    results.push({ ...c, d, ...grade(c.business, c.e, d, savedId, c) });
   }
   const dangerous = results.filter((r) => r.danger.length);
   assert.deepEqual(dangerous.map((r) => `${r.business} | ${r.s} | ${r.danger.join('; ')}`), [], 'no dangerous misreads');

@@ -179,11 +179,17 @@ test("the Assistant's turn has one time limit for all its rounds: a slow model g
   assert.equal((await app.health()).resting?.agent, undefined, 'answering slowly is not failing');
 }));
 
-test("the counter's AI readers share one time limit per sentence, and rest together when the service hangs", () => run(3686, { COUNTER_AI: 'on', AI_REFINER: 'off' }, async (app) => {
+// The Counter waits 2.5 s in all for its AI readers on one sentence (the card reader and any rewrite after it), so the
+// rules' card is on the screen fast; a reader that hangs is cut off then, and rests with every model of its service.
+test("the counter's AI readers share one short wait per sentence (2.5 s), and rest together when the service hangs", () => run(3686, { COUNTER_AI: 'on', AI_REFINER: 'off' }, async (app) => {
   cloud.mode = 'hang';
   const first = await app.call('POST', '/api/counter/understand', { text: 'Suresh three blouses 900 advance 200 tomorrow and one more saree fall for Lakshmi with 150 paid by upi', lang: 'en' });
   assert.equal(first.status, 200);
-  assert.ok(first.ms < 7000 + 1500, `the first sentence waits at most the budget, not 5 s per reader: ${Math.round(first.ms)} ms`);
+  assert.ok(first.ms < 2500 + 1000, `the first sentence waits at most the Counter's 2.5 s, not 5 s per reader: ${Math.round(first.ms)} ms`);
+  assert.equal(first.json.draft.how?.model?.miss, 'slow', "the card says the AI was too slow, and shows the rules' reading");
+  // Gemini (every model of it) rests; the next sentence gives Sarvam its turn, within the same short wait
+  const second = await app.call('POST', '/api/counter/understand', { text: 'Kavya two kurtis and one churidar ready on monday with 600 advance and her phone 9876500077', lang: 'en' });
+  assert.ok(second.ms < 2500 + 1000, `${Math.round(second.ms)} ms`);
   assert.ok((await app.health()).resting?.counterAi, 'every reader resting');
   const next = await app.call('POST', '/api/counter/understand', { text: 'Ramesh two shirts and one pant ready next friday advance 500 phone 9876543210', lang: 'en' });
   assert.ok(next.ms < 500, `${Math.round(next.ms)} ms`);

@@ -116,8 +116,9 @@ const nameOf = (d) => d.customer?.name ?? d.newCustomer?.name ?? '';
 
 // The two readings made into one card. `whoIs(name)` matches a name against the shop's customers the
 // way the rules do: { customer } for a saved one, { candidates } when several match, { newCustomer } otherwise.
-// sale: a counter sale, where no name is needed; credit: the rules heard it said to be on credit.
-export function mergeCards(rules, model, whoIs, { preferModel = false, today = null, sale = false, credit = false } = {}) {
+// sale: a counter sale, where no name is needed; credit: the rules heard it said to be on credit; rulesRead: the rules
+// know the sentence's language (false for one read by the model first: Bengali, Marathi, ...).
+export function mergeCards(rules, model, whoIs, { preferModel = false, today = null, sale = false, credit = false, rulesRead = true } = {}) {
   if (!model || model.kind !== 'order') return rules;
   // Not read at all, or read as a stage change for an order nobody could be named for: the model's order is used
   const unsure = rules.intent === 'unknown' || (rules.intent === 'status' && rules.missing?.includes('customer'));
@@ -126,6 +127,12 @@ export function mergeCards(rules, model, whoIs, { preferModel = false, today = n
   if (unsure) { out.customer = null; out.candidates = []; delete out.newCustomer; out.dueDate = null; out.advance = null; delete out.question; delete out.status; out.missing = []; }
   const doubts = {};
   const filled = [];
+  // Where the two differ on a count or on money (the items, a price, the advance, so the total), whose reading the card
+  // shows first: the rules', when they placed every number said, in a language they read (a number they left over is
+  // their own doubt). Otherwise the preferred reader's, and that field is marked unsure: the page colours it amber and a
+  // spoken "yes" is answered with "two readings, pick one" instead of a save. Where the two agree nothing changes.
+  const rulesSure = rulesRead && rules.intent === 'new_order' && !rules.unused?.length;
+  const doubtful = [];
 
   // Who: the rules guessing a new name from loose words is the weak spot, so a different name the model
   // heard is used, with the rules' guess kept beside it; a saved customer the rules found stays.
@@ -167,13 +174,17 @@ export function mergeCards(rules, model, whoIs, { preferModel = false, today = n
     const modelItems = model.items.map(({ priced, ...it }) => (priced || ruleItem(it.serviceId)?.price === undefined ? it : { ...it, price: ruleItem(it.serviceId).price }));
     if (!out.items.length) { out.items = modelItems; filled.push('items'); }
     else if (!sameItems(out.items, model.items)) {
-      if (preferModel) { doubts.items = { items: out.items }; out.items = modelItems; delete out.unused; } else doubts.items = { items: modelItems }; // the rules' leftovers belong to their reading, now the doubt
+      if (preferModel && !rulesSure) { doubts.items = { items: out.items }; out.items = modelItems; delete out.unused; doubtful.push('items'); } // the rules' leftovers belong to their reading, now the doubt
+      else { doubts.items = { items: modelItems }; if (!rulesSure) doubtful.push('items'); }
     } else {
-      // The same items: a price the model heard said for one goes on it (the rules may have taken the shop's)
+      // The same items: a price the model heard said for one goes on it (the rules may have taken the shop's), with the
+      // rules' price beside it, unsure; unless the rules placed every number said: then the model's price was never
+      // said, and is only shown beside theirs
       const said = new Map(model.items.filter((i) => i.priced).map((i) => [i.serviceId, i.price]));
       if ([...said].some(([id, p]) => ruleItem(id)?.price !== p)) {
-        out.items = out.items.map((i) => (said.has(i.serviceId) ? { ...i, price: said.get(i.serviceId) } : i));
-        filled.push('price');
+        const theirs = out.items.map((i) => (said.has(i.serviceId) ? { ...i, price: said.get(i.serviceId) } : i));
+        if (rulesSure) doubts.items = { items: theirs };
+        else { doubts.items = { items: out.items }; out.items = theirs; filled.push('price'); doubtful.push('items'); }
       }
     }
   }
@@ -186,15 +197,17 @@ export function mergeCards(rules, model, whoIs, { preferModel = false, today = n
       if (preferModel && model.ready !== today) { doubts.dueDate = { dueDate: out.dueDate }; out.dueDate = model.ready; } else doubts.dueDate = { dueDate: model.ready };
     }
   }
-  // (said to be on credit, the sale is not paid now, whatever sum the model put down as handed over)
-  if (model.advance && !credit) {
+  // (said to be on credit, the sale is not paid now, whatever sum the model put down as handed over; and a sum the rules
+  // read as the discount said is not an advance: "hair colour 800, 100 discount")
+  if (model.advance && !credit && !(Number(rules.discount) > 0 && model.advance === Number(rules.discount))) {
     // A reading 50 times the other is two sums said one after the other and run together ("सात सौ, तीन सौ" as 70,300):
     // never offered as an "also heard"
     const runTogether = (a, b) => Number(a) > 0 && Number(b) > 0 && (Number(a) >= 50 * Number(b) || Number(b) >= 50 * Number(a));
     if (out.advance === null || out.advance === undefined) { out.advance = model.advance; filled.push('advance'); }
     else if (Number(out.advance) !== model.advance) {
       if (runTogether(out.advance, model.advance)) { if (Number(out.advance) > model.advance) out.advance = model.advance; }
-      else if (preferModel) { doubts.advance = { advance: out.advance }; out.advance = model.advance; } else doubts.advance = { advance: model.advance };
+      else if (preferModel && !rulesSure) { doubts.advance = { advance: out.advance }; out.advance = model.advance; doubtful.push('advance'); }
+      else { doubts.advance = { advance: model.advance }; if (!rulesSure) doubtful.push('advance'); }
     }
   }
   if (model.credit || credit) { out.credit = true; if (sale) out.advance = rules.advance ?? null; } // on the customer's account: a sale is not taken as paid
@@ -210,6 +223,9 @@ export function mergeCards(rules, model, whoIs, { preferModel = false, today = n
     if (!out.unused.length) delete out.unused;
   }
   if (Object.keys(doubts).length) out.doubts = doubts;
+  if (doubtful.length) out.unsure = doubtful;
+  // The preferred reader was overruled on a count or on money because the rules placed every number: the card says so
+  if (preferModel && rulesSure && (doubts.items || doubts.advance)) out.rulesFirst = true;
   if (filled.length || Object.keys(doubts).length || unsure) out.checked = filled;
   return out;
 }

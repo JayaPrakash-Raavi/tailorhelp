@@ -58,6 +58,32 @@ const HESITATION = /^(u+h+|u+m+|h+m+|a+h+|e+r+m*|o+h+)$/;
 // A greeting alone, asked or not ("hello?"), is nothing to answer
 const GREETING = new Set(['hello', 'hi', 'hey', 'helo', 'hallo', 'namaste', 'namaskar', 'vanakkam', 'नमस्ते', 'హలో', 'ஹலோ', 'ಹಲೋ', 'anybody', 'there']);
 const MEASURE_GLUE = new Set(['inch', 'inches', 'in', 'cm', 'is', 'ka', 'ki', 'ke', 'ku', 'का', 'की', 'के', 'కి', 'size']);
+// "book Kavya ...", "Kavya ka likho ...": the words that open a booking
+const BOOKING = new Set(['book', 'booking', 'likho', 'likh', 'लिखो', 'लिख', 'రాయండి', 'రాయి', 'రాసుకో', 'எழுது', 'எழுதுங்க', 'ಬರೆಯಿರಿ', 'ಬರೆ'].map(normalize));
+
+// A time of day said with an order: "5 baje", "4 pm", "10 o'clock", "5:30 baje", "shaam 5", "subah 10", "at 4", "शाम 5 बजे",
+// "సాయంత్రం 5 గంటలకు", "மாலை 5 மணிக்கு". Never a count or money. (Where the shop notes a time, details.js has already
+// taken it onto the card; this keeps it out of the counts everywhere else.) A part of the day or "at" before a number
+// makes it a time only when nothing counted follows: "subah 2 litre doodh" is two litres.
+const CLOCK_AFTER = new Set(['baje', 'bje', 'baj', 'pm', 'am', 'oclock', 'बजे', 'बजकर', 'గంటలకు', 'గంటలకి', 'గంటకు', 'గంటల', 'மணிக்கு', 'மணி', 'ಗಂಟೆಗೆ', 'ಗಂಟೆ'].map(normalize));
+const DAY_PART = new Set(['shaam', 'sham', 'subah', 'subha', 'dopahar', 'raat', 'morning', 'evening', 'afternoon', 'night', 'at', 'around',
+  'सुबह', 'शाम', 'दोपहर', 'रात', 'ఉదయం', 'పొద్దున', 'సాయంత్రం', 'మధ్యాహ్నం', 'రాత్రి', 'காலை', 'மாலை', 'மதியம்', 'இரவு', 'ಬೆಳಿಗ್ಗೆ', 'ಸಂಜೆ', 'ಮಧ್ಯಾಹ್ನ', 'ರಾತ್ರಿ'].map(normalize));
+function readTimes(tokens, used, itemStarts) {
+  const counted = new Set(quantityWords(tokens, itemStarts));
+  const hour = (j) => isNum(tokens[j]) && !used.has(j) && Number.isInteger(Number(tokens[j])) && Number(tokens[j]) >= 0 && Number(tokens[j]) <= 23;
+  const clockAt = (j) => (CLOCK_AFTER.has(tokens[j]) ? 1 : (tokens[j] === 'o' && tokens[j + 1] === 'clock') || (['a', 'p'].includes(tokens[j]) && tokens[j + 1] === 'm') ? 2 : 0);
+  for (let j = 0; j < tokens.length; j++) {
+    if (!hour(j)) continue;
+    // "5 30 baje" (5:30): the minutes between the hour and the clock word
+    const mins = isNum(tokens[j + 1]) && Number(tokens[j + 1]) < 60 && clockAt(j + 2) ? 1 : 0;
+    const clock = clockAt(j + 1 + mins);
+    const before = DAY_PART.has(tokens[j - 1]) && Number(tokens[j]) >= 1 && Number(tokens[j]) <= 12
+      && !itemStarts.has(j + 1) && !counted.has(j + 1) && !isNum(tokens[j + 1]);
+    if (!clock && !before) continue;
+    if (DAY_PART.has(tokens[j - 1])) used.add(j - 1);
+    for (let k = j; k <= j + mins + clock; k++) used.add(k);
+  }
+}
 
 // The first number within `ahead` tokens after a hit, else within `behind` before it.
 function numberNear(tokens, hit, used, ahead = 3, behind = 2, skip = () => false) {
@@ -164,7 +190,9 @@ function findItems(tokens, services, used, opts = {}) {
     // A number just before the item is its quantity: "two blouses", "రెండు బ్లౌజులు". One or two words
     // further back it has to be small, so a price or an amount is never taken for a quantity.
     for (let j = hit.i - 1; j >= Math.max(0, hit.i - 3); j--) {
-      if (used.has(j) || clothAt.has(j)) break;
+      if (used.has(j)) break;
+      // "2 sarees, chudidar": the 2 counts the sarees handed in; but "ek saree fall", "2 saree pico" count the work on them
+      if (clothAt.has(j)) { if (x.s.kind === 'addon' && j === hit.i - 1) continue; break; }
       const v = Number(tokens[j]);
       if (isNum(tokens[j]) && Number.isInteger(v) && v > 0 && v <= (j === hit.i - 1 ? MAX_QTY : SMALL_QTY)) {
         x.qty = v; used.add(j); break;
@@ -350,11 +378,13 @@ const PRICE_WORDS = new Set(['price', 'rate', 'amount', 'daam', 'dam', 'keemat',
   .map(normalize));
 const FINAL_AFTER = seqs(['mein kar do', 'mein karo', 'me kar do', 'mein kar dijiye', 'में कर दो', 'में करो', 'में कर दीजिए',
   'కి చేయండి', 'కి చెయ్యండి', 'ki cheyandi', 'க்கு பண்ணுங்க', 'க்கு பண்ணு', 'ku pannunga', 'ಕ್ಕೆ ಮಾಡಿ', 'ಗೆ ಮಾಡಿ']);
+const PRICE_GLUE_BEFORE = new Set(['rupaye', 'rupaiye', 'rupay', 'rupees', 'rupee', 'rs', 'ka', 'ki', 'ke', 'रुपये', 'रुपए', 'रुपया', 'का', 'की', 'के', 'రూపాయలు', 'రూపాయల', 'ரூபாய்', 'ರೂಪಾಯಿ']);
 function readPrice(tokens, used) {
   let discount = null, finalPrice = null;
   const numAt = (j) => (j >= 0 && j < tokens.length && !used.has(j) && isNum(tokens[j]) && Number(tokens[j]) > 0 ? j : -1);
   const near = (h) => {
     let j = numAt(h.i - 1);
+    for (let k = h.i - 1; j < 0 && k >= h.i - 2 && PRICE_GLUE_BEFORE.has(tokens[k]); k--) j = numAt(k - 1); // "50 rupaye discount", "50 rupaye ki chhoot"
     if (j < 0) j = numAt(h.i + h.n);
     if (j < 0 && ['of', 'ka', 'ki', 'का', 'की', 'is'].includes(tokens[h.i + h.n])) j = numAt(h.i + h.n + 1);
     return j;
@@ -495,7 +525,9 @@ export function parse(raw, context) {
   }
   const trialDate = readTrial(tokens, today, used); // read first, so the due date is the other date said
   const dueDate = findDate(tokens, today, used);
+  readTimes(tokens, used, itemStarts);
   for (const i of used) keywordTokens.add(i);
+  tokens.forEach((t, i) => { if (DAY_PART.has(t) && !['at', 'around'].includes(t)) keywordTokens.add(i); }); // "subah", "shaam": never a name
 
   const who = matchCustomer(tokens, customers, keywordTokens);
   if (who.at >= 0) used.add(who.at);
@@ -729,12 +761,16 @@ export function parse(raw, context) {
   // A job's own price, said with it: "door work 5000", "screen replacement 2500", "blouse 500". Only where
   // work is taken in (a sale's "sugar 50" can be money's worth), only for one of a thing, and never a
   // number that is the next item's count.
-  if (ctx.jobs) {
+  if (ctx.jobs || !ctx.bareMoney) {
     // "Fan repair for Sunil 300": a couple of words (the customer's name) may come between, but never
     // another item, a number, or a money word ("advance", "paid")
     const moneyWordAt = new Set([...hits('advance'), ...hits('paid')].flatMap((h) => [...Array(h.n).keys()].map((k) => h.i + k)));
     for (const it of items) {
       if (it.qty !== 1) continue;
+      // Over the counter ("Meena hair colour 800, 100 discount"): only with a discount or a final said, or the listed price said
+      // aloud, and never for what is sold by the kilo or the litre, where "sugar 50" is money's worth
+      const sv = ctx.jobs ? null : services.find((x) => x.id === it.serviceId);
+      if (!ctx.jobs && (!sv || partly(unitOf(sv.name_en ?? '')))) continue;
       for (const end of it.ends ?? []) {
         let j = end + 1;
         // ("uh", "umm" said on the way are not counted)
@@ -743,6 +779,7 @@ export function parse(raw, context) {
         }
         const v = Number(tokens[j]);
         if (used.has(j) || !isNum(tokens[j]) || !Number.isInteger(v) || v < 20 || v > 500000 || itemStarts.has(j + 1)) continue;
+        if (!ctx.jobs && !priced && v !== it.price) continue;
         it.price = v;
         it.priced = true; // a price said with it makes it an order, not just a name and a garment
         used.add(j);
@@ -761,6 +798,16 @@ export function parse(raw, context) {
   const amountAt = !items.length && freeAt.length > 1 && Number(tokens[freeAt[0]]) < 10 && bigger !== undefined ? bigger : (freeAt[0] ?? -1);
   const amount = amountAt >= 0 ? Number(tokens[amountAt]) : null;
   const moneySaid = amount !== null && (paidWord || method || currency || amount >= MIN_AMOUNT);
+
+  // "Lakshmi ko 50 rupaye discount do", "Meena 100 chhoot", "give Ravi 50 less": a discount said with nothing bought is for
+  // that customer's open order (index.js puts it on the order's edit card, or asks whose). It is never a payment of that sum.
+  if (price.discount !== null && !itemStarts.size && !repeat && !paidWord && !method && advance === null && !statusHit) {
+    draft.intent = 'discount';
+    draft.discount = price.discount;
+    for (const i of priceUsed) used.add(i);
+    noteUnused(used);
+    return draft;
+  }
 
   // a garment handed over: "Meena ko blouse de diya", "Meena collected her blouse"
   if (items.length && has('handedOver') && !dueDate && advance === null && amount === null && !has('full')) {
@@ -807,9 +854,13 @@ export function parse(raw, context) {
     return draft;
   }
 
+  // "book Kavya for bridal makeup on 20th december, 5000 advance 2000": a booking with a day or an advance, and nothing
+  // on the price list in it, is an order whose item is still to be filled in (index.js names the unlisted one), never
+  // a payment of the sum said
+  const booked = tokens.slice(0, Math.max(firstWord, 0) + 1).some((t) => BOOKING.has(t)) && !items.length && !paidWord && !method && (dueDate || advance !== null);
   // a new order lists items, or repeats the last one. "new order" said outright is one even when no item
   // on the price list was heard: the card opens with the items to fill in, never as a payment.
-  if ((items.length && !payForItem) || repeat || (newOrder && !payForItem)) {
+  if ((items.length && !payForItem) || repeat || (newOrder && !payForItem) || booked) {
     draft.intent = 'new_order';
     draft.items = items.map(({ at, end, ends, said, priced, ...rest }) => rest);
     if (!items.length && !repeat) draft.missing.push('items');
