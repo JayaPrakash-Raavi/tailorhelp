@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#F5F3F4" id="theme-color">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- The chosen theme is set before anything paints, so a dark screen never flashes light -->
-  <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' ? 'dark' : 'light'; if (localStorage.getItem('textSize') === 'large') document.documentElement.dataset.size = 'large'; } catch (e) {}</script>
+  <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' || th === 'light' ? th : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; if (localStorage.getItem('textSize') === 'large') document.documentElement.dataset.size = 'large'; } catch (e) {}</script>
   <!-- Skeleton loading: until the page's script has drawn it, the page shows its shape (style.css, "skeletons").
        skDone() ends it; it ends by itself a few seconds after the page's files have loaded, whatever happens. -->
   <script>(function () { var d = document.documentElement; d.classList.add('sk-loading'); window.skDone = function () { d.classList.remove('sk-loading'); var b = document.querySelectorAll('[data-sk-region]'); for (var i = 0; i < b.length; i++) b[i].removeAttribute('aria-busy'); var s = document.getElementById('sk-status'); if (s) s.textContent = ''; }; addEventListener('load', function () { setTimeout(window.skDone, 8000); }); })();</script>
@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="sr-only skip-link" href="#main" data-t="skipToContent"></a>
   <p class="sr-only" id="sk-status" role="status"></p> <!-- says "Loading…" once, in the shop's language -->
   <div class="app">
     <!-- Sidebar on a wide screen, a tab bar along the bottom on a phone -->
@@ -29,15 +30,15 @@
       <!-- Voice first: one tap from any page starts a new order by voice -->
       <button type="button" class="side-mic" id="side-mic"><span class="ico" data-icon="mic"></span><span class="side-mic-label" data-t="takeOrder"></span></button>
 
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="home" aria-selected="true"><span class="ico" data-icon="home"></span><span class="tab-label" data-t="home"></span></button>
-        <button role="tab" data-tab="counter" aria-selected="false"><span class="ico" data-icon="mic"></span><span class="tab-label" data-t="counter"></span></button>
-        <button role="tab" data-tab="assistant" aria-selected="false"><span class="ico" data-icon="chat"></span><span class="tab-label" data-t="assistant"></span></button>
-        <button role="tab" data-tab="orders" aria-selected="false"><span class="ico" data-icon="orders"></span><span class="tab-label" data-t="orders"></span><span class="count" id="count-orders"></span></button>
-        <button role="tab" data-tab="customers" aria-selected="false"><span class="ico" data-icon="users"></span><span class="tab-label" data-t="customers"></span></button>
-        <button role="tab" data-tab="prices" aria-selected="false"><span class="ico" data-icon="tag"></span><span class="tab-label" data-t="prices"></span></button>
-        <button role="tab" data-tab="supplies" aria-selected="false"><span class="ico" data-icon="bag"></span><span class="tab-label" data-t="supplies"></span></button>
-        <button role="tab" data-tab="settings" aria-selected="false" class="tab-settings"><span class="ico" data-icon="settings"></span><span class="tab-label" data-t="settings"></span></button>
+      <nav class="tabs" id="main-nav" data-t-label="mainNav">
+        <button type="button" data-tab="home" aria-current="page"><span class="ico" data-icon="home"></span><span class="tab-label" data-t="home"></span></button>
+        <button type="button" data-tab="counter"><span class="ico" data-icon="mic"></span><span class="tab-label" data-t="counter"></span></button>
+        <button type="button" data-tab="assistant"><span class="ico" data-icon="chat"></span><span class="tab-label" data-t="assistant"></span></button>
+        <button type="button" data-tab="orders"><span class="ico" data-icon="orders"></span><span class="tab-label" data-t="orders"></span><span class="count" id="count-orders"></span></button>
+        <button type="button" data-tab="customers"><span class="ico" data-icon="users"></span><span class="tab-label" data-t="customers"></span></button>
+        <button type="button" data-tab="prices"><span class="ico" data-icon="tag"></span><span class="tab-label" data-t="prices"></span></button>
+        <button type="button" data-tab="supplies"><span class="ico" data-icon="bag"></span><span class="tab-label" data-t="supplies"></span></button>
+        <button type="button" data-tab="settings" class="tab-settings"><span class="ico" data-icon="settings"></span><span class="tab-label" data-t="settings"></span></button>
       </nav>
       <!-- The owner's account, on every page: their businesses (open another, add one) and the way out -->
       <div class="side-account" id="side-account" hidden>
@@ -74,7 +75,7 @@
         </div>
       </header>
 
-      <main aria-busy="true" data-sk-region>
+      <main id="main" tabindex="-1" aria-busy="true" data-sk-region>
         <!-- Home: the day at a glance, and the way into the counter -->
         <div id="notice-top" class="notice-slot"></div>
         <section id="tab-home" class="tab-panel">
@@ -95,7 +96,7 @@
           <section class="ask-home" aria-labelledby="ask-label">
             <h2 id="ask-label" class="ask-label" data-t="askLabel"></h2>
             <form class="type-form ask-form" id="ask-form" role="search" aria-labelledby="ask-label">
-              <button type="button" class="icon-btn ask-mic" id="ask-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
+              <button type="button" class="icon-btn ask-mic" id="ask-mic" aria-pressed="false"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
               <input id="ask-input" type="text" autocomplete="off" enterkeyhint="send" aria-labelledby="ask-label" data-t-placeholder="askPlaceholder">
               <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
             </form>
@@ -123,7 +124,7 @@
                 <div class="mic-area">
                   <div class="ways">
                     <div class="way way-speak">
-                      <button id="mic" class="mic" type="button">
+                      <button id="mic" class="mic" type="button" aria-pressed="false">
                         <span class="ring r1"></span><span class="ring r2"></span>
                         <span class="ico ico-xl" data-icon="mic"></span>
                       </button>
@@ -131,8 +132,8 @@
                     </div>
                     <p class="ways-or" data-t="orWord"></p>
                     <div class="way way-type">
-                      <button type="button" class="type-open" id="new-order-btn"><span class="ico ico-xl" data-icon="keyboard"></span></button>
-                      <p class="type-open-label" data-t="fillByTyping"></p>
+                      <button type="button" class="type-open" id="new-order-btn" aria-labelledby="type-open-label"><span class="ico ico-xl" data-icon="keyboard"></span></button>
+                      <p class="type-open-label" id="type-open-label" data-t="fillByTyping"></p>
                     </div>
                   </div>
                   <div class="mic-text">
@@ -147,7 +148,7 @@
 
                 <form id="type-form" class="type-form">
                   <span class="ico" data-icon="keyboard"></span>
-                  <input id="type-input" type="text" autocomplete="off" enterkeyhint="send" data-t-placeholder="typeHere">
+                  <input id="type-input" type="text" autocomplete="off" enterkeyhint="send" data-t-placeholder="typeHere" data-t-label="typeLabel">
                   <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
                 </form>
                 <button type="button" class="link-btn quiet help-link" id="open-examples"><span class="ico" data-icon="help"></span><span data-t="whatCanISay"></span></button>
@@ -206,7 +207,7 @@
                 </div>
               </div>
               <form id="agent-form" class="agent-form" autocomplete="off">
-                <input id="agent-input" type="text" maxlength="500" enterkeyhint="send">
+                <input id="agent-input" type="text" maxlength="500" enterkeyhint="send" data-t-label="agentInputLabel">
                 <button type="submit" class="btn primary" id="agent-send" data-sk style="--sk-w:3em"></button>
               </form>
             </div>
@@ -216,7 +217,7 @@
         <section id="tab-orders" class="tab-panel" hidden>
           <div class="surface">
             <div class="toolbar">
-              <label class="search"><span class="ico" data-icon="search"></span><input id="order-search" type="search" data-t-placeholder="search"></label>
+              <label class="search"><span class="ico" data-icon="search"></span><input id="order-search" type="search" data-t-placeholder="search" data-t-label="search"></label>
               <label class="select-wrap" id="tailor-filter-wrap" hidden>
                 <span class="ico" data-icon="users"></span>
                 <span class="sr-only" data-t="tailor"></span>
@@ -241,7 +242,7 @@
         <section id="tab-customers" class="tab-panel" hidden>
           <div class="surface">
             <div class="toolbar">
-              <label class="search"><span class="ico" data-icon="search"></span><input id="customer-search" type="search" data-t-placeholder="searchCustomers"></label>
+              <label class="search"><span class="ico" data-icon="search"></span><input id="customer-search" type="search" data-t-placeholder="searchCustomers" data-t-label="searchCustomers"></label>
               <div class="segmented" id="customer-filter" role="group">
                 <button type="button" data-filter="all" data-t="f_all"></button>
                 <button type="button" data-filter="owes" data-t="owesFilter"></button>
@@ -258,8 +259,8 @@
             <p class="supplies-lede" data-t="suppliesLede"></p>
             <div id="supplies-from"><!-- skeleton: until the sellers and their list come (app.js loadSupplies) --><div class="sup-seller sk-static" aria-hidden="true"><span class="sk sk-block" style="--w:42px;height:42px;border-radius:12px;color:var(--wine)"></span><span class="sup-seller-text"><strong><span class="sk" style="--w:10em"></span></strong><span><span class="sk sk-soft" style="--w:16em"></span></span></span></div></div>
             <form class="type-form" id="supply-form" autocomplete="off">
-              <button type="button" class="icon-btn ask-mic" id="supply-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
-              <input id="supply-input" type="text" enterkeyhint="send" data-t-placeholder="suppliesSay">
+              <button type="button" class="icon-btn ask-mic" id="supply-mic" aria-pressed="false"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
+              <input id="supply-input" type="text" enterkeyhint="send" data-t-placeholder="suppliesSay" data-t-label="supplyInputLabel">
               <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
             </form>
             <p class="supplies-heard" id="supplies-heard" role="status" aria-live="polite"></p>
@@ -367,17 +368,17 @@
               </div>
               <form class="inline-form" id="signin-pin-form">
                 <label class="field"><span data-t="currentPin"></span><input id="signin-pin-now" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
-                <label class="field"><span data-t="newSigninPin"></span><input id="signin-pin-next" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></label>
+                <label class="field"><span data-t="newSigninPin2"></span><input id="signin-pin-next" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></label>
                 <button type="submit" class="btn" data-t="changePin"></button>
               </form>
             </div>
             <div class="setting setting-block">
               <div class="setting-text">
                 <h2 data-t="ownerPin"></h2>
-                <p class="muted" data-t="ownerPinDesc"></p>
+                <p class="muted" data-t="ownerPinLine"></p>
               </div>
               <form class="inline-form" id="pin-form">
-                <label class="field"><span data-t="newPin"></span><input id="pin-new" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label>
+                <label class="field"><span data-t="newOwnerPin"></span><input id="pin-new" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label>
                 <button type="submit" class="btn" id="pin-save"></button>
                 <button type="button" class="btn danger" id="pin-remove" hidden><span data-t="removePin"></span></button>
               </form>
@@ -422,7 +423,7 @@
       var tab = /[?&]say=/.test(location.search) ? 'counter' : tabs.indexOf(h) > -1 ? h : tabs.indexOf(p) > -1 ? p : 'home';
       if (tab === 'home') return;
       document.getElementById('tab-home').hidden = true; document.getElementById('tab-' + tab).hidden = false; document.querySelector('.app').dataset.tab = tab;
-      var b = document.querySelectorAll('.tabs [data-tab]'); for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-selected', String(b[i].dataset.tab === tab)); })();</script>
+      var b = document.querySelectorAll('.tabs [data-tab]'); for (var i = 0; i < b.length; i++) if (b[i].dataset.tab === tab) b[i].setAttribute('aria-current', 'page'); else b[i].removeAttribute('aria-current'); })();</script>
     </div>
     <!-- Shop Insights: always beside the page on a wide screen -->
     <aside class="ask-dock" id="ask-dock" aria-labelledby="ask-panel-title">
@@ -438,10 +439,10 @@
           </div>
         </div>
         <p class="ask-empty" id="ask-empty" data-t="askEmpty"></p>
-        <div class="ask-thread" id="ask-thread" aria-live="polite"></div>
+        <div class="ask-thread" id="ask-thread"></div>
         <div class="ask-chips" id="ask-panel-chips"></div>
         <form class="type-form ask-form" id="ask-panel-form" aria-labelledby="ask-panel-title">
-          <button type="button" class="icon-btn ask-mic" id="ask-panel-mic"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
+          <button type="button" class="icon-btn ask-mic" id="ask-panel-mic" aria-pressed="false"><span class="ico" data-icon="mic"></span><span class="sr-only" data-t="speakNow"></span></button>
           <input id="ask-panel-input" type="text" autocomplete="off" enterkeyhint="send" aria-labelledby="ask-panel-title" data-t-placeholder="askPlaceholder">
           <button type="submit" class="icon-btn primary"><span class="ico" data-icon="send"></span><span class="sr-only" data-t="go"></span></button>
         </form>

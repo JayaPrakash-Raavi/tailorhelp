@@ -384,9 +384,23 @@ try {
   await sleep(1500);
   ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'signing out leads to the front door');
   ok((await evalJs(`fetch('/api/state').then(r => r.status)`)) === 401, 'and the shop is closed again');
+  // Accessibility: the window has its own title; a box left empty is named before anything is sent, marked and tied to the message
+  await open(`${BASE}/signin`);
+  ok((await evalJs('document.title')) === 'Sign in · VyapariHelp', 'the sign-in window has its own title', await evalJs('document.title'));
+  const emptyIn = async (phone) => {
+    await evalJs(`(() => { const f = document.querySelector('#signin-form').elements; f.phone.value = '${phone}'; f.pin.value = ''; document.querySelector('#signin-form').requestSubmit(); })()`);
+    await sleep(300);
+    return evalJs(`(() => { const f = document.querySelector('#signin-form').elements; return { error: document.querySelector('#signin-error').textContent, phone: f.phone.getAttribute('aria-invalid'), pin: f.pin.getAttribute('aria-invalid'),
+      described: [f.phone, f.pin].filter((x) => x.getAttribute('aria-describedby') === 'signin-error').map((x) => x.name).join(), focus: document.activeElement?.name }; })()`);
+  };
+  const noNumber = await emptyIn('');
+  ok(noNumber.error === 'Enter a 10-digit mobile number.' && noNumber.phone === 'true' && noNumber.pin === null && noNumber.described === 'phone' && noNumber.focus === 'phone', 'sign-in: an empty number is named, marked and focused', JSON.stringify(noNumber));
+  const noPin = await emptyIn('9876500011');
+  ok(noPin.error === 'Enter your PIN.' && noPin.pin === 'true' && noPin.phone === null && noPin.described === 'pin' && noPin.focus === 'pin', 'sign-in: an empty PIN is named, marked and focused', JSON.stringify(noPin));
   await fill('#signin-form', { phone: '9876500011', pin: '0000' });
   await sleep(700);
   ok((await evalJs(`document.querySelector('#signin-error').textContent.trim().length`)) > 3, 'a wrong PIN is explained');
+  ok(await evalJs(`['phone', 'pin'].every((k) => document.querySelector('#signin-form').elements[k].getAttribute('aria-invalid') === 'true' && document.querySelector('#signin-form').elements[k].getAttribute('aria-describedby') === 'signin-error')`), 'a wrong number or PIN marks both boxes, tied to the message');
   await fill('#signin-form', { phone: '9876500011', pin: '4321' });
   await sleep(2500);
   ok((await evalJs('location.pathname')) === '/', 'the right PIN opens the shop again');

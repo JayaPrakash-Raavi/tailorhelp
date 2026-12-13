@@ -7,7 +7,7 @@
   <meta name="description" content="How VyapariHelp turns one spoken sentence into a saved order: the readers, the checks, every fallback, and how it is tested.">
   <meta name="theme-color" content="#F5F3F4">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' || th === 'light' ? th : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) {}</script>
   <link rel="stylesheet" href="style.css">
   <style>
     html { scroll-behavior: smooth; scroll-padding-top: 84px; }
@@ -432,7 +432,7 @@
           </table>
         </div>
         <div class="h-cols">
-          <div><h3>Sold by weight, by the litre, or by money</h3><p>"Half a kilo of sugar", "100 grams", "100 rupees of sugar" and "ఒక లీటర్ పాలు" are worked out into quantities and prices (<code>server/quantity.js</code>, <code>public/units.js</code>). A sale with no name is a walk-in, paid in full; "on credit", "udhaar", "ఖాతా", "ধার" puts it on a named customer's account.</p></div>
+          <div><h3>Sold by weight, by the litre, or by money</h3><p>"Half a kilo of sugar", "100 grams", "100 rupees of sugar" and "<span lang="te">ఒక లీటర్ పాలు</span>" are worked out into quantities and prices (<code>server/quantity.js</code>, <code>public/units.js</code>). A sale with no name is a walk-in, paid in full; "on credit", "udhaar", "<span lang="te">ఖాతా</span>", "<span lang="bn">ধার</span>" puts it on a named customer's account.</p></div>
           <div><h3>The owner's own items</h3><p>"Add item hair spa 500", in any of the first five languages, adds a line to that one shop's price list, and from then on it is heard, sold and billed like any other. A photographed price list (with a Gemini key) is read into a sheet the owner checks before anything is saved.</p></div>
         </div>
       </section>
@@ -472,7 +472,7 @@
           <li><b>0</b><span>commission the shop sees or pays</span></li>
         </ul>
         <p>Sellers sign in at <a href="/suppliers">/suppliers</a> to accept, send out and mark orders delivered, with a chime for each new one. A new seller signs up there too (<a href="/suppliers/signup">/suppliers/signup</a>), prices a list started from what their kinds of shop usually buy, and waits: no shop sees them until VyapariHelp approves them on its dashboard. Where two approved sellers sell the same item, the shop is shown the lower price. Each shop sees only its own supply orders; each seller only the orders sent to them.</p>
-        <p>A seller works their board by voice, as a shop works the Counter: "accept order 12", "ऑर्डर 12 ले लो", "ఆర్డర్ 12 తీసుకో", "Lakshmi Tailors' order delivered", "read my new orders", "how much did I sell this month?", "black thread is now 35 rupees". Rules for English, Hindi and Telugu read it (the AI rewrites other languages into a plain command when it is set), every order, shop and item is checked against that seller's own orders and price list, and the change is read back and made only after their "yes". Speech falls back the same way: cloud, this computer's Whisper, the phone's own, then typing. New orders can be read aloud as they arrive, and one spoken sentence fills the sign-up form (the PIN is always typed).</p>
+        <p>A seller works their board by voice, as a shop works the Counter: "accept order 12", "<span lang="hi">ऑर्डर 12 ले लो</span>", "<span lang="te">ఆర్డర్ 12 తీసుకో</span>", "Lakshmi Tailors' order delivered", "read my new orders", "how much did I sell this month?", "black thread is now 35 rupees". Rules for English, Hindi and Telugu read it (the AI rewrites other languages into a plain command when it is set), every order, shop and item is checked against that seller's own orders and price list, and the change is read back and made only after their "yes". Speech falls back the same way: cloud, this computer's Whisper, the phone's own, then typing. New orders can be read aloud as they arrive, and one spoken sentence fills the sign-up form (the PIN is always typed).</p>
       </section>
 
       <section class="h-section" id="tests" aria-labelledby="tests-title">

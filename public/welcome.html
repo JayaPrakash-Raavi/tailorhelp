@@ -14,7 +14,7 @@
   <link rel="canonical" href="/businesses"><!--/page:businesses-->
   <meta name="theme-color" content="#F5F3F4">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' || th === 'light' ? th : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) {}</script>
   <!-- Skeleton loading: until the page's script has drawn it, the page shows its shape (style.css, "skeletons").
        skDone() ends it; it ends by itself a few seconds after the page's files have loaded, whatever happens. -->
   <script>(function () { var d = document.documentElement; d.classList.add('sk-loading'); window.skDone = function () { d.classList.remove('sk-loading'); var b = document.querySelectorAll('[data-sk-region]'); for (var i = 0; i < b.length; i++) b[i].removeAttribute('aria-busy'); var s = document.getElementById('sk-status'); if (s) s.textContent = ''; }; addEventListener('load', function () { setTimeout(window.skDone, 8000); }); })();</script>
@@ -320,8 +320,8 @@
     .w-pick-tools { display: flex; gap: 8px; flex-wrap: wrap; }
     .w-find { position: relative; flex: 1 1 200px; display: flex; align-items: center; min-width: 0; }
     .w-find > svg { position: absolute; inset-inline-start: 12px; color: var(--muted); pointer-events: none; }
-    .w-find input { width: 100%; min-width: 0; height: 48px; padding: 0 12px 0 40px; border: 1px solid var(--line); border-radius: var(--r-ctl, 10px); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
-    .w-find input:focus { outline: none; border-color: var(--wine-ink); box-shadow: 0 0 0 3px var(--wine-soft); }
+    .w-find input { width: 100%; min-width: 0; height: 48px; padding: 0 12px 0 40px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl, 10px); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+    .w-find input:focus { outline: none; border-color: var(--wine-ink); box-shadow: 0 0 0 1px var(--wine-ink), 0 0 0 4px var(--wine-soft); }
     .w-find input::placeholder { color: var(--muted); }
     .w-pick-say { flex: none; }
     #pick-heard { margin: 0; min-height: 0; font-size: 14px; }

@@ -112,6 +112,7 @@ try {
   ok(p.tries.length === 4 && p.msgs.length === 0 && !p.fresh && p.pending === null, 'an empty conversation offers things to try', JSON.stringify(p.tries));
   ok(p.status.includes('stop') && p.ph === 'Or type here…', 'and says how to stop', p.status);
   ok(!p.untranslated.length, 'all labels have words', JSON.stringify(p.untranslated));
+  ok(await evalJs(`document.querySelector('#agent-input').getAttribute('aria-label') === 'Type to the Assistant' && [...document.querySelectorAll('#agent-log .agent-tries .chip')].every((b) => !b.disabled)`), 'the box has a name of its own, and the things to try can be asked');
   // The stage: where it is between hearing and answering, and what it did on the way
   const stage = () => evalJs(`({ flow: [...document.querySelectorAll('#agent-flow li')].map(li => li.textContent.trim() + (li.classList.contains('on') ? '*' : '')).join(' > '),
     state: document.querySelector('#agent-stage').dataset.state, talking: document.querySelector('#tab-assistant .agent').classList.contains('talking'),

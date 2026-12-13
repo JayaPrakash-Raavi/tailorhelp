@@ -57,6 +57,8 @@ const loaded = () => window.skDone?.();
 function showSignIn(why = null, msg = '') {
   loaded();
   signedIn = false;
+  document.title = 'Sign in · Dashboard · VyapariHelp';
+  if (msg) $('#pin').setAttribute('aria-invalid', 'true'); else $('#pin').removeAttribute('aria-invalid');
   $('#main').hidden = true;
   $('#signout').hidden = true;
   $('#when').textContent = '';
@@ -70,6 +72,8 @@ function showSignIn(why = null, msg = '') {
 }
 function showSignedIn(local = null) {
   signedIn = true;
+  document.title = 'Dashboard · VyapariHelp';
+  $('#pin').removeAttribute('aria-invalid');
   $('#pin-form').hidden = true;
   $('#main').hidden = false;
   if (local !== null) $('#signout').hidden = local; // opened on the server's own computer: nothing to sign out of
@@ -96,14 +100,14 @@ async function start() {
 $('#pin-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const pin = $('#pin').value;
-  if (!pin) { $('#pin-msg').textContent = 'Type the dashboard passphrase.'; $('#pin').focus(); return; }
+  if (!pin) { $('#pin-msg').textContent = 'Type the dashboard passphrase.'; $('#pin').setAttribute('aria-invalid', 'true'); $('#pin').focus(); return; }
   $('#pin-go').disabled = true;
   $('#pin-msg').textContent = '';
   const res = await fetch('/api/admin/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }).catch(() => null);
   $('#pin').value = ''; // not kept in the page either
   $('#pin-go').disabled = false;
   const d = res ? await res.json().catch(() => ({})) : {};
-  if (res?.ok) { showSignedIn(false); load(); return; }
+  if (res?.ok) { showSignedIn(false); $('#dash-title').focus(); load(); return; }
   if (res?.status === 429) showSignIn(null, `Too many wrong tries. Sign-in is locked; try again in ${minutes(d.seconds)}.`);
   else if (res?.status === 401) showSignIn(null, 'That passphrase is not right.');
   else if (res?.status === 403 && NOTES[d.error]) showSignIn(d.error);
@@ -171,7 +175,11 @@ document.addEventListener('click', async (e) => {
   if (!res?.ok) { b.disabled = false; return; }
   await loadSellers();
   $('#new-title').focus(); // the row is gone from this list: the focus goes back to the heading
+  say(b.dataset.to === 'approved' ? 'Seller approved' : 'Seller rejected'); // only the change is read, not the whole list again
 });
+
+// Says what just changed to a screen reader (#a-say is a polite live region)
+function say(msg) { const el = $('#a-say'); el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 60); }
 
 // The kinds of shop by their English names, for the sellers' table
 $('#sk-status').textContent = 'Loading…';

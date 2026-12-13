@@ -29,7 +29,8 @@ const S = {
   groupOrders: remember('groupOrders') === '1', // Orders: a folder for each customer (on), or one list by date (off)
   openFolders: new Set(), // which customer folders are open, kept while the page re-renders
   tab: 'home',
-  theme: remember('theme') === 'dark' ? 'dark' : 'light',
+  // The owner's own choice of light or dark; with none made, the phone's own dark setting is followed
+  theme: ['light', 'dark'].includes(remember('theme')) ? remember('theme') : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   textSize: remember('textSize') === 'large' ? 'large' : 'normal',
   pin: null, // the owner PIN, kept in memory only, until pinUntil
   pinUntil: 0,
@@ -375,7 +376,9 @@ function announce(msg) {
 // The toast lives in the top layer (a popover), inside the open dialog when there is one,
 // so it shows above an open panel and its Undo button can still be tapped.
 function toast(msg, opts = {}) {
-  const { ms = 4000, action } = typeof opts === 'number' ? { ms: opts } : opts;
+  const given = typeof opts === 'number' ? { ms: opts } : opts;
+  const { action } = given;
+  const ms = Math.max(given.ms ?? 4000, action ? 10000 : 0); // an Undo is never gone before it can be reached
   const el = $('#toast');
   hideToast();
   $('.toast-text', el).textContent = msg;
@@ -388,7 +391,15 @@ function toast(msg, opts = {}) {
   el.hidden = false;
   try { el.showPopover(); } catch { /* no popover support: it still shows, under any open panel */ }
   announce(msg);
+  toast.ms = ms;
   toast.timer = setTimeout(hideToast, ms);
+}
+// While the toast is pointed at or has the focus, it waits; it goes a few seconds after it is left
+function holdToast(hold) {
+  const el = $('#toast');
+  if (el.hidden) return;
+  clearTimeout(toast.timer);
+  if (!hold && !el.matches(':hover, :focus-within')) toast.timer = setTimeout(hideToast, Math.min(toast.ms ?? 4000, 4000));
 }
 function hideToast() {
   const el = $('#toast');
@@ -399,7 +410,7 @@ function hideToast() {
 
 // Server problems that already have words of their own elsewhere.
 const ERR_ALIAS = {
-  local_speech_not_set: 'localNotSet', sarvam_not_set: 'sarvamNotSet',
+  local_speech_not_set: 'localNotReady', sarvam_not_set: 'sarvamNotReady', agent_not_set: 'agentNotReady', agent_key: 'agentKeyProblem',
   sarvam_unreachable: 'speechFailed', sarvam_key: 'speechFailed', sarvam_quota: 'speechFailed', sarvam_error: 'speechFailed', sarvam_slow: 'speechFailed', sarvam_empty: 'speechFailed',
 };
 const hasText = (key) => translate('en', key) !== key; // t() gives the key back when there is no text for it
@@ -433,8 +444,20 @@ const noticeMic = (where, why) => showNotice(where, { key: 'mic', kind: 'mic', t
 // Cloud speech is not there (not set up, or done for the day): the phone's own speech listens instead
 const noticeSpeech = (why) => showNotice('counter', { key: 'speech', kind: 'speech', title: t('nSpeechTitle'), body: t(why) });
 
+// A message under a box (an amount more than is due): tied to the box, so a screen reader reads it with it
+function fieldError(input, msg) {
+  if (!input) return;
+  const id = `${input.form?.dataset.pay ? `pay-${input.form.dataset.pay}` : input.name}-error`;
+  let el = document.getElementById(id);
+  if (!msg) { el?.remove(); input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); return; }
+  if (!el) { el = document.createElement('p'); el.id = id; el.className = 'field-error'; (input.closest('.field') ?? input).after(el); }
+  el.textContent = msg;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', id);
+}
+
 function problemText(e) {
-  if (e?.offline) return t('offline');
+  if (e?.offline) return t('offlineNow');
   if (e?.timeout) return t('err_timeout');
   const b = e?.body ?? {};
   const fields = b.fields?.map((f) => t(`e_${f}`)).join(', ');
@@ -715,7 +738,7 @@ function renderHome() {
 
 function table(head, rows, attr) {
   return `<table class="data"><thead><tr>${head.map(([h, cls = '']) => `<th class="${cls}">${esc(h)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((r, n) => `<tr ${attr(n)} tabindex="0">${r.map(([c, cls = ''], i) => `<td class="${cls}" data-label="${esc(head[i][0])}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    <tbody>${rows.map((r, n) => `<tr ${attr(n)}>${r.map(([c, cls = ''], i) => `<td class="${cls}" data-label="${esc(head[i][0])}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 const ORDER_FILTERS = {
@@ -753,14 +776,14 @@ function renderOrders() {
 const ordersTable = (list) => table(
   [[t('order'), 'lead'], [t('items'), 'items-col'], [t('takenOn'), 'date'], [t('readyOn'), 'date'], [t('stage'), 'stage'], [t('total'), 'num total-col'], [t('due'), 'num due'], [t('sendCol'), 'share-col']],
   list.map((o) => [
-    [`<span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong>`, 'lead'],
+    [`<button type="button" class="row-open" data-open-order="${o.id}"><span class="oid">#${o.id}</span> <strong>${esc(o.customer)}</strong></button>`, 'lead'],
     [esc(itemsLine(o)), 'items-col'],
     [`<span class="${o.createdOn === todayISO() ? 'taken-today' : ''}">${esc(fmtDate(o.createdOn))}</span>`, 'date'],
     [`<span class="${isLate(o) ? 'late' : ''}">${esc(fmtDate(o.dueDate))}</span>${isLate(o) ? ` <span class="late-tag">${esc(t('late'))}</span>` : ''}`, 'date'],
     [badge(o.status), 'stage'],
     [money(o.total), 'num total-col'],
     [dueCell(owes(o) ? o.balance : 0), 'num due'],
-    [`<button type="button" class="share-row-btn" data-share-row="${o.id}" title="${esc(t('sendToCustomer'))}" aria-label="${esc(t('sendToCustomer'))}">${icon('chat')}</button>`, 'share-col'],
+    [`<button type="button" class="share-row-btn" data-share-row="${o.id}" title="${esc(t('sendToName', { name: o.customer, id: o.id }))}" aria-label="${esc(t('sendToName', { name: o.customer, id: o.id }))}">${icon('chat')}</button>`, 'share-col'],
   ]),
   (n) => `data-open-order="${list[n].id}"`,
 );
@@ -803,7 +826,7 @@ function renderCustomers() {
         .map((x) => `<span class="mchip">${esc(garmentName(serviceByKey(x.garment)))}</span>`).join('');
       const open = S.data.orders.filter((o) => o.customerId === c.id && isOpen(o));
       return [
-        [`<strong>${esc(c.name)}</strong><div class="sub">${esc(fmtPhone(c.phone))}</div>`, 'lead'],
+        [`<button type="button" class="row-open" data-open-customer="${c.id}"><strong>${esc(c.name)}</strong></button><div class="sub">${esc(fmtPhone(c.phone))}</div>`, 'lead'],
         ...(measured ? [[m ? `<div class="mchips">${m}</div>` : '<span class="muted none">—</span>', 'meas']] : []),
         [String(open.length), 'num'], [dueCell(c.owed), 'num due'],
       ];
@@ -993,6 +1016,8 @@ function renderHeader() {
   $('#money-today').hidden = !counter || !S.data;
   // On the Counter the mic's own language button is the one to use
   $('#lang-wrap').hidden = counter;
+  // The browser tab and a screen reader say which page of which shop this is
+  document.title = [t(S.tab), shop, 'VyapariHelp'].filter(Boolean).join(' · ');
 }
 
 // Each tab has its own address (/orders; Home is /), so Back and Forward move between tabs and a refresh stays put.
@@ -1014,7 +1039,7 @@ function showTab(tab, { history: how = 'push' } = {}) {
   hideToast();
   if (changed) hush();
   $('#lang-menu').hidden = true;
-  $$('.tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
+  $$('.tabs [data-tab]').forEach((x) => { if (x.dataset.tab === tab) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   $$('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
   const at = tabPath(tab) + location.search;
   if (location.hash && TABS.includes(location.hash.slice(1))) history.replaceState(null, '', at); // an old #tab address, put the new way
@@ -1307,8 +1332,8 @@ function renderAgent() {
   if (!ready) {
     if (!document.getElementById('notice-assistant-off')) {
       const resting = Boolean(S.data?.features?.resting?.agent) && S.agentOff !== 'limit';
-      showNotice('assistant', { key: 'off', kind: 'assistant', title: t('nAssistantTitle'), body: t(resting ? 'err_agent_slow' : S.agentOff === 'limit' ? 'nAssistantLimitBody' : 'nAssistantOffBody'),
-        hint: S.agentOff === 'limit' || resting ? '' : t('nAssistantOwnerHint'), action: { label: t('nGoCounter'), run: () => showTab('counter') } });
+      showNotice('assistant', { key: 'off', kind: 'assistant', title: t('nAssistantTitle'), body: t(resting ? 'err_agent_slow' : S.agentOff === 'limit' ? 'nAssistantLimitBody' : 'nAssistantOffBody2'),
+        hint: S.agentOff === 'limit' || resting ? '' : t('nAssistantOwnerHint2'), action: { label: t('nGoCounter'), run: () => showTab('counter') } });
     }
   } else hideNotice('assistant', 'off');
   $('#agent-new').textContent = t('agentNew');
@@ -1320,7 +1345,7 @@ function renderAgent() {
   const working = AG.busy ? `${AG.steps.length ? `<div class="agent-note bot">${agentSteps(AG.steps)}</div>` : ''}<div class="agent-wait agent-wait-sk" aria-hidden="true"><span class="agent-wait-dots"><i></i><i></i><i></i></span><span class="sk" style="--w:92%"></span><span class="sk" style="--w:60%"></span></div>` : '';
   log.innerHTML = AG.log.length
     ? AG.log.map(agentLine).join('') + working
-    : `<div class="agent-tries">${['agentTry1', 'agentTry2', 'agentTry3', 'agentTry4'].map((k) => `<button type="button" class="chip" data-agent-try>${esc(t(k))}</button>`).join('')}</div>`;
+    : `<div class="agent-tries">${['agentTry1', 'agentTry2', 'agentTry3', 'agentTry4'].map((k) => `<button type="button" class="chip" data-agent-try${ready ? '' : ' disabled'}>${esc(t(k))}</button>`).join('')}</div>`;
   log.scrollTop = log.scrollHeight;
   // The stage: where it is between hearing and answering
   $('#tab-assistant .agent').classList.toggle('talking', AG.log.length > 0);
@@ -1607,7 +1632,7 @@ async function agentLoop() {
     const text = await agentHear({ speaking, onLevel: agentLevel, onHeard: () => { if (AG.on) agentState('writing'); } });
     speaking = null;
     if (!AG.on) break;
-    if (text === null) { AG.on = false; agentState('idle'); noticeMic('assistant', 'nMicBlockedBody'); return; }
+    if (text === null) { AG.on = false; agentState('idle'); noticeMic('assistant', 'nMicBlocked2'); return; }
     if (!text) { AG.on = false; agentState('paused'); return; }
     AG.silent = 0;
     if (agentStopSaid(text)) {
@@ -1936,7 +1961,7 @@ function itemsField() {
         : (QUICK_QTY[unit] ?? []).map((q) => ({ q, label: qtyText(q, unit, word, S.lang), on: Number(it.qty) === q }));
     const quick = amounts.length ? `<tr class="qty-quick"><td colspan="4"><span class="pills">${amounts.map((a) => `<button type="button" class="pill${a.on ? ' on' : ''}" data-action="set-qty" data-i="${i}" data-q="${a.q}" aria-pressed="${a.on}">${esc(a.label)}</button>`).join('')}</span></td></tr>` : '';
     return `<tr data-row="${i}" data-sid="${esc(it.serviceId)}" data-price="${it.price ?? ''}"${quick ? ' class="has-quick"' : ''}>
-      <td>${select('serviceId', S.data.services.filter((x) => !x.hidden || x.id === Number(it.serviceId)).map((x) => String(x.id)), String(it.serviceId), (id) => `${serviceName(serviceById(id))} — ${money(serviceById(id).price)}`)}</td>
+      <td>${select('serviceId', S.data.services.filter((x) => !x.hidden || x.id === Number(it.serviceId)).map((x) => String(x.id)), String(it.serviceId), (id) => `${serviceName(serviceById(id))} — ${money(serviceById(id).price)}`).replace('<select ', `<select aria-label="${esc(t('itemLabel'))}" `)}</td>
       <td class="qty-cell"><input data-k="qty" type="number" min="${part ? step : 1}" max="${maxQty(unit)}" step="${part ? (step <= 0.001 ? 'any' : step) : 1}" inputmode="${part ? 'decimal' : 'numeric'}" value="${esc(it.qty)}" class="qty" aria-label="${esc(unit ? `${t('qty')} (${word})` : t('qty'))}">${unit ? `<span class="qty-unit">${esc(word)}</span>` : ''}</td>
       <td class="num">${money(lineTotal(it.qty, itemPrice(it)))}</td>
       <td><button type="button" class="x-btn" data-action="remove-item" data-i="${i}" aria-label="${esc(t('remove'))}">${icon('x')}</button></td>
@@ -2420,7 +2445,7 @@ function renderDraft() {
       </div>
       <div class="draft-foot">
         ${canSave ? `<p class="draft-sum">${draftSummaryHtml(d)}</p>
-        <p class="hint"><button type="button" class="btn card-mic${S.listening && S.listenFor === 'card' ? ' listening' : ''}" data-action="listen">${icon('mic')}${esc(t('updateByVoice'))}</button><span>${esc(t('sayToSave'))}</span></p>` : ''}
+        <p class="hint"><button type="button" class="btn card-mic${S.listening && S.listenFor === 'card' ? ' listening' : ''}" data-action="listen" aria-pressed="${Boolean(S.listening && S.listenFor === 'card')}">${icon('mic')}${esc(t('updateByVoice'))}</button><span>${esc(t('sayToSave'))}</span></p>` : ''}
         <div class="actions">
           ${canSave ? `<button type="button" class="btn" data-action="read-card">${icon('speaker')}${esc(t('readToMe'))}</button>` : ''}
           <button type="button" class="btn" data-action="close">${esc(canSave ? t('cancel') : t('close'))}</button>
@@ -2430,6 +2455,18 @@ function renderDraft() {
     </form>
     ${howHtml(d)}`;
   el.hidden = false;
+  watchDraftFoot();
+}
+// The card's Save bar sticks above the tab bar on a phone and grows with its words: its height is kept in
+// --draft-foot-h, so a field or button reached with Tab is scrolled clear of it (style.css)
+const draftFootSize = window.ResizeObserver ? new ResizeObserver((seen) => {
+  for (const e of seen) document.documentElement.style.setProperty('--draft-foot-h', `${Math.ceil(e.target.getBoundingClientRect().height)}px`);
+}) : null;
+function watchDraftFoot() {
+  if (!draftFootSize) return;
+  draftFootSize.disconnect();
+  const foot = $('#draft .draft-foot');
+  if (foot) draftFootSize.observe(foot);
 }
 
 // Copy what is on screen back into the draft, so edits survive a re-render and reach the server.
@@ -3102,14 +3139,17 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const setConsole = (state) => { $('#console').dataset.state = state; };
 
 function setListening(on) {
-  $('#ask-mic').classList.toggle('listening', on && S.listenFor === 'ask');
-  $('#ask-panel-mic').classList.toggle('listening', on && S.listenFor === 'ask');
-  $('#draft .card-mic')?.classList.toggle('listening', on && S.listenFor === 'card');
-  $('#supply-mic')?.classList.toggle('listening', on && S.listenFor === 'supplies');
+  // Each mic says, as well as shows, whether it is listening (aria-pressed, in step with .listening)
+  const press = (el, yes) => { if (!el) return; el.classList.toggle('listening', yes); el.setAttribute('aria-pressed', String(yes)); };
+  press($('#ask-mic'), on && S.listenFor === 'ask');
+  press($('#ask-panel-mic'), on && S.listenFor === 'ask');
+  press($('#draft .card-mic'), on && S.listenFor === 'card');
+  press($('#supply-mic'), on && S.listenFor === 'supplies');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
   $('#mic').setAttribute('aria-pressed', String(on));
-  $$('[data-action="listen"]').forEach((b) => b.classList.toggle('listening', on));
+  $('#mic').setAttribute('aria-label', t(on ? 'micListening' : 'micIdle'));
+  $$('[data-action="listen"]').forEach((b) => press(b, on));
   $('#mic-label').textContent = t(on ? 'micListening' : 'micIdle');
 }
 
@@ -3201,7 +3241,7 @@ async function listenInBrowser(by = null, wait = null) {
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         manualStop = true;
-        noticeMic('counter', 'nMicBlockedBody');
+        noticeMic('counter', 'nMicBlocked2');
         finalize();
         return;
       }
@@ -3266,8 +3306,8 @@ async function listenInBrowser(by = null, wait = null) {
 
 // Engines that record here and send the audio to the server: local Whisper, or Sarvam (cloud).
 const RECORDED = {
-  local: { kind: 'local', ready: () => S.data.features.localSpeech, notSet: 'localNotSet', query: '' },
-  sarvam: { kind: 'sarvam', ready: () => S.data.features.sarvam, notSet: 'sarvamNotSet', query: '&engine=cloud' },
+  local: { kind: 'local', ready: () => S.data.features.localSpeech, notSet: 'localNotReady', query: '' },
+  sarvam: { kind: 'sarvam', ready: () => S.data.features.sarvam, notSet: 'sarvamNotReady', query: '&engine=cloud' },
 };
 
 // ---------------------------------------------------------------- when a speech engine fails
@@ -3338,7 +3378,7 @@ const END_QUIET_MS = 3500;
 
 async function listenRecorded(engine, pick = {}) {
   if (!engine.ready()) {
-    noticeSpeech('nSpeechBody');
+    noticeSpeech('nSpeechBody2');
     S.fellFrom = S.mode; // the card's "How this was understood" says the browser listened in its place
     setMode('browser');
     return listenInBrowser();
@@ -3347,7 +3387,7 @@ async function listenRecorded(engine, pick = {}) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
-    noticeMic('counter', 'nMicBlockedBody');
+    noticeMic('counter', 'nMicBlocked2');
     return;
   }
 
@@ -3528,6 +3568,7 @@ function counterStopIn(text) {
 const counterCanTalk = () => Boolean(window.__hear || S.data?.features?.sarvam || (S.mode === 'local' && S.data?.features?.localSpeech) || Recognition);
 function counterShow() {
   $('#mic').setAttribute('aria-pressed', String(CT.on));
+  $('#mic').setAttribute('aria-label', t(CT.on ? 'micListening' : 'micIdle'));
   if (CT.said.length) $('#transcript').textContent = CT.said.join(' ');
 }
 async function counterLoop() {
@@ -3548,7 +3589,7 @@ async function counterLoop() {
     speaking = null;
     setListening(false);
     if (!CT.on) return; // stopped by a tap: counterFinish has taken over
-    if (text === null) { CT.on = false; counterShow(); noticeMic('counter', 'nMicBlockedBody'); return; }
+    if (text === null) { CT.on = false; counterShow(); noticeMic('counter', 'nMicBlocked2'); return; }
     if (!text) { if (++CT.silent >= 3) break; continue; }
     CT.silent = 0;
     if (card) { CT.on = false; counterShow(); return understand(text, { spoken: true, mic: true }); }
@@ -3777,8 +3818,9 @@ function showAnswer(question, answer, said, spoken) {
   const room = question.offsetTop - 8 + th.clientHeight - th.scrollHeight;
   if (room > 0) th.style.paddingBottom = `calc(16px + ${room}px)`;
   th.scrollTop = Math.max(0, question.offsetTop - 8);
+  // The answer is read out once, by announce() below. On a wide screen the cursor goes back to the box for
+  // the next question; on a phone it stays where it is (moving it onto the answer read the answer twice)
   if (WIDE.matches) $('#ask-panel-input').focus({ preventScroll: true });
-  else { answer.tabIndex = -1; answer.focus({ preventScroll: true }); }
   renderAskEarlier();
   saveAsk();
   if (spoken) speak(said);
@@ -4184,7 +4226,7 @@ async function demoAgain() {
 }
 async function signOut() {
   const res = await postJson('/api/session', {}, 'DELETE');
-  if (!res?.ok) { toast(t('offline')); return; } // still signed in: say so instead of pretending
+  if (!res?.ok) { toast(t('offlineNow')); return; } // still signed in: say so instead of pretending
   forgetShop();
   try { localStorage.removeItem('demoBusiness'); } catch { /* private window */ } // signed out on purpose: no demo to bring back
   location.replace('/');
@@ -4194,7 +4236,7 @@ async function openShops() {
   const res = await fetch('/api/shops').catch(() => null);
   if (res?.status === 401) { location.replace('/'); return; }
   const shops = res?.ok ? (await res.json()).shops ?? [] : null;
-  if (!shops) { toast(t('offline')); return; }
+  if (!shops) { toast(t('offlineNow')); return; }
   $('#shops-lede').textContent = t('shopsLede', { phone: fmtPhone(S.data?.shop?.phone) });
   $('#shops-list').innerHTML = shops.map((s) => `<button type="button" data-shop="${s.id}" aria-current="${s.current ? 'true' : 'false'}">
     <span class="shop-icon">${bizIcon(s.business)}</span><strong>${esc(s.name)}</strong>
@@ -4204,7 +4246,7 @@ async function openShops() {
 }
 async function switchShop(id) {
   const res = await postJson('/api/me/shop', { id }, 'PUT');
-  if (!res?.ok) { toast(t('offline')); return; }
+  if (!res?.ok) { toast(t('offlineNow')); return; }
   forgetShop();
   location.href = '/'; // the whole page again, in the other business's words and price list
 }
@@ -4320,7 +4362,8 @@ function applyText() {
   document.documentElement.lang = S.lang;
   $$('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   $$('[data-t-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.tPlaceholder); });
-  $('#mic').setAttribute('aria-label', t('micIdle'));
+  $$('[data-t-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.tLabel)); });
+  $('#mic').setAttribute('aria-label', t(S.listening ? 'micListening' : 'micIdle'));
   renderLangMenu();
   renderExamples();
   renderAskChips();
@@ -4508,6 +4551,8 @@ function wire() {
   // Theme: the header button switches between light and dark; Settings has the same choice
   $('#theme-btn').addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(S.theme) + 1) % THEMES.length]));
   $('#theme-mode').addEventListener('change', (e) => setTheme(e.target.value));
+  // Until a theme is chosen here, the phone's own light or dark setting is followed, also when it changes
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', (e) => { if (!['light', 'dark'].includes(remember('theme'))) setTheme(e.matches ? 'dark' : 'light', false); });
 
   // Home
   $('#take-order').addEventListener('click', startOrder);
@@ -4578,7 +4623,7 @@ function wire() {
     S.fellFrom = null; SP.until = 0; // chosen here: no longer a fallback, and no engine stands in for it
     const engine = RECORDED[S.mode];
     // Said here on Settings at once, and again on the Counter's page, where the mic is
-    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody'); setMode('browser'); }
+    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody2'); setMode('browser'); }
   });
   $('#mic').addEventListener('click', () => {
     if (CT.on) return counterFinish();
@@ -4672,6 +4717,7 @@ function wire() {
     });
   });
   $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) S.sheet = null; });
+  for (const [ev, hold] of [['pointerenter', true], ['focusin', true], ['pointerleave', false], ['focusout', false]]) $('#toast').addEventListener(ev, () => holdToast(hold));
 
   // An order or a customer opens from any list on the page; the day's money from the header
   document.addEventListener('click', (e) => {
@@ -4683,8 +4729,6 @@ function wire() {
     else if (e.target.closest('#money-today, #home-money')) openSheet('payments');
   });
   document.addEventListener('keydown', (e) => {
-    const row = e.target.closest?.('tr[data-open-order], tr[data-open-customer]');
-    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
     // Escape in a box only leaves the box (a date picker, a select); it does not throw the card away.
     if (e.key === 'Escape' && S.draft && !$('dialog[open]') && !e.target.matches?.('input, select, textarea')) closeDraft();
   });
@@ -4737,9 +4781,11 @@ function wire() {
     const form = e.target.closest('[data-pay]');
     if (!form) return;
     e.preventDefault();
+    fieldError(form.amount, '');
     commitTap({ intent: 'payment', orderId: Number(form.dataset.pay), amount: Number(form.amount.value), method: form.method.value },
-      $('[type=submit]', form), { undo: paymentUndo });
+      $('[type=submit]', form), { undo: paymentUndo, onError: (err) => { if (err.body?.error === 'overpaid') { fieldError(form.amount, problemText(err)); form.amount.focus(); } return false; } });
   });
+  $('#sheet').addEventListener('input', (e) => { if (e.target.matches('[data-pay] input[name=amount]')) fieldError(e.target, ''); });
 
   $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.tab === 'counter' && S.tab === 'counter' && !WIDE.matches && window.matchMedia('(max-width: 860px)').matches && !openDraft()) { S.listenFor = 'counter'; toggleMic(); return; }
@@ -4941,9 +4987,11 @@ function wire() {
   // (the Price list's select bar, the order beside the supplies) reads their heights. offsetHeight, not the
   // drawn size: large text zooms the page, and the zoom applies to these values again where they are used.
   if (window.ResizeObserver) {
-    const setH = (name, el) => document.documentElement.style.setProperty(name, `${el.offsetHeight}px`);
-    new ResizeObserver(() => setH('--tabbar-h', $('.side'))).observe($('.side'));
-    new ResizeObserver(() => setH('--header-h', $('.top'))).observe($('.top'));
+    // Heights of the tab bar and the sticky header, for what must stay clear of them (style.css). offsetHeight, as the
+    // large-text zoom would count twice in a drawn size; the bar keeps its height while it steps aside for typing.
+    const setH = (names, el) => { const h = el.offsetHeight; if (h > 0) for (const n of names) document.documentElement.style.setProperty(n, `${h}px`); };
+    new ResizeObserver(() => setH(['--tabbar-h'], $('.side'))).observe($('.side'));
+    new ResizeObserver(() => setH(['--header-h', '--top-h'], $('.top'))).observe($('.top'));
     // a narrower or wider bar (turning the phone, another screen): its labels are fitted again
     let barW = 0;
     new ResizeObserver(() => { const w = $('.tabs').offsetWidth; if (w !== barW) { barW = w; fitTabs(); } }).observe($('.tabs'));
