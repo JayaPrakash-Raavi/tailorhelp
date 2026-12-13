@@ -415,7 +415,7 @@
       <section class="h-section" id="businesses" aria-labelledby="biz-title">
         <span class="h-kicker">Per business</span>
         <h2 id="biz-title">Fifteen kinds of shop, each with its own words</h2>
-        <p>A tailor takes work in and hands it back on a date; a kirana sells over the counter, paid now or on credit. Each business in <code>server/businesses.js</code> has its own flow, price list (named in all 11 languages), the words its owners use, example sentences, and the details it notes on an order (<code>server/details.js</code>). The rules read a sentence against the open shop's list, so "2 oil" is engine oil at a mechanic's and cooking oil at a kirana. The home page's <b>Try a demo shop</b> opens a kirana store, the shop its example sentence is about, so that sentence works there as it is; every other kind has a demo of its own on <a href="/businesses">/businesses</a>.</p>
+        <p>A tailor takes work in and hands it back on a date; a kirana sells over the counter, paid now or on credit. Each business in <code>server/businesses.js</code> has its own flow, price list (named in all 11 languages), the words its owners use, example sentences, and the details it notes on an order (<code>server/details.js</code>). The rules read a sentence against the open shop's list, so "2 oil" is engine oil at a mechanic's and cooking oil at a kirana. Every kind has a demo: the home page's <b>Try a demo shop</b> opens a chooser of all fifteen, the kirana store first (the shop its example sentence is about, so that sentence works there as it is), and each card on <a href="/businesses">/businesses</a> has its own.</p>
         <div class="h-table-wrap">
           <table class="h-table">
             <thead><tr><th scope="col">Business</th><th scope="col">Flow</th><th scope="col">Noted on an order</th><th scope="col" class="num">Items</th></tr></thead>
@@ -513,7 +513,7 @@
         <div class="h-chains">
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Unit and server tests</h3>
-            <ol class="h-steps"><li><span>38 files</span></li><li><span>352 tests</span></li><li><span>2,745 assertions in the code</span></li></ol>
+            <ol class="h-steps"><li><span>38 files</span></li><li><span>353 tests</span></li><li><span>2,754 assertions in the code</span></li></ol>
             <p>Node's own test runner (<code>npm test</code>): the parser in five languages, quantities and units, what each shop notes, the dictation reader, the AI reader's prompt and the checks on its reply (with a stand-in model), Sarvam and Ollama clients, every cloud service hanging, failing or out of credit, sign-in limits and per-shop isolation, numbers never given out twice, databases from older versions, the marketplace and demo sellers kept apart, a seller's board and the price list by voice, credit said as a sum, the day's close and orders changed by name, an owner's whole journey, the voice audit's 309 sentences and one test per cause it found, and the 14 real sentences in <code>test/real-sentences.json</code> that shops said and were once read wrong. One of them checks this page and the card's provenance for a sentence read by the rules alone. (An assertion inside a loop runs many times; 2,717 is how many are written.)</p>
           </div>
           <div class="h-chain">
@@ -528,7 +528,7 @@
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Shops and sign-up</h3>
-            <ol class="h-steps"><li><span>251 checks</span></li></ol>
+            <ol class="h-steps"><li><span>264 checks</span></li></ol>
             <p><code>test/browser-shops.mjs</code>: the front door in every language, sign-up, sales by weight and by money, what a mechanic notes, own items, a photographed price list, a kirana's counter (a typed sentence not understood, credit said as a sum, an item not on the list, the close of the day, reminders), a second business and sign-out.</p>
           </div>
           <div class="h-chain">
@@ -538,7 +538,7 @@
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Speech that fails</h3>
-            <ol class="h-steps"><li><span>A cloud that never answers</span></li><li><span>21 checks</span></li></ol>
+            <ol class="h-steps"><li><span>A cloud that never answers</span></li><li><span>51 checks</span></li></ol>
             <p><code>test/browser-speech.mjs</code>: the phone listens at once, the sentence is said only once more, and the card says why.</p>
           </div>
           <div class="h-chain">

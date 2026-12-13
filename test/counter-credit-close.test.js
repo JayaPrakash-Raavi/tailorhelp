@@ -80,7 +80,7 @@ test('credit, the close of the day, and orders changed by name', { timeout: 120_
   await t.test("the home page's sentence works in the demo its Try a demo shop opens", async () => {
     const hero = readFileSync(path.join(appDir, 'public', 'welcome-text.js'), 'utf8').match(/step1d: '“([^”]+)\.”'/)[1];
     assert.equal(hero, 'Lakshmi, two kilos of rice and one oil, on credit');
-    assert.match(readFileSync(path.join(appDir, 'public', 'welcome.js'), 'utf8'), /const HERO_DEMO = 'kirana';/);
+    assert.match(readFileSync(path.join(appDir, 'public', 'welcome.js'), 'utf8'), /const FIRST_DEMO = 'kirana';/); // first in the chooser, and focused
     const d = await k.read(hero);
     assert.deepEqual([d.intent, d.customer?.name, d.credit, d.items.map((i) => [i.key, i.qty])], ['new_order', lakshmi.name, true, [['rice', 2], ['oil', 1]]]);
   });

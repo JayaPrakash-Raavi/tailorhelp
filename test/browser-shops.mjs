@@ -773,6 +773,75 @@ try {
   await evalJs(`document.querySelector('#more-signout').click()`);
   await sleep(1500);
   ok((await evalJs('location.pathname')) === '/' && (await evalJs('!!document.querySelector(".w-hero")')), 'and Sign out there works too');
+
+  // Try a demo shop: every kind of shop has one. The hero's button (and the bar's, the phone menu's, the foot of home's)
+  // opens the chooser of all fifteen, the kirana store first; one tap opens that kind's demo, with its own price list and
+  // sample orders; inside a demo, "Try another kind of shop" opens the same chooser.
+  const kinds = (await (await fetch(`${BASE}/api/businesses`)).json()).businesses;
+  const chooser = () => evalJs(`({ open: document.querySelector('#demo-dlg').open, items: [...document.querySelectorAll('#demo-list [data-demo]')].map(b => b.dataset.demo),
+    names: [...document.querySelectorAll('#demo-list [data-demo]')].map(b => b.textContent.trim()), icons: [...document.querySelectorAll('#demo-list [data-demo]')].every(b => b.querySelector('.w-icon svg')),
+    focus: document.activeElement?.dataset?.demo ?? null, sheet: document.querySelector('#sheet').hidden, wide: document.documentElement.scrollWidth <= window.innerWidth,
+    fits: (() => { const r = document.querySelector('#demo-dlg').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth; })() })`);
+  const inDemo = async (kind) => {
+    for (let i = 0; i < 60 && !(await evalJs(`location.pathname === '/' && !!document.querySelector('#tab-home') && !document.querySelector('#sample-note').hidden`)); i++) await sleep(250);
+    const st = await shopState();
+    const own = kinds.find((b) => b.key === kind).sample.en.map((x) => x.name);
+    return { business: st.business?.key, demo: st.shop?.demo, sample: st.sample, items: st.services.filter((x) => !x.hidden).map((x) => x.name_en), orders: st.orders.length, customers: st.customers.length,
+      ownPrices: own.every((name) => st.services.some((x) => x.name_en.split(' (')[0] === name)), other: await shown('#demo-other') }; // ("Rice", sold by the kg, is "Rice (kg)")
+  };
+  // On a phone: the menu's Try a demo shop
+  await open(`${BASE}/?lang=en`);
+  for (let i = 0; i < 40 && !(await evalJs(`document.querySelectorAll('#demo-list [data-demo]').length`)); i++) await sleep(250);
+  await evalJs(`document.querySelector('#menu-btn').click()`);
+  await evalJs(`document.querySelector('#sheet-demo').click()`);
+  let ch = await chooser();
+  ok(ch.open && ch.sheet && ch.items.length === 15 && ch.items[0] === 'kirana' && ch.focus === 'kirana' && ch.icons && ch.wide && ch.fits,
+    'on a phone, Try a demo shop in the menu opens the chooser: all 15 kinds, the kirana store first and focused, nothing sideways', JSON.stringify(ch));
+  ok(JSON.stringify([...ch.items].sort()) === JSON.stringify(kinds.map((b) => b.key).sort()) && ch.names.join() === ch.items.map((k) => kinds.find((b) => b.key === k).name.en).join(),
+    'every kind of shop on /api/businesses is in it, by its name', JSON.stringify(ch.names));
+  await evalJs(`document.querySelector('[data-lang="hi"]').click()`);
+  ch = await chooser();
+  ok(ch.open && ch.names.join() === ch.items.map((k) => kinds.find((b) => b.key === k).name.hi).join() && (await evalJs(`document.querySelector('#demo-dlg h2').textContent`)) !== 'Try a demo shop',
+    'in the screen\'s language: Hindi names', JSON.stringify(ch.names.slice(0, 3)));
+  await evalJs(`document.querySelector('[data-lang="en"]').click()`);
+  await pressEscape();
+  ok(!(await chooser()).open, 'Escape closes the chooser');
+  // On a wide screen: the hero's and the foot of home's buttons open it
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }, s);
+  await open(`${BASE}/?lang=en`);
+  for (let i = 0; i < 40 && !(await evalJs(`document.querySelectorAll('#demo-list [data-demo]').length`)); i++) await sleep(250);
+  await evalJs(`document.querySelector('#end-demo').click()`);
+  ch = await chooser();
+  ok(ch.open && ch.items.length === 15 && ch.fits, 'the foot of home\'s Try a demo shop opens it too', JSON.stringify(ch));
+  await evalJs(`document.querySelector('#demo-close').click()`);
+  await evalJs(`document.querySelector('#try-demo').click()`);
+  ch = await chooser();
+  ok(ch.open && ch.focus === 'kirana', 'and the hero\'s, the kirana store focused', JSON.stringify(ch));
+  // One tap: a kirana store's demo, with its own price list and a month of sample orders
+  n = events.length;
+  await evalJs(`document.querySelector('#demo-list [data-demo="kirana"]').click()`);
+  let demo = await inDemo('kirana');
+  ok(demo.business === 'kirana' && demo.demo && demo.sample && demo.ownPrices && demo.items.includes('Rice (kg)') && demo.orders >= 20 && demo.customers >= 10,
+    'the kirana store tapped opens a kirana demo: its price list, its sample customers and orders', JSON.stringify(demo).slice(0, 300));
+  // Inside it: Try another kind of shop, the same chooser
+  ok(demo.other && (await evalJs(`document.querySelector('#demo-other').textContent.trim()`)) === 'Try another kind of shop', 'the demo banner offers Try another kind of shop');
+  await evalJs(`document.querySelector('#demo-other').click()`);
+  for (let i = 0; i < 40 && !(await evalJs(`document.querySelector('#demo-dlg')?.open`)); i++) await sleep(250);
+  ch = await chooser();
+  ok(ch.open && ch.items.length === 15 && (await evalJs('location.pathname + location.search')) === '/businesses', 'and it opens the chooser of all 15 (the address put back clean)', JSON.stringify(ch));
+  await evalJs(`document.querySelector('#demo-list [data-demo="salon"]').click()`);
+  demo = await inDemo('salon');
+  ok(demo.business === 'salon' && demo.demo && demo.ownPrices && demo.items.includes('Haircut') && !demo.items.includes('Rice (kg)') && demo.orders >= 20,
+    'a salon chosen there: a salon demo, with a salon\'s price list and orders', JSON.stringify(demo).slice(0, 300));
+  // And a card's own Try its demo, on /businesses, on a phone
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, s);
+  await open(`${BASE}/businesses?lang=en`);
+  for (let i = 0; i < 40 && !(await evalJs(`document.querySelectorAll('.w-card [data-demo]').length`)); i++) await sleep(250);
+  ok((await evalJs(`[...document.querySelectorAll('.w-card [data-demo]')].filter(b => b.getClientRects().length).length`)) === 15, 'on a phone, every card on /businesses has its Try its demo');
+  await evalJs(`document.querySelector('.w-card[data-business="mechanic"] [data-demo]').click()`);
+  demo = await inDemo('mechanic');
+  ok(demo.business === 'mechanic' && demo.demo && demo.ownPrices && demo.items.includes('Puncture') && demo.orders >= 20, 'a card\'s Try its demo opens that kind: a bike mechanic\'s', JSON.stringify(demo).slice(0, 300));
+  ok(!errorsSince(n).length, 'the demos: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);
