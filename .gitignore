@@ -11,3 +11,6 @@ test/real-sentences.new.json
 .claude/
 # private pitch materials (deck, research draft), kept out of the public repo
 docs/
+# packed copies of the page files, made when the Docker image is built (scripts/precompress.mjs)
+public/*.br
+public/*.gz

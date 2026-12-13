@@ -62,8 +62,9 @@ function announceNew() {
 }
 
 async function call(method, path, body) {
-  const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
-  const out = await res.json().catch(() => ({}));
+  const timeout = (e) => { if (e?.name === 'TimeoutError') throw Object.assign(new Error('timeout'), { status: 0, timeout: true, body: { error: 'timeout' } }); throw e; };
+  const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(25000) }).catch(timeout);
+  const out = await res.json().catch((e) => { if (e?.name === 'TimeoutError') timeout(e); return {}; });
   if (!res.ok) throw Object.assign(new Error(out.error ?? res.status), { status: res.status, body: out });
   return out;
 }

@@ -28,6 +28,13 @@ import { readPriceList, pricePhotoSet } from './price-photo.js';
 import { LANG_KEYS, MODEL_FIRST } from '../public/i18n.js';
 import { allNames } from './more-langs.js';
 import { receiptPage, trackingPage } from './share-pages.js';
+// Cloud services resting after a failure (rest.js): told to the page, so it uses what works without them
+import { rest as restService, awake as serviceAwake, restingNow } from './rest.js';
+import { ttsResting } from './sarvam.js';
+import { agentResting } from './agent.js';
+import { pricePhotoResting } from './price-photo.js';
+import { refinerResting } from './ai-refiner.js';
+import { counterAiResting } from './local-ai.js';
 import * as market from './market.js';
 import * as admin from './admin.js';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
@@ -56,6 +63,7 @@ const realDate = (v) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
 };
 const MAX_QTY = 100;
+const BACKUP_MAX = 15e6; // a backup file put back (a busy shop's year is well under 2 MB)
 
 class Problem extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
@@ -63,17 +71,29 @@ class Problem extends Error {
 
 // Why a speech engine did not write a sentence down, in the words the card uses ("How this was understood"):
 // 'slow' no answer in time, 'down' unreachable or failing, 'limit' out of credit, 'empty' no words came back,
-// 'off' not set up. The cloud rests like the AI readers (local-ai.js): out of credit or refused for 10 minutes,
+// 'off' not set up. The cloud rests like every other cloud service (rest.js): out of credit or refused for 10 minutes,
 // down or slow for 2, so later sentences do not wait on a dead call first. A miss on one clip does not rest it.
 const SPEECH_WHY = { sarvam_slow: 'slow', local_speech_slow: 'slow', sarvam_quota: 'limit', sarvam_key: 'down', sarvam_unreachable: 'down',
   local_speech_unreachable: 'down', sarvam_error: 'down', local_speech_error: 'down', sarvam_empty: 'empty', sarvam_not_set: 'off', local_speech_not_set: 'off' };
 const speechWhy = (e) => SPEECH_WHY[e?.code] ?? 'down';
-const SPEECH_REST_MS = { limit: 10 * 60 * 1000, slow: 2 * 60 * 1000, down: 2 * 60 * 1000 };
-const cloudSpeechRest = { until: 0, cause: null };
+let cloudSpeechCause = null; // why cloud speech was rested last ('sarvam_slow'), said again while it rests
 
 // The paid cloud services are reported off a little before the day's limit (usage.js): the page then uses
 // the browser's own speech and the rules, and nothing in progress is refused.
-const features = () => { const room = roomLeft(); return { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() && room, sarvamTTS: sarvamSet() && room, aiRefiner: aiRefinerAvailable(), agent: agentSet() && room, pricePhoto: pricePhotoSet() && room }; };
+// A service resting after a failure is reported off too, with `resting` saying which and for how many seconds more,
+// so the page uses the phone's voice, the rules' reading or the Counter meanwhile instead of waiting on it.
+// (Cloud speech stays on: the page keeps the owner's choice, and hears with the phone while it rests.)
+function restingServices() {
+  const all = { stt: restingNow('stt'), tts: ttsResting(), agent: agentResting(), photo: pricePhotoResting(), refiner: refinerResting(), counterAi: counterAiResting() };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => v));
+}
+const features = () => {
+  const room = roomLeft();
+  const resting = restingServices();
+  return { localSpeech: localSpeechSet(), localAi: localAiSet(), sarvam: sarvamSet() && room, sarvamTTS: sarvamSet() && room && !resting.tts,
+    aiRefiner: aiRefinerAvailable() && !resting.refiner, agent: agentSet() && room && !resting.agent, pricePhoto: pricePhotoSet() && room && !resting.photo,
+    ...(Object.keys(resting).length ? { resting } : {}) };
+};
 // The kind of shop, with its own words and example sentences in every language.
 function businessState() {
   const b = db.currentBusiness();
@@ -1563,9 +1583,12 @@ const SECURITY = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY
 
 // A shop's data is never for search engines, whatever links to it
 const PRIVATE = { 'x-robots-tag': 'noindex, nofollow, noarchive' };
-// Compressed for the phone: Brotli where the browser takes it, else gzip. The page's own files are packed
-// once (at the best setting) and kept while they are unchanged; replies are packed quickly as they go.
-// ~950 KB of scripts, styles and words travel as ~230 KB.
+// Compressed for the phone: Brotli where the browser takes it, else gzip. The page's own files are packed when
+// the image is built (scripts/precompress.mjs writes app.js.br and app.js.gz beside app.js), and those are sent
+// as they are while they are newer than the file. A file with no fresh packed copy is packed the first time it
+// is asked for: quickly for that answer, then well (Brotli 9) in the background, off the main thread, and kept.
+// Nothing is packed at start, so a cold start's first visitors never share the machine with it.
+// Replies are packed quickly as they go. ~950 KB of scripts, styles and words travel as ~230 KB.
 const COMPRESSIBLE = /^(text\/|application\/(json|javascript|manifest\+json)|image\/svg)/;
 const encodingOf = (res) => { const a = String(res.acceptEncoding ?? ''); return /\bbr\b/.test(a) ? 'br' : /\bgzip\b/.test(a) ? 'gzip' : null; };
 const squeeze = (buf, enc) => (enc === 'br'
@@ -1574,39 +1597,31 @@ const squeeze = (buf, enc) => (enc === 'br'
 const packed = new Map(); // `${file}|${enc}` -> { mtime, size, body: Promise<Buffer> }
 const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
-// A page file packed at the best setting, off the main thread (zlib's pool), so packing never holds up
-// another request; two asks for the same file while it is being packed share the one packing.
+const PACKED_EXT = { br: '.br', gzip: '.gz' }; // the build's packed copies, beside each file
+const pack = (buf, enc, well) => (enc === 'br'
+  ? brotliAsync(buf, { params: { [ZLIB.BROTLI_PARAM_QUALITY]: well ? 9 : 4, [ZLIB.BROTLI_PARAM_SIZE_HINT]: buf.length } })
+  : gzipAsync(buf, { level: well ? 9 : 6 }));
+// A page file packed, off the main thread (zlib's pool), so packing never holds up another request; two asks
+// for the same file while it is being packed share the one packing.
 async function packedFile(file, enc) {
   const info = await stat(file);
   const key = `${file}|${enc}`;
   let kept = packed.get(key);
   if (!kept || kept.mtime !== info.mtimeMs || kept.size !== info.size) {
-    // The best packing runs off the main thread; until it is done, nobody waits for it
     kept = { mtime: info.mtimeMs, size: info.size, best: null };
-    const raw = readFile(file);
-    kept.raw = raw;
-    kept.done = raw.then((buf) => (enc === 'br'
-      ? brotliAsync(buf, { params: { [ZLIB.BROTLI_PARAM_QUALITY]: 11, [ZLIB.BROTLI_PARAM_SIZE_HINT]: buf.length } })
-      : gzipAsync(buf, { level: 9 })))
-      .then((body) => { kept.best = body; kept.raw = null; }, () => { packed.delete(key); });
+    kept.quick = (async () => {
+      // Packed when the image was built, and newer than the file: sent as it is
+      const built = await stat(file + PACKED_EXT[enc]).catch(() => null);
+      if (built?.isFile() && built.mtimeMs >= info.mtimeMs) return { body: await readFile(file + PACKED_EXT[enc]), final: true };
+      // Else packed quickly for the asks that come now, then well in the background and kept for the rest
+      const buf = await readFile(file);
+      return { body: await pack(buf, enc, false), buf };
+    })();
+    kept.quick.then((q) => (q.final ? q.body : pack(q.buf, enc, true)))
+      .then((body) => { kept.best = body; kept.quick = null; }, () => packed.delete(key));
     packed.set(key, kept);
   }
-  const raw = kept.raw; // taken first: it is let go once the best packing is in
-  if (kept.best || !raw) return kept.best;
-  // Not ready yet (just started, or a slow machine): a quick packing now, so the page never waits on the best one
-  return squeeze(await raw, enc);
-}
-// Packed once at start, in the background, so the first visitor's page is not the one that waits
-async function warmPacked() {
-  const { readdir } = await import('node:fs/promises');
-  for (const name of await readdir(PUBLIC).catch(() => [])) {
-    if (!COMPRESSIBLE.test(TYPES[path.extname(name)] ?? '')) continue;
-    // one file at a time, each finished before the next starts: the page's own files are never queued behind them
-    for (const enc of ['br', 'gzip']) {
-      await packedFile(path.join(PUBLIC, name), enc).catch(() => {});
-      await packed.get(`${path.join(PUBLIC, name)}|${enc}`)?.done;
-    }
-  }
+  return kept.best ?? (await kept.quick).body;
 }
 
 function send(res, status, body) {
@@ -1730,10 +1745,14 @@ async function serveStatic(req, res, as = null, front = 'home') {
       if (!res.getHeader('cache-control')) res.setHeader('cache-control', 'no-cache');
     } else {
       // A fingerprinted address never changes what it holds: kept for good. Any other file is checked
-      // with the server each time, and answered "not changed" (304) when it is the same.
+      // with the server each time, and answered "not changed" (304) when it is the same. So is an address whose
+      // fingerprint is not this file's (a page from before a deploy asking for an old one): what is sent now must
+      // not be kept for good under a name that says it is something else.
       const info = await stat(file);
       const tag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
-      if (!photo) res.setHeader('cache-control', url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache');
+      const v = photo ? null : url.searchParams.get('v');
+      const current = v ? await fingerprint(path.relative(PUBLIC, file).split(path.sep).join('/')).catch(() => null) : null;
+      if (!photo) res.setHeader('cache-control', v && current?.v === v ? 'public, max-age=31536000, immutable' : 'no-cache');
       res.setHeader('etag', tag);
       if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ...SECURITY, ...(enc ? { vary: 'Accept-Encoding' } : {}) }); res.end(); return; }
       body = enc ? await packedFile(file, enc) : await readFile(file);
@@ -1789,7 +1808,7 @@ async function voiceOf(body) {
     const audio = await synthesizeSarvam(text, lang);
     return { audio };
   } catch (e) {
-    return { audio: null, error: e.message };
+    return { audio: null, ...(e.code === 'tts_resting' ? { resting: true } : { error: e.message }) };
   }
 }
 
@@ -1813,6 +1832,7 @@ const routes = {
   // through the same commit as every other save, with the owner PIN where a save needs it.
   'POST /api/assistant/messages': async (req, url, res) => {
     const body = await json(req);
+    if (agentSet() && agentResting()) throw new Problem(503, 'agent_slow', { seconds: agentResting().seconds });
     if (!take()) throw new Problem(429, 'agent_limit');
     const turn = (onStep) => converse({
       key: talkKey(req), text: body?.text, answer: ['yes', 'no'].includes(body?.answer) ? body.answer : undefined,
@@ -1908,11 +1928,13 @@ const routes = {
     res.end(body);
   },
   // Puts a backup file back. Photos themselves are files beside the database and are not in the backup.
+  // At most BACKUP_MAX: reading and parsing one takes several times its size in memory, on a small machine.
   'PUT /api/backup': async (req) => {
     requireOwner(req);
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new Problem(415, 'json_only');
     let backup;
-    try { backup = JSON.parse((await readBody(req, 50e6)).toString('utf8')); } catch (e) {
+    try { backup = JSON.parse((await readBody(req, BACKUP_MAX)).toString('utf8')); } catch (e) {
+      if (e instanceof Problem && e.code === 'too_large') throw new Problem(413, 'backup_too_large', { mb: BACKUP_MAX / 1e6 });
       if (e instanceof Problem) throw e;
       throw new Problem(400, 'bad_json');
     }
@@ -1943,7 +1965,7 @@ async function hearAudio(req, url, hintsOf = () => []) {
   // there is one (free: not counted against the day's paid limit), and the answer says which engine wrote it
   // down and why the cloud did not. With no Whisper, the page is told to let the phone's own speech listen.
   let why, cause, failed = null; // failed: the cloud's own error, whose status and words are kept
-  if (cloudSpeechRest.until > Date.now()) [why, cause] = ['resting', cloudSpeechRest.cause];
+  if (!serviceAwake('stt')) [why, cause] = ['resting', cloudSpeechCause ?? 'sarvam_slow'];
   else if (!take()) [why, cause] = ['limit', 'speech_limit'];
   else {
     try {
@@ -1951,12 +1973,10 @@ async function hearAudio(req, url, hintsOf = () => []) {
       return { text: await transcribeSarvam(audio, type, lang, hints), engine: 'cloud' };
     } catch (e) {
       [why, cause, failed] = [speechWhy(e), e.code ?? 'sarvam_error', e.expose ? e : null];
-      // A refused key will not mend itself in 2 minutes; a clip Sarvam could not read (a 4xx) says nothing about Sarvam
-      const rest = cause === 'sarvam_key' ? SPEECH_REST_MS.limit : cause === 'sarvam_error' && !(e.upstream >= 500) ? 0 : SPEECH_REST_MS[why] ?? 0;
-      if (rest) {
-        Object.assign(cloudSpeechRest, { until: Date.now() + rest, cause });
-        console.warn(`cloud speech: ${cause}; resting it for ${rest / 60000} minutes${localSpeechSet() ? ', Whisper hears in its place' : ''}`);
-      }
+      // A refused key will not mend itself in 2 minutes; a clip Sarvam could not read (a 4xx) says nothing about Sarvam,
+      // and neither does a clip it heard no words in ('empty': only a stalled answer, which is 'slow', rests it)
+      const restWhy = cause === 'sarvam_key' ? 'key' : cause === 'sarvam_error' && !(e.upstream >= 500) ? null : why;
+      if (restService('stt', restWhy, `cloud speech: ${cause}`)) cloudSpeechCause = cause;
     }
   }
   if (localSpeechSet()) {
@@ -2089,7 +2109,7 @@ const sellerState = (s) => ({ seller: s, orders: market.sellerOrders(s.id), ledg
 // ---- A seller's board by voice (seller-voice.js): each request is counted against that seller's (and that
 // address's) day of paid speech, and a seller may send no more than SELLER_TURNS_PER_MINUTE sentences a minute
 const asSeller = (req, fn) => { const s = signedSeller(req); return withCaller({ shop: `seller:${s.id}`, ip: callerOf(req) }, () => fn(s)); };
-const sellerFeatures = () => ({ sarvam: sarvamSet() && roomLeft(), sarvamTTS: sarvamSet() && roomLeft(), localSpeech: localSpeechSet(), ai: localAiSet() });
+const sellerFeatures = () => ({ sarvam: sarvamSet() && roomLeft(), sarvamTTS: sarvamSet() && roomLeft() && !ttsResting(), localSpeech: localSpeechSet(), ai: localAiSet() });
 const TURNS_PER_MINUTE = Number(process.env.SELLER_TURNS_PER_MINUTE) > 0 ? Number(process.env.SELLER_TURNS_PER_MINUTE) : 30;
 const sellerTurns = new Map(); // key -> { n, until }
 function oneTurn(key, most = TURNS_PER_MINUTE, ms = 60000) {
@@ -2426,7 +2446,6 @@ if (!SINGLE) {
 
 server.listen(PORT, () => {
   console.log(`VyapariHelp is running on http://localhost:${PORT}`);
-  warmPacked();
   console.log(`  shops:                  ${SINGLE ? 'one shop, no sign-in (SINGLE_SHOP=1)' : 'each owner signs in to a shop of their own'}`);
   console.log(`  local speech (Whisper): ${localSpeechSet() ? 'on' : 'not set, the browser does speech'}`);
   const counterAi = aiProvider();
