@@ -2589,7 +2589,7 @@ const open = {
   'POST /api/shops': async (req) => {
     signedOwner(req);
     const body = await json(req);
-    const owner = accounts.addShop(cookieOf(req), { shopName: body.shopName, business: body.business, demo: body.demo !== false });
+    const owner = accounts.addShop(cookieOf(req), { shopName: body.shopName, business: body.business, demo: body.demo === true });
     db.shopOf(owner); // its own database, with its price list, is made now
     return { ok: true, shop: { id: owner.shopId, name: owner.shopName, business: owner.business }, shops: shopList(owner) };
   },
@@ -2602,7 +2602,7 @@ const open = {
   'POST /api/accounts': async (req, url, res) => {
     if (SINGLE) throw new Problem(400, 'single_shop');
     const body = await json(req);
-    const { owner, token } = accounts.signUp({ phone: body.phone, pin: body.pin, shopName: body.shopName, business: body.business, demo: body.demo !== false }, callerOf(req));
+    const { owner, token } = accounts.signUp({ phone: body.phone, pin: body.pin, shopName: body.shopName, business: body.business, demo: body.demo === true }, callerOf(req));
     db.shopOf(owner); // the shop's own database, with its price list, is made now
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business } };

@@ -260,11 +260,13 @@ try {
   // Signing up through /signup lands in the shop; signed in, /signup is adding a business
   await open(`${BASE}/signup`);
   await evalJs(`document.querySelector('#pick-list [data-pick="flowers"]').click()`);
-  await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);
+  const sampleBox = await evalJs(`(() => { const box = document.querySelector('#signup-form').elements.demo; return { shown: box.offsetHeight > 0, ticked: box.checked, label: box.closest('label').textContent.trim() }; })()`);
+  ok(sampleBox.shown && !sampleBox.ticked && sampleBox.label.includes('sample'), 'Start with sample customers and orders is offered, unticked, when the form opens', JSON.stringify(sampleBox));
   await fill('#signup-form', { shopName: 'Rose Flowers', phone: '9876500033', pin: '2468' });
   await sleep(2500);
-  const rose = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => ({ shop: s.shop?.name, business: s.business?.key }))`);
+  const rose = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => ({ shop: s.shop?.name, business: s.business?.key, orders: s.orders.length, customers: s.customers.length, prices: s.services.length }))`);
   ok((await evalJs('location.pathname')) === '/' && rose.shop === 'Rose Flowers' && rose.business === 'flowers', 'signing up from /signup lands in the new shop', JSON.stringify(rose));
+  ok(rose.orders === 0 && rose.customers === 0 && rose.prices > 5, 'left unticked, it starts empty, with its price list', JSON.stringify(rose));
   await open(`${BASE}/signup`);
   ok((await evalJs('location.pathname')) === '/businesses' && !(await evalJs(`document.querySelector('#signup').open`)) && (await evalJs(`document.querySelector('#pick-title').textContent`)) === 'Add another business',
     'a signed-in owner at /signup is sent to the businesses, to add one', await evalJs('location.href'));
@@ -282,6 +284,8 @@ try {
   await sleep(600);
   ok((await evalJs(`document.querySelector('#signup-error').textContent.trim().length`)) > 3, 'a bad phone or PIN is explained');
   ok((await evalJs('location.pathname')) === '/businesses' && (await evalJs('!!document.querySelector(".w-bhero")')), 'and the shop is not opened');
+  // This owner ticks Start with sample customers and orders: the rest of this walk-through sells to them
+  await evalJs(`document.querySelector('#signup-form').elements.demo.click()`);
   await fill('#signup-form', { shopName: 'Sri Lakshmi Stores', phone: '9876500011', pin: '4321' });
   await sleep(2500);
   ok((await evalJs('location.pathname')) === '/', 'a new owner lands in their shop', await evalJs('location.href'));
@@ -294,6 +298,7 @@ try {
   // 3. A sale by voice, in the shop's own words, in each language: card, voice story, save
   const state = await evalJs(`fetch('/api/state').then(r => r.json())`);
   ok(state.business?.key === 'kirana' && state.shop?.name === 'Sri Lakshmi Stores', 'the page is given its shop and business');
+  ok(state.sample && state.orders.length > 0 && state.customers.length > 0, 'ticked, the shop starts with the sample customers and orders', `${state.orders.length} orders`);
   for (const lang of ['en', 'te', 'hi', 'ta', 'kn']) {
     const sale = state.business.examples[lang].find(([kind]) => kind === 'new_order')[1];
     n = await open(`${BASE}/?lang=${lang}&say=${encodeURIComponent(sale)}`);
@@ -449,7 +454,7 @@ try {
   await evalJs(`fetch('/api/session', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status)`);
   await open(`${BASE}/businesses`);
   await evalJs(`document.querySelector('.w-card[data-business="mechanic"]').click()`);
-  await evalJs(`document.querySelector('#signup-form').elements.demo.checked = false`);
+  ok(!(await evalJs(`document.querySelector('#signup-form').elements.demo.checked`)), 'the sample is unticked again for the next sign-up');
   await fill('#signup-form', { shopName: 'Ravi Bike Works', phone: '9876500022', pin: '8765' });
   await sleep(2500);
   const other = await evalJs(`fetch('/api/state').then(r => r.json())`);
@@ -695,6 +700,7 @@ try {
   await sleep(2500);
   let now = await evalJs(`fetch('/api/state').then(r => r.json())`);
   ok((await evalJs('location.pathname')) === '/' && now.business?.key === 'salon' && now.shop?.name === 'Ravi Hair Studio', 'the new business opens', JSON.stringify(now.shop));
+  ok(now.orders.length === 0 && now.customers.length === 0 && now.services.length > 5, 'empty, with its price list, as the sample was left unticked', `${now.orders.length} orders`);
   ok((await evalJs(`document.querySelector('#shop-name').textContent`)) === 'Ravi Hair Studio', 'and is named on the page');
   ok(!errorsSince(n).length, 'no page errors while adding a business', JSON.stringify(errorsSince(n)).slice(0, 400));
 

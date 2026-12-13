@@ -11,7 +11,7 @@ import { BUSINESSES, examplesFor } from '../server/businesses.js';
 
 const appDir = path.join(import.meta.dirname, '..');
 
-// A server with sign-in on (no SINGLE_SHOP), on a fresh data folder and its own port (3581-3589).
+// A server with sign-in on (no SINGLE_SHOP), on a fresh data folder and its own port (3578, 3581-3589).
 async function start(port, dataDir) {
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
@@ -69,7 +69,7 @@ test('Without signing in the shop is closed; each owner gets a shop no other own
     assert.deepEqual(bad.json.fields.sort(), ['business', 'phone', 'pin', 'shopName']);
 
     const kirana = app.visitor();
-    const up = await kirana.post('/api/accounts', { phone: '98765 00011', pin: '4321', shopName: 'Sri Lakshmi Kirana', business: 'kirana' });
+    const up = await kirana.post('/api/accounts', { phone: '98765 00011', pin: '4321', shopName: 'Sri Lakshmi Kirana', business: 'kirana', demo: true });
     assert.equal(up.status, 200);
     assert.match(up.setCookie, /HttpOnly/);
     assert.match(up.setCookie, /SameSite=Lax/);
@@ -78,7 +78,7 @@ test('Without signing in the shop is closed; each owner gets a shop no other own
     assert.equal(st.business.flow, 'sale');
     assert.equal(st.shop.name, 'Sri Lakshmi Kirana');
     assert.equal(st.services.filter((s) => s.key !== 'goods').length, 10, 'its price list (the Goods line of a sum on credit is not on it)');
-    assert.equal(st.customers.length, 21, 'a new shop starts with sample customers (the eight, and more regulars for a month of work)');
+    assert.equal(st.customers.length, 21, 'a shop that asks for the sample starts with sample customers (the eight, and more regulars for a month of work)');
     assert.ok(st.services.every((s) => !('keywords' in s)));
     assert.ok(st.business.examples.te.length >= 5 && st.business.text.hi.new_order);
     assert.equal((await kirana.get('/')).status, 200);
@@ -379,7 +379,7 @@ test('Five wrong PINs lock sign-in for that number for a while', async () => {
   const app = await start(3582, dataDir);
   try {
     const owner = app.visitor();
-    assert.equal((await owner.post('/api/accounts', { phone: '9876500021', pin: '2468', shopName: 'Ravi Bike Point', business: 'mechanic' })).status, 200);
+    assert.equal((await owner.post('/api/accounts', { phone: '9876500021', pin: '2468', shopName: 'Ravi Bike Point', business: 'mechanic', demo: true })).status, 200);
     const guesser = app.visitor();
     for (let i = 0; i < 5; i++) assert.equal((await guesser.post('/api/session', { phone: '9876500021', pin: String(1000 + i) })).status, 403);
     const locked = await guesser.post('/api/session', { phone: '9876500021', pin: '2468' });
@@ -406,6 +406,65 @@ test('Five wrong PINs lock sign-in for that number for a while', async () => {
   } finally {
     await app.stop();
     rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('A shop signed up for, or added, starts empty unless the sample is asked for; a demo shop always has it', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'tailorhelp-empty-'));
+  const app = await start(3578, dataDir);
+  try {
+    const empty = (st, what) => {
+      assert.equal(st.orders.length, 0, `${what}: no orders`);
+      assert.equal(st.customers.length, 0, `${what}: no customers`);
+      assert.equal(st.sample, false, `${what}: nothing made up to clear`);
+    };
+    // No word about the sample: an empty shop, with its price list (and, for a shop that sells, the hidden Goods line)
+    const plain = app.visitor();
+    assert.equal((await plain.post('/api/accounts', { phone: '9876500061', pin: '4321', shopName: 'Empty Kirana', business: 'kirana' })).status, 200);
+    let st = (await plain.get('/api/state')).json;
+    empty(st, 'a sign-up');
+    assert.equal(st.services.filter((s) => s.key !== 'goods').length, 10, 'its price list');
+    assert.ok(st.services.some((s) => s.key === 'goods'), 'the Goods line a sum on credit is written against');
+    // Anything but an explicit true is no sample either
+    for (const [i, demo] of [[2, false], [3, 'yes'], [4, 1]]) {
+      const v = app.visitor();
+      assert.equal((await v.post('/api/accounts', { phone: `987650006${i}`, pin: '4321', shopName: `Shop ${i}`, business: 'tailor', demo })).status, 200);
+      empty((await v.get('/api/state')).json, `a sign-up with demo: ${JSON.stringify(demo)}`);
+    }
+    // Asked for: the sample customers, orders and money
+    const sampled = app.visitor();
+    assert.equal((await sampled.post('/api/accounts', { phone: '9876500066', pin: '4321', shopName: 'Sample Tailors', business: 'tailor', demo: true })).status, 200);
+    st = (await sampled.get('/api/state')).json;
+    assert.ok(st.orders.length > 0 && st.customers.length > 0 && st.sample, 'a sign-up that asked for the sample has it');
+    assert.equal(st.services.length, 18);
+
+    // A shop added under the same number: the same rule
+    assert.equal((await plain.post('/api/shops', { shopName: 'Empty Tailors', business: 'tailor' })).status, 200);
+    st = (await plain.get('/api/state')).json;
+    assert.equal(st.shop.name, 'Empty Tailors');
+    empty(st, 'an added shop');
+    assert.equal(st.services.length, 18, 'its price list');
+    assert.equal((await plain.post('/api/shops', { shopName: 'Sample Bikes', business: 'mechanic', demo: true })).status, 200);
+    st = (await plain.get('/api/state')).json;
+    assert.ok(st.orders.length > 0 && st.customers.length > 0 && st.sample, 'an added shop that asked for the sample has it');
+
+    // An empty shop can be given the sample later (Settings → Reset sample data), and cleared again
+    const back = await plain.send('PUT', '/api/sample-data');
+    assert.equal(back.status, 200);
+    assert.ok(back.json.orders.length > 0 && back.json.sample);
+    const cleared = await plain.send('DELETE', '/api/sample-data');
+    assert.equal(cleared.status, 200);
+    empty(cleared.json, 'started fresh');
+
+    // The one-tap demo shop (no sign-up) always comes with the sample
+    const demo = app.visitor();
+    assert.equal((await demo.post('/api/demo-shops', { business: 'kirana' })).status, 200);
+    st = (await demo.get('/api/state')).json;
+    assert.equal(st.shop.demo, true);
+    assert.ok(st.orders.length > 0 && st.customers.length > 0 && st.sample, 'a demo shop has the sample data');
+  } finally {
+    await app.stop();
+    rmSync(dataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 });
 

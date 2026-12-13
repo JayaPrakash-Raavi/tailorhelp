@@ -151,7 +151,7 @@ function together(work) {
   try { const out = work(); db().exec('COMMIT'); return out; } catch (e) { db().exec('ROLLBACK'); throw e; }
 }
 
-export function signUp({ phone, pin, shopName, business, demo = true }, caller = '') {
+export function signUp({ phone, pin, shopName, business, demo = false }, caller = '') {
   const p = phone10(phone);
   const name = cleanName(shopName);
   const fields = [...(goodPhone(p) ? [] : ['phone']), ...(goodPin(pin) ? [] : ['pin']), ...(name.length >= 2 ? [] : ['shopName']), ...(isBusiness(business) ? [] : ['business'])];
@@ -211,7 +211,7 @@ function openShopFor(token, owner, shopId) {
 }
 
 // Another business for the owner who is signed in. It becomes the open one.
-export function addShop(token, { shopName, business, demo = true }) {
+export function addShop(token, { shopName, business, demo = false }) {
   const owner = ownerFor(token);
   if (!owner) throw fail(401, 'signin_needed');
   const name = cleanName(shopName);
