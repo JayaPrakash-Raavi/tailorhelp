@@ -567,7 +567,7 @@ const stageWord = (s) => (S.lang === 'en' ? t(`st_${s}`).toLowerCase() : t(`st_$
 // Reply keys that have a separate wording for exactly one ("1 order is late").
 const SINGULAR = ['rDue', 'rReady', 'rOwers', 'rMoney', 'rRemind', 'rGarmentCount', 'rTailorLoad', 'rHistory', 'rNotPicked', 'rTopCustomers', 'rLate', 'rTrials', 'rInProgress'];
 // Where the mic's words go: the Ask thread, or the Counter's card.
-const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : S.listenFor === 'supplies' ? supplyHeard(text)
+const heard = (text) => (S.listenFor === 'ask' ? ask(text, { spoken: true }) : S.listenFor === 'supplies' ? supplyHeard(text) : S.listenFor === 'prices' ? priceHeard(text)
   : understand(text, { spoken: true, mic: true, card: S.listenFor === 'card' }));
 
 // A reply key from the server, put into words in the current language.
@@ -907,6 +907,13 @@ async function addOwnItem(form) {
   form.reset();
   speak(replyText(reply));
   $('#add-item-name').focus();
+}
+// The mic beside that form: "add hair spa 500", "maggi is 14 now", "stop selling maggi", "rename maggi to maggi noodles".
+// The Counter reads it as it would there (a known item becomes a price change, several items one card), and the card
+// it makes is shown at the Counter, read back aloud and saved on the yes. A sentence that made no card leaves this page as it is.
+async function priceHeard(text) {
+  await understand(text, { spoken: true, mic: true });
+  if (S.draft) showTab('counter');
 }
 
 // ---- A photographed price list: the paper's rows come back to be checked, then saved one by one.
@@ -3184,6 +3191,7 @@ function setListening(on) {
   press($('#ask-panel-mic'), on && S.listenFor === 'ask');
   press($('#draft .card-mic'), on && S.listenFor === 'card');
   press($('#supply-mic'), on && S.listenFor === 'supplies');
+  press($('#price-mic'), on && S.listenFor === 'prices');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
   $('#mic').setAttribute('aria-pressed', String(on));
@@ -4918,6 +4926,11 @@ function wire() {
   });
   $('#add-item-form').addEventListener('submit', (e) => { e.preventDefault(); addOwnItem(e.currentTarget); });
   $('#photo-item-btn').addEventListener('click', () => $('#photo-item-file').click());
+  $('#price-mic').addEventListener('click', () => {
+    S.listenFor = 'prices';
+    if (flowMode()) { showTab('counter'); flowFocus($('#type-input')); return; } // Flow types it into the Counter's box
+    toggleMic();
+  });
   $('#photo-item-file').addEventListener('change', (e) => pickedPriceListPhoto(e.target.files[0]));
   $('#photo-items-save').addEventListener('click', savePhotoItems);
   wireAgent();

@@ -678,6 +678,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .add-item-row .field { flex: 2 1 200px; }
 .add-item-row .field.add-item-price { flex: 1 1 110px; }
 .add-item-row .btn { flex: 0 0 auto; }
+.add-item-row .add-item-mic { align-self: end; margin-bottom: 2px; }
 .add-item-hint { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
 .rate-own { display: flex; align-items: center; gap: 4px; }
 .rate-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 4px; }

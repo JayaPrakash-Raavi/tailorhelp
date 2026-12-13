@@ -188,6 +188,19 @@ try {
   await evalJs(`window.__says = ['లక్ష్మి రెండు బ్లౌజులు శుక్రవారం', 'ఆపు']; document.querySelector('#mic').click()`);
   ok(await until(`/జవాబివ్వలేదు/.test(document.querySelector('#notice-counter-speech')?.textContent ?? '')`), 'the notice is in Telugu', await evalJs(`document.querySelector('#notice-counter-speech')?.textContent`));
   ok(await until(`/ఈ ఫోన్ విన్నది/.test(document.querySelector('#draft')?.textContent ?? '')`), "and so is the card's disclosure");
+
+  // 6. The Price list's own mic: what is said there is read by the Counter, whose card opens for the yes
+  await evalJs(`sessionStorage.clear()`);
+  n = await open(`${BASE}/prices?lang=en`);
+  await evalJs(`window.__says = ['add item hair spa 500']; document.querySelector('#price-mic').click()`);
+  ok(await until(`window.__log.recognised >= 1`), 'the Price list mic listens with the phone');
+  await sleep(500);
+  await evalJs(`document.querySelector('#price-mic').click()`); // the owner taps it to finish
+  ok(await until(`!document.querySelector('#tab-counter').hidden && !document.querySelector('#draft').hidden && /Hair spa/i.test(document.querySelector('#draft').textContent)`, 12000), 'the item said there is the card at the Counter',
+    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#tab-counter')?.hidden, document.querySelector('#draft')?.textContent?.slice(0, 300)])`));
+  ok(/500/.test(await evalJs(`document.querySelector('#draft').textContent`)), 'with its price');
+  ok(!(await (await fetch(`${BASE}/api/state`)).json()).services.some((s) => /hair spa/i.test(s.name_en ?? '')), 'nothing is on the list before the yes');
+  ok(!errorsSince(n).length, 'price list mic: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);
