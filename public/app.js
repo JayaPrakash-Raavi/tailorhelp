@@ -770,8 +770,9 @@ function renderOrders() {
   chip.innerHTML = CHIP_FILTERS[S.orderFilter] ? `${esc(t(CHIP_FILTERS[S.orderFilter]))}${icon('x')}` : '';
   chip.setAttribute('aria-label', t('showAll'));
   $('#group-orders').setAttribute('aria-pressed', String(S.groupOrders));
+  // A new shop with no orders yet says so, rather than "nothing matches"
   $('#orders-table').innerHTML = orders.length ? (S.groupOrders ? orderFolders(orders) : ordersTable(orders))
-    : empty(t('noResults'), 'search', true);
+    : S.data.orders.length ? empty(t('noResults'), 'search', true) : empty(t('noOrders'), 'inbox', true);
 }
 
 // The orders as a table: the whole list, or one customer's inside their folder

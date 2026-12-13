@@ -111,7 +111,7 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     assert.equal((await other('PATCH', `/api/supply-orders/${third}`, { status: 'cancelled' })).status, 404);
     // A signed-up shop: no demo seller, and its order to one is refused
     const real = browser();
-    await real('POST', '/api/accounts', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes Real', business: 'mechanic' });
+    await real('POST', '/api/accounts', { phone: '9123400032', pin: '1234', shopName: 'Ravi Bikes Real', business: 'mechanic', demo: true }); // the sample asked for, so the dashboard has a real shop's orders to count
     r = await real('GET', '/api/supplies');
     assert.deepEqual([r.json.sellers.length, r.json.items.length, r.json.comingSoon], [0, 0, true]);
     assert.equal((await real('POST', '/api/supply-orders', { lines: [{ supplyId: byKey('zips').id, qty: 1 }], pay: 'cod' })).status, 403);
