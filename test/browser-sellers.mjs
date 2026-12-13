@@ -187,6 +187,38 @@ try {
   await sleep(150);
   await evalJs(`document.querySelectorAll('#sheet > a')[1].click()`);
   ok(await until(`location.pathname === '/businesses'`), 'the phone menu\'s Businesses goes to /businesses');
+
+  // 1c. The demo sellers, as a directory: every one, each with its kind of shop's drawing and name and its area,
+  // sorted by kind as /businesses lists them; a row signs in as that seller and opens their board
+  const demoApi = await (await fetch(`${BASE}/api/supplier/demo-accounts`)).json();
+  const kindList = (await (await fetch(`${BASE}/api/businesses`)).json()).businesses;
+  const kindOrder = [...kindList.filter((k) => k.flow === 'job'), ...kindList.filter((k) => k.flow !== 'job')].map((k) => k.key);
+  for (const [lang, w] of [['en', 1280], ['te', 1280], ['en', 390]]) {
+    await prefs(lang, 'light');
+    await size(w);
+    await open(`${BASE}/suppliers`);
+    const rows = await evalJs(`[...document.querySelectorAll('#demo .s-seller')].map((b) => ({ phone: b.dataset.demo, svg: !!b.querySelector('svg'), name: b.querySelector('strong').textContent, meta: b.querySelector('small').textContent, label: b.getAttribute('aria-label'), described: document.getElementById(b.getAttribute('aria-describedby'))?.textContent, h: b.getBoundingClientRect().height, letter: !!b.querySelector('.w-av') }))`);
+    ok(rows.length === demoApi.sellers.length && rows.length >= 10, `${lang} ${w}: every demo seller is listed`, `${rows.length} of ${demoApi.sellers.length}`);
+    const byPhone = Object.fromEntries(demoApi.sellers.map((x) => [x.phone, x]));
+    const kindNameOf = (key) => { const b = kindList.find((k) => k.key === key); return b.name[lang] ?? b.name.en; };
+    ok(rows.every((r) => r.svg && !r.letter && r.name === byPhone[r.phone]?.name && r.meta === `${kindNameOf(byPhone[r.phone].business)} · ${byPhone[r.phone].area}` && r.described === r.meta),
+      `${lang} ${w}: each row has its kind's drawing, its name, and "kind · area" in the page's language`, JSON.stringify(rows.slice(0, 2)));
+    ok(rows.every((r) => r.label.includes(r.name) && r.label !== r.name && r.h >= 44), `${lang} ${w}: each row is one button, named for opening that seller's board, at least 44 px tall`, JSON.stringify(rows.map((r) => [r.label, r.h]).slice(0, 2)));
+    const ranks = rows.map((r) => kindOrder.indexOf(byPhone[r.phone].business));
+    ok(ranks.every((x, i) => i === 0 || x >= ranks[i - 1]), `${lang} ${w}: sorted by kind of shop, as /businesses lists them`, JSON.stringify(ranks));
+    ok(await evalJs(`/1234/.test(document.querySelector('#demo-note').textContent) && document.querySelector('#demo-note').previousElementSibling.id === 'demo-title'`), `${lang} ${w}: the note, with the PIN, is under the heading`);
+    const cols = await evalJs(`new Set([...document.querySelectorAll('#demo .s-seller')].map((b) => Math.round(b.getBoundingClientRect().left))).size`);
+    ok(cols === (w > 860 ? 2 : 1), `${lang} ${w}: ${w > 860 ? 'two columns' : 'one column'}`, String(cols));
+    ok(await noSideways(), `${lang} ${w}: no sideways scroll with the demo sellers`);
+  }
+  await prefs('en', 'light');
+  await size(1280);
+  await open(`${BASE}/suppliers`);
+  const pick = demoApi.sellers.find((x) => x.business === 'kirana') ?? demoApi.sellers[0];
+  await evalJs(`document.querySelector('#demo .s-seller[data-demo="${pick.phone}"]').click()`);
+  ok(await until(`!document.querySelector('#signed-in').hidden && document.querySelector('#nav-who .w-who-name').textContent === ${JSON.stringify(pick.name)}`), 'a demo seller\'s row opens their board, signed in as them', await evalJs(`document.querySelector('#nav-who .w-who-name').textContent`));
+  await evalJs(`document.querySelector('#nav-signout').click()`);
+  ok(await until(`!document.querySelector('#signed-out').hidden`), 'and signs out again');
   await size(1300);
   await open(`${BASE}/suppliers`);
 

@@ -88,16 +88,23 @@
     .s-error:empty { display: none; }
     .s-demo-card { margin-top: 40px; }
     .s-demo-card[hidden] { display: none; }
-    .s-demo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+    .s-demo-head { margin-bottom: 10px; }
     .s-demo-head h2 { font-size: 18px; }
-    .s-demo-head p { margin: 0; color: var(--muted); font-size: 14px; }
-    .s-demo { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-    .s-chip { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-align: start; cursor: pointer; transition: border-color .15s, background .15s; }
-    .s-chip:hover, .s-chip:focus-visible { border-color: var(--wine-ink); background: var(--wine-soft); outline: none; }
-    .s-chip .w-av { width: 28px; height: 28px; font-size: 13px; }
-    .s-chip span:last-child { min-width: 0; line-height: 1.3; }
+    .s-demo-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+    /* The demo sellers as a directory: one row each, sorted by the kind of shop they supply */
+    .s-demo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+    .s-demo > li { border-top: 1px solid var(--line); }
+    .s-seller { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; transition: background .15s; }
+    .s-seller:hover { background: var(--hover); }
+    .s-seller:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 0; }
+    .s-seller > svg:first-child { width: 22px; height: 22px; flex: none; color: var(--wine-ink); }
+    .s-seller-text { display: grid; gap: 2px; min-width: 0; flex: 1; line-height: 1.3; }
+    .s-seller-text strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+    .s-seller-text small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .s-seller-go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+    .s-seller:hover .s-seller-go { color: var(--wine-ink); }
     @media (max-width: 860px) { .s-hero { grid-template-columns: 1fr; grid-template-areas: "intro" "panel" "gets"; padding-top: 24px; }
-      .s-demo { display: flex; flex-wrap: wrap; } .s-chip { min-height: 44px; padding: 6px 12px 6px 8px; border-radius: 999px; } .s-lede { font-size: 16px; } .s-panel { padding: 20px 18px; } .s-demo-card { margin-top: 24px; } }
+      .s-demo { grid-template-columns: minmax(0, 1fr); } .s-lede { font-size: 16px; } .s-panel { padding: 20px 18px; } .s-demo-card { margin-top: 24px; } }
 
     /* Signed in: who, the month's numbers, then the orders by where they are */
     .s-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
@@ -367,8 +374,8 @@
           </ul>
         </div>
         <section class="s-panel s-demo-card" id="demo-card" aria-labelledby="demo-title" hidden>
-          <div class="s-demo-head"><h2 id="demo-title" data-s="sp_demoTitle"></h2><p id="demo-note" data-sk style="--sk-w:14em"></p></div>
-          <div class="s-demo" id="demo" hidden><!-- skeleton --><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:9em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:7em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:10em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:8em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:8em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:10em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:7em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:9em"></span></span></div>
+          <div class="s-demo-head"><h2 id="demo-title" data-s="sp_demoTitle"></h2><p id="demo-note" data-sk style="--sk-w:22em"></p></div>
+          <ul class="s-demo" id="demo" hidden><!-- skeleton --><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:11em"></span><span class="sk sk-soft" style="--w:8em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:9em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:12em"></span><span class="sk sk-soft" style="--w:7em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:8em"></span><span class="sk sk-soft" style="--w:10em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:10em"></span><span class="sk sk-soft" style="--w:8em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:7em"></span></span></span></li></ul>
         </section>
       </section>
 

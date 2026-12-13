@@ -109,7 +109,15 @@ function render() {
     $('#demo-card').hidden = false;
     $('#demo').hidden = false;
     $('#demo-note').textContent = t('sp_demoNote', { pin: demo.pin });
-    $('#demo').innerHTML = demo.sellers.map((s) => `<button type="button" class="s-chip" data-demo="${esc(s.phone)}"><span class="w-av" aria-hidden="true">${esc([...s.name][0] ?? '')}</span><span>${esc(s.name)}</span></button>`).join('');
+    // A directory: each seller's kind of shop (its drawing and name, in the order the front door lists them),
+    // name and area; one tap signs in as them
+    const listed = [...kinds.filter((k) => k.flow === 'job'), ...kinds.filter((k) => k.flow !== 'job')]; // as /businesses groups them
+    const order = (s) => { const i = listed.findIndex((k) => k.key === s.business); return i < 0 ? listed.length : i; };
+    const go = '<svg class="s-seller-go" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+    $('#demo').innerHTML = [...demo.sellers].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).map((s, i) => {
+      const meta = [kindName(s.business), s.area].filter(Boolean).join(' · ');
+      return `<li><button type="button" class="s-seller" data-demo="${esc(s.phone)}" aria-label="${esc(t('sp_demoOpen', { name: s.name }))}" aria-describedby="demo-meta-${i}">${bizIcon(s.business)}<span class="s-seller-text"><strong>${esc(s.name)}</strong><small id="demo-meta-${i}">${esc(meta)}</small></span>${go}</button></li>`;
+    }).join('');
   }
   renderVoice();
   if (!me) return;
