@@ -1,0 +1,4702 @@
+[
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi two blouses and one kurti, Friday, advance 500",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ],
+    [
+     "kurti",
+     1
+    ]
+   ],
+   "due": "2026-12-18",
+   "adv": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Meena ke liye 3 blouse, parso tak chahiye, 1000 advance diya",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "blouse",
+     3
+    ]
+   ],
+   "due": "2026-12-14",
+   "adv": 1000
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "haan bhai likho Kavya do kurti ek churidar kal shaam tak",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "kurti",
+     2
+    ],
+    [
+     "churidar",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "tags": [
+   "filler"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "लक्ष्मी के दो ब्लाउज, शुक्रवार तक, पांच सौ एडवांस",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-18",
+   "adv": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "अंजलि का एक लहंगा, पंद्रह तारीख तक, दो हजार एडवांस",
+  "e": {
+   "i": "new_order",
+   "c": "Anjali",
+   "it": [
+    [
+     "lehenga",
+     1
+    ]
+   ],
+   "due": "2026-12-15",
+   "adv": 2000
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "లక్ష్మి రెండు బ్లౌజులు రేపు కావాలి అడ్వాన్స్ ఐదు వందలు",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "మీనా కి మూడు జాకెట్లు ఎల్లుండి కి",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "blouse",
+     3
+    ]
+   ],
+   "due": "2026-12-14"
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "லட்சுமி ரெண்டு ப்ளவுஸ் நாளைக்கு வேணும் அட்வான்ஸ் 300",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 300
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಮೀನಾ ಎರಡು ಬ್ಲೌಸ್ ನಾಳೆ ಬೇಕು ಐನೂರು ಅಡ್ವಾನ್ಸ್",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "lakshmi 2 blouse is friday advance five hundred",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-18",
+   "adv": 500
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "new customer Suresh 98490 12345 two shirts one pant Monday",
+  "e": {
+   "i": "new_order",
+   "c": "Suresh",
+   "ph": "9849012345",
+   "it": [
+    [
+     "shirt",
+     2
+    ],
+    [
+     "pant",
+     1
+    ]
+   ],
+   "due": "2026-12-14"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Suresh bhai ka 2 shirt 1 pant stitching, 500 advance, somvar ko dena hai",
+  "e": {
+   "i": "new_order",
+   "c": "Suresh",
+   "it": [
+    [
+     "shirt",
+     2
+    ],
+    [
+     "pant",
+     1
+    ]
+   ],
+   "due": "2026-12-14",
+   "adv": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Arjun paid 500",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ne paanch sau de diye",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "फातिमा ने नौ सौ दिए",
+  "e": {
+   "i": "payment",
+   "c": "Fatima",
+   "amt": 900
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "అర్జున్ ఐదు వందలు ఇచ్చాడు",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "அர்ஜுன் ஐநூறு கொடுத்தார்",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಅರ್ಜುನ್ ಐನೂರು ಕೊಟ್ಟರು",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi chest 34 waist 30 length 14 blouse",
+  "e": {
+   "i": "measurement",
+   "c": "Lakshmi",
+   "vals": {
+    "chest": 34,
+    "waist": 30,
+    "length": 14
+   }
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Meena ka naap blouse chest 36 kamar 32 lambai 15",
+  "e": {
+   "i": "measurement",
+   "c": "Meena",
+   "vals": {
+    "chest": 36,
+    "waist": 32,
+    "length": 15
+   }
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "change order 3 to Saturday",
+  "e": {
+   "i": "edit_order",
+   "oid": 3,
+   "due": "2026-12-19"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "order 4 ki date monday kar do",
+  "e": {
+   "i": "edit_order",
+   "oid": 4,
+   "due": "2026-12-14"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఆర్డర్ 6 శుక్రవారానికి మార్చు",
+  "e": {
+   "i": "edit_order",
+   "oid": 6,
+   "due": "2026-12-18"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "order 1 is ready",
+  "e": {
+   "i": "status",
+   "oid": 1,
+   "st": "ready"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Anjali ka order de diya",
+  "e": {
+   "i": "status",
+   "c": "Anjali",
+   "st": "delivered"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఫాతిమా చుడీదార్ రెడీ",
+  "e": {
+   "i": "status",
+   "c": "Fatima",
+   "st": "ready"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "who owes me the most",
+  "e": {
+   "i": "question",
+   "q": "owers"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj kitna collection hua",
+  "e": {
+   "i": "question",
+   "q": "today"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "आज कितने पैसे आए",
+  "e": {
+   "i": "question",
+   "q": "today"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఈ రోజు ఎంత వచ్చింది",
+  "e": {
+   "i": "question",
+   "q": "today"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "what's due tomorrow",
+  "e": {
+   "i": "question",
+   "q": "due"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "how much does Kavya owe",
+  "e": {
+   "i": "question",
+   "q": "owe",
+   "c": "Kavya"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add saree blouse lining 150 rupees",
+  "e": {
+   "i": "add_service",
+   "nm": "lining",
+   "pr": 150
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "fall ka rate 120 karo",
+  "e": {
+   "i": "set_price",
+   "sk": "fall",
+   "pr": 120
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "2 reel kala dhaga mangao",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "uh so um Kavya one lehenga embroidery also ok, 15th delivery",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "lehenga",
+     1
+    ],
+    [
+     "embroidery",
+     1
+    ]
+   ],
+   "due": "2026-12-15"
+  },
+  "tags": [
+   "filler"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "hello hello mic testing",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "haan bhai",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Meena 2 blouse and Kavya 1 kurti",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "next": true
+  },
+  "tags": [
+   "two"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi 2 blouse kal, aur Arjun ne 500 diye",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "next": true
+  },
+  "tags": [
+   "two"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "one blouse for priya",
+  "e": {
+   "i": "new_order",
+   "c": "Priya",
+   "it": [
+    [
+     "blouse",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi to blouse",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Fatima 2 pant alteration hundred each",
+  "e": {
+   "i": "new_order",
+   "c": "Fatima",
+   "it": [
+    [
+     "alteration",
+     2,
+     100
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ka sherwani, dedh hazaar advance, das din mein",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "sherwani",
+     1
+    ]
+   ],
+   "adv": 1500,
+   "due": "2026-12-22"
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Kavya ke 2 blouse 400 wala",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "blouse",
+     2,
+     400
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "गलती हो गई, पिछला वाला हटाओ",
+  "e": {
+   "i": "undo_order",
+   "oid": "saved"
+  },
+  "setup": [
+   "Lakshmi 2 blouse"
+  ],
+  "tags": [
+   "undo"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "no no cancel that last one",
+  "e": {
+   "i": "undo_order",
+   "oid": "saved"
+  },
+  "setup": [
+   "Meena 1 kurti"
+  ],
+  "tags": [
+   "undo"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "అది తప్పు తీసేయ్",
+  "e": {
+   "i": "undo_order",
+   "oid": "saved"
+  },
+  "setup": [
+   "Kavya 1 lehenga"
+  ],
+  "tags": [
+   "undo"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "நாளைக்கு யாருக்கு டெலிவரி",
+  "e": {
+   "i": "question",
+   "q": "due"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಇವತ್ತು ಎಷ್ಟು ಹಣ ಬಂತು",
+  "e": {
+   "i": "question",
+   "q": "today"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "লক্ষ্মী দুটো ব্লাউজ কাল দেবে পাঁচশো অ্যাডভান্স",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "mr",
+  "l": "mr",
+  "s": "मीना चे दोन ब्लाउज उद्या पाचशे ऍडव्हान्स",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "gu",
+  "l": "gu",
+  "s": "લક્ષ્મી બે બ્લાઉઝ કાલે પાંચસો એડવાન્સ",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "ml",
+  "l": "ml",
+  "s": "ലക്ഷ്മി രണ്ട് ബ്ലൗസ് നാളെ അഞ്ഞൂറ് അഡ്വാൻസ്",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "pa",
+  "l": "pa",
+  "s": "ਲਕਸ਼ਮੀ ਦੋ ਬਲਾਊਜ਼ ਕੱਲ੍ਹ ਪੰਜ ਸੌ ਐਡਵਾਂਸ",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "or",
+  "l": "or",
+  "s": "ଲକ୍ଷ୍ମୀ ଦୁଇଟି ବ୍ଲାଉଜ୍ କାଲି ପାଞ୍ଚଶହ ଆଡଭାନ୍ସ",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "Lakshmi ki rendu blouse lu repu ivvali advance aidu vandalu",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "ta-latn",
+  "l": "ta",
+  "s": "Meena ku rendu blouse naalaiku venum advance anju nooru",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 kg rice 1 kg sugar 1 litre oil",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ],
+    [
+     "oil",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do kilo chawal ek kilo cheeni",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "दो किलो चावल, एक किलो चीनी, आधा किलो दाल",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ],
+    [
+     "dal",
+     0.5
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "రెండు కిలోల బియ్యం ఒక కిలో చక్కెర",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரெண்டு கிலோ அரிசி ஒரு கிலோ சர்க்கரை",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಎರಡು ಕೆಜಿ ಅಕ್ಕಿ ಒಂದು ಕೆಜಿ ಸಕ್ಕರೆ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ke khate mein 5 kilo atta likh do",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "atta",
+     5
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Ramesh 2 kilo chawal udhaar",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "rice",
+     2
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "సురేష్ కి ఒక లీటర్ నూనె అప్పు రాయి",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Suresh",
+    "సురేష్"
+   ],
+   "it": [
+    [
+     "oil",
+     1
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரமேஷ் ஒரு கிலோ பருப்பு கடன்",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "ரமேஷ்"
+   ],
+   "it": [
+    [
+     "dal",
+     1
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ರಮೇಶ್ ಎರಡು ಸೋಪು ಸಾಲ",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "ರಮೇಶ್"
+   ],
+   "it": [
+    [
+     "soap",
+     2
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Priya Sharma paid 290",
+  "e": {
+   "i": "payment",
+   "c": "Priya Sharma",
+   "amt": 290
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Fatima ne 150 de diye udhaar ka",
+  "e": {
+   "i": "payment",
+   "c": "Fatima",
+   "amt": 150
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "अंजलि ने सौ रुपये जमा किए",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 100
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఫాతిమా నూట యాభై ఇచ్చింది",
+  "e": {
+   "i": "payment",
+   "c": "Fatima",
+   "amt": 150
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add maggi 14 rupees",
+  "e": {
+   "i": "add_service",
+   "nm": "maggi",
+   "pr": 14
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "maggi add karo 14 rupaye",
+  "e": {
+   "i": "add_service",
+   "nm": "maggi",
+   "pr": 14
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "parle g naya item 5 rupaye",
+  "e": {
+   "i": "add_service",
+   "nm": "parle",
+   "pr": 5
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "కొత్త ఐటమ్ మ్యాగీ పద్నాలుగు రూపాయలు",
+  "e": {
+   "i": "add_service",
+   "pr": 14
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "cheeni ka rate 48 kar do",
+  "e": {
+   "i": "set_price",
+   "sk": "sugar",
+   "pr": 48
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "sugar price 48",
+  "e": {
+   "i": "set_price",
+   "sk": "sugar",
+   "pr": 48
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 dozen eggs and 3 soap",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "egg",
+     24
+    ],
+    [
+     "soap",
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "ek darjan ande",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "egg",
+     12
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "biscuit 5 packet aur 2 chai patti",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "biscuit",
+     5
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "who owes the most",
+  "e": {
+   "i": "question",
+   "q": "owers"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "kiska kitna udhaar baaki hai",
+  "e": {
+   "i": "question",
+   "q": [
+    "owers",
+    "summary",
+    "owe"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj ki bikri kitni hui",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఎవరు ఎక్కువ బాకీ ఉన్నారు",
+  "e": {
+   "i": "question",
+   "q": "owers"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "10 kilo chawal mangao supplier se",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "2 peti tel mangwa do",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "okay okay",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "हाँ जी बोलिए",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "to kilo rice one kilo sugar",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "rice 2 kg 120 rupees",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ]
+   ],
+   "tot": 120
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Kavya ko 1 kilo dal 140 aur 1 litre tel, paise baad mein",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "dal",
+     1
+    ],
+    [
+     "oil",
+     1
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Meena 3 kg atta and 2 salt, she paid 100",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "atta",
+     3
+    ],
+    [
+     "salt",
+     2
+    ]
+   ],
+   "adv": 100
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "undo karo",
+  "e": {
+   "i": "undo_order",
+   "oid": "saved"
+  },
+  "setup": [
+   "Lakshmi 2 kilo rice"
+  ],
+  "tags": [
+   "undo"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ka 2 kilo chawal udhaar aur Meena ne 200 diye",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "rice",
+     2
+    ]
+   ],
+   "cr": true,
+   "next": true
+  },
+  "tags": [
+   "two"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "দুই কেজি চাল এক কেজি চিনি",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "mr",
+  "l": "mr",
+  "s": "दोन किलो तांदूळ एक किलो साखर",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "gu",
+  "l": "gu",
+  "s": "બે કિલો ચોખા એક કિલો ખાંડ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ml",
+  "l": "ml",
+  "s": "രണ്ട് കിലോ അരി ഒരു കിലോ പഞ്ചസാര",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "pa",
+  "l": "pa",
+  "s": "ਦੋ ਕਿਲੋ ਚੌਲ ਇੱਕ ਕਿਲੋ ਖੰਡ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "or",
+  "l": "or",
+  "s": "ଦୁଇ କିଲୋ ଚାଉଳ ଏକ କିଲୋ ଚିନି",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "rendu kilo biyyam oka kilo chakkera",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta-latn",
+  "l": "ta",
+  "s": "rendu kilo arisi oru kilo sakkarai",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     2
+    ],
+    [
+     "sugar",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "half kg dal",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "dal",
+     0.5
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "पांच अंडे और दो साबुन",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "egg",
+     5
+    ],
+    [
+     "soap",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ka hisaab kitna hai",
+  "e": {
+   "i": "question",
+   "q": [
+    "owe",
+    "history"
+   ],
+   "c": "Arjun"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Suresh splendor general service and brake work, evening ready, 300 advance",
+  "e": {
+   "i": "new_order",
+   "c": "Suresh",
+   "it": [
+    [
+     "service",
+     1
+    ],
+    [
+     "brake",
+     1
+    ]
+   ],
+   "due": "2026-12-12",
+   "adv": 300
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Ramesh ki gaadi ka puncture aur washing",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "puncture",
+     1
+    ],
+    [
+     "wash",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do puncture lagaye Arjun ke",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "puncture",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "रमेश की बाइक सर्विस, कल तक, दो सौ एडवांस",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "रमेश"
+   ],
+   "it": [
+    [
+     "service",
+     1
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 200
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "రమేష్ బండి సర్వీసింగ్ ఆయిల్ చేంజ్ రేపు సాయంత్రం",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "రమేష్"
+   ],
+   "it": [
+    [
+     "service",
+     1
+    ],
+    [
+     "oil_change",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரமேஷ் வண்டி சர்வீஸ் நாளைக்கு அட்வான்ஸ் இருநூறு",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "ரமேஷ்"
+   ],
+   "it": [
+    [
+     "service",
+     1
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 200
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ರಮೇಶ್ ಬೈಕ್ ಸರ್ವಿಸ್ ನಾಳೆ ಇನ್ನೂರು ಅಡ್ವಾನ್ಸ್",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "ರಮೇಶ್"
+   ],
+   "it": [
+    [
+     "service",
+     1
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 200
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Meena paid 300",
+  "e": {
+   "i": "payment",
+   "c": "Meena",
+   "amt": 300
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Fatima madam ne 250 de diye",
+  "e": {
+   "i": "payment",
+   "c": "Fatima",
+   "amt": 250
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "కావ్య వంద ఇచ్చింది",
+  "e": {
+   "i": "payment",
+   "c": "Kavya",
+   "amt": 100
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "order 1 ready",
+  "e": {
+   "i": "status",
+   "oid": 1,
+   "st": "ready"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Anjali ki gaadi de di",
+  "e": {
+   "i": "status",
+   "c": "Anjali",
+   "st": "delivered"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "who hasn't paid",
+  "e": {
+   "i": "question",
+   "q": [
+    "owers",
+    "owe",
+    "summary"
+   ]
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj kitna kamaya",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add clutch plate 350",
+  "e": {
+   "i": "add_service",
+   "nm": "clutch",
+   "pr": 350
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "puncture ka rate 120 karo",
+  "e": {
+   "i": "set_price",
+   "sk": "puncture",
+   "pr": 120
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 litre engine oil mangao",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "uh battery change for Arjun, uh, 1200, he gave thousand",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "battery",
+     1
+    ]
+   ],
+   "adv": 1000
+  },
+  "tags": [
+   "filler",
+   "numwords"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "punk char and water wash for kavya",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "puncture",
+     1
+    ],
+    [
+     "wash",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "tyre change and chain for Priya Reddy Wednesday",
+  "e": {
+   "i": "new_order",
+   "c": "Priya Reddy",
+   "it": [
+    [
+     "tyre",
+     1
+    ],
+    [
+     "chain",
+     1
+    ]
+   ],
+   "due": "2026-12-16"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "change order 4 to Monday",
+  "e": {
+   "i": "edit_order",
+   "oid": 4,
+   "due": "2026-12-14"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "hmm",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ka service aur Kavya ka puncture",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "service",
+     1
+    ]
+   ],
+   "next": true
+  },
+  "tags": [
+   "two"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "Ramesh bandi service repu ivvali",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "service",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "dhai sau advance, Ramesh ki brake",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "brake",
+     1
+    ]
+   ],
+   "adv": 250
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "remove the last one",
+  "e": {
+   "i": "undo_order",
+   "oid": "saved"
+  },
+  "setup": [
+   "Arjun puncture"
+  ],
+  "tags": [
+   "undo"
+  ]
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Kavya ka chain ka kaam ho gaya",
+  "e": {
+   "i": "status",
+   "c": "Kavya",
+   "st": "ready"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఈరోజు ఎంత డబ్బు వచ్చింది",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "कौन कौन सी गाड़ी तैयार है",
+  "e": {
+   "i": "question",
+   "q": "ready"
+  }
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "রমেশের বাইক সার্ভিস কাল দেবে",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "রমেশ"
+   ],
+   "it": [
+    [
+     "service",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "ai": true
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "gu",
+  "l": "gu",
+  "s": "અર્જુને પાંચસો આપ્યા",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "ml",
+  "l": "ml",
+  "s": "അർജുൻ അഞ്ഞൂറ് തന്നു",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "pa",
+  "l": "pa",
+  "s": "ਅਰਜੁਨ ਨੇ ਪੰਜ ਸੌ ਦਿੱਤੇ",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "mechanic",
+  "today": "2026-12-12",
+  "st": "or",
+  "l": "or",
+  "s": "ଅର୍ଜୁନ ପାଞ୍ଚଶହ ଦେଲେ",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 500
+  },
+  "ai": true
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Suresh Redmi screen replacement advance 500 tomorrow",
+  "e": {
+   "i": "new_order",
+   "c": "Suresh",
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "adv": 500,
+   "due": "2026-12-13"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Ramesh ka display tut gaya, naya lagana hai, kal tak",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ka charging port kharab hai, 400, parso",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "charging",
+     1,
+     400
+    ]
+   ],
+   "due": "2026-12-14"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "रमेश के फोन की बैटरी बदलनी है, आठ सौ, कल शाम",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "रमेश"
+   ],
+   "it": [
+    [
+     "battery",
+     1,
+     800
+    ]
+   ],
+   "due": "2026-12-13"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "రమేష్ ఫోన్ స్క్రీన్ మార్చాలి రేపు అడ్వాన్స్ ఐదు వందలు",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "రమేష్"
+   ],
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "due": "2026-12-13",
+   "adv": 500
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரமேஷ் போன் டிஸ்ப்ளே மாத்தணும் நாளைக்கு",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "ரமேஷ்"
+   ],
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ರಮೇಶ್ ಫೋನ್ ಬ್ಯಾಟರಿ ಬದಲಾಯಿಸಬೇಕು ನಾಳೆ",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "ರಮೇಶ್"
+   ],
+   "it": [
+    [
+     "battery",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "tempered glass and back cover",
+  "e": {
+   "i": "new_order",
+   "it": [
+    [
+     "glass",
+     1
+    ],
+    [
+     "cover",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do tempered glass laga do",
+  "e": {
+   "i": "new_order",
+   "it": [
+    [
+     "glass",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "299 recharge for Kavya",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "recharge",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Meena paid 750",
+  "e": {
+   "i": "payment",
+   "c": "Meena",
+   "amt": 750
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Anjali ne 550 diye",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 550
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "మీనా ఏడు వందల యాభై ఇచ్చింది",
+  "e": {
+   "i": "payment",
+   "c": "Meena",
+   "amt": 750
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "order 1 is ready, call Meena",
+  "e": {
+   "i": "status",
+   "oid": 1,
+   "st": "ready"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Fatima ka phone ready hai",
+  "e": {
+   "i": "status",
+   "c": "Fatima",
+   "st": "ready"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add earphones 250",
+  "e": {
+   "i": "add_service",
+   "nm": "earphone",
+   "pr": 250
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "screen guard ka rate 200 karo",
+  "e": {
+   "i": "set_price",
+   "sk": "glass",
+   "pr": 200
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "order 3 change to Tuesday",
+  "e": {
+   "i": "edit_order",
+   "oid": 3,
+   "due": "2026-12-15"
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "how much did I make today",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "kitne phone pending hai",
+  "e": {
+   "i": "question",
+   "q": [
+    "inProgress",
+    "notPicked"
+   ]
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "flashing software for arjun three hundred",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "software",
+     1,
+     300
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "hello?",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Suresh 9876543210 battery and charger",
+  "e": {
+   "i": "new_order",
+   "c": "Suresh",
+   "ph": "9876543210",
+   "it": [
+    [
+     "battery",
+     1
+    ],
+    [
+     "charger",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Ramesh ke phone mein paani chala gaya, dekhna hai, 200 advance",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [],
+   "adv": 200
+  }
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "ta-latn",
+  "l": "ta",
+  "s": "Ramesh phone screen maathanum naalaiku",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ka screen aur Kavya ne 100 diye",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "next": true
+  },
+  "tags": [
+   "two"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "पिछला कैंसल करो",
+  "e": {
+   "i": "undo_order",
+   "oid": "saved"
+  },
+  "setup": [
+   "Arjun screen"
+  ],
+  "tags": [
+   "undo"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "ek hazaar paanch sau ka screen Ramesh, paanch sau advance",
+  "e": {
+   "i": "new_order",
+   "c": "Ramesh",
+   "it": [
+    [
+     "screen",
+     1,
+     1500
+    ]
+   ],
+   "adv": 500
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "mr",
+  "l": "mr",
+  "s": "रमेशचा फोन स्क्रीन बदलायची आहे उद्या",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Ramesh",
+    "रमेश"
+   ],
+   "it": [
+    [
+     "screen",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  },
+  "ai": true
+ },
+ {
+  "business": "mobile",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Kavya's back cover delivered",
+  "e": {
+   "i": "status",
+   "c": "Kavya",
+   "st": "delivered"
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "haircut and shave",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "ek cutting ek dadi",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do bacchon ki cutting",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "kids_cut",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "बाल कटिंग और दाढ़ी",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "కటింగ్ షేవింగ్",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ஒரு கட்டிங் ஒரு ஷேவிங்",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಒಂದು ಕಟಿಂಗ್ ಒಂದು ಶೇವಿಂಗ್",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "facial and threading for Kavya",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "facial",
+     1
+    ],
+    [
+     "threading",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Anjali madam facial udhaar",
+  "e": {
+   "i": "new_order",
+   "c": "Anjali",
+   "it": [
+    [
+     "facial",
+     1
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Anjali paid 300",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 300
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "అంజలి మూడు వందలు ఇచ్చింది",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 300
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "beard trim aur head massage, 210",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "beard",
+     1
+    ],
+    [
+     "massage",
+     1
+    ]
+   ],
+   "tot": 210
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add hair spa 500",
+  "e": {
+   "i": "add_service",
+   "nm": "spa",
+   "pr": 500
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "haircut ka rate 120 kar do",
+  "e": {
+   "i": "set_price",
+   "sk": "haircut",
+   "pr": 120
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "how much today",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "next please",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "dadi bana do aur champi",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "shave",
+     1
+    ],
+    [
+     "massage",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "hair cut plus beard",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "beard",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "colour lagaya Meena ko, 350, paise kal degi",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "colour",
+     1
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 shaving cream mangao",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "iddariki cutting shaving",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     2
+    ],
+    [
+     "shave",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "teen haircut",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "একটা চুল কাটা একটা দাড়ি কামানো",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "haircut",
+     1
+    ],
+    [
+     "shave",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "who owes",
+  "e": {
+   "i": "question",
+   "q": [
+    "owers",
+    "owe",
+    "summary"
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "அஞ்சலி முன்னூறு கொடுத்தாங்க",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 300
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 plate idli 1 dosa 2 tea",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do idli ek vada do chai",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "vada",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "दो प्लेट इडली, एक डोसा",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "రెండు ప్లేట్ ఇడ్లీ ఒక దోస రెండు టీ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரெண்டு இட்லி ஒரு தோசை ரெண்டு காபி",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "coffee",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಎರಡು ಇಡ್ಲಿ ಒಂದು ದೋಸೆ ಎರಡು ಕಾಫಿ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "coffee",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "3 meals parcel",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "meals",
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "ek thali aur do chai",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "meals",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఒక మీల్స్ రెండు కాఫీ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "meals",
+     1
+    ],
+    [
+     "coffee",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ஒரு சாப்பாடு ரெண்டு டீ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "meals",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಎರಡು ಊಟ ಒಂದು ಟೀ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "meals",
+     2
+    ],
+    [
+     "tea",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ka 2 meals khate mein",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "meals",
+     2
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Anjali paid 150",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 150
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add pongal 45",
+  "e": {
+   "i": "add_service",
+   "nm": "pongal",
+   "pr": 45
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "chai ka rate 15 karo",
+  "e": {
+   "i": "set_price",
+   "sk": "tea",
+   "pr": 15
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj ka total kitna",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "uh 2 masala dosa and one filter coffee",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "dosa",
+     2
+    ],
+    [
+     "coffee",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "filler"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "to idly to vada",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "vada",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "ta-latn",
+  "l": "ta",
+  "s": "rendu idli oru dosai rendu kaapi",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "coffee",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "rendu idly oka dosa rendu tea",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "ok sir",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "5 kg rava mangao",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "idli 2, poori 1, total 125",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "poori",
+     1
+    ]
+   ],
+   "tot": 125
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "upma do plate aur do coffee, Meena ke naam pe likh do",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "upma",
+     2
+    ],
+    [
+     "coffee",
+     2
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "tiffin",
+  "today": "2026-12-12",
+  "st": "mr",
+  "l": "mr",
+  "s": "दोन इडली एक डोसा दोन चहा",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "idli",
+     2
+    ],
+    [
+     "dosa",
+     1
+    ],
+    [
+     "tea",
+     2
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 strips paracetamol and one cough syrup",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do patta crocin aur ek khansi ki dawai",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "dolo 2 strip",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "synonym"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "दो पैरासिटामोल, एक कफ सिरप",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "రెండు పారాసిటమాల్ ఒక దగ్గు సిరప్",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரெண்டு பாராசிட்டமால் ஒரு இருமல் மருந்து",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಎರಡು ಪ್ಯಾರಸಿಟಮಾಲ್ ಒಂದು ಕೆಮ್ಮಿನ ಸಿರಪ್",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "3 ORS packets and 1 bandage",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "ors",
+     3
+    ],
+    [
+     "bandage",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "5 mask aur ek sanitizer",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "mask",
+     5
+    ],
+    [
+     "sanitizer",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Anjali paid 330",
+  "e": {
+   "i": "payment",
+   "c": "Anjali",
+   "amt": 330
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Fatima ji ne 50 diye",
+  "e": {
+   "i": "payment",
+   "c": "Fatima",
+   "amt": 50
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "add dettol 80 rupees",
+  "e": {
+   "i": "add_service",
+   "nm": "dettol",
+   "pr": 80
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "ors ka rate 25 karo",
+  "e": {
+   "i": "set_price",
+   "sk": "ors",
+   "pr": 25
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "who owes most",
+  "e": {
+   "i": "question",
+   "q": "owers"
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi 2 vitamin tablets on credit",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "vitamin",
+     2
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "లక్ష్మి కి రెండు విటమిన్ మాత్రలు అప్పు",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "vitamin",
+     2
+    ]
+   ],
+   "cr": true
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "uh one balm, the zandu one, and a mask",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "balm",
+     1
+    ],
+    [
+     "mask",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "filler"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "paracetamol to strip",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ]
+   ]
+  },
+  "tags": [
+   "asr"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "10 dibba paracetamol mangao",
+  "e": {
+   "i": "supplies"
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "haan ji",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "rendu paracetamol oka cough syrup",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "latn"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "two paracetamol, 40 rupees",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ]
+   ],
+   "tot": 40
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "आज कितनी बिक्री हुई",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "দুটো প্যারাসিটামল একটা কাশির সিরাপ",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "paracetamol",
+     2
+    ],
+    [
+     "cough_syrup",
+     1
+    ]
+   ]
+  },
+  "ai": true
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "1 balm and 2 masks and Fatima paid 50",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "balm",
+     1
+    ],
+    [
+     "mask",
+     2
+    ]
+   ],
+   "next": true
+  },
+  "tags": [
+   "two"
+  ]
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "petrol 500",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "500 ka petrol",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "do sau ka petrol daal do",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 200
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "पांच सौ का पेट्रोल",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఐదు వందల పెట్రోల్",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ஐநூறு ரூபாய்க்கு பெட்ரோல்",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಐನೂರು ರೂಪಾಯಿ ಪೆಟ್ರೋಲ್",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "10 litre diesel",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "diesel",
+     10
+    ]
+   ]
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "full tank diesel 2000 ka, Arjun ke khate mein",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "diesel",
+     null
+    ]
+   ],
+   "tot": 2000,
+   "cr": true
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "2 litre petrol and one engine oil",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     2
+    ],
+    [
+     "engine_oil",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Priya Sharma paid 600",
+  "e": {
+   "i": "payment",
+   "c": "Priya Sharma",
+   "amt": 600
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Fatima ne 262 diye",
+  "e": {
+   "i": "payment",
+   "c": "Fatima",
+   "amt": 262
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "petrol rate 106",
+  "e": {
+   "i": "set_price",
+   "sk": "petrol",
+   "pr": 106
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj kitna petrol bika",
+  "e": {
+   "i": "question"
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "air check",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "air",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "ok next",
+  "e": {
+   "i": [
+    "unknown",
+    "say"
+   ]
+  },
+  "tags": [
+   "noise"
+  ]
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Rs 300 petrol paid by UPI",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 300
+  }
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "aidu vandala petrol",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  },
+  "tags": [
+   "latn",
+   "numwords"
+  ]
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "petrol five hundred rupees only",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  },
+  "tags": [
+   "numwords"
+  ]
+ },
+ {
+  "business": "petrol",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "পাঁচশো টাকার পেট্রোল",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "petrol",
+     null
+    ]
+   ],
+   "tot": 500
+  },
+  "ai": true
+ }
+]

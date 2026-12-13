@@ -137,16 +137,17 @@ test('the counter answers a question the rules could not place, and says how it 
     for (let i = 0; i < 50; i++) { try { await fetch(`http://localhost:${PORT}/api/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     assert.equal((await (await fetch(`http://localhost:${PORT}/api/health`)).json()).localAi, true);
 
-    pickFor = (q) => (/hisaab/.test(q) ? { kind: 'owe', name: '' } : /vaaram/.test(q) ? { kind: 'money', period: 'today' } : /joke/.test(q) ? { kind: 'none' } : { kind: 'summary' });
+    // ("hisaab" is the rules' own word for what is owed now, so the model is asked about "lena dena")
+    pickFor = (q) => (/lena dena/.test(q) ? { kind: 'owe', name: '' } : /vaaram/.test(q) ? { kind: 'money', period: 'today' } : /joke/.test(q) ? { kind: 'none' } : { kind: 'summary' });
     // The name comes from the rules, not the model
-    let d = await ask('Lakshmi ka hisaab kya hai?');
+    let d = await ask('Lakshmi ka lena dena kya hai?');
     assert.equal(d.intent, 'question');
     assert.equal(d.question.kind, 'owe');
     assert.equal(d.customer.name, 'Lakshmi Devi');
     assert.equal(d.via, 'local-ai');
     assert.equal(d.answer.key, 'rOwe');
     assert.equal(d.answer.readAs, 'how much does Lakshmi Devi owe?');
-    assert.equal(d.text, 'Lakshmi ka hisaab kya hai?');
+    assert.equal(d.text, 'Lakshmi ka lena dena kya hai?');
 
     // The period comes from the rules ("this week"), even when the model says today
     pickFor = () => ({ kind: 'money', period: 'today' });

@@ -69,16 +69,16 @@ function place(n) {
 }
 
 const MULTIPLIERS = new Set(['hundred', 'big']);
-const VERBS_BEFORE_DO = new Set(['kar', 'de', 'le', 'bata', 'likh', 'कर', 'दे', 'ले', 'बता', 'लिख']);
+const VERBS_BEFORE_DO = new Set(['kar', 'de', 'le', 'bata', 'likh', 'bana', 'bhej', 'mangwa', 'manga', 'dikha', 'कर', 'दे', 'ले', 'बता', 'लिख', 'बना', 'भेज', 'मंगवा', 'मंगा', 'दिखा']);
 
 // Collapse runs of number words into one numeric token: ["muppai", "nalugu"] -> ["34"].
 // Also "5 thousand" -> 5000, "saade teen sau" -> 350, "two fifty" -> 250, "34 and a half" -> 34.5.
 export function groupNumbers(tokens) {
   const out = [];
-  let cur = 0, total = 0, open = false, enUnit = false, frac = null;
+  let cur = 0, total = 0, open = false, enUnit = false, frac = null, lastAdd = null;
   const flush = () => {
     if (open) out.push(String(Math.round((total + cur) * 100) / 100));
-    cur = 0; total = 0; open = false; enUnit = false;
+    cur = 0; total = 0; open = false; enUnit = false; lastAdd = null;
   };
   const dropFrac = () => { if (frac) { out.push(frac.t); frac = null; } };
   for (let i = 0; i < tokens.length; i++) {
@@ -109,11 +109,25 @@ export function groupNumbers(tokens) {
         if (open && cur !== 0 && !(v < place(cur))) flush();
         open = true;
         enUnit = ENGLISH_UNITS.has(t) && cur === 0 && total === 0;
+        lastAdd = cur === 0 ? null : v; // the word added onto hundreds already said ("700 ... 3")
         cur += v;
         continue;
       }
     } else if (frac && !open) { open = true; cur = (1 + frac.v) * (w.type === 'hundred' ? 100 : w.v); // "sawa sau" = 125
-    } else if (w.type === 'hundred') { open = true; cur = (cur || 1) * 100; } else { open = true; total += (cur || 1) * w.v; cur = 0; }
+    } else if (w.type === 'hundred') {
+      // "सात सौ, तीन सौ" ("seven hundred, three hundred"): two sums, never 70,300. A hundred said after hundreds and a small
+      // number starts a new sum with that number.
+      if (open && cur >= 100 && lastAdd !== null && lastAdd < 100 && cur - lastAdd >= 100) {
+        const first = total + cur - lastAdd;
+        out.push(String(first)); total = 0; cur = lastAdd * 100;
+      } else cur = (cur || 1) * 100;
+      open = true;
+    } else {
+      // "5 thousand, 2 thousand": a thousand said after thousands starts a new sum too
+      if (open && total > 0 && place(total) <= w.v) { out.push(String(total)); total = 0; }
+      open = true; total += (cur || 1) * w.v; cur = 0;
+    }
+    lastAdd = null;
     frac = null;
     enUnit = false;
   }
@@ -134,6 +148,11 @@ export function groupNumbers(tokens) {
 // Bengali (U+0980), Gurmukhi (U+0A00), Gujarati (U+0A80), Odia (U+0B00) and Malayalam (U+0D00) keep the same layout too.
 const BLOCKS = [0x0900, 0x0980, 0x0a00, 0x0a80, 0x0b00, 0x0b80, 0x0c00, 0x0c80, 0x0d00];
 const DEVANAGARI = 0x0900;
+const GURMUKHI = 0x0a00;
+// (Bengali and Odia names are said without it too: রমেশ is Ramesh, ଅର୍ଜୁନ is Arjun)
+const SCHWA_DROPPED = new Set([DEVANAGARI, GURMUKHI, 0x0a80, 0x0980, 0x0b00]);
+// Malayalam's chillu letters, a consonant with no vowel at all: അർജുൻ is "arjun"
+const CHILLU = { 0x7a: 'n', 0x7b: 'n', 0x7c: 'r', 0x7d: 'l', 0x7e: 'l', 0x7f: 'k' };
 const CONSONANTS = {
   0x15: 'k', 0x16: 'kh', 0x17: 'g', 0x18: 'gh', 0x19: 'n', 0x1a: 'ch', 0x1b: 'chh', 0x1c: 'j', 0x1d: 'jh', 0x1e: 'ny',
   0x1f: 't', 0x20: 'th', 0x21: 'd', 0x22: 'dh', 0x23: 'n', 0x24: 't', 0x25: 'th', 0x26: 'd', 0x27: 'dh', 0x28: 'n',
@@ -166,6 +185,7 @@ function translit(word) {
     const base = BLOCKS.find((b) => cp >= b && cp < b + 0x80);
     if (base === undefined) { out += chars[i]; continue; }
     const off = cp - base;
+    if (base === 0x0d00 && CHILLU[off]) { out += CHILLU[off]; continue; }
     if (CONSONANTS[off] !== undefined) {
       out += CONSONANTS[off];
       let j = i + 1;
@@ -173,8 +193,12 @@ function translit(word) {
       if (next === NUKTA) next = offsetIn(chars[++j], base);
       if (next === VIRAMA) { i = j; continue; }
       if (SIGNS[next] !== undefined) { out += SIGNS[next]; i = j; continue; }
-      // Inherent vowel. Hindi drops it at the end of a word: राकेश is "rakesh", not "rakesha".
-      if (!(base === DEVANAGARI && j >= chars.length)) out += 'a';
+      // Inherent vowel. Hindi, Punjabi and Gujarati drop it at the end of a word: राकेश is "rakesh", not "rakesha".
+      // Punjabi writes no virama inside a word either: ਲਕਸ਼ਮੀ is "lakshmi", so after the first letter none is added
+      // before another consonant.
+      const next2 = offsetIn(chars[j], base);
+      if (base === GURMUKHI && i > 0 && CONSONANTS[next2] !== undefined) { i = j - 1; continue; }
+      if (!(SCHWA_DROPPED.has(base) && j >= chars.length)) out += 'a';
       i = j - 1;
     } else if (VOWELS[off] !== undefined) {
       out += VOWELS[off];
@@ -193,7 +217,7 @@ function translit(word) {
 // A rough sound key, so "Lakshmi", "लक्ष्मी", "లక్ష్మి" and "லக்ஷ்மி" all become "laksmi".
 // Voiced and unvoiced pairs are merged because Tamil script writes both with one letter; v and b because Bengali does.
 export function canon(s) {
-  return translit(s).toLowerCase().replace(/[^a-z]/g, '').replace(/x/g, 'ks')
+  return translit(s).toLowerCase().replace(/[^a-z]/g, '').replace(/x/g, 'ks').replace(/tch|tc/g, 'ks')
     .replace(/ee/g, 'i').replace(/oo/g, 'u')
     .replace(/([kgcjtdpb])h/g, '$1').replace(/sh/g, 's').replace(/ph|f/g, 'p')
     .replace(/w/g, 'v').replace(/v/g, 'b').replace(/z/g, 'j').replace(/q/g, 'k').replace(/y/g, 'i')

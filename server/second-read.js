@@ -9,6 +9,7 @@
 // ten digits, a real date from today on, whole rupees. Anything else is dropped.
 
 import { canon, similarity, addDays } from './text.js';
+import { unitOf, cleanQty } from '../public/units.js';
 
 // A sentence this long or longer (natural speech, not a clipped command) is read by the model as well, and its
 // reading is the one the card shows: the rules check it against the shop's lists, fill what it left out, and
@@ -51,7 +52,9 @@ Reply with only this JSON: {"kind":"order","name":"","phone":"","items":[{"id":0
 }
 
 // The model's reply, checked against the shop: anything that is not a real item, phone, date or sum is dropped.
-export function cleanCard(reply, { services, today }) {
+// opts.bareMoney (a fuel pump): a count of litres that is one of the sums said and far more than anyone fills
+// ("পাঁচশো টাকার পেট্রোল" read as 500 litres) is that many rupees' worth. opts.said: the numbers in the sentence.
+export function cleanCard(reply, { services, today, bareMoney = false, said = null }) {
   let j = reply;
   if (typeof j === 'string') { try { j = JSON.parse(j.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return null; } }
   if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
@@ -70,9 +73,23 @@ export function cleanCard(reply, { services, today }) {
     const price = Math.round(Number(it?.price));
     if (price > 0 && price < 1e7) prices.set(s.id, price);
   }
-  const items = [...merged].map(([id, qty]) => {
+  const items = [...merged].map(([id, n]) => {
     const s = byId.get(id);
-    return { serviceId: s.id, key: s.key, kind: s.kind, price: prices.get(id) ?? s.price, qty, ...(prices.has(id) ? { priced: true } : {}) };
+    let qty = n;
+    let price = prices.get(id);
+    const unit = unitOf(s.name_en ?? '');
+    if (bareMoney && ['litre', 'kg'].includes(unit) && Number.isInteger(qty) && qty >= 50 && s.price > 0 && (!said || said.has(qty))) {
+      const worth = cleanQty(qty / s.price, unit);
+      if (Number.isFinite(worth)) { qty = worth; if (price === qty * s.price || price === n) price = undefined; }
+    }
+    // "दो ब्लाउज़, सात सौ": a sum said with a count of more than one, that is the count times the listed price or whose
+    // share is near it (and is itself not near it), is what they cost together, never each one's price
+    if (price !== undefined && s.price > 0 && Number.isInteger(qty) && qty > 1) {
+      const share = price / qty;
+      const nearList = (v) => Math.abs(v - s.price) <= 0.25 * s.price;
+      if (Number.isInteger(share) && (price === qty * s.price || (nearList(share) && !nearList(price)))) price = share;
+    }
+    return { serviceId: s.id, key: s.key, kind: s.kind, price: price ?? s.price, qty, ...(price !== undefined ? { priced: true } : {}) };
   });
   const ready = realDate(j.ready) && j.ready >= today && j.ready <= addDays(today, 366) ? j.ready : null;
   const advance = Math.round(Number(j.advance));
@@ -99,7 +116,8 @@ const nameOf = (d) => d.customer?.name ?? d.newCustomer?.name ?? '';
 
 // The two readings made into one card. `whoIs(name)` matches a name against the shop's customers the
 // way the rules do: { customer } for a saved one, { candidates } when several match, { newCustomer } otherwise.
-export function mergeCards(rules, model, whoIs, { preferModel = false, today = null } = {}) {
+// sale: a counter sale, where no name is needed; credit: the rules heard it said to be on credit.
+export function mergeCards(rules, model, whoIs, { preferModel = false, today = null, sale = false, credit = false } = {}) {
   if (!model || model.kind !== 'order') return rules;
   // Not read at all, or read as a stage change for an order nobody could be named for: the model's order is used
   const unsure = rules.intent === 'unknown' || (rules.intent === 'status' && rules.missing?.includes('customer'));
@@ -132,6 +150,12 @@ export function mergeCards(rules, model, whoIs, { preferModel = false, today = n
       doubts.name = { name: heard.customer?.name ?? model.name };
     }
   }
+  // Over the counter, a name the rules guessed from a loose word and the model did not hear at all ("দুই", "Masala") is
+  // nobody: the sale is a walk-in's, with the guess kept beside it, one tap away
+  if (sale && !model.name && out.newCustomer?.name && !out.customer && !out.candidates?.length) {
+    if (mayBeName(out.newCustomer.name, rules.text)) doubts.name = { name: out.newCustomer.name };
+    delete out.newCustomer;
+  }
   if (model.phone && out.newCustomer && !out.newCustomer.phone) { out.newCustomer = { ...out.newCustomer, phone: model.phone }; filled.push('phone'); }
 
   // What: the model's items are used when the rules found none, and shown beside the rules' when they differ.
@@ -162,13 +186,18 @@ export function mergeCards(rules, model, whoIs, { preferModel = false, today = n
       if (preferModel && model.ready !== today) { doubts.dueDate = { dueDate: out.dueDate }; out.dueDate = model.ready; } else doubts.dueDate = { dueDate: model.ready };
     }
   }
-  if (model.advance) {
+  // (said to be on credit, the sale is not paid now, whatever sum the model put down as handed over)
+  if (model.advance && !credit) {
+    // A reading 50 times the other is two sums said one after the other and run together ("सात सौ, तीन सौ" as 70,300):
+    // never offered as an "also heard"
+    const runTogether = (a, b) => Number(a) > 0 && Number(b) > 0 && (Number(a) >= 50 * Number(b) || Number(b) >= 50 * Number(a));
     if (out.advance === null || out.advance === undefined) { out.advance = model.advance; filled.push('advance'); }
     else if (Number(out.advance) !== model.advance) {
-      if (preferModel) { doubts.advance = { advance: out.advance }; out.advance = model.advance; } else doubts.advance = { advance: model.advance };
+      if (runTogether(out.advance, model.advance)) { if (Number(out.advance) > model.advance) out.advance = model.advance; }
+      else if (preferModel) { doubts.advance = { advance: out.advance }; out.advance = model.advance; } else doubts.advance = { advance: model.advance };
     }
   }
-  if (model.credit) out.credit = true; // on the customer's account: a sale is not taken as paid
+  if (model.credit || credit) { out.credit = true; if (sale) out.advance = rules.advance ?? null; } // on the customer's account: a sale is not taken as paid
 
   // What is still missing, now
   out.missing = (rules.missing ?? []).filter((m) => !(m === 'customer' && (out.customer || out.candidates?.length || out.newCustomer?.name)) && !(m === 'items' && out.items.length));

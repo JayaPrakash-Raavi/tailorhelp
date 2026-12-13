@@ -34,7 +34,7 @@ import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
 import { understandSeller, readSignup, SELLER_COMMANDS } from './seller-voice.js';
 import { priceListSaid } from './price-voice.js';
-import { undoSaid, languageSaid, pageSaid, suppliesAsked, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
+import { undoSaid, languageSaid, pageSaid, suppliesAsked, supplyCueSaid, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -117,8 +117,21 @@ const isCount = (n) => isNum(n) || NUMBER_WORDS.has(n);
 // "On credit", in the words shops use: the sale is saved with the money still owed.
 const CREDIT = prepare(['on credit', 'credit', 'udhar', 'udhaar', 'udhari', 'khata', 'khate', 'baki', 'baaki', 'appu', 'kadan',
   'বাকি', 'বাকিতে', 'ধার', 'ধারে', 'খাতা', 'खाते', 'उधारी', 'ઉધાર', 'ઉધારે', 'ખાતે', 'കടം', 'പറ്റ്', 'ਉਧਾਰ', 'ਖਾਤੇ', 'ଉଧାର', 'ବାକି',
-  'उधार', 'उधारी', 'खाता', 'खाते', 'बाकी', 'అప్పు', 'ఖాతా', 'అరువు', 'கடன', 'கணக்கில', 'ಸಾಲ', 'ಉದ್ರಿ', 'ಖಾತೆ', 'ಲೆಕ್ಕಕ್ಕೆ', 'saala', 'udri']);
+  'उधार', 'उधारी', 'खाता', 'खाते', 'बाकी', 'అప్పు', 'ఖాతా', 'అరువు', 'கடன', 'கணக்கில', 'ಸಾಲ', 'ಉದ್ರಿ', 'ಖಾತೆ', 'ಲೆಕ್ಕಕ್ಕೆ', 'saala', 'udri',
+  // Paying later, said outright: "paise baad mein", "paise kal degi", "Meena ke naam pe likh do", "pay later", "తర్వాత ఇస్తా".
+  // (The whole phrase is taken out, so the "kal" in "paise kal degi" is never read as a date the work is due.)
+  'paise baad mein', 'paise baad me', 'paisa baad mein', 'paisa baad me', 'baad mein dega', 'baad mein degi', 'baad mein denge', 'baad mein', 'baad me',
+  'paise kal', 'paisa kal', 'kal dega', 'kal degi', 'kal denge', 'kal de dega', 'kal de degi', 'kal de denge',
+  'पैसे बाद में', 'बाद में देगा', 'बाद में देगी', 'बाद में देंगे', 'बाद में', 'पैसे कल', 'कल देगा', 'कल देगी', 'कल देंगे',
+  'naam pe likh do', 'naam pe likh', 'naam par likh', 'naam pe likho', 'naam par likho', 'naam se likh', 'naam likh do', 'naam likh lo',
+  'khate mein likh', 'khate me likh', 'khata mein likh', 'likh do', 'likh lo', 'likh dena', 'likh lena',
+  'नाम पे लिख', 'नाम पर लिख', 'नाम लिख', 'खाते में लिख', 'लिख दो', 'लिख लो', 'लिख देना',
+  'pay later', 'paying later', 'will pay later', 'pays later', 'later pay', 'pay tomorrow', 'will pay tomorrow', 'pay next week',
+  'తర్వాత ఇస్తా', 'తరువాత ఇస్తా', 'తర్వాత ఇస్తార', 'తర్వాత కడతా', 'తర్వాత కడతార', 'రేపు ఇస్తా', 'రేపు కడతా', 'tarvata istha', 'tarvata ista', 'taruvata istha',
+  'அப்புறம் தர்றேன்', 'அப்புறம் தருவ', 'அப்புறம் தர', 'அப்புறம் கொடுக்', 'பிறகு தர', 'நாளைக்கு தர', 'appuram tharen', 'appuram tharren',
+  'ಆಮೇಲೆ ಕೊಡ', 'ನಾಳೆ ಕೊಡ', 'ಬಾಕಿ ಇಡ', 'বাকি রইল', 'বাকি থাকল', 'পরে দেবে', 'পরে দেব', 'नंतर देईल', 'પછી આપશે', 'പിന്നെ തരാം', 'ਬਾਅਦ ਵਿੱਚ', 'ପରେ ଦେବ']);
 const WALK_IN = 'Walk-in';
+const ASKING = prepare([...KEYWORDS.question, ...KEYWORDS.whoWord, ...KEYWORDS.howMuch, ...KEYWORDS.countWord]);
 
 // A sentence as the counter's rules should read it, for a shop that sells by the kilo or the litre:
 // counting words after a number are dropped, and "on credit" is noted and taken out.
@@ -130,7 +143,9 @@ function shopWords(text, business, customers = []) {
   // "Appu" and "Baki" are names too: a saved customer called that is the customer, not "on credit"
   const firstNames = new Set(customers.map((c) => normalize(String(c.name ?? '').split(/\s+/)[0])).filter(Boolean));
   let named = false; // only one of them is the name: "Appu 2 soap appu" is Appu, on credit
-  const creditAt = new Set(sale ? findKw(norms, CREDIT).filter((h) => !(h.n === 1 && !named && firstNames.has(norms[h.i]) && (named = true)))
+  // "kiska kitna udhaar baaki hai" asks who owes: its credit words stay, for the question to be read
+  const asking = /\?/.test(text) || findKw(norms, ASKING).length > 0;
+  const creditAt = new Set(sale && !asking ? findKw(norms, CREDIT).filter((h) => !(h.n === 1 && !named && firstNames.has(norms[h.i]) && (named = true)))
     .flatMap((h) => Array.from({ length: h.n }, (_, k) => h.i + k)) : []);
   const kept = words.filter((w, i) => !creditAt.has(i) && !(i > 0 && isUnitWord(norms[i]) && !isWeightWord(norms[i]) && isCount(norms[i - 1])));
   const method = ['upi', 'card'].find((m) => findKw(norms, prepare(KEYWORDS[m])).length > 0) ?? null;
@@ -481,7 +496,7 @@ function actionableTail(text, d, ctx) {
 
 // "2 blouses 700": a price on a line of more than one, said without "each", is what the line costs in all, the way
 // the rules read a left-over sum (the model may put it on the line as each one's price).
-const EACH = /\b(each|per|apiece|har ek|harek|ek ka|ek ki|okkokati|okkokka)\b|प्रति|हर एक|एक का|एक की|ఒక్కొక్క|ఒక్కో|ஒவ்வொன்|ಒಂದಕ್ಕೆ|ಪ್ರತಿ/i;
+const EACH = /\b(each|per|apiece|har ek|harek|ek ka|ek ki|okkokati|okkokka)\b|प्रति|हर एक|एक का|एक की|ఒక్కొక్క|ఒక్కో|ஒவ்வொன்|ಒಂದಕ್ಕೆ|ಪ್ರತಿ|\d\s*(?:wala|wali|wale|vala|vali|waala|waali|waale)\b|\d\s*(?:वाला|वाली|वाले)/i; // "400 wala": the price of one
 function saidAsTotal(d, text, ctx) {
   if (!(ctx.measures || ctx.jobs) || d?.intent !== 'new_order' || !d.items?.length || EACH.test(String(text))) return d;
   const said = new Set(groupNumbers(tokenize(text)).filter(isNum).map(Number));
@@ -532,6 +547,9 @@ function commandSaid(text, said, ctx, current) {
     if (!market.catalogFor(key, shopDemo()).items.length && readSupplies(rest, market.catalogFor(key, true).items).length) {
       return { draft: { intent: 'supplies', lines: [], comingSoon: true, missing: [] } };
     }
+    // "10 kilo chawal mangao supplier se", "2 peti tel mangwa do": a supply verb was said, so this is never a sale at
+    // the counter, even when nothing on the seller's list was heard in it. The Supplies page opens, its cart as it was.
+    if (supplyCueSaid(said) || supplyCueSaid(text)) return { draft: { intent: 'supplies', lines: [], said: rest, missing: [] } };
   }
   return null;
 }
@@ -604,7 +622,11 @@ async function readSentence(body, how) {
   how.rules = draft.intent;
   // A long dictation ("Swathi, two dresses, first dress top length 15 ... back neck deep") becomes a new
   // order that also carries its measurements and style notes, grouped by dress.
-  const dictated = business.measures ? await dictation(text, draft, ctx, forModel) : null;
+  // "Anjali ka churidar, 450, kal tak, chest 34 length 40": an order and its measurements in one breath. The order is
+  // read as an order (its garment, price and day) and the measurements go on its sheet, in the unit said.
+  const sized = business.measures ? orderWithSizes(said, draft, ctx) : null;
+  if (sized) draft = { ...sized, text: text.trim() };
+  const dictated = business.measures && !sized ? await dictation(text, draft, ctx, forModel) : null;
   if (dictated) {
     how.dictation = dictated.sheet?.length ?? 0;
     how.why = 'dictation';
@@ -639,7 +661,7 @@ async function readSentence(body, how) {
     const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
     const note = {};
     const reply = await readCard(cardPrompt(modelHeard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }), note);
-    const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today }) : null;
+    const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today, bareMoney: ctx.bareMoney, said: new Set(groupNumbers(tokenize(heard)).filter(isNum).map(Number)) }) : null;
     modelKind = model?.kind ?? null;
     // Who answered, and whether its reading is shown over the rules' own (Gemini) or beside it (Sarvam, Ollama)
     const reader = reply ? (note.by ? { kind: note.by, model: note.model } : lastAnswered()) : aiProvider();
@@ -656,7 +678,7 @@ async function readSentence(body, how) {
         const d = parser.parse(`${name} ${anchor}`, ctx);
         return d.customer ? { customer: d.customer } : d.candidates?.length ? { candidates: d.candidates } : { newCustomer: { name, phone: '' } };
       };
-      draft = { ...mergeCards(draft, model, whoIs, { preferModel, today: ctx.today }), text: text.trim() };
+      draft = { ...mergeCards(draft, model, whoIs, { preferModel, today: ctx.today, sale: business.flow === 'sale', credit: words.credit }), text: text.trim() };
       readTwice = true;
       how.model.filled = draft.checked ?? [];
       how.model.doubts = Object.keys(draft.doubts ?? {});
@@ -707,7 +729,35 @@ async function readSentence(body, how) {
       return { draft: withTailor(withBalance(kept), ctx), changed: kept === merged.draft ? merged.changed : [...merged.changed, 'advance'], lang };
     }
   }
-  return { draft: withRead(asSale(withTailor(withRepeat(withBalance(saidAsTotal(draft, heard, ctx))), ctx), words, ctx, business)), lang };
+  return { draft: withRead(asSale(withTailor(withRepeat(withBalance(saidAsTotal(openOrderFor(draft), heard, ctx))), ctx), words, ctx, business)), lang };
+}
+
+// "Priya Sharma ka order ready hai" when all her orders are delivered or cancelled: there is nothing to move, so it is
+// said plainly instead of a card that cannot be saved
+function openOrderFor(d) {
+  if (d?.intent !== 'status' || !d.customer?.id || d.orderId !== undefined && d.orderId !== null) return d;
+  const open = db.listOrders().some((o) => o.customerId === d.customer.id && !CLOSED.includes(o.status));
+  return open ? d : { intent: 'say', key: 'noOpenOrder', params: { name: d.customer.name }, text: d.text, missing: [] };
+}
+
+const MEASURE_WORDS = prepare(MEASURE_FIELDS.flatMap((f) => KEYWORDS[f] ?? []));
+const SIZE_GLUE = new Set(['is', 'inch', 'inches', 'in', 'cm', 'ka', 'ki', 'ke', 'का', 'की', 'के', 'size']);
+function orderWithSizes(said, d, ctx) {
+  if (d.intent !== 'measurement' || !d.garment || !d.customer) return null;
+  const tokens = groupNumbers(tokenize(said));
+  const out = new Set();
+  for (const h of findKw(tokens, MEASURE_WORDS)) {
+    for (let k = 0; k < h.n; k++) out.add(h.i + k);
+    let j = h.i + h.n;
+    while (SIZE_GLUE.has(tokens[j])) out.add(j++);
+    if (isNum(tokens[j])) out.add(j);
+  }
+  const o = parser.parse(tokens.filter((_, i) => !out.has(i)).join(' '), ctx);
+  // Only when the rest is plainly an order of that garment: a price, a day or an advance said with it
+  if (o.intent !== 'new_order' || o.items?.length !== 1 || o.items[0].key !== d.garment || o.customer?.id !== d.customer.id) return null;
+  if (!(o.dueDate || o.advance != null || o.items[0].price !== ctx.services.find((x) => x.id === o.items[0].serviceId)?.price)) return null;
+  const fields = Object.entries(d.values ?? {}).map(([key, v]) => ({ key, label: key[0].toUpperCase() + key.slice(1), value: String(v), unit: d.unit === 'cm' ? 'cm' : 'in' }));
+  return { ...o, sheet: db.cleanSheet(presentSheet(fields, ctx.lang)) };
 }
 
 // What a new reading adds to the card that is open: a customer named again replaces the one on it, an item named
@@ -1984,6 +2034,32 @@ const SHOP_SUPPLIES = {
   place: (order) => placeSupplies(order),
   cancel: (id) => market.cancelByShop(shopKey(), id),
 };
+// The words shops say for supplies in Hinglish as it is typed (Wispr Flow, a phone keyboard) and spoken: "kaala dhaga",
+// "sui", "astar", "chawal ki bori", "tel ka peepa", "dibba". By the supply's key, the same in every seller's list.
+const SUPPLY_SAID = {
+  thread_black: ['kala dhaga', 'kaala dhaga', 'kaala dhagaa', 'kala dhagaa', 'kali reel', 'kaali reel', 'काला धागा', 'काले धागे', 'black dhaga'],
+  thread_white: ['safed dhaga', 'safed dhagaa', 'sufed dhaga', 'safed reel', 'सफेद धागा', 'सफ़ेद धागा', 'white dhaga'],
+  hooks: ['hook', 'hooks', 'huk', 'blouse hook', 'हुक'],
+  buttons: ['button', 'buttons', 'batan', 'batton', 'बटन'],
+  zips: ['zip', 'zips', 'zipper', 'chain', 'जिप', 'ज़िप', 'चेन'],
+  lining: ['astar', 'astar kapda', 'lining', 'अस्तर'],
+  fall_roll: ['fall', 'saree fall', 'fall roll', 'फॉल'],
+  needles: ['sui', 'suiyan', 'suiyaan', 'needle', 'needles', 'machine sui', 'सुई', 'सुइयां'],
+  rice_bag: ['chawal', 'chaval', 'chaawal', 'chawal ki bori', 'bori chawal', 'चावल'],
+  sugar_bag: ['chini', 'cheeni', 'shakkar', 'चीनी', 'शक्कर'],
+  dal_bag: ['dal', 'daal', 'arhar dal', 'toor dal', 'दाल'],
+  oil_tin: ['tel', 'tail', 'tel ka dabba', 'tel ka peepa', 'तेल'],
+  atta_bag: ['atta', 'aata', 'gehun ka atta', 'आटा'],
+  soap_box: ['sabun', 'saabun', 'साबुन'],
+  engine_oil: ['engine oil', 'mobil', 'mobil oil'],
+  brake_pads: ['brake pad', 'brake pads', 'break pad'],
+  spark_plug: ['plug', 'spark plug'],
+  tube: ['tube', 'tyre tube', 'tayar tube'],
+  blades: ['blade', 'blades', 'patti', 'ब्लेड'],
+  shaving_cream: ['cream', 'shaving cream'],
+  shampoo: ['shampoo', 'शैम्पू'],
+  towels: ['towel', 'towels', 'tauliya', 'तौलिया'],
+};
 // "2 reels black thread, one packet hooks": the supplies in a sentence, read by the counter's own rules
 function readSupplies(text, items = market.catalogFor(db.currentBusiness().key, shopDemo()).items) {
   // "one packet hooks": the last word of a name ("hooks", "needles") names the item too, when no other item's name ends in it
@@ -1991,11 +2067,16 @@ function readSupplies(text, items = market.catalogFor(db.currentBusiness().key, 
   const shared = new Set(heads.flatMap((h, i) => h.filter((w) => heads.some((o, j) => j !== i && o.includes(w)))));
   const services = items.map((it, i) => {
     const names = Object.values(supplyNames(it.name));
-    const said = [...new Set([...names.flatMap((n) => [baseName(n), n]), ...heads[i].filter((w) => !shared.has(w) && [...w].length >= 3)].map((n) => n.toLowerCase().trim()).filter(Boolean))];
+    const said = [...new Set([...names.flatMap((n) => [baseName(n), n]), ...heads[i].filter((w) => !shared.has(w) && [...w].length >= 3), ...(SUPPLY_SAID[it.key] ?? [])].map((n) => n.toLowerCase().trim()).filter(Boolean))];
     return { id: it.id, key: it.key, kind: 'garment', price: it.price, name_en: it.name, keywords: said.sort((a, b) => b.split(' ').length - a.split(' ').length) };
   });
   const d = parser.parse(text, { customers: [], services, tailors: [], today: db.localToday() });
-  return (d.items ?? []).map((i) => ({ supplyId: i.serviceId, qty: Math.max(1, Math.round(Number(i.qty) || 1)) }));
+  // "10 kilo chawal" against "Rice (25 kg bag)": kilos or litres of something sold by the bag or the tin are not that many
+  // bags, so such a line is left for the owner to fill rather than guessed
+  const toks = tokenize(text);
+  const weighed = toks.some((t, i) => i > 0 && isWeightWord(t) && (isNum(toks[i - 1]) || NUMBER_WORDS.has(toks[i - 1])));
+  return (d.items ?? []).filter((i) => !weighed || ['kg', 'litre'].includes(unitOf(services.find((x) => x.id === i.serviceId)?.name_en ?? '')))
+    .map((i) => ({ supplyId: i.serviceId, qty: Math.max(1, Math.round(Number(i.qty) || 1)) }));
 }
 // A partner seller's own sign-in, apart from the shops'
 const SELLER_COOKIE = 'vh_seller';

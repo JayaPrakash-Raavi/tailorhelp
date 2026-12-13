@@ -48,8 +48,10 @@ const UNDO_SMALL = P(['the', 'that', 'this', 'it', 'one', 'please', 'just', 'now
 const UNDO_EXACT = ['ఆ', 'ఈ', 'அந்த', 'ಆ'];
 
 // null, or { intent: 'undo', what: 'order' | 'payment' | null }
+// "undo the last one", "cancel that last one": the "one" there names the thing saved, it is no number
+const ONE_AFTER = new Set(['last', 'that', 'this', 'previous', 'the']);
 export function undoSaid(text) {
-  const tokens = words(text);
+  const tokens = groupNumbers(tokenize(text).filter((t, i, a) => !(t === 'one' && ONE_AFTER.has(a[i - 1]))));
   if (!tokens.length || tokens.length > 9 || tokens.some(isNum)) return null;
   const strong = findKw(tokens, UNDO).length > 0;
   const verb = findKw(tokens, UNDO_VERB).length > 0 && findKw(tokens, LAST).length > 0;
@@ -113,12 +115,16 @@ export function pageSaid(text) {
 
 // ---------------------------------------------------------------- supplies from the Counter
 // "order 2 reels black thread", "supplies: one packet hooks", "काला धागा 2 रील मंगाओ", "నల్ల దారం 2 రీళ్లు తెప్పించు"
-const SUPPLY_CUE = P(['supplies', 'supply', 'order supplies', 'restock', 'from the seller', 'from seller', 'from supplier', 'mangao', 'mangwao', 'mangvao', 'manga do', 'mangwa do',
+const SUPPLY_CUE = P(['supplies', 'supply', 'order supplies', 'restock', 'from the seller', 'from seller', 'from supplier', 'supplier se', 'seller se', 'wholesale se',
+  'mangao', 'mangwao', 'mangvao', 'manga do', 'mangwa do', 'mangwa lo', 'manga lo', 'mangana', 'mangwana', 'mangwa', 'mangva', 'mangvado', 'mangwado', 'mangado',
+  'bhejo supplier', 'order karo supplier', 'सप्लायर से', 'मंगवा दो', 'मंगा दो', 'मंगवा लो',
   'मंगाओ', 'मंगवाओ', 'मँगाओ', 'मंगा', 'मंगवा', 'मंगवाना', 'मंगाना', 'मंगवाइए', 'मंगाइए', 'सप्लाई', 'తెప్పించ', 'తెప్పిం', 'సప్లై', 'teppinchu', 'teppinchandi',
   'வரவழை', 'சப்ளை', 'ತರಿಸ', 'ಸಪ್ಲೈ']);
 const ORDER = P([...KEYWORDS.order, 'অর্ডার', 'ઓર્ડર', 'ਆਰਡਰ', 'ഓർഡർ', 'ଅର୍ଡର']);
 // The sentence asks for supplies: a supply word ("mangao", "తెప్పించు"), or it starts with "order" and names no
 // customer and nothing the shop sells. `text` is then what to read against the sellers' lists (the cue taken out).
+// A supply verb itself was said ("mangao", "mangwa do", "from the supplier"): never a sale, whatever else was said
+export const supplyCueSaid = (text) => findKw(words(text), SUPPLY_CUE).length > 0;
 export function suppliesAsked(text, { shopItems = false, named = false } = {}) {
   const tokens = words(text);
   if (!tokens.length) return null;
@@ -155,9 +161,13 @@ const EDIT_GLUE = new Set(['to', 'it', 'the', 'ko', 'को', 'ka', 'ki', 'ke', 
   'please', 'number', 'no', 'नंबर', 'నంబర్', 'make', 'is', 'my', 'please']);
 const ORDER_NO = new Set(['number', 'no', 'num', 'nambar', 'नंबर', 'नम्बर', 'నంబర్', 'నెంబర్', 'எண்', 'நம்பர்', 'ಸಂಖ್ಯೆ', 'ನಂಬರ್']);
 // null, or { orderId?, rest }: the order named (by number, else the customer's) and what was said to change on it
+// "order 4 ki date monday kar do", "Meena ke order ki tarikh Friday karo": the date said to be made another
+const DATE_WORD = P(['date', 'due date', 'tarikh', 'tareekh', 'tarik', 'din', 'तारीख', 'तारीख़', 'डेट', 'తేదీ', 'డేట్', 'தேதி', 'டேட்', 'ದಿನಾಂಕ', 'ಡೇಟ್']);
+const MAKE_IT = P(['kar do', 'kardo', 'karo', 'kar dijiye', 'kar dena', 'कर दो', 'करो', 'कर दीजिए', 'कर देना', 'set', 'set karo', 'chey', 'cheyyi', 'cheyandi', 'చేయి', 'చేయండి', 'பண்ணு', 'பண்ணுங்க', 'ಮಾಡಿ']);
 export function editSaid(text) {
   const tokens = words(text);
-  const edit = findKw(tokens, EDIT);
+  const dateChange = findKw(tokens, DATE_WORD).length > 0 && findKw(tokens, MAKE_IT).length > 0;
+  const edit = [...findKw(tokens, EDIT), ...(dateChange ? [...findKw(tokens, DATE_WORD), ...findKw(tokens, MAKE_IT)] : [])];
   const order = findKw(tokens, ORDER)[0];
   if (!edit.length || !order) return null;
   const drop = new Set();

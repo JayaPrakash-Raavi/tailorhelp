@@ -6,7 +6,8 @@
 export const SERVICES = [
   ['blouse', 'garment', 350, 'Blouse stitching', 'బ్లౌజ్ కుట్టు', 'ब्लाउज सिलाई', 'பிளவுஸ் தையல்',
     // In Telugu and Tamil "జాకెట్" / "ஜாக்கெட்" on its own means a blouse; "blouse jacket" is a blouse style too.
-    ['blouse jacket', 'blouse', 'ब्लाउज जैकेट', 'ब्लाउज', 'ब्लाउज़', 'బ్లౌజ జాకెట', 'బ్లౌజ', 'జాకెట', 'பிளவுஸ', 'ப்ளவுஸ', 'ரவிக்கை', 'ஜாக்கெட'],
+    ['blouse jacket', 'blouse', 'ब्लाउज जैकेट', 'ब्लाउज', 'ब्लाउज़', 'బ్లౌజ జాకెట', 'బ్లౌజ', 'జాకెట', 'பிளவுஸ', 'ப்ளவுஸ', 'ரவிக்கை', 'ஜாக்கெட',
+      'ব্লাউজ', 'ब्लाऊज', 'બ્લાઉઝ', 'ബ്ലൗസ്', 'ਬਲਾਊਜ਼', 'ਬਲਾਊਜ', 'ବ୍ଲାଉଜ'],
     'women', ['chest', 'waist', 'length', 'shoulder', 'sleeve', 'neck']],
   ['churidar', 'garment', 450, 'Churidar stitching', 'చుడీదార్ కుట్టు', 'चूड़ीदार सिलाई', 'சுடிதார் தையல்',
     ['churidar', 'chudidar', 'churidhar', 'chudidhar', 'salwar', 'चूड़ीदार', 'चुड़ीदार', 'सलवार', 'చుడీదార', 'చూడీదార', 'సల్వార', 'சுடிதார', 'சல்வார'],

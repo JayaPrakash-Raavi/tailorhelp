@@ -19,7 +19,9 @@ const SAID_UNITS = [
   ['kg', 0.001, ['g', 'gm', 'gms', 'gram', 'grams', 'ग्राम'], ['గ్రామ', 'గ్రాము', 'கிராம', 'ಗ್ರಾಂ', 'ಗ್ರಾಮ']],
   ['litre', 1, ['l', 'ltr', 'ltrs', 'litre', 'litres', 'liter', 'liters', 'लीटर', 'लिटर'], ['లీటర', 'లీటరు', 'லிட்டர', 'ಲೀಟರ']],
   ['litre', 0.001, ['ml', 'mili', 'milli', 'millilitre', 'millilitres', 'milliliter', 'milliliters', 'मिली', 'एमएल', 'मिलीलीटर'], ['మిల్లీ', 'ఎంఎల', 'மில்லி', 'எம்எல', 'ಮಿಲಿ', 'ಎಂಎಲ']],
-  ['dozen', 1, ['dozen', 'dozens', 'दर्जन'], ['డజన', 'டஜன', 'ಡಜನ']],
+  ['dozen', 1, ['dozen', 'dozens', 'darjan', 'darzan', 'darjen', 'दर्जन', 'ডজন', 'डझन', 'ડઝન', 'ഡസൻ', 'ਦਰਜਨ', 'ଡଜନ'], ['డజన', 'டஜன', 'ಡಜನ']],
+  // a box, a tin, a carton: a count however it is packed ("2 peti tel", "10 dibba paracetamol")
+  ['box', 1, ['box', 'boxes', 'peti', 'petti', 'dibba', 'dibbe', 'dabba', 'dabbe', 'carton', 'cartons', 'पेटी', 'डिब्बा', 'डिब्बे', 'डब्बा', 'डब्बे'], ['డబ్బా', 'பெட்டி', 'ಡಬ್ಬ']],
   ['packet', 1, ['packet', 'packets', 'pack', 'packs', 'पैकेट'], ['ప్యాకెట', 'பாக்கெட', 'ಪ್ಯಾಕೆಟ']],
   ['plate', 1, ['plate', 'plates', 'प्लेट'], ['ప్లేట', 'பிளேட', 'ಪ್ಲೇಟ']],
   ['page', 1, ['page', 'pages', 'पेज', 'पन्ना', 'पन्ने'], ['పేజీ', 'పేజ', 'பக்க', 'ಪೇಜ', 'ಪುಟ']],
@@ -28,7 +30,7 @@ const SAID_UNITS = [
   ['moora', 1, ['moora', 'mooras', 'mora', 'moras', 'mura', 'muram', 'muzham', 'mozham', 'molam', 'मूरा', 'गजरा'], ['మూర', 'முழ', 'ಮೊಳ']],
   ['piece', 1, ['piece', 'pieces', 'pcs', 'पीस', 'नग'], ['పీస', 'பீஸ', 'ಪೀಸ']],
   ['bottle', 1, ['bottle', 'bottles', 'बोतल'], ['బాటిల', 'பாட்டில', 'ಬಾಟಲ']],
-  ['strip', 1, ['strip', 'strips', 'पत्ता', 'पत्ते'], ['స్ట్రిప', 'ஸ்ட்ரிப', 'ಸ್ಟ್ರಿಪ']],
+  ['strip', 1, ['strip', 'strips', 'patta', 'patte', 'pattaa', 'पत्ता', 'पत्ते'], ['స్ట్రిప', 'ஸ்ட்ரிப', 'ಸ್ಟ್ರಿಪ']],
 ].map(([unit, f, exact, stems]) => ({ unit, f, exact: set(exact), stems: stemsOf(stems) }));
 
 // Parts of one: a half, a quarter, three quarters.
@@ -43,7 +45,7 @@ const GLUED_PARTS = [...PARTS].filter(([w]) => /[^\x00-\x7f]/.test(w)).sort((a, 
 const HALF_MORE = normalize('న్నర'); // "కేజీన్నర": a kilo and a half
 
 const CURRENCY_WORDS = set(['rs', 'rupee', 'rupees', 'inr', 'rupaye', 'rupaiye', 'rupay', 'rupaya', 'rupai']);
-const CURRENCY_STEMS = stemsOf(['रुपय', 'रुपए', 'रुपया', 'రూపాయ', 'ரூபா', 'ರೂಪಾಯ']);
+const CURRENCY_STEMS = stemsOf(['रुपय', 'रुपए', 'रुपया', 'రూపాయ', 'ரூபா', 'ರೂಪಾಯ', 'টাকা', 'રૂપિય', 'രൂപ', 'ਰੁਪਏ', 'ଟଙ୍କା']);
 // "500 ka petrol", "सौ की चीनी", "500 కి petrol", "100 க்கு", "100 ಕ್ಕೆ": that much money's worth
 const WORTH = set(['ka', 'ki', 'ke', 'का', 'की', 'के', 'కి', 'కు', 'க்கு', 'ಕ್ಕೆ', 'worth']);
 const GLUE_BEFORE = set(['of', 'worth', 'ka', 'ki', 'ke', 'का', 'की', 'के', 'wala', 'wali', 'वाला', 'वाली', 'కి', 'కు', 'க்கு', 'ಕ್ಕೆ']);
@@ -127,6 +129,7 @@ function resolve(p, service, worth = false, opts = {}) {
   let q;
   if (p.said) {
     if (p.said.unit === unit) q = p.n * p.said.f;
+    else if (p.said.unit === 'dozen') q = p.n * 12; // "2 dozen eggs", "ek darjan ande": eggs are sold one by one, 12 to a dozen
     else if (p.said.f === 1) q = p.n; // "2 packets sugar", "3 bottles water": a count, however it is packed
     else return null; // "100 grams tea" when tea is sold by the packet
   } else if (Number.isInteger(p.n)) return null; // a plain count

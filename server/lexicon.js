@@ -10,11 +10,11 @@ export const KEYWORDS = {
     'क्या', 'कितना', 'कितने', 'कितनी', 'कौन', 'कब',
     'ఎంత', 'ఏమి', 'ఏవి', 'ఎన్ని', 'ఎవరు', 'ఎప్పుడు',
     'எவ்வளவு', 'என்ன', 'எந்த', 'எத்தனை', 'யார்', 'எப்போ'],
-  owe: ['owe', 'balance', 'pending', 'baaki', 'baki',
+  owe: ['owe', 'balance', 'pending', 'baaki', 'baki', 'hisaab', 'hisab', 'hisaab kitab', 'हिसाब',
     'बाकी', 'बाक़ी', 'बकाया',
     'బాకీ', 'బకాయి', 'మిగిలిన',
     'பாக்கி', 'மீதி', 'நிலுவை'],
-  collection: ['collection', 'collect', 'collected', 'came in', 'come in', 'earned', 'income', 'kamai',
+  collection: ['collection', 'collect', 'collected', 'came in', 'come in', 'earned', 'income', 'kamai', 'bikri', 'bikree', 'bikri hui', 'sales', 'बिक्री', 'बिकी',
     'paisa aaya', 'paise aaye', 'paisa aya', 'paise aye', 'vachindi', 'vachchindi', 'vandhuchu', 'vanduchu', 'vandhudhu',
     'कलेक्शन', 'कमाई', 'आमदनी', 'पैसे', 'पैसा आया',
     'కలెక్షన', 'వసూల', 'ఆదాయ', 'డబ్బు', 'వచ్చింది',
@@ -46,7 +46,10 @@ export const KEYWORDS = {
   stitching: ['stitching', 'stitched', 'silai', 'silayi', 'सिलाई', 'सिल', 'కుట్టు', 'కుట్టడ', 'కుట్టార', 'కుడుత',
     // Tamil "தைக்கணும்" (has to be stitched) is how an order is placed, so only the ongoing forms of தைக்க are here.
     'தையல', 'தைச்சா', 'தைச்சு', 'தைக்கிற', 'தைக்கற', 'தைக்கிட்டு', 'ஸ்டிச்சிங'],
-  ready: ['ready', 'taiyar', 'taiyaar', 'tayyar', 'tayar', 'तैयार', 'रेडी', 'రెడీ', 'సిద్ధ', 'తయార', 'தயார', 'ரெடி'],
+  ready: ['ready', 'taiyar', 'taiyaar', 'tayyar', 'tayar', 'तैयार', 'रेडी', 'రెడీ', 'సిద్ధ', 'తయార', 'தயார', 'ரெடி',
+    // the work said to be done: "Kavya ka chain ka kaam ho gaya" is ready, not another order
+    'kaam ho gaya', 'kaam ho gayi', 'kaam ho gya', 'kaam hogaya', 'kaam khatam', 'kaam pura', 'kaam poora', 'काम हो गया', 'काम हो गई', 'काम पूरा',
+    'work done', 'work is done', 'pani aipoyindi', 'pani ayipoyindi', 'పని అయిపోయింది', 'வேலை முடிஞ்சது', 'வேலை முடிந்தது'],
   // "collected" is not here: "collected 500 from Meena" is money (see handedOver).
   delivered: ['delivered', 'deliver', 'picked up', 'le gaya', 'le gayi', 'le gai', 'le gaye', 'le gyi',
     'डिलीवर', 'ले गए', 'ले गई', 'ले गया', 'ले गयी',
@@ -87,6 +90,8 @@ export const KEYWORDS = {
   earnWord: ['aaya', 'aaye', 'aya', 'came', 'make', 'made', 'kamaya', 'आया', 'आए', 'आये', 'कमाया'],
   // "Meena still has to pay": a question about the balance, not a payment.
   owePhrase: ['have to pay', 'has to pay', 'yet to pay', 'still to pay', 'needs to pay', 'kattali', 'kattaali', 'kattanum',
+    'hasn t paid', 'hasnt paid', 'has not paid', 'haven t paid', 'havent paid', 'have not paid', 'didn t pay', 'didnt pay', 'did not pay', 'not paid', 'not yet paid',
+    'nahi diya', 'nahi diye', 'paise nahi diye', 'नहीं दिया', 'नहीं दिए',
     'కట్టాలి', 'చెల్లించాలి', 'கட்டணும்', 'கட்டனும்'],
 
   // Price changes on an order: "give 50 less", "50 discount", "50 kam karo", "650 final"
@@ -486,3 +491,36 @@ for (const w of ['ಸಾವಿರ', 'ಸಾವಿರದ', 'savira', 'saavira']) 
 for (const w of ['ಲಕ್ಷ', 'ಲಕ್ಷದ']) kannadaNumber(w, 100000, 'big');
 // "ಎರಡೂವರೆ" = two and a half, "ಒಂದೂವರೆ" = one and a half
 HALF_ENDINGS.push({ end: 'ೂವರೆ', add: 'ು' });
+
+// ---------------------------------------------------------------------------------------------
+// Numbers in the languages the model reads first (Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia). The
+// rules do not read whole sentences in these yet, but a count must never be taken for a customer's name
+// ("দুই কেজি চাল" is two kilos of rice for a walk-in, not a sale to "দুই"), and money said in them must be money.
+{
+  const set = (w, v, type = 'add') => NUMBER_WORDS.set(w.normalize('NFC'), type === 'hundred' ? { type } : { type, v });
+  const units = {
+    bn: [['এক', 1], ['একটা', 1], ['একটি', 1], ['দুই', 2], ['দুটো', 2], ['দুটি', 2], ['তিন', 3], ['তিনটে', 3], ['তিনটা', 3], ['চার', 4], ['চারটে', 4],
+      ['পাঁচ', 5], ['পাঁচটা', 5], ['ছয়', 6], ['সাত', 7], ['আট', 8], ['নয়', 9], ['দশ', 10], ['পঞ্চাশ', 50],
+      ['একশো', 100], ['দুশো', 200], ['তিনশো', 300], ['চারশো', 400], ['পাঁচশো', 500], ['ছশো', 600], ['সাতশো', 700], ['আটশো', 800], ['নশো', 900]],
+    mr: [['दोन', 2], ['पाच', 5], ['सहा', 6], ['नऊ', 9], ['दहा', 10], ['पन्नास', 50], ['शंभर', 100],
+      ['दोनशे', 200], ['तीनशे', 300], ['चारशे', 400], ['पाचशे', 500], ['सहाशे', 600], ['सातशे', 700], ['आठशे', 800], ['नऊशे', 900]],
+    gu: [['એક', 1], ['બે', 2], ['ત્રણ', 3], ['ચાર', 4], ['પાંચ', 5], ['છ', 6], ['સાત', 7], ['આઠ', 8], ['નવ', 9], ['દસ', 10], ['પચાસ', 50],
+      ['બસો', 200], ['ત્રણસો', 300], ['ચારસો', 400], ['પાંચસો', 500], ['છસો', 600], ['સાતસો', 700], ['આઠસો', 800], ['નવસો', 900]],
+    ml: [['ഒന്ന്', 1], ['ഒരു', 1], ['രണ്ട്', 2], ['രണ്ടു', 2], ['മൂന്ന്', 3], ['നാല്', 4], ['അഞ്ച്', 5], ['ആറ്', 6], ['ഏഴ്', 7], ['എട്ട്', 8],
+      ['ഒമ്പത്', 9], ['പത്ത്', 10], ['അമ്പത്', 50], ['ഇരുനൂറ്', 200], ['മുന്നൂറ്', 300], ['നാനൂറ്', 400], ['അഞ്ഞൂറ്', 500], ['അറുനൂറ്', 600]],
+    pa: [['ਇੱਕ', 1], ['ਇਕ', 1], ['ਦੋ', 2], ['ਤਿੰਨ', 3], ['ਚਾਰ', 4], ['ਪੰਜ', 5], ['ਛੇ', 6], ['ਸੱਤ', 7], ['ਅੱਠ', 8], ['ਨੌਂ', 9], ['ਦਸ', 10], ['ਪੰਜਾਹ', 50]],
+    or: [['ଏକ', 1], ['ଏକଟି', 1], ['ଦୁଇ', 2], ['ଦୁଇଟି', 2], ['ତିନି', 3], ['ଚାରି', 4], ['ପାଞ୍ଚ', 5], ['ଛଅ', 6], ['ସାତ', 7], ['ଆଠ', 8], ['ନଅ', 9], ['ଦଶ', 10],
+      ['ପଚାଶ', 50], ['ଦୁଇଶହ', 200], ['ତିନିଶହ', 300], ['ଚାରିଶହ', 400], ['ପାଞ୍ଚଶହ', 500]],
+    // Telugu and Tamil words for two or three people, and the joining forms of a hundred: "నూట యాభై" = 150, "முன்னூறு" = 300
+    more: [['முன்னூறு', 300], ['முன்னூற்று', 300], ['இருநூறு', 200]],
+  };
+  for (const list of Object.values(units)) for (const [w, v] of list) set(w, v);
+  for (const w of ['నూట', 'nuta', 'noota', 'nooti', 'ਸੌ', 'સો', 'ଶହ', 'നൂറ്', 'শো']) set(w, 0, 'hundred');
+  for (const w of ['হাজার', 'ਹਜ਼ਾਰ', 'ਹਜਾਰ', 'હજાર', 'ആയിരം', 'ହଜାର']) set(w, 1000, 'big');
+}
+KEYWORDS.currency.push('টাকা', 'રૂપિય', 'രൂപ', 'ਰੁਪਏ', 'ଟଙ୍କା');
+// The few words of an order or a payment in those languages, so a short one is read even with no model to ask
+KEYWORDS.advance.push('অ্যাডভান্স', 'অগ্রিম', 'ऍडव्हान्स', 'अ‍ॅडव्हान्स', 'ॲडव्हान्स', 'आगाऊ', 'એડવાન્સ', 'അഡ്വാൻസ', 'ਐਡਵਾਂਸ', 'ଆଡଭାନ୍ସ', 'ଅଗ୍ରିମ');
+KEYWORDS.paid.push('দিল', 'দিয়েছে', 'দিলেন', 'दिले', 'दिली', 'આપ્યા', 'આપ્યું', 'આપ્યો', 'തന്നു', 'ਦਿੱਤੇ', 'ਦਿੱਤਾ', 'ଦେଲେ', 'ଦେଇଛନ୍ତି');
+RELATIVE_DAYS.find((r) => r.days === 1).words.push('উদ্যা', 'उद्या', 'কাল', 'কালকে', 'આવતીકાલે', 'કાલે', 'നാളെ', 'ਕੱਲ੍ਹ', 'ਕੱਲ', 'କାଲି');
+RELATIVE_DAYS.find((r) => r.days === 0).words.push('আজ', 'आज', 'આજે', 'ഇന്ന്', 'ਅੱਜ', 'ଆଜି');
