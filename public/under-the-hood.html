@@ -195,14 +195,14 @@
       <section class="h-hero">
         <span class="h-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Under the hood</span>
         <h1>What happens between a spoken sentence and a saved order</h1>
-        <p>The shop owner sees one microphone and one card. Behind it: rules written for each kind of shop, an AI reader that is checked field by field against the shop's own data, a fallback for every outside service, a voice audit with no dangerous misread left, and over 3,700 automated checks. This page shows the parts, with the numbers taken from the code.</p>
+        <p>The shop owner sees one microphone and one card. Behind it: rules written for each kind of shop, an AI reader that is checked field by field against the shop's own data, a fallback for every outside service, a voice audit with no dangerous misread left, and over 3,800 automated checks. This page shows the parts, with the numbers taken from the code.</p>
         <ul class="h-stats" aria-label="VyapariHelp in numbers">
           <li><b>15</b><span>kinds of business, each with its own price list and words</span></li>
           <li><b>11</b><span>languages: 5 read by the rules, 6 read by AI first</span></li>
           <li><b>124</b><span>ready-made price-list items across the 15 businesses</span></li>
           <li><b>4</b><span>readers for one sentence, plus the owner's past corrections</span></li>
           <li><b>7</b><span>fallback chains: nothing outside is required to take an order</span></li>
-          <li><b id="stat-tests">3,700+</b><span>automated checks across 10 test suites</span></li>
+          <li><b id="stat-tests">3,800+</b><span>automated checks across 10 test suites</span></li>
         </ul>
       </section>
 
@@ -415,7 +415,7 @@
       <section class="h-section" id="businesses" aria-labelledby="biz-title">
         <span class="h-kicker">Per business</span>
         <h2 id="biz-title">Fifteen kinds of shop, each with its own words</h2>
-        <p>A tailor takes work in and hands it back on a date; a kirana sells over the counter, paid now or on credit. Each business in <code>server/businesses.js</code> has its own flow, price list (named in all 11 languages), the words its owners use, example sentences, and the details it notes on an order (<code>server/details.js</code>). The rules read a sentence against the open shop's list, so "2 oil" is engine oil at a mechanic's and cooking oil at a kirana.</p>
+        <p>A tailor takes work in and hands it back on a date; a kirana sells over the counter, paid now or on credit. Each business in <code>server/businesses.js</code> has its own flow, price list (named in all 11 languages), the words its owners use, example sentences, and the details it notes on an order (<code>server/details.js</code>). The rules read a sentence against the open shop's list, so "2 oil" is engine oil at a mechanic's and cooking oil at a kirana. The home page's <b>Try a demo shop</b> opens a kirana store, the shop its example sentence is about, so that sentence works there as it is; every other kind has a demo of its own on <a href="/businesses">/businesses</a>.</p>
         <div class="h-table-wrap">
           <table class="h-table">
             <thead><tr><th scope="col">Business</th><th scope="col">Flow</th><th scope="col">Noted on an order</th><th scope="col" class="num">Items</th></tr></thead>
@@ -441,24 +441,28 @@
         <div class="h-cols">
           <div><h3>Sold by weight, by the litre, or by money</h3><p>"Half a kilo of sugar", "100 grams", "100 rupees of sugar" and "<span lang="te">ఒక లీటర్ పాలు</span>" are worked out into quantities and prices (<code>server/quantity.js</code>, <code>public/units.js</code>). A sale with no name is a walk-in, paid in full; "on credit", "udhaar", "<span lang="te">ఖాతా</span>", "<span lang="bn">ধার</span>" puts it on a named customer's account.</p></div>
           <div><h3>The owner's own items, by voice</h3><p>"Add item hair spa 500", or several at once ("add maggi 14, parle-g 10 and good day 30", "<span lang="hi">मैगी भी बेचते हैं 14 का</span>"), in any of the first five languages, adds lines to that one shop's price list after a yes, and from then on each is heard, sold and billed like any other. "Stop selling maggi", "sell maggi again" and "rename maggi to maggi noodles" work the same way, and an item already on the list said with a price becomes a new price for it. Such a sentence is never read as an order or a payment (<code>server/price-voice.js</code>). A photographed price list (with a Gemini key) is read into a sheet the owner checks before anything is saved.</p></div>
+          <div><h3>Credit said as a sum</h3><p>"Lakshmi 500 udhaar", "<span lang="hi">लक्ष्मी 500 उधार</span>" or "write 500 in Lakshmi's khata", with no items named, is money she owes: a sale on credit of one "Goods" line for that sum. Each selling shop has that one hidden item; it is never on the price list. Money said with a payment word stays a payment: "Lakshmi paid 500", "Lakshmi ne 500 diye".</p></div>
+          <div><h3>An order changed by the customer's name</h3><p>"Kavya's order ready on 25th", "Kavya ka lehenga 2 din late hoga" or "Arjun's shirt change to 3 shirts" opens the edit card for her open order, the new date or count already on it; a day can be said outright or counted from the old one. With several open orders it asks which one. A new order for something the customer already has open asks "Arjun already has order #6. Change it, or a new order?", so nothing is entered twice.</p></div>
+          <div><h3>The day's money, and its close</h3><p>"What did I earn today", "aaj ka hisaab" or "galla kitna hua" is answered with the money that came in, cash and UPI apart. "Close the day" or "din band karo" gives the day's close, as a card and spoken: sales, cash and UPI, credit given and collected, and the three who owe the most. "Monthly report" gives the same for the month.</p></div>
+          <div><h3>Reminders, and an item not on the list</h3><p>"Remind everyone who owes" lists each customer who owes, with a WhatsApp reminder one tap away, and says how many were left out for want of a phone number. An item the shop does not sell is named on the card ("Maggi isn't on your price list") with a button to add it, and the sentence is read again once it is there.</p></div>
         </div>
       </section>
 
       <section class="h-section" id="accuracy" aria-labelledby="acc-title">
         <span class="h-kicker">Voice accuracy</span>
         <h2 id="acc-title">A voice audit, and what it does and does not show</h2>
-        <p>266 sentences of the kind owners say, across 8 kinds of shop (tailor, kirana, bike mechanic, mobile repair, salon, tiffin centre, medical shop, petrol bunk) and all 11 languages, were read by the shop's own rules alone, with no AI key, through the real server, and each reading was graded. A misread is <b>dangerous</b> when an owner who says "yes" without reading the card would lose money or a customer: credit lost, a supply request saved as a sale, the wrong amount, a payment or a cancel that was never said.</p>
+        <p>266 sentences of the kind owners say, across 8 kinds of shop (tailor, kirana, bike mechanic, mobile repair, salon, tiffin centre, medical shop, petrol bunk) and all 11 languages, were read by the shop's own rules alone, with no AI key, through the real server, and each reading was graded. A misread is <b>dangerous</b> when an owner who says "yes" without reading the card would lose money or a customer: credit lost, a supply request saved as a sale, the wrong amount, a payment or a cancel that was never said. Since the audit, 43 more sentences have been added (credit said as a sum, orders changed by the customer's name, the day's money and its close), so the set now holds 309, graded the same way.</p>
         <ul class="h-stats" aria-label="The voice audit in numbers">
-          <li><b>266</b><span>sentences graded, by the rules alone</span></li>
+          <li><b>309</b><span>sentences graded by the rules alone: the audit's 266, and 43 added since</span></li>
           <li><b>11</b><span>languages, every one the app speaks</span></li>
           <li><b>8</b><span>kinds of shop</span></li>
-          <li><b>27 → 0</b><span>dangerous misreads, before and after the fixes</span></li>
-          <li><b>72 → 99%</b><span>read exactly right (263 of the 266 now)</span></li>
+          <li><b>27 → 0</b><span>dangerous misreads in the audit's 266, before and after the fixes; still 0 in all 309</span></li>
+          <li><b>72 → 99%</b><span>read exactly right in the audit's 266; now 306 of all 309</span></li>
           <li><b>12</b><span>causes found (A to L), each with a test of its own</span></li>
         </ul>
         <div class="h-cols">
-          <div><h3>Now a regression test</h3><p>The audit runs on every test run (<code>test/voice-corpus.test.js</code>): not one dangerous misread is allowed, and the share read exactly right, overall, per language and per kind of shop, may not fall below where it stands. Each cause the audit found has a test of its own (<code>test/voice-root-causes.test.js</code>), and so does the one found since, outside the set: "order 2 reels black thread and one packet blouse hooks" was read as an order for one blouse, because "blouse" is also on a tailor's price list; it now gives both supply lines, in English, Hindi and Telugu (<code>test/voice-coverage.test.js</code>).</p></div>
-          <div><h3>What 99% is not</h3><p>The same 266 sentences were used to find and fix the causes, so they are the tuning set: 99% on them says the fixes hold, not how often a sentence said in a real shop, through a real microphone, is read right. That field accuracy is the next thing to measure, from the owners' own corrections (below). The rules alone were graded here; with an AI reader set up, a long or gappy sentence is read twice.</p></div>
+          <div><h3>Now a regression test</h3><p>The audit runs on every test run (<code>test/voice-corpus.test.js</code>): not one dangerous misread is allowed, and the share read exactly right, overall, per language and per kind of shop, may not fall below where it stands. Each cause the audit found has a test of its own (<code>test/voice-root-causes.test.js</code>), and so does the one found since, outside the set: "order 2 reels black thread and one packet blouse hooks" was read as an order for one blouse, because "blouse" is also on a tailor's price list; it now gives both supply lines, in English, Hindi and Telugu (<code>test/voice-coverage.test.js</code>). The 3 of 309 not read exactly right are two Hindi sentences at a mobile repair shop and one English sentence at a medical shop; none of them is dangerous.</p></div>
+          <div><h3>What 99% is not</h3><p>The audit's 266 sentences were used to find and fix the causes, and the 43 since were written alongside the features they test, so all 309 are the tuning set: 99% on them says the fixes hold, not how often a sentence said in a real shop, through a real microphone, is read right. That field accuracy is the next thing to measure, from the owners' own corrections (below). The rules alone were graded here; with an AI reader set up, a long or gappy sentence is read twice.</p></div>
         </div>
       </section>
 
@@ -509,8 +513,8 @@
         <div class="h-chains">
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Unit and server tests</h3>
-            <ol class="h-steps"><li><span>36 files</span></li><li><span>335 tests</span></li><li><span>2,606 assertions in the code</span></li></ol>
-            <p>Node's own test runner (<code>npm test</code>): the parser in five languages, quantities and units, what each shop notes, the dictation reader, the AI reader's prompt and the checks on its reply (with a stand-in model), Sarvam and Ollama clients, every cloud service hanging, failing or out of credit, sign-in limits and per-shop isolation, numbers never given out twice, databases from older versions, the marketplace and demo sellers kept apart, a seller's board and the price list by voice, an owner's whole journey, the voice audit's 266 sentences and one test per cause it found, and the 14 real sentences in <code>test/real-sentences.json</code> that shops said and were once read wrong. One of them checks this page and the card's provenance for a sentence read by the rules alone. (An assertion inside a loop runs many times; 2,606 is how many are written.)</p>
+            <ol class="h-steps"><li><span>37 files</span></li><li><span>342 tests</span></li><li><span>2,653 assertions in the code</span></li></ol>
+            <p>Node's own test runner (<code>npm test</code>): the parser in five languages, quantities and units, what each shop notes, the dictation reader, the AI reader's prompt and the checks on its reply (with a stand-in model), Sarvam and Ollama clients, every cloud service hanging, failing or out of credit, sign-in limits and per-shop isolation, numbers never given out twice, databases from older versions, the marketplace and demo sellers kept apart, a seller's board and the price list by voice, credit said as a sum, the day's close and orders changed by name, an owner's whole journey, the voice audit's 309 sentences and one test per cause it found, and the 14 real sentences in <code>test/real-sentences.json</code> that shops said and were once read wrong. One of them checks this page and the card's provenance for a sentence read by the rules alone. (An assertion inside a loop runs many times; 2,653 is how many are written.)</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Every API route</h3>
@@ -524,8 +528,8 @@
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Shops and sign-up</h3>
-            <ol class="h-steps"><li><span>239 checks</span></li></ol>
-            <p><code>test/browser-shops.mjs</code>: the front door in every language, sign-up, sales by weight and by money, what a mechanic notes, own items, a photographed price list, a second business and sign-out.</p>
+            <ol class="h-steps"><li><span>246 checks</span></li></ol>
+            <p><code>test/browser-shops.mjs</code>: the front door in every language, sign-up, sales by weight and by money, what a mechanic notes, own items, a photographed price list, a kirana's counter (a typed sentence not understood, credit said as a sum, an item not on the list, the close of the day, reminders), a second business and sign-out.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>The Assistant</h3>
