@@ -10,9 +10,9 @@ const rowsText = (rows) => rows.map((r) => (r.isNote ? `[${r.label}]` : `${r.lab
 const read = (business, lang, text) => { const { rows, rest } = readDetails(text, business, servicesOf(business), lang); return [rowsText(rows), rest]; };
 
 test('every kind of shop has its own short list, and only that list', () => {
-  const KEPT = { mechanic: 'vehicle model km problem urgent', petrol: 'vehicle fill', mobile: 'device problem lock urgent', electrician: 'address work urgent', carpenter: 'address work',
+  const KEPT = { mechanic: 'vehicle model km problem urgent', petrol: 'vehicle fill', mobile: 'device problem lock urgent', electrician: 'address work time urgent', carpenter: 'address work time',
     laundry: 'clothes urgent', tiffin: 'parcel table', pharmacy: 'doctor', stationery: 'sides colour paper', kirana: 'delivery address', vegetables: 'delivery address',
-    flowers: 'delivery address', dairy: 'delivery address', tailor: '', salon: '' };
+    flowers: 'delivery address', dairy: 'delivery address', tailor: '', salon: 'time' };
   assert.equal(BUSINESSES.length, Object.keys(KEPT).length);
   for (const b of BUSINESSES) {
     assert.equal(detailKeys(b).join(' '), KEPT[b.key], b.key);
@@ -144,4 +144,22 @@ test("rows from plain values (the assistant's way in), and how new rows join the
   const merged = mergeDetails([{ category: 'Blouse', label: 'Chest', value: '34', unit: 'in' }, ...rows], rowsFrom({ vehicle: 'KA 01 AB 9999', problem: 'brake' }, 'mechanic', 'en'));
   assert.equal(rowsText(merged), 'Vehicle number = KA 01 AB 9999 | Vehicle = Honda Activa | Problem = brake | [Urgent] | Chest = 34');
   assert.deepEqual([saysMore('Ravi puncture'), saysMore(''), saysMore(' , ')], [true, false, false]);
+});
+
+// "Priya Sharma ka kal shaam 5 baje appointment, threading aur waxing" was read as five threadings. A time of day is a
+// time: kept on the card (a salon's appointment, an electrician's or carpenter's visit), never a count or money.
+test('a time of day is the time on the card, never a count or money', () => {
+  const salon = (lang, text) => read('salon', lang, text);
+  assert.deepEqual(salon('hi', 'Priya Sharma ka kal shaam 5 baje appointment, threading aur waxing'), ['समय = 5 pm', 'Priya Sharma ka kal appointment, threading aur waxing']);
+  assert.equal(salon('en', 'book Kavya for bridal makeup on 20th december 4 pm, 5000 advance 2000')[0], 'Time = 4 pm');
+  assert.equal(salon('en', 'Meena facial at 4')[0], 'Time = 4:00');
+  assert.equal(salon('en', 'Meena facial subah 10 baje')[0], 'Time = 10 am');
+  assert.equal(salon('en', 'Ravi haircut 5:30 pm')[0], 'Time = 5:30 pm');
+  assert.equal(salon('hi', 'प्रिया शाम 5 बजे फेशियल')[0], 'समय = 5 pm');
+  assert.equal(salon('te', 'ప్రియ సాయంత్రం 5 గంటలకు ఫేషియల్')[0], 'సమయం = 5 pm');
+  assert.equal(salon('ta', 'பிரியா மாலை 5 மணிக்கு ஃபேஷியல்')[0], 'நேரம் = 5 pm');
+  // counts and money stay what they are
+  assert.equal(salon('en', 'Ravi 2 haircut 200')[0], '-');
+  assert.equal(salon('en', 'Meena facial at 400')[0], '-');
+  assert.equal(read('electrician', 'en', 'Sunil fan repair kal subah 10 baje')[0].includes('Time = 10 am'), true);
 });

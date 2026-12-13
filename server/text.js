@@ -69,7 +69,10 @@ function place(n) {
 }
 
 const MULTIPLIERS = new Set(['hundred', 'big']);
-const VERBS_BEFORE_DO = new Set(['kar', 'de', 'le', 'bata', 'likh', 'bana', 'bhej', 'mangwa', 'manga', 'dikha', 'कर', 'दे', 'ले', 'बता', 'लिख', 'बना', 'भेज', 'मंगवा', 'मंगा', 'दिखा']);
+const WITH_BEFORE = new Set(['ke', 'ki', 'ka', 'uske', 'unke', 'iske', 'inke', 'mere', 'tere', 'hamare', 'tumhare', 'apne', 'aapke', 'sab', 'sabke']);
+// ("discount do", "chhoot do": give a discount; "wapas do": give it back)
+const VERBS_BEFORE_DO = new Set(['kar', 'de', 'le', 'bata', 'likh', 'bana', 'bhej', 'mangwa', 'manga', 'dikha', 'discount', 'chhoot', 'chhut', 'choot', 'wapas', 'vapas', 'lauta',
+  'कर', 'दे', 'ले', 'बता', 'लिख', 'बना', 'भेज', 'मंगवा', 'मंगा', 'दिखा', 'डिस्काउंट', 'छूट', 'वापस', 'लौटा']);
 
 // Collapse runs of number words into one numeric token: ["muppai", "nalugu"] -> ["34"].
 // Also "5 thousand" -> 5000, "saade teen sau" -> 350, "two fifty" -> 250, "34 and a half" -> 34.5.
@@ -95,8 +98,10 @@ export function groupNumbers(tokens) {
     // more likely a count: "five hundred and two blouses".
     const nextWord = numberWord(tokens[i + 1] ?? '');
     if (t === 'and' && open && (total > 0 || (cur > 0 && cur % 100 === 0)) && nextWord?.type === 'add' && nextWord.v >= 10) continue;
-    // "kar do", "दे दो": after a verb, "do" means "do it", not two.
-    const w = (t === 'do' || t === 'दो') && VERBS_BEFORE_DO.has(tokens[i - 1]) ? null : numberWord(t);
+    // "kar do", "दे दो": after a verb, "do" means "do it", not two. "Meena ke saat", "uske saat": "saat" written for
+    // "saath" (with) is no seven; seven is said before what is counted ("saat kilo", "saat blouse", "saat sau").
+    const w = ((t === 'do' || t === 'दो') && VERBS_BEFORE_DO.has(tokens[i - 1])) || (t === 'saat' && (WITH_BEFORE.has(tokens[i - 1]) || i === tokens.length - 1))
+      ? null : numberWord(t);
     if (!w) { flush(); dropFrac(); out.push(t); continue; }
     if (w.type === 'frac') { flush(); dropFrac(); frac = { v: w.v, t }; continue; }
     if (w.type === 'add') {

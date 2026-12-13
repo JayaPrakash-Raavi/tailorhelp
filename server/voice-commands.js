@@ -153,6 +153,17 @@ export function customerAsked(text, draft) {
   return { intent: 'navigate', target: 'customers', query: draft.candidates[0].name.split(/\s+/)[0] };
 }
 
+// ---------------------------------------------------------------- "Meena returned the blouse, refund 350"
+// Goods brought back and money given back. Such a sentence names an item and a sum the way a sale does, and was
+// read as a new sale (and the sum as money received), saved on one "yes". A return or refund word anywhere in it
+// makes it a return instead. Returns are not taken by voice yet: the Counter says so and saves nothing (the order
+// is changed on its own page), so a return never becomes a new order or a payment. True when one was said.
+const REFUND = P(KEYWORDS.refundWord);
+export function refundSaid(text) {
+  const tokens = words(text);
+  return tokens.length > 0 && tokens.length <= 30 && findKw(tokens, REFUND).length > 0;
+}
+
 // ---------------------------------------------------------------- "change order 3 to Saturday"
 const EDIT = P(['edit', 'change', 'modify', 'correct', 'update', 'fix', 'make it', 'badlo', 'badal do', 'badal', 'badlna', 'sudharo', 'बदलो', 'बदल', 'बदलना', 'बदलिए', 'सुधारो', 'एडिट',
   'మార్చ', 'మార్పు', 'ఎడిట', 'సరిచేయ', 'marchu', 'மாற்று', 'மாத்து', 'எடிட', 'ಬದಲಿಸ', 'ಎಡಿಟ',

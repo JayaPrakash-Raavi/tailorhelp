@@ -37,6 +37,8 @@ const DEFS = {
   table: { kind: 'text', read: 'number', label: L('Table', 'టేబుల్', 'टेबल', 'டேபிள்', 'ಟೇಬಲ್'),
     cues: ['table number', 'table no', 'table', 'टेबल नंबर', 'टेबल', 'టేబుల్ నంబర్', 'టేబుల్', 'டேபிள்', 'மேசை', 'ಟೇಬಲ್'] },
   clothes: { kind: 'text', read: 'pieces', wide: true, label: L('Clothes', 'బట్టలు', 'कपड़े', 'துணிகள்', 'ಬಟ್ಟೆಗಳು') },
+  // "5 baje", "4 pm", "shaam 5", "subah 10", "at 4": the time of an appointment or a visit, never a count or money
+  time: { kind: 'text', read: 'time', label: L('Time', 'సమయం', 'समय', 'நேரம்', 'ಸಮಯ') },
   fill: { kind: 'flag', label: L('Full tank', 'ఫుల్ ట్యాంక్', 'फुल टैंक', 'ஃபுல் டேங்க்', 'ಫುಲ್ ಟ್ಯಾಂಕ್'),
     cues: ['full tank', 'tank full', 'fulltank', 'फुल टैंक', 'टैंक फुल', 'फुल टंकी', 'टंकी फुल', 'ఫుల్ ట్యాంక్', 'ట్యాంక్ ఫుల్', 'ఫుల్ టాంక్', 'ஃபுல் டேங்க்', 'புல் டேங்க்', 'டேங்க் ஃபுல்',
       'ಫುಲ್ ಟ್ಯಾಂಕ್', 'ಟ್ಯಾಂಕ್ ಫುಲ್'] },
@@ -71,12 +73,13 @@ const BY_BUSINESS = {
   mechanic: ['vehicle', 'model', 'km', 'problem', 'urgent'],
   petrol: ['vehicle', 'fill'],
   mobile: ['device', 'problem', 'lock', 'urgent'],
-  electrician: ['address', 'work', 'urgent'],
-  carpenter: ['address', 'work'],
+  electrician: ['address', 'work', 'time', 'urgent'],
+  carpenter: ['address', 'work', 'time'],
   laundry: ['clothes', 'urgent'],
   tiffin: ['parcel', 'table'],
   pharmacy: ['doctor'],
   stationery: ['sides', 'colour', 'paper'],
+  salon: ['time'],
   kirana: ['delivery', 'address'],
   vegetables: ['delivery', 'address'],
   flowers: ['delivery', 'address'],
@@ -219,6 +222,27 @@ function smallNumber(word, norm) {
   const stem = /[஀-೿]/u.test(norm) ? COUNT_STEMS.find(([k]) => norm.startsWith(k) && [...norm].length - [...k].length <= 6) : null;
   return stem ? stem[1] : null;
 }
+
+// A time of day: a small number with a clock word after it ("5 baje", "4 pm", "10 o'clock", "5 గంటలకు") or a part of the
+// day before it ("shaam 5", "subah 10", "evening 6"), or "at 4". The part of the day says am or pm when the clock word does not.
+const TIME_AFTER = new Set(['am', 'pm', 'a m', 'p m', 'baje', 'bje', 'baj', 'o clock', 'oclock', 'बजे', 'बजकर', 'గంటలకు', 'గంటలకి', 'గంటల', 'గంటకు', 'மணிக்கு', 'மணி', 'ಗಂಟೆಗೆ', 'ಗಂಟೆ']
+  .map(normalize));
+const TIME_BEFORE = new Map([['at', ''], ['around', ''], ['by', ''], ['shaam', 'pm'], ['sham', 'pm'], ['evening', 'pm'], ['subah', 'am'], ['subha', 'am'], ['morning', 'am'],
+  ['dopahar', 'pm'], ['afternoon', 'pm'], ['raat', 'pm'], ['night', 'pm'], ['सुबह', 'am'], ['शाम', 'pm'], ['दोपहर', 'pm'], ['रात', 'pm'],
+  ['ఉదయం', 'am'], ['పొద్దున', 'am'], ['సాయంత్రం', 'pm'], ['మధ్యాహ్నం', 'pm'], ['రాత్రి', 'pm'], ['காலை', 'am'], ['மாலை', 'pm'], ['மதியம்', 'pm'], ['இரவு', 'pm'],
+  ['ಬೆಳಿಗ್ಗೆ', 'am'], ['ಸಂಜೆ', 'pm'], ['ಮಧ್ಯಾಹ್ನ', 'pm'], ['ರಾತ್ರಿ', 'pm']].map(([w, m]) => [normalize(w), m]));
+const TIME_GLUE = new Set(['ko', 'ke', 'ki', 'को', 'के', 'at', 'around', 'about', 'by', 'లో', 'కి', 'ல']);
+const MERIDIAN = { am: 'am', pm: 'pm', 'a m': 'am', 'p m': 'pm' };
+function clockIn(word, norm) {
+  const m = /^(\d{1,2})(?:[:. ](\d{2}))?(?: (am|pm|a m|p m|baje|bje|o clock|oclock|बजे|గంటలకు|గంటలకి|గంటల|மணிக்கு|மணி|ಗಂಟೆಗೆ|ಗಂಟೆ))?$/u.exec(norm);
+  if (!m) {
+    const n = NUMBER_WORDS.get(norm);
+    return n?.type === 'add' && Number.isInteger(n.v) && n.v >= 1 && n.v <= 12 ? { h: n.v, mm: '', after: '' } : null;
+  }
+  const h = Number(m[1]);
+  return h >= 0 && h <= 23 && (!m[2] || Number(m[2]) < 60) ? { h, mm: m[2] ?? '', after: m[3] ?? '' } : null;
+}
+const timeText = (h, mm, mer) => (mer ? `${h > 12 ? h - 12 : h === 0 ? 12 : h}${mm ? `:${mm}` : ''} ${mer}` : `${h}:${mm || '00'}`);
 
 const PREP = new Map(); // cue lists, prepared once
 const prep = (list) => { if (!PREP.has(list)) PREP.set(list, prepare(list)); return PREP.get(list); };
@@ -380,6 +404,24 @@ export function readDetails(text, business, services = [], lang = 'en') {
         if (n === null) continue;
         take(h.from, w);
         add(textRow(key, String(n), lang));
+        break;
+      }
+    } else if (d.read === 'time') {
+      for (let w = 0; w < words.length; w++) {
+        if (!free(w)) continue;
+        const clock = clockIn(bare(w), words[w].norm);
+        if (!clock) continue;
+        const next = free(w + 1) && !endsClause(w) && TIME_AFTER.has(words[w + 1].norm) ? w + 1 : -1;
+        let b = w - 1;
+        if (b >= 0 && free(b) && TIME_GLUE.has(words[b].norm) && !TIME_BEFORE.has(words[b].norm)) b--;
+        const before = b >= 0 && free(b) && TIME_BEFORE.has(words[b].norm) && !endsClause(b) ? b : -1;
+        const after = clock.after || (next >= 0 ? words[next].norm : '');
+        if (!after && before < 0) continue;
+        if (!after && clock.h > 12) continue; // "at 60": no time of day
+        if (before >= 0 && words[before].norm === 'at' && !after && (w + 1 < words.length && (blocked.has(w + 1) || isNumber(w + 1)))) continue; // "at 2 blouses"
+        const mer = MERIDIAN[after] ?? (clock.h > 12 ? 'pm' : TIME_BEFORE.get(words[before >= 0 ? before : -1]?.norm ?? '') || '');
+        take(before >= 0 ? before : w, next >= 0 ? next : w);
+        add(textRow(key, timeText(clock.h, clock.mm, mer), lang));
         break;
       }
     } else if (d.read === 'code') {

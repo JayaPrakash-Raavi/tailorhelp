@@ -11,7 +11,7 @@ import * as parser from './parser.js';
 import { parseVoiceBill } from './voice-bill.js';
 import { presentSheet, spokenLang, SHEET_LANGS } from './sheet-lang.js';
 import { refineVoiceBill, aiRefinerAvailable, getAiRefinerConfig, placeBySpeech } from './ai-refiner.js';
-import { transcribe, rephrase, rephraseSeller, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard, lastAnswered, trusted } from './local-ai.js';
+import { transcribe, rephrase, rephraseSeller, pickQuestion, questionFrom, localSpeechSet, localAiSet, aiProvider, readCard, lastAnswered, trusted, counterDeadline } from './local-ai.js';
 import { take, roomLeft, withCaller } from './usage.js';
 import { cardPrompt, cleanCard, mergeCards, wordCount, LONG_WORDS, cardFields, changedFields } from './second-read.js';
 import { STATUSES, MEASURE_FIELDS } from './lexicon.js';
@@ -19,7 +19,7 @@ import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 import * as accounts from './accounts.js';
 import { converse, forget as forgetTalk, agentSet } from './agent.js';
 import { BUSINESSES, publicBusiness, examplesFor, businessOf } from './businesses.js';
-import { KEYWORDS, NUMBER_WORDS, NOT_NAMES } from './lexicon.js';
+import { KEYWORDS, NUMBER_WORDS, NOT_NAMES, NAME_FILLERS } from './lexicon.js';
 import { normalize, isNum, findKw, prepare, tokenize, groupNumbers, canon, similarity, findDate, addDays } from './text.js';
 import { sayFractions, isWeightWord, unitSaid } from './quantity.js';
 import { readDetails, mergeDetails, saysMore, isSecret } from './details.js';
@@ -41,7 +41,7 @@ import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
 import { understandSeller, readSignup, SELLER_COMMANDS } from './seller-voice.js';
 import { priceListSaid } from './price-voice.js';
-import { undoSaid, languageSaid, pageSaid, suppliesAsked, supplyCueSaid, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked, moneyAsked, closeSaid, remindSaid, changeSaid } from './voice-commands.js';
+import { undoSaid, languageSaid, pageSaid, suppliesAsked, supplyCueSaid, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked, moneyAsked, closeSaid, remindSaid, changeSaid, refundSaid } from './voice-commands.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -455,6 +455,27 @@ function undoCard(what, day) {
   }
   return { intent: 'say', key: 'undoNothing', params: {} };
 }
+// "Lakshmi ko 50 rupaye discount do", "Meena 100 chhoot", "give Ravi 50 less": a discount said with nothing bought goes on
+// that customer's open order (one still being worked on, or one that still owes) as its edit card, the discount on it;
+// with several it asks which. Never money paid. An order that still owes at least that much is the one meant; one
+// already paid in full is offered only when there is no other (its card then warns that what was paid is more).
+function discountCard(d, said, ctx) {
+  if (!d.customer) return { intent: 'say', key: d.candidates?.length ? 'whichOne' : 'discountWho', params: {}, text: said, missing: [] };
+  const open = db.listOrders().filter((o) => o.customerId === d.customer.id && o.status !== 'cancelled' && (!CLOSED.includes(o.status) || o.balance > 0))
+    .sort((a, b) => b.id - a.id);
+  if (!open.length) return { intent: 'say', key: 'noOpenOrder', params: { name: d.customer.name }, text: said, missing: [] };
+  const owing = open.filter((o) => o.balance >= d.discount);
+  const pick = owing.length ? owing : open;
+  const cardFor = (o) => {
+    const card = editCard('', { orderId: o.id, rest: '' }, ctx);
+    return card.intent !== 'edit_order' ? card : { ...card, text: said, discount: d.discount, changedOnOpen: ['discount'] };
+  };
+  if (pick.length > 1) {
+    return { intent: 'pick_order', text: said, customer: d.customer, candidates: [], missing: [], choices: pick.slice(0, 6).map(cardFor).filter((c) => c.intent === 'edit_order') };
+  }
+  return cardFor(pick[0]);
+}
+
 // "2 kg sugar 1 litre oil 5 maggi": a count said before a word that is on no line of the price list. The card names it
 // ("Maggi isn't on your price list") and offers to add it, instead of only "Heard 5 but didn't use it".
 const ALL_KEYWORDS = prepare(Object.values(KEYWORDS).flat());
@@ -478,6 +499,23 @@ function notListed(d, said, text, ctx) {
     // the word as it was typed or heard, capitals and all ("Maggi", "Parle-G")
     const asSaid = String(text).match(new RegExp(`(?<![\\p{L}\\p{M}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}])`, 'iu'))?.[0] ?? w;
     unlisted.push({ name: /^[a-z]/.test(asSaid) ? asSaid[0].toUpperCase() + asSaid.slice(1) : asSaid, qty: Number(n) });
+  }
+  // "book Kavya for bridal makeup on 20th december, 5000 advance 2000": nothing on the list, one sum left over, and words
+  // that are nobody and nothing else ("bridal makeup"): the thing booked, with its price, offered for the price list
+  if (!unlisted.length && !(d.items ?? []).length && d.unused.length === 1 && Number(d.unused[0]) >= 50 && !/^\d{10}$/.test(d.unused[0])) {
+    const dateAt = new Set();
+    findDate(tokens, ctx.today, dateAt);
+    const fillers = new Set(NAME_FILLERS.map(normalize));
+    const plain = (w, i) => w && /^\p{L}[\p{L}\p{M}-]*$/u.test(w) && w.length >= 2 && !listed.has(i) && !dateAt.has(i) && !NUMBER_WORDS.has(w) && !NOT_ITEM.has(w) && !fillers.has(w)
+      && !people.has(w) && !unitSaid(w) && !findKw([w], ALL_KEYWORDS).length;
+    let best = []; let run = [];
+    tokens.forEach((w, i) => { if (plain(w, i)) { run.push(w); if (run.length > best.length) best = [...run]; } else run = []; });
+    if (best.length && best.length <= 3) {
+      const asSaid = String(text).match(new RegExp(`(?<![\\p{L}\\p{M}])${best.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(?![\\p{L}\\p{M}])`, 'iu'))?.[0] ?? best.join(' ');
+      const name = /^[a-z]/.test(asSaid) ? asSaid[0].toUpperCase() + asSaid.slice(1) : asSaid;
+      const { unused, ...rest } = d;
+      return { ...rest, unlisted: [{ name, qty: 1, price: Number(d.unused[0]) }] };
+    }
   }
   if (!unlisted.length) return d;
   const { unused, ...rest } = d;
@@ -575,6 +613,14 @@ function editCard(said, e, ctx) {
 // "Lakshmi ki do blouse, 700, advance 300": a sum said with the items and left over is what they cost. One line: its
 // price for each (₹350 each for two at 700), unless the sum is the price of one as listed; several lines: the total.
 function saidTotal(d, ctx) {
+  // A sum said that is exactly what the card comes to ("bridal makeup ... 5000" listed at 5000) is that total, said aloud:
+  // nothing left over to point out
+  if (d.intent === 'new_order' && d.items?.length && d.unused?.length) {
+    const listed = (it) => it.price ?? ctx.services.find((x) => x.id === it.serviceId)?.price ?? 0;
+    const total = d.items.reduce((s, it) => s + (Number(it.qty) || 0) * Number(listed(it)), 0) - (Number(d.discount) || 0);
+    const k = d.unused.indexOf(String(total));
+    if (total > 0 && k >= 0) { d = { ...d, unused: d.unused.filter((_, i) => i !== k) }; if (!d.unused.length) delete d.unused; }
+  }
   // (over the counter a sum said with an item is money's worth or a question for the model; this is for orders of work)
   if (!(ctx.measures || ctx.jobs) || d.intent !== 'new_order' || !d.items?.length || d.unused?.length !== 1 || d.finalPrice != null || Number(d.discount) > 0) return d;
   const sum = Number(d.unused[0]);
@@ -667,6 +713,9 @@ function commandSaid(text, said, ctx, current) {
   if (lang) return { draft: lang };
   const page = pageSaid(text);
   if (page) return { draft: page };
+  // "Meena returned the blouse, refund 350", "paisa wapas 150": a return or refund word anywhere, and it is neither a sale
+  // nor a payment. Returns are not taken by voice yet: said plainly, nothing saved, the order changed on its own page.
+  if (refundSaid(said) || refundSaid(text)) return { draft: { intent: 'say', key: 'returnNotByVoice', params: {}, text: text.trim(), missing: [] } };
   // (with an order card open, "blouse price 600" is that line's price, read as a change to the card)
   const price = open && ['new_order', 'edit_order'].includes(current.intent) ? null : priceSaid(said, ctx.services);
   if (price) return { draft: { ...price, missing: [] } };
@@ -760,6 +809,8 @@ async function readSentence(body, how) {
     return onCard ? { draft: withRows(out.draft).draft, changed: [...out.changed, 'sheet'] } : out;
   }
   let draft = { ...parser.parse(said, ctx), text: text.trim() };
+  // "Lakshmi ko 50 rupaye discount do": for her open order, never money paid
+  if (draft.intent === 'discount') { how.rules = 'discount'; return { draft: discountCard(draft, said, ctx), lang }; }
   if (det.rows.length && draft.intent !== 'new_order') {
     // Not an order: the details go on the card that is open, or else the whole sentence is read as it
     // was said, the way it always was.
@@ -801,6 +852,8 @@ async function readSentence(body, how) {
   // (no key, the day's limit, a quota spent, no internet), the rules' reading stands and the card says so.
   let readTwice = false;
   let modelKind = null;
+  // The Counter waits at most COUNTER_AI_WAIT (2.5 s) for every AI reader together on this sentence (local-ai.js)
+  const aiUntil = counterDeadline();
   // The words a model is given: what the rules read, with any secret masked when that is the whole sentence
   const modelHeard = heard === text ? forModel : heard;
   const modelFirst = MODEL_FIRST.includes(lang); // a language the built-in word lists do not know yet (Bengali, Marathi, ...)
@@ -818,7 +871,7 @@ async function readSentence(body, how) {
     // The latest readings the owner corrected, as examples of how this shop talks
     const examples = db.listCorrections(12).filter((x) => wordCount(x.said) >= LONG_WORDS).slice(0, 5);
     const note = {};
-    const reply = await readCard(cardPrompt(modelHeard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }), note);
+    const reply = await readCard(cardPrompt(modelHeard, { services: ctx.services, lang: lang ?? 'en', today: ctx.today, business: business.name?.en ?? business.key, examples }), note, aiUntil);
     const model = reply ? cleanCard(reply, { services: ctx.services, today: ctx.today, bareMoney: ctx.bareMoney, said: new Set(groupNumbers(tokenize(heard)).filter(isNum).map(Number)) }) : null;
     modelKind = model?.kind ?? null;
     // Who answered, and whether its reading is shown over the rules' own (Gemini) or beside it (Sarvam, Ollama)
@@ -836,8 +889,10 @@ async function readSentence(body, how) {
         const d = parser.parse(`${name} ${anchor}`, ctx);
         return d.customer ? { customer: d.customer } : d.candidates?.length ? { candidates: d.candidates } : { newCustomer: { name, phone: '' } };
       };
-      draft = { ...mergeCards(draft, model, whoIs, { preferModel, today: ctx.today, sale: business.flow === 'sale', credit: words.credit }), text: text.trim() };
+      draft = { ...mergeCards(draft, model, whoIs, { preferModel, today: ctx.today, sale: business.flow === 'sale', credit: words.credit, rulesRead: !modelFirst }), text: text.trim() };
       readTwice = true;
+      // (shown first were the rules', who placed every number said, where the two differed on a count or on money)
+      if (draft.rulesFirst) { how.model.first = false; how.model.trust = 'helper'; delete draft.rulesFirst; }
       how.model.filled = draft.checked ?? [];
       how.model.doubts = Object.keys(draft.doubts ?? {});
     }
@@ -849,7 +904,7 @@ async function readSentence(body, how) {
   // (in a language the rules do not read, the rewrite is the only way a stage, an undo or a page is understood)
   if (!readTwice && gaps(draft, sale) > 0 && localAiSet() && worthAsking && !(modelKind === 'other' && draft.intent === 'unknown' && !modelFirst)) {
     const note = {};
-    const plain = await rephrase(modelHeard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note);
+    const plain = await rephrase(modelHeard, ctx.services.map((s) => s.name_en.replace(/ stitching/i, '').toLowerCase()), note, aiUntil);
     // read the way the sentence itself was: "udhaar" in the rewrite is "on credit", never a name
     const plainSaid = plain ? shopWords(plain, business, ctx.customers).said : '';
     const listedAs = plain && !draft.customer && !draft.candidates?.length ? priceListCard(plain, plainSaid, ctx, null) : null; // never in place of a customer the rules heard
@@ -864,7 +919,7 @@ async function readSentence(body, how) {
     }
   }
   if (draft.intent === 'question' && draft.question?.kind === 'unsure' && localAiSet() && worthAsking) {
-    draft = await askModel(forModel, draft, ctx);
+    draft = await askModel(forModel, draft, ctx, aiUntil);
     how.rewrite = { by: aiProvider()?.kind ?? null, kept: draft.via === 'local-ai', ...(draft.rephrased ? { as: draft.rephrased } : {}) };
   }
   if (draft.intent === 'question') draft.answer = answer(draft, ctx.today);
@@ -1048,8 +1103,8 @@ function gaps(d, sale = false) {
 
 // A question the rules could not place: the local model picks which of the shop's questions it is,
 // and the rules read that pick as a plain question. Anything odd keeps the rules' "not sure".
-async function askModel(text, draft, ctx) {
-  const pick = await pickQuestion(text, ctx.services.map((s) => s.key));
+async function askModel(text, draft, ctx, until) {
+  const pick = await pickQuestion(text, ctx.services.map((s) => s.key), until);
   if (!pick) return draft;
   // The rules' own reading of names, periods and garments beats the model's; the model only fills gaps.
   const heard = draft.question;

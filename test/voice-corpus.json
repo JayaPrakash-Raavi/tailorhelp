@@ -5508,5 +5508,699 @@
    "tot": 500
   },
   "ai": true
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Meena returned the blouse, refund 350",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "ek tel ka packet return, paisa wapas 150",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi return 1 strip Dolo refund 30",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Ravi ne 2 kilo chawal vapas kiye, 120 lauta diye",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ka sugar wapis, 45 rupees refund karo",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Kavya rifund 500 for the lehenga",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Priya wants a refund of 200 for the facial",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "रवि ने एक किलो चीनी लौटाई, 45 रुपये वापस",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "मीना ने ब्लाउज़ लौटाया, 350 वापस दिए",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "लक्ष्मी ने डोलो की एक पत्ती रिटर्न की, 30 रिफंड",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "రవి ఒక కేజీ చక్కెర తిరిగి ఇచ్చాడు, 45 వాపస్",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "మీనా బ్లౌజ్ రిటర్న్ చేసింది, 350 రీఫండ్",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரவி ஒரு கிலோ சர்க்கரை திருப்பி கொடுத்தார், 45 ரூபாய் திருப்பி",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "pharmacy",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "லக்ஷ்மி டோலோ ரிட்டர்ன், 30 ரீஃபண்ட்",
+  "e": {
+   "i": "say",
+   "key": "returnNotByVoice"
+  },
+  "tags": [
+   "return"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ko 50 rupaye discount do",
+  "e": {
+   "i": [
+    "say",
+    "edit_order",
+    "pick_order"
+   ]
+  },
+  "tags": [
+   "discount"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Sunita ko 50 rupaye discount do",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 50
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Sunita 2 blouse Friday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Rekha ko 100 ki chhoot de do",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 100
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Rekha one kurti Monday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Geeta ka 100 kam karo",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 100
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Geeta 2 blouse Friday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "give Shobha 50 less",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 50
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Shobha one churidar Monday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "भारती को 50 रुपये की छूट दो",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 50
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Bharati 2 blouse Friday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "పల్లవి కి 50 డిస్కౌంట్ ఇవ్వండి",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 50
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Pallavi one kurti Monday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "ரேவதிக்கு 50 டிஸ்கவுண்ட் கொடுங்க",
+  "e": {
+   "i": "edit_order",
+   "oid": "saved",
+   "disc": 50
+  },
+  "tags": [
+   "discount"
+  ],
+  "setup": [
+   "Revathi 2 blouse Friday"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "50 rupaye discount de do",
+  "e": {
+   "i": "say",
+   "key": "discountWho"
+  },
+  "tags": [
+   "discount"
+  ]
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Meena hair colour 800, 100 discount",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "colour",
+     1,
+     800
+    ]
+   ],
+   "tot": 700
+  },
+  "tags": [
+   "discount"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Kavya 2 blouse, 100 discount, Friday",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [
+    [
+     "blouse",
+     2,
+     350
+    ]
+   ],
+   "tot": 600,
+   "due": "2026-12-18"
+  },
+  "tags": [
+   "discount"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "dus kilo aata pachaas kilo chawal",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "atta",
+     10
+    ],
+    [
+     "rice",
+     50
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "dush kilo chawal aur chhah kilo aata",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     10
+    ],
+    [
+     "atta",
+     6
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "saat kilo aata chhe kilo chawal",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "atta",
+     7
+    ],
+    [
+     "rice",
+     6
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Meena ke saat 2 kilo chawal",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "rice",
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Arjun ne pachpan rupaye diye",
+  "e": {
+   "i": "payment",
+   "c": "Arjun",
+   "amt": 55
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "पचपन किलो चावल",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     55
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఒక్క కేజీ చక్కెర",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "sugar",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "அம்பது கிலோ அரிசி",
+  "e": {
+   "i": "new_order",
+   "c": "walkin",
+   "it": [
+    [
+     "rice",
+     50
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Priya Sharma ka kal shaam 5 baje appointment, threading aur waxing",
+  "e": {
+   "i": "new_order",
+   "c": "Priya",
+   "it": [
+    [
+     "threading",
+     1
+    ]
+   ],
+   "due": "2026-12-13"
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "book Kavya for bridal makeup on 20th december 4 pm, 5000 advance 2000",
+  "e": {
+   "i": "new_order",
+   "c": "Kavya",
+   "it": [],
+   "due": "2026-12-20",
+   "adv": 2000
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi 2 blouse kal shaam 5 baje tak",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "blouse",
+     2
+    ]
+   ],
+   "due": "2026-12-13"
+  }
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Meena one kurti Friday at 4 pm",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "kurti",
+     1
+    ]
+   ],
+   "due": "2026-12-18"
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Arjun haircut at 6",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "haircut",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "प्रिया शाम 5 बजे फेशियल",
+  "e": {
+   "i": "new_order",
+   "c": "Priya",
+   "it": [
+    [
+     "facial",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ప్రియ సాయంత్రం 5 గంటలకు ఫేషియల్",
+  "e": {
+   "i": "new_order",
+   "c": "Priya",
+   "it": [
+    [
+     "facial",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "salon",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "மீனா மாலை 5 மணிக்கு ஃபேஷியல்",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "facial",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Arjun 2 kg sugar at 4",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "sugar",
+     2
+    ]
+   ]
+  }
  }
 ]
