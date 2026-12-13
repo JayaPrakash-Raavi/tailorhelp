@@ -1897,3 +1897,15 @@ main:focus { outline: none; }
   .btn.primary:disabled, .agent-mic:disabled .orb-core { background: ButtonFace; color: GrayText; border-color: GrayText; }
   .field-error { color: CanvasText; text-decoration: underline; }
 }
+
+/* The close of the day (or the month): a short statement, then who owes most; reminders, each with its WhatsApp button */
+.close-box { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); }
+.close-box .sub-line { padding-left: 14px; font-size: 14px; color: var(--muted); }
+.close-head { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.remind-list .close-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.remind-list .close-row .btn { justify-self: end; }
+.pick-list .pick-row { display: grid; gap: 2px; text-align: left; }
+.pick-list .pick-row .sub { font-size: 14px; color: var(--muted); }
+.draft-body > .confirm.unlisted { order: -2; }
+.draft-body .ask-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.remind-list .row-btn { margin: 0; width: 100%; }

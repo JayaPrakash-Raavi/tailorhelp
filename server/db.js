@@ -81,6 +81,7 @@ function openShop(dir, business, { demo = true } = {}) {
         if (demo) seed();
         else tx(() => catalog().forEach((row, i) => insertService(row, i)));
       } else syncServices();
+      if (businessOf(business).flow === 'sale') goodsService(); // there before any card can carry it (see goodsService)
       // Bills left from before the Voice Bill tab was folded into the Counter become orders now.
       tx(() => migrateVoiceBills());
     });
@@ -227,6 +228,7 @@ export function seed() {
     const addTailor = db.prepare('INSERT INTO tailors (name) VALUES (?)');
     const tailorIds = ['Ravi', 'Salma'].map((n) => Number(addTailor.run(n).lastInsertRowid));
     catalog().forEach((row, i) => insertService(row, i));
+    if (currentBusiness().flow === 'sale') goodsService();
     const addCustomer = db.prepare('INSERT INTO customers (name, phone) VALUES (?, ?)');
     const ids = CUSTOMERS.map(([n, p]) => Number(addCustomer.run(n, p).lastInsertRowid));
     const sid = Object.fromEntries(db.prepare('SELECT key, id, price FROM services').all().map((s) => [s.key, s]));
@@ -480,6 +482,13 @@ export const listPayments = () => db.prepare(`
 export const paymentsBetween = (from, to) => db.prepare(
   'SELECT amount, method FROM payments WHERE paid_on >= ? AND paid_on <= ?').all(from, to);
 
+// Payments in a period with the day their order was taken: money for an earlier day's sale is credit collected
+export const paymentsWithOrders = (from, to) => db.prepare(`SELECT p.amount, p.method, p.paid_on AS paidOn, o.created_on AS createdOn, p.order_id AS orderId
+  FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.paid_on >= ? AND p.paid_on <= ?`).all(from, to);
+// What each order had paid on the day it was taken: the rest of it was given on credit
+export const paidOnTheDay = () => new Map(db.prepare(`SELECT p.order_id AS id, SUM(p.amount) AS n FROM payments p JOIN orders o ON o.id = p.order_id
+  WHERE p.paid_on = o.created_on GROUP BY p.order_id`).all().map((r) => [r.id, Number(r.n)]));
+
 export const deletePayment =(id) => db.prepare('DELETE FROM payments WHERE id = ?').run(id);
 
 // Changes who the order is for, its due date and its items. Payments stay with the order.
@@ -508,6 +517,22 @@ export function addService(name, price, keywords, names = null) {
   row.more = Object.fromEntries(NEW_LANGS.map((l) => [l, n[l] || name]));
   insertService(row, top + 1);
   return db.prepare('SELECT id FROM services WHERE key = ?').get(key).id;
+}
+// "Lakshmi 500 udhaar": money owed with no items named goes on the customer's account as one line of "Goods" for
+// that sum. The line's item is made the first time it is needed and kept off the price list (hidden, and never
+// offered back), so it is never heard in a sentence or sold by itself.
+export const GOODS = 'goods';
+const GOODS_NAMES = { en: 'Goods', te: 'సామాను', hi: 'सामान', ta: 'பொருட்கள்', kn: 'ಸಾಮಾನು', bn: 'জিনিসপত্র', mr: 'सामान', gu: 'સામાન', ml: 'സാധനങ്ങൾ', pa: 'ਸਾਮਾਨ', or: 'ଜିନିଷପତ୍ର' };
+export function goodsService() {
+  const have = db.prepare('SELECT id FROM services WHERE key = ?').get(GOODS);
+  if (have) return have.id;
+  const top = Number(db.prepare('SELECT COALESCE(MAX(sort), 0) AS n FROM services').get().n);
+  const n = GOODS_NAMES;
+  const row = [GOODS, 'garment', 0, n.en, n.te, n.hi, n.ta, [], 'all', [], n.kn];
+  row.more = Object.fromEntries(NEW_LANGS.map((l) => [l, n[l]]));
+  insertService(row, top + 1);
+  db.prepare('UPDATE services SET hidden = 1 WHERE key = ?').run(GOODS);
+  return db.prepare('SELECT id FROM services WHERE key = ?').get(GOODS).id;
 }
 // The owner's own item under a new name: one name serves every language, as when it was added.
 export function renameService(serviceId, name, keywords) {

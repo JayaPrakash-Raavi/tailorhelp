@@ -27,6 +27,9 @@ const SCRIPT = {
   'half a soap': [['call', 'new_order', { items: [{ itemId: '@Soap', qty: 0.5 }] }]],
   'Ravi one kg rice on credit': [['call', 'search_customers', { query: 'Ravi' }], ['call', 'new_order', { newCustomerName: 'Ravi', items: [{ itemId: '@Rice (kg)', qty: 1 }], onCredit: true }]],
   'how is the shop doing': [['call', 'shop_summary', {}]],
+  // a sum on credit with no items: the model first works items out from it ("8.333 kg rice"), and is sent back
+  'Ravi 500 udhaar': [['call', 'search_customers', { query: 'Ravi' }], ['call', 'new_order', { customerId: '$C', customerName: 'Ravi', items: [{ itemId: '@Rice (kg)', rupees: 500 }], onCredit: true }],
+    ['call', 'new_order', { customerId: '$C', customerName: 'Ravi', creditAmount: 500 }]],
   'two biscuits for Ravi': [['call', 'search_customers', { query: 'Ravi' }], ['call', 'new_order', { items: [{ itemId: '@Biscuits', qty: 2 }] }]],
   'three eggs for Meena': [['call', 'search_customers', { query: 'Meena' }], ['call', 'new_order', { items: [{ itemId: '@Egg', qty: 3 }] }]],
   'Sita wants one salt': [['call', 'new_order', { customerName: 'Sita', items: [{ itemId: '@Salt (packet)', qty: 1 }] }]],
@@ -237,6 +240,14 @@ test('The assistant in other kinds of shop: sales, parts of a kilo, what a shop 
       order = r.json.state.orders.find((o) => o.id === r.json.refs[0].orderId);
       assert.deepEqual([order.customerId, order.paid, order.balance, r.json.state.payments.find((p) => p.orderId === order.id).method], [ravi.id, 50, 40, 'upi']);
       assert.equal(r.json.state.customers.filter((c) => c.name === 'Ravi').length, 1);
+      // "Ravi 500 udhaar": credit given with no items, never items made up from the sum
+      mark = asked.length;
+      r = await k.say('Ravi 500 udhaar');
+      assert.deepEqual(r.json.pending, ['Ravi: 1 × Goods = ₹500, on credit']);
+      assert.ok(since(mark, 'tool').some((c) => /named no items\. Call new_order with creditAmount 500/.test(c)), 'the made-up kilos of rice are sent back');
+      r = await k.say('yes save it');
+      order = r.json.state.orders.find((o) => o.id === r.json.refs[0].orderId);
+      assert.deepEqual([order.customerId, order.total, order.paid, order.balance, order.items.map((i) => [i.key, i.qty, i.price])], [ravi.id, 500, 0, 500, [['goods', 1, 500]]]);
 
       // A question about price is answered by the app's own sum; nothing is prepared
       mark = asked.length;
