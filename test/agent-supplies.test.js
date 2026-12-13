@@ -25,6 +25,9 @@ const SCRIPT = {
   'order 2 reels black thread': [['call', 'order_supplies', { items: [{ name: 'reels black thread', qty: 2 }] }]],
   'order black thread at one rupee': [['call', 'order_supplies', { items: [{ name: 'black thread', qty: 2, price: 1, supplyPrice: 1 }], price: 1, total: 2 }]],
   '2 reels black thread and one packet hooks by upi': [['call', 'order_supplies', { items: [], pay: 'upi' }]],
+  // the README's own example: "blouse hooks" is a supply, not the shop's blouse; read from the sentence, or as the model splits it
+  'order 2 reels black thread and one packet blouse hooks': [['call', 'order_supplies', { items: [] }]],
+  'order 2 reels black thread and one packet blouse hooks please': [['call', 'order_supplies', { items: [{ name: 'reels black thread', qty: 2 }, { name: 'packet blouse hooks', qty: 1 }] }]],
   'where is my thread order?': [['call', 'supply_orders', { open: true }]],
   'cancel that supply order': [['call', 'supply_orders', { open: true }], ['call', 'cancel_supply_order', { orderNumber: '$S' }]],
   'cancel supply order 999': [['call', 'cancel_supply_order', { orderNumber: 999 }]],
@@ -241,6 +244,14 @@ test('The assistant orders the shop\'s supplies: read back, placed only after a 
       const r = await shop.say('2 reels black thread and one packet hooks by upi');
       await shop.say('no', { answer: 'no' });
       assert.deepEqual(r.json.pending, ['Sri Lakshmi Tailoring Materials: 2 × Black thread (reel), 1 × Blouse hooks (packet) = ₹100 · UPI on delivery']);
+    });
+
+    await t.test('"order 2 reels black thread and one packet blouse hooks": both lines, whether the model passes them or not', async () => {
+      for (const said of ['order 2 reels black thread and one packet blouse hooks', 'order 2 reels black thread and one packet blouse hooks please']) {
+        const r = await shop.say(said);
+        await shop.say('no', { answer: 'no' });
+        assert.deepEqual(r.json.pending, ['Sri Lakshmi Tailoring Materials: 2 × Black thread (reel), 1 × Blouse hooks (packet) = ₹100 · cash on delivery'], said);
+      }
     });
 
     await t.test('an item the seller does not sell: said, with the closest ones, and nothing prepared', async () => {

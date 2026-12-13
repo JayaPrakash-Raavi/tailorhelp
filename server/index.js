@@ -559,7 +559,16 @@ function commandSaid(text, said, ctx, current) {
   const p = parser.parse(said, ctx);
   const e = editSaid(said);
   if (e && !['status', 'payment', 'assign_tailor', 'share', 'navigate', 'measurement'].includes(p.intent) && (e.orderId !== undefined || p.customer)) return { draft: editCard(said, e, ctx) };
-  const rest = suppliesAsked(said, { shopItems: (p.items ?? []).length > 0 || p.intent === 'measurement', named: Boolean(p.customer || p.candidates?.length) });
+  const named = Boolean(p.customer || p.candidates?.length);
+  let shopItems = (p.items ?? []).length > 0 || p.intent === 'measurement';
+  // "order 2 reels black thread and one packet blouse hooks": "blouse" there is only a part of "blouse hooks", a supply's
+  // name ("fall" in "one roll saree fall" too). When every one of the shop's items the rules heard sits inside such a
+  // longer supply name, nothing the shop sells was said: the sentence is supplies.
+  const inSupplies = shopItems && !named && p.intent !== 'measurement' ? supplyNamesOut(said, ctx) : null;
+  const onlySupplies = Boolean(inSupplies?.inside && !(parser.parse(inSupplies.rest, ctx).items ?? []).length);
+  if (onlySupplies) shopItems = false;
+  // with no supply verb said, it is still supplies when a supply that is nothing the shop sells is named with it ("black thread")
+  const rest = suppliesAsked(said, { shopItems, named }) ?? (onlySupplies && inSupplies.own ? said : null);
   if (rest !== null) {
     const lines = readSupplies(rest);
     if (lines.length) return { draft: { intent: 'supplies', lines, missing: [] } };
@@ -2144,17 +2153,49 @@ const SUPPLY_SAID = {
   shampoo: ['shampoo', 'शैम्पू'],
   towels: ['towel', 'towels', 'tauliya', 'तौलिया'],
 };
+// The sentence with the supplies' names taken out, where one of the shop's own items is said only inside a longer
+// supply name ("blouse" in "blouse hooks", "fall" in "saree fall"). inside: such a name was said; own: a supply that
+// is nothing the shop sells was named too ("black thread"). A supply said by just the shop's own word ("rice" at a
+// kirana, "fall" alone at a tailor's) is left in: that is the shop's own item, and stays a sale.
+function supplyNamesOut(text, ctx) {
+  const key = db.currentBusiness().key;
+  const seen = new Set();
+  const items = [...market.catalogFor(key, shopDemo()).items, ...market.catalogFor(key, true).items].filter((it) => !seen.has(it.key) && seen.add(it.key));
+  const toks = tokenize(text);
+  const shop = ctx.services.map((s) => prepare(s.keywords ?? []));
+  const drop = new Set();
+  let inside = false, own = false;
+  for (const s of supplyServices(items)) {
+    for (const h of findKw(toks, prepare(s.keywords))) {
+      const span = toks.slice(h.i, h.i + h.n);
+      const shopHit = Math.max(0, ...shop.flatMap((kw) => findKw(span, kw).map((x) => x.n)));
+      if (shopHit >= h.n) continue;
+      if (shopHit > 0) inside = true; else own = true;
+      for (let j = h.i; j < h.i + h.n; j++) drop.add(j);
+    }
+  }
+  return { inside, own, rest: toks.filter((_, i) => !drop.has(i)).join(' ') };
+}
 // "2 reels black thread, one packet hooks": the supplies in a sentence, read by the counter's own rules
 function readSupplies(text, items = market.catalogFor(db.currentBusiness().key, shopDemo()).items) {
+  const services = supplyServices(items);
+  // "order 2 reels ...": the asking words ("order", "mangao", "supplies") taken out first, so "order 2" is no order's number
+  text = suppliesAsked(text) || text;
+  return linesOf(text, services, parser.parse(text, { customers: [], services, tailors: [], today: db.localToday() }));
+}
+// The supplies as the counter's rules read them: each with every way it is said, in every language
+function supplyServices(items) {
   // "one packet hooks": the last word of a name ("hooks", "needles") names the item too, when no other item's name ends in it
   const heads = items.map((it) => Object.values(supplyNames(it.name)).map((n) => baseName(n).toLowerCase().trim().split(/\s+/)).filter((w) => w.length > 1).map((w) => w.at(-1)));
   const shared = new Set(heads.flatMap((h, i) => h.filter((w) => heads.some((o, j) => j !== i && o.includes(w)))));
-  const services = items.map((it, i) => {
+  return items.map((it, i) => {
     const names = Object.values(supplyNames(it.name));
     const said = [...new Set([...names.flatMap((n) => [baseName(n), n]), ...heads[i].filter((w) => !shared.has(w) && [...w].length >= 3), ...(SUPPLY_SAID[it.key] ?? [])].map((n) => n.toLowerCase().trim()).filter(Boolean))];
     return { id: it.id, key: it.key, kind: 'garment', price: it.price, name_en: it.name, keywords: said.sort((a, b) => b.split(' ').length - a.split(' ').length) };
   });
-  const d = parser.parse(text, { customers: [], services, tailors: [], today: db.localToday() });
+}
+// The lines read from a sentence against the supplies
+function linesOf(text, services, d) {
   // "10 kilo chawal" against "Rice (25 kg bag)": kilos or litres of something sold by the bag or the tin are not that many
   // bags, so such a line is left for the owner to fill rather than guessed
   const toks = tokenize(text);

@@ -1,7 +1,7 @@
 // VyapariHelp's service worker: keeps the page itself so the app opens without the network.
 // The shop's data (/api/) and photos (/photos/) always come from the server, never from here.
 // Change CACHE when the shell changes, so phones drop the old copy.
-const CACHE = 'vyaparihelp-shell-v63';
+const CACHE = 'vyaparihelp-shell-v64';
 // The files the pages are made of. The pages themselves are kept as they are opened, by what they are
 // (the server says: x-page app, welcome or businesses), since / is the shop app for an owner and the front door's
 // home page for anyone else.

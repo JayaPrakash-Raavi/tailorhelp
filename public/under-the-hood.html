@@ -168,6 +168,7 @@
         <a href="/under-the-hood" data-to="journey">The journey</a>
         <a href="/under-the-hood" data-to="fallbacks">Fallbacks</a>
         <a href="/under-the-hood" data-to="businesses">Businesses</a>
+        <a href="/under-the-hood" data-to="accuracy">Accuracy</a>
         <a href="/under-the-hood" data-to="learning">Learning</a>
         <a href="/under-the-hood" data-to="data">Data and privacy</a>
         <a href="/under-the-hood" data-to="tests">Tests</a>
@@ -181,6 +182,7 @@
       <a href="/under-the-hood" data-to="journey">The journey</a>
       <a href="/under-the-hood" data-to="fallbacks">Fallbacks</a>
       <a href="/under-the-hood" data-to="businesses">Businesses</a>
+      <a href="/under-the-hood" data-to="accuracy">Accuracy</a>
       <a href="/under-the-hood" data-to="learning">Learning</a>
       <a href="/under-the-hood" data-to="data">Data and privacy</a>
       <a href="/under-the-hood" data-to="tests">Tests</a>
@@ -193,14 +195,14 @@
       <section class="h-hero">
         <span class="h-eyebrow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Under the hood</span>
         <h1>What happens between a spoken sentence and a saved order</h1>
-        <p>The shop owner sees one microphone and one card. Behind it: rules written for each kind of shop, an AI reader that is checked field by field against the shop's own data, a fallback for every outside service, and over 2,300 automated checks. This page shows the parts, with the numbers taken from the code.</p>
+        <p>The shop owner sees one microphone and one card. Behind it: rules written for each kind of shop, an AI reader that is checked field by field against the shop's own data, a fallback for every outside service, a voice audit with no dangerous misread left, and over 3,700 automated checks. This page shows the parts, with the numbers taken from the code.</p>
         <ul class="h-stats" aria-label="VyapariHelp in numbers">
           <li><b>15</b><span>kinds of business, each with its own price list and words</span></li>
           <li><b>11</b><span>languages: 5 read by the rules, 6 read by AI first</span></li>
           <li><b>124</b><span>ready-made price-list items across the 15 businesses</span></li>
           <li><b>4</b><span>readers for one sentence, plus the owner's past corrections</span></li>
-          <li><b>6</b><span>fallback chains: nothing outside is required to take an order</span></li>
-          <li><b id="stat-tests">2,300+</b><span>automated checks across 5 test suites</span></li>
+          <li><b>7</b><span>fallback chains: nothing outside is required to take an order</span></li>
+          <li><b id="stat-tests">3,700+</b><span>automated checks across 10 test suites</span></li>
         </ul>
       </section>
 
@@ -374,23 +376,28 @@
         <div class="h-chains">
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>Speech</h3>
-            <ol class="h-steps"><li><span>The engine chosen in Settings</span></li><li><span>Whisper on this computer, same audio</span></li><li><span>The browser's own speech, said once more</span></li><li class="last"><span>Typing, or Wispr Flow</span></li></ol>
+            <ol class="h-steps"><li><span>Cloud speech (Sarvam), when chosen</span></li><li><span>Whisper on this computer, same audio</span></li><li><span>The phone's own listening, said once more</span></li><li class="last"><span>Typing, or Wispr Flow</span></li></ol>
             <p>Sarvam (cloud) or Whisper (this computer) is used when chosen and set up. When cloud speech fails on a sentence (no answer in 12 seconds, unreachable, an error, out of credit, the day's limit, or no words back), the server sends the same recording once to Whisper if this computer has it: free, and not counted against the day's limit. With no Whisper, or when it fails too, the page says in a few words, in the shop's language, that the cloud did not answer, and the browser's own speech starts listening at once, so the owner only says the sentence again; a browser that cannot listen gets the type box instead. The engine that worked is kept for 2 minutes after a cloud that was down or slow (10 when out of credit or refused), then the chosen one is tried again; a clip with no words is not rested. The card's "How this was understood" names the engine that heard it and why ("Heard by this phone: cloud speech did not answer (no reply in time)"). When cloud speech is not set up, or the day's limit is near, the app says so in a card and the browser listens from the start.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2a2 2 0 0 0 1.2 1.2L20.2 11.2 15 13a2 2 0 0 0-1.2 1.2L12 19.4l-1.8-5.2A2 2 0 0 0 9 13l-5.2-1.8L9 9.4a2 2 0 0 0 1.2-1.2z"/></svg>Understanding</h3>
             <ol class="h-steps"><li><span>Gemini (up to 3 models)</span></li><li><span>Sarvam's chat model</span></li><li><span>Ollama on this computer</span></li><li class="last"><span>The shop's own rules</span></li></ol>
-            <p>Whichever readers have a key or address are tried in that order (<code>COUNTER_AI_ORDER</code> changes it). The card reading waits 5 seconds at most. A reader that is retired or out of quota (404, 429) rests for 10 minutes; one that is down or slow rests for 2, so later sentences do not pay for a dead call first. When none answers, the rules' card stands and says why: the day's limit, no reply in time, or could not be reached.</p>
+            <p>Whichever readers have a key or address are tried in that order (<code>COUNTER_AI_ORDER</code> changes it). Each reader is given 5 seconds and all of them together 7, so a sentence never waits longer than that. A reader that is retired, out of quota or refuses the key (404, 429, 401) rests for 10 minutes; one that is down or slow rests for 2, with all its models, so later sentences do not pay for a dead call first. When none answers, the rules' card stands and says why: the day's limit, no reply in time, or could not be reached.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>The Assistant</h3>
             <ol class="h-steps"><li><span>Sarvam: speech, chat model, voice</span></li><li><span>Checks before it speaks</span></li><li class="last"><span>"The Assistant is resting": the Counter</span></li></ol>
-            <p>The conversation page runs on Sarvam end to end, with up to 8 model calls a turn through a fixed set of tools; there is no delete tool. "Saved" may only be said when something was saved; a rupee amount must be one a tool gave; a reply in the wrong language is asked for again. Without the key, or once the day's limit is near, a card says the Assistant is resting and offers the Counter, which needs no key.</p>
+            <p>The conversation page runs on Sarvam end to end, with up to 8 model calls a turn through a fixed set of tools, 12 seconds a call and 25 a turn; there is no delete tool, and nothing is saved except on the person's own yes (said, or the Yes button), never on the model's word. "Saved" may only be said when something was saved; a rupee amount must be one a tool gave; a reply in the wrong language is asked for again. Without the key, or once the day's limit is near, a card says the Assistant is resting and offers the Counter, which needs no key.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16v-4M12 16V8M17 16v-7"/></svg>Limits running out</h3>
             <ol class="h-steps"><li><span>Paid calls counted per shop and address</span></li><li><span>Reported off just before the limit</span></li><li class="last"><span>Browser speech and the rules</span></li></ol>
             <p>500 paid calls a day for one shop, 3,000 from one internet address (a market's Wi-Fi is one address), and an optional cap for the whole server (<code>server/usage.js</code>). Twenty calls before a limit (or a tenth of it, if smaller) the cloud is reported off to the page, so a sentence already in progress is never refused.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/></svg>A slow or failing service</h3>
+            <ol class="h-steps"><li><span>A time limit on every call</span></li><li><span>Rested: 2 minutes, 10 when out of credit</span></li><li class="last"><span>Answered at once without it</span></li></ol>
+            <p>Speech to text, the voice, the Assistant, the dictation reader, the price-list photo and the counter's AI readers all go through one place that rests a service after it fails (<code>server/rest.js</code>): down, slow or out of reach, 2 minutes; out of credit or the key refused, 10. While it rests it is not asked at all, the feature answers with what works without it (the phone's own speech and voice, the rules' own reading), and <code>/api/health</code> says it is resting, so the page asks again when the rest is over. On the page, every request has a time limit too: one that takes too long says so in the shop's language, the spinner stops, and the next try works.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Server restart</h3>
@@ -433,7 +440,25 @@
         </div>
         <div class="h-cols">
           <div><h3>Sold by weight, by the litre, or by money</h3><p>"Half a kilo of sugar", "100 grams", "100 rupees of sugar" and "<span lang="te">ఒక లీటర్ పాలు</span>" are worked out into quantities and prices (<code>server/quantity.js</code>, <code>public/units.js</code>). A sale with no name is a walk-in, paid in full; "on credit", "udhaar", "<span lang="te">ఖాతా</span>", "<span lang="bn">ধার</span>" puts it on a named customer's account.</p></div>
-          <div><h3>The owner's own items</h3><p>"Add item hair spa 500", in any of the first five languages, adds a line to that one shop's price list, and from then on it is heard, sold and billed like any other. A photographed price list (with a Gemini key) is read into a sheet the owner checks before anything is saved.</p></div>
+          <div><h3>The owner's own items, by voice</h3><p>"Add item hair spa 500", or several at once ("add maggi 14, parle-g 10 and good day 30", "<span lang="hi">मैगी भी बेचते हैं 14 का</span>"), in any of the first five languages, adds lines to that one shop's price list after a yes, and from then on each is heard, sold and billed like any other. "Stop selling maggi", "sell maggi again" and "rename maggi to maggi noodles" work the same way, and an item already on the list said with a price becomes a new price for it. Such a sentence is never read as an order or a payment (<code>server/price-voice.js</code>). A photographed price list (with a Gemini key) is read into a sheet the owner checks before anything is saved.</p></div>
+        </div>
+      </section>
+
+      <section class="h-section" id="accuracy" aria-labelledby="acc-title">
+        <span class="h-kicker">Voice accuracy</span>
+        <h2 id="acc-title">A voice audit, and what it does and does not show</h2>
+        <p>266 sentences of the kind owners say, across 8 kinds of shop (tailor, kirana, bike mechanic, mobile repair, salon, tiffin centre, medical shop, petrol bunk) and all 11 languages, were read by the shop's own rules alone, with no AI key, through the real server, and each reading was graded. A misread is <b>dangerous</b> when an owner who says "yes" without reading the card would lose money or a customer: credit lost, a supply request saved as a sale, the wrong amount, a payment or a cancel that was never said.</p>
+        <ul class="h-stats" aria-label="The voice audit in numbers">
+          <li><b>266</b><span>sentences graded, by the rules alone</span></li>
+          <li><b>11</b><span>languages, every one the app speaks</span></li>
+          <li><b>8</b><span>kinds of shop</span></li>
+          <li><b>27 → 0</b><span>dangerous misreads, before and after the fixes</span></li>
+          <li><b>72 → 99%</b><span>read exactly right (263 of the 266 now)</span></li>
+          <li><b>12</b><span>causes found (A to L), each with a test of its own</span></li>
+        </ul>
+        <div class="h-cols">
+          <div><h3>Now a regression test</h3><p>The audit runs on every test run (<code>test/voice-corpus.test.js</code>): not one dangerous misread is allowed, and the share read exactly right, overall, per language and per kind of shop, may not fall below where it stands. Each cause the audit found has a test of its own (<code>test/voice-root-causes.test.js</code>), and so does the one found since, outside the set: "order 2 reels black thread and one packet blouse hooks" was read as an order for one blouse, because "blouse" is also on a tailor's price list; it now gives both supply lines, in English, Hindi and Telugu (<code>test/voice-coverage.test.js</code>).</p></div>
+          <div><h3>What 99% is not</h3><p>The same 266 sentences were used to find and fix the causes, so they are the tuning set: 99% on them says the fixes hold, not how often a sentence said in a real shop, through a real microphone, is read right. That field accuracy is the next thing to measure, from the owners' own corrections (below). The rules alone were graded here; with an AI reader set up, a long or gappy sentence is read twice.</p></div>
         </div>
       </section>
 
@@ -453,7 +478,8 @@
         <h2 id="data-title">Each shop's data is its own</h2>
         <div class="h-cols">
           <div><h3>One database per shop</h3><p>Every business has its own SQLite file and photo folder under <code>data/shops/</code>, using the SQLite built into Node: no database server. Each request runs inside the signed-in owner's shop (<code>db.inShop</code>, through Node's AsyncLocalStorage), so code deep in the server can only reach that shop. Sign-ins live in <code>accounts.db</code>; supply orders in their own <code>market.db</code>.</p></div>
-          <div><h3>Sign-in and the owner PIN</h3><p>A phone number and a PIN of 4 to 8 digits, stored as a salted scrypt hash; five wrong PINs lock the number for ten minutes. Inside a shop, an owner PIN keeps prices, edits and backups with the owner. The server takes changes only as JSON from its own page, so another site cannot change a shop's data.</p></div>
+          <div><h3>Sign-in and the owner PIN</h3><p>A phone number and a PIN of 4 to 8 digits, stored as a salted scrypt hash. Five wrong PINs for one number from one internet address lock it for that address for ten minutes, so a stranger cannot lock an owner out of their own shop; twenty an hour for one number from anywhere, and thirty in ten minutes from one address, cap guessing spread out. A lock is never stretched by more tries, and an unknown number takes as long to answer as a wrong PIN. Partner sellers' PINs are limited the same way for each number (five from one address, twenty an hour from anywhere). Inside a shop, an owner PIN keeps prices, edits and backups with the owner. The server takes changes only as JSON from its own page, so another site cannot change a shop's data.</p></div>
+          <div><h3>Numbers never given out twice</h3><p>Owners, shops and orders are numbered once and for all: an order taken back, sample data cleared or a backup put back never frees a number for someone else. A receipt or tracking link is tied to its own order and opens only while the two agree; it goes with the order. Every page carries a strict Content-Security-Policy (scripts only from this site, the page's own inline scripts by their hash, no inline handlers), checked in a real browser with not one violation.</p></div>
           <div><h3>What leaves the machine</h3><p>Nothing, in the default setup, beyond the browser's own speech (Chrome sends audio to Google). With keys set: the sentence and the price list to Gemini or Sarvam to read the card; audio to Sarvam for cloud speech; the Assistant removes a lock code or password said aloud before the sentence reaches its model. Cloud speech is also given the shop's customer names and item names as spelling hints, and the Assistant's model sees what its look-ups return (customers' names, phones, addresses and notes, orders and amounts). Audio is never stored.</p></div>
           <div><h3>This page's numbers</h3><p><code>GET /api/under-the-hood</code> returns counts for the whole server and what is switched on (the kind of AI reader, never a key or an address). No words, names or shop are kept for it, and it starts again each day and on each restart.</p></div>
         </div>
@@ -464,7 +490,7 @@
         <h2 id="sup-title">How VyapariHelp earns: a commission on supplies</h2>
         <p>A shop also buys what its work uses: thread and hooks, engine oil, rice by the bag. Under Supplies it orders from partner sellers, by voice or typing, with "running low" suggestions worked out from its own last two weeks of orders. The seller delivers and is paid on delivery; the shop pays the seller's own price, and the seller pays VyapariHelp a commission on each delivered sale.</p>
         <ul class="h-stats" aria-label="The marketplace in numbers">
-          <li><b>14</b><span>demo partner sellers, one per kind of shop that buys; more sign up themselves</span></li>
+          <li><b>14</b><span>made-up demo sellers, one per kind of shop that buys, for demo shops only</span></li>
           <li><b>58</b><span>supplies on their lists</span></li>
           <li><b>5%</b><span>commission on delivered sales (<code>COMMISSION_PCT</code>)</span></li>
           <li><b>4</b><span>steps: sent, accepted, out for delivery, delivered</span></li>
@@ -472,18 +498,19 @@
           <li><b>0</b><span>commission the shop sees or pays</span></li>
         </ul>
         <p>Sellers sign in at <a href="/suppliers">/suppliers</a> to accept, send out and mark orders delivered, with a chime for each new one. A new seller signs up there too (<a href="/suppliers/signup">/suppliers/signup</a>), prices a list started from what their kinds of shop usually buy, and waits: no shop sees them until VyapariHelp approves them on its dashboard. Where two approved sellers sell the same item, the shop is shown the lower price. Each shop sees only its own supply orders; each seller only the orders sent to them.</p>
-        <p>A seller works their board by voice, as a shop works the Counter: "accept order 12", "<span lang="hi">ऑर्डर 12 ले लो</span>", "<span lang="te">ఆర్డర్ 12 తీసుకో</span>", "Lakshmi Tailors' order delivered", "read my new orders", "how much did I sell this month?", "black thread is now 35 rupees". Rules for English, Hindi and Telugu read it (the AI rewrites other languages into a plain command when it is set), every order, shop and item is checked against that seller's own orders and price list, and the change is read back and made only after their "yes". Speech falls back the same way: cloud, this computer's Whisper, the phone's own, then typing. New orders can be read aloud as they arrive, and one spoken sentence fills the sign-up form (the PIN is always typed).</p>
+        <p>Demo and real are kept apart. The made-up demo sellers serve only demo shops; a shop that signed up never sees them, on the Supplies page, at the Counter or through the Assistant, and hears "Supplies coming soon" in its own language until a real seller for its kind of shop is approved. Their orders, boards, ledgers and the dashboard's figures are kept apart too. At the Counter, "order 2 reels black thread and one packet blouse hooks" (or "<span lang="hi">काला धागा 2 रील मंगाओ</span>", "<span lang="te">నల్ల దారం 2 రీళ్లు తెప్పించు</span>") opens a supply order with every line on it, never a sale.</p>
+        <p>A seller works their board by voice, as a shop works the Counter: "accept order 12", "<span lang="hi">ऑर्डर 12 ले लो</span>", "<span lang="te">ఆర్డర్ 12 తీసుకో</span>", "Lakshmi Tailors' order delivered", "read my new orders", "how much did I sell this month?", "black thread is now 35 rupees", "add zip packet 20 rupees", "stop selling buttons". Rules for English, Hindi and Telugu read it (the AI rewrites other languages into a plain command when it is set), every order, shop and item is checked against that seller's own orders and price list, and the change is read back and made only after their "yes". Speech falls back the same way: cloud, this computer's Whisper, the phone's own, then typing. New orders can be read aloud as they arrive, and one spoken sentence fills the sign-up form (the PIN is always typed).</p>
       </section>
 
       <section class="h-section" id="tests" aria-labelledby="tests-title">
         <span class="h-kicker">Tested</span>
         <h2 id="tests-title">How it is tested</h2>
-        <p>No test framework or package to install: Node's own test runner, and Chrome or Edge driven over the DevTools protocol.</p>
+        <p>No test framework or package to install: Node's own test runner, and Chrome or Edge driven over the DevTools protocol. Ten suites; the counts below are what each prints when it runs.</p>
         <div class="h-chains">
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Unit and server tests</h3>
-            <ol class="h-steps"><li><span>21 files</span></li><li><span>245 tests</span></li><li><span>1,632 assertions</span></li></ol>
-            <p>Node's own test runner (<code>npm test</code>): the parser in five languages, quantities and units, what each shop notes, the dictation reader, the AI reader's prompt and the checks on its reply (with a stand-in model), Sarvam and Ollama clients, sign-in and per-shop isolation, the marketplace, an owner's whole first day, and the 14 real sentences in <code>test/real-sentences.json</code> that shops said and were once read wrong. One of them checks this page and the card's provenance for a sentence read by the rules alone.</p>
+            <ol class="h-steps"><li><span>36 files</span></li><li><span>335 tests</span></li><li><span>2,606 assertions in the code</span></li></ol>
+            <p>Node's own test runner (<code>npm test</code>): the parser in five languages, quantities and units, what each shop notes, the dictation reader, the AI reader's prompt and the checks on its reply (with a stand-in model), Sarvam and Ollama clients, every cloud service hanging, failing or out of credit, sign-in limits and per-shop isolation, numbers never given out twice, databases from older versions, the marketplace and demo sellers kept apart, a seller's board and the price list by voice, an owner's whole journey, the voice audit's 266 sentences and one test per cause it found, and the 14 real sentences in <code>test/real-sentences.json</code> that shops said and were once read wrong. One of them checks this page and the card's provenance for a sentence read by the rules alone. (An assertion inside a loop runs many times; 2,606 is how many are written.)</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Every API route</h3>
@@ -492,18 +519,38 @@
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>The app in a real browser</h3>
-            <ol class="h-steps"><li><span>Chrome over the DevTools protocol</span></li><li><span>269 checks</span></li></ol>
-            <p><code>test/browser.mjs</code> drives the Counter, Orders, Customers, Prices and Settings in five languages, light and dark, at phone and desktop widths: no untranslated label, no page error, nothing wider than the screen.</p>
+            <ol class="h-steps"><li><span>Chrome over the DevTools protocol</span></li><li><span>321 checks</span></li></ol>
+            <p><code>test/browser.mjs</code> drives the Counter, Orders, Customers, Prices, Supplies and Settings in five languages, light and dark, at phone and desktop widths: no untranslated label, no page error, nothing wider than the screen.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Shops and sign-up</h3>
-            <ol class="h-steps"><li><span>129 checks in the script, more in its loops</span></li></ol>
+            <ol class="h-steps"><li><span>239 checks</span></li></ol>
             <p><code>test/browser-shops.mjs</code>: the front door in every language, sign-up, sales by weight and by money, what a mechanic notes, own items, a photographed price list, a second business and sign-out.</p>
           </div>
           <div class="h-chain">
             <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>The Assistant</h3>
-            <ol class="h-steps"><li><span>A stand-in model</span></li><li><span>31 checks</span></li></ol>
+            <ol class="h-steps"><li><span>A stand-in model</span></li><li><span>41 checks</span></li></ol>
             <p><code>test/browser-agent.mjs</code>: a whole conversation, the Hear, Understand, Answer strip, and the answers saved only after a yes.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Speech that fails</h3>
+            <ol class="h-steps"><li><span>A cloud that never answers</span></li><li><span>21 checks</span></li></ol>
+            <p><code>test/browser-speech.mjs</code>: the phone listens at once, the sentence is said only once more, and the card says why.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Requests that never come back</h3>
+            <ol class="h-steps"><li><span>17 checks</span></li></ol>
+            <p><code>test/browser-timeouts.mjs</code>: "That took too long" in the shop's language, the spinner stops, the next try works; a hung Assistant rests and is back by itself.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Partner sellers</h3>
+            <ol class="h-steps"><li><span>Sign-up to first order: 122 checks</span></li><li><span>By voice: 68 checks</span></li></ol>
+            <p><code>test/browser-sellers.mjs</code>: a seller signs up, prices their list, waits, is approved on the dashboard and gets an order, at phone and desktop widths. <code>test/browser-seller-voice.mjs</code>: the board by voice, said, read back and done after a yes; new orders read aloud; the price list by voice; Telugu; sign-up from one sentence.</p>
+          </div>
+          <div class="h-chain">
+            <h3><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Content-Security-Policy</h3>
+            <ol class="h-steps"><li><span>Every page</span></li><li><span>58 checks</span></li></ol>
+            <p><code>test/browser-csp.mjs</code>: the front door, the shop app and each tab, the sellers' page, the dashboard, this page, a customer's receipt and tracking pages and a missing page load with not one policy violation and no script error.</p>
           </div>
         </div>
         <p>The Assistant's tests use a stand-in for the chat model that makes, on cue, each mistake the real one has been seen to make (a total of its own, tea for coffee, the wrong language, "saved" when nothing was), and check that what is saved and said is right all the same.</p>

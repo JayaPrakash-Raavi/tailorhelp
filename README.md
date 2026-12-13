@@ -163,7 +163,7 @@ VyapariHelp installs as an app on a phone or computer (a web app manifest and a 
 A shop also has to buy what its work uses: thread and hooks for a tailor, engine oil and brake pads for a mechanic, rice and oil by the bag for a kirana. **Supplies** (in the side menu, and under More on a phone) lets the owner order them from partner sellers, who deliver and are paid on delivery (UPI or cash). Each seller pays VyapariHelp a commission on every delivered sale (`COMMISSION_PCT`, 5% by default); the shop pays the seller's own price and never sees the commission.
 
 - **Running low:** from the shop's own orders of the last two weeks ("40 blouses: 2 reels of black thread?"), one tap to add.
-- **Said or typed:** *2 reels black thread and one packet blouse hooks* fills the order, in any of the eleven languages' item names (and through Wispr Flow).
+- **Said or typed:** *2 reels black thread and one packet blouse hooks* fills the order, in any of the eleven languages' item names (and through Wispr Flow). Said at the Counter, with *order* or a supply word (*mangao*, *తెప్పించు*), it opens the Supplies order with every line on it: a supply whose name holds a word that is also on the shop's price list (*blouse hooks*, *saree fall*) is still a supply, never a sale, while *Lakshmi 2 blouse stitching 700* stays a customer's order.
 - **Followed to the door:** Sent → Accepted → Out for delivery → Delivered; an order the seller has not taken up yet can be called off.
 - **Partner sellers' page** (`/suppliers`): a seller signs in, sees new orders, accepts, sends out and marks them delivered and paid, and sees the month's sales, VyapariHelp's commission and what they keep. Linked from the welcome page.
 
@@ -337,11 +337,13 @@ The JSON API. Every request with a body sends `content-type: application/json`, 
 ## Tests
 
 ```bash
-npm test               # real sentences shops said, an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama
-npm run test:e2e       # starts the server on a fresh database and checks every API route (216 checks)
-npm run test:browser   # drives headless Chrome or Edge through the app in five languages (261 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (169 checks), through a conversation with the Assistant (31 checks), through cloud speech that never answers, heard again by the phone (21 checks), and through a partner seller's board by voice (68 checks: `node test/browser-seller-voice.mjs`), and every page loaded under its Content-Security-Policy with not one violation (`node test/browser-csp.mjs`)
+npm test               # real sentences shops said, an owner's whole journey (sign-up, a day's work, a second business, restarts, going live, a new PIN), the assistant in every kind of shop, the counter in every kind of shop, quantities and units, what each shop notes, yes and no, parser, dictation reader, sheet language, shops and sign-in, AI refiner, the price-list photo reader, Sarvam, Ollama, the voice audit (266 sentences, 11 languages, 8 kinds of shop: no dangerous misread, exact-reading rates may not fall) and one test per cause it found, cloud services that hang or fail, sign-in limits, numbers never reused, older databases, demo and real sellers kept apart, a seller's board and the price list by voice (36 files, 335 tests, 2,606 assertions written)
+npm run test:e2e       # starts the server on a fresh database and checks every API route (264 checks)
+npm run test:browser   # drives headless Chrome or Edge through the app in five languages (321 checks), through sign-up, sales by weight and by money, what a mechanic notes, your own items, a photographed price list, an order filled by hand with no sentence, selecting and deleting items, a second business and sign-out (239 checks), through a conversation with the Assistant (41 checks), through cloud speech that never answers, heard again by the phone (21 checks), through requests that never come back (17 checks), and through a partner seller's board by voice (68 checks: `node test/browser-seller-voice.mjs`), and every page loaded under its Content-Security-Policy with not one violation (58 checks). A partner seller's first day, sign-up to approval to a first order, is `node test/browser-sellers.mjs` (122 checks)
 npm run test:all       # all three
 ```
+
+**Voice accuracy.** A voice audit read 266 sentences owners say, across 8 kinds of shop and all 11 languages, by the rules alone with no AI key. Dangerous misreads (credit lost, a supply request saved as a sale, wrong money, a payment or a cancel never said) went from 27 to 0, and exact readings from 72% to 99% (263 of 266). The same sentences were used to find and fix the causes, so they are the tuning set: 99% says the fixes hold, not how a real shop's sentences through a real microphone fare; that field accuracy is the next thing to measure. The audit is now a regression test (`test/voice-corpus.test.js`).
 
 The Assistant's tests use a stand-in for the chat model that makes, on cue, each mistake the real one has been seen to make (talking of a sale without taking it down, a total of its own, tea for coffee, a tick nobody asked for, the wrong language, "anything else?"), and check that what is saved and said is right all the same.
 
@@ -411,6 +413,24 @@ test/
   demo-sellers.test.js    demo sellers serve only demo shops: real shops never see them (list, Counter, Assistant), "coming soon", orders refused, boards, ledgers and the dashboard kept apart, SUPPLIER_DEMO_PIN rotation
   browser-agent.mjs       the Assistant page in a real browser: the conversation, its steps, Yes and No
   browser-speech.mjs      cloud speech that never answers, in a real browser: the phone listens at once, the card says why
+  browser-timeouts.mjs    requests that never come back: "That took too long", the spinner stops, the next try works; a hung Assistant rests and returns
+  browser-csp.mjs         every page loaded under its Content-Security-Policy with not one violation
+  voice-corpus.test.js    the voice audit: 266 sentences, 11 languages, 8 kinds of shop, rules only; no dangerous misread, exact-reading rates may not fall
+  voice-root-causes.test.js  one test for each cause the voice audit found (A to L), and the misreadings found since
+  real-sentences.test.js  sentences shops really said and were once read wrong (test/real-sentences.json)
+  owner-journey.test.js   an owner's whole journey: sign-up, a day's work, a second business, restarts, PIN guessing, backup and restore
+  price-list-voice.test.js  the price list by voice: new items (one or several), new prices, taking off, bringing back, renaming, in English, Hindi and Telugu
+  agent-supplies.test.js  the Assistant orders supplies: read back, placed only after a yes, cancelling, an item not sold, no seller yet
+  market.test.js          supplies: ordered, delivered and paid; each shop and each seller sees only its own; the commission
+  demo.test.js            a demo shop: its own sample data, kept apart, removed once idle
+  languages.test.js       the six newer languages: every screen, business and item named, the language told from the script
+  reliability.test.js     a cloud service that hangs, fails or runs out of credit: time limits, resting, /api/health, recovery
+  security-fixes.test.js  numbers never given out twice, links tied to their orders, a removed demo shop's links and orders gone
+  signin-limits.test.js   wrong PINs for owners and sellers: per number and address, per number from anywhere, never stretched
+  migrations.test.js      databases from older versions: every row kept, no number used before handed out again
+  secrets.test.js         a phone's lock code kept on the order's card, never sent to an AI reader
+  second-read.test.js     the AI second reader: its answer checked against the shop, the two readings merged
+  price-photo.test.js     the photographed price list, against a stand-in server
 ```
 
 ## License
