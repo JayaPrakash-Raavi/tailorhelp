@@ -4,6 +4,129 @@
   "today": "2026-12-12",
   "st": "en",
   "l": "en",
+  "s": "Arjun's shirt change to 3 shirts",
+  "e": {
+   "i": "edit_order",
+   "oid": 6,
+   "it": [
+    [
+     "shirt",
+     3
+    ],
+    [
+     "pant",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "అర్జున్ షర్ట్ 3 కి మార్చు",
+  "e": {
+   "i": "edit_order",
+   "oid": 6,
+   "it": [
+    [
+     "shirt",
+     3
+    ],
+    [
+     "pant",
+     1
+    ]
+   ]
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Fatima's churidar will be late, make it Monday",
+  "e": {
+   "i": "edit_order",
+   "oid": 3,
+   "due": "2026-12-14"
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "फातिमा का चूड़ीदार लेट होगा, सोमवार कर दो",
+  "e": {
+   "i": "edit_order",
+   "oid": 3,
+   "due": "2026-12-14"
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఫాతిమా చుడీదార్ లేట్ అవుతుంది, సోమవారం కి మార్చు",
+  "e": {
+   "i": "edit_order",
+   "oid": 3,
+   "due": "2026-12-14"
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Kavya's order ready on 25th",
+  "e": {
+   "i": "edit_order",
+   "oid": 4,
+   "due": "2026-12-25"
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Kavya ka lehenga 25 tarikh ko ready hoga",
+  "e": {
+   "i": "edit_order",
+   "oid": 4,
+   "due": "2026-12-25"
+  },
+  "tags": [
+   "edit"
+  ]
+ },
+ {
+  "business": "tailor",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
   "s": "Lakshmi two blouses and one kurti, Friday, advance 500",
   "e": {
    "i": "new_order",
@@ -961,6 +1084,693 @@
   "tags": [
    "latn"
   ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi 500 udhaar",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "लक्ष्मी 500 उधार",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "write 500 in Lakshmi's khata",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi took goods worth 500 on credit",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Arjun 200 on credit",
+  "e": {
+   "i": "new_order",
+   "c": "Arjun",
+   "it": [
+    [
+     "goods",
+     1,
+     200
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ke khate mein 500 likh do",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Meena 300 udhaar",
+  "e": {
+   "i": "new_order",
+   "c": "Meena",
+   "it": [
+    [
+     "goods",
+     1,
+     300
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ko 500 udhaar diya",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hi",
+  "l": "hi",
+  "s": "लक्ष्मी के खाते में 500 लिख दो",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "లక్ష్మి 500 అప్పు",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "లక్ష్మి"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "లక్ష్మి ఖాతాలో 500 రాయి",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "లక్ష్మి"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te-latn",
+  "l": "te",
+  "s": "Lakshmi ki 500 appu",
+  "e": {
+   "i": "new_order",
+   "c": "Lakshmi",
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "லட்சுமி 500 கடன்",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "லட்சுமி"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "லட்சுமி கணக்கில 500 எழுது",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "லட்சுமி"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "kn",
+  "l": "kn",
+  "s": "ಲಕ್ಷ್ಮಿ 500 ಸಾಲ",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "ಲಕ್ಷ್ಮಿ"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "bn",
+  "l": "bn",
+  "s": "লক্ষ্মী 500 বাকি",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "লক্ষ্মী"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "mr",
+  "l": "mr",
+  "s": "लक्ष्मी 500 उधार लिहा",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "लक्ष्मी"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "gu",
+  "l": "gu",
+  "s": "લક્ષ્મી 500 ઉધાર",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "લક્ષ્મી"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ml",
+  "l": "ml",
+  "s": "ലക്ഷ്മി 500 കടം",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "ലക്ഷ്മി"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "pa",
+  "l": "pa",
+  "s": "ਲਕਸ਼ਮੀ 500 ਉਧਾਰ",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "ਲਕਸ਼ਮੀ"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "or",
+  "l": "or",
+  "s": "ଲକ୍ଷ୍ମୀ 500 ଉଧାର",
+  "e": {
+   "i": "new_order",
+   "c": [
+    "Lakshmi",
+    "ଲକ୍ଷ୍ମୀ"
+   ],
+   "it": [
+    [
+     "goods",
+     1,
+     500
+    ]
+   ],
+   "cr": true
+  },
+  "tags": [
+   "credit"
+  ]
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "Lakshmi paid 500",
+  "e": {
+   "i": "payment",
+   "c": "Lakshmi",
+   "amt": 500
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "Lakshmi ne 500 diye",
+  "e": {
+   "i": "payment",
+   "c": "Lakshmi",
+   "amt": 500
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "లక్ష్మి 500 ఇచ్చింది",
+  "e": {
+   "i": "payment",
+   "c": [
+    "Lakshmi",
+    "లక్ష్మి"
+   ],
+   "amt": 500
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "what did I earn today",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "today's total",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj ka hisaab",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "galla kitna hua",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj kitna kamaya",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "te",
+  "l": "te",
+  "s": "ఈ రోజు ఎంత సంపాదించాను",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "ta",
+  "l": "ta",
+  "s": "இன்னைக்கு எவ்வளவு சம்பாதிச்சேன்",
+  "e": {
+   "i": "question",
+   "q": [
+    "today",
+    "money"
+   ]
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "close the day",
+  "e": {
+   "i": "question",
+   "q": "close"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "din band karo",
+  "e": {
+   "i": "question",
+   "q": "close"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "hinglish",
+  "l": "hi",
+  "s": "aaj ka hisaab batao",
+  "e": {
+   "i": "question",
+   "q": "close"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "monthly report",
+  "e": {
+   "i": "question",
+   "q": "close"
+  }
+ },
+ {
+  "business": "kirana",
+  "today": "2026-12-12",
+  "st": "en",
+  "l": "en",
+  "s": "remind everyone who owes",
+  "e": {
+   "i": "question",
+   "q": "remind"
+  }
  },
  {
   "business": "kirana",

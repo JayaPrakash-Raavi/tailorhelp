@@ -242,3 +242,91 @@ export function priceOnly(text) {
   const price = Number(tokens[nums[0]]);
   return all(tokens, at) && Number.isInteger(price) && price >= 1 && price <= 500000 ? price : null;
 }
+
+// ---------------------------------------------------------------- the day's money, the day's close, reminders
+// "what did I earn today", "today's total", "aaj ka hisaab", "galla kitna hua", "kitna kamaya", "ఈ రోజు లెక్క", "இன்றைய கணக்கு":
+// the money that came in. Never with a number (an order or a payment), and the caller checks no customer was named
+// ("Arjun ka hisaab" is what Arjun owes).
+const MONEY_ASK = P(['earn', 'earned', 'earning', 'earnings', 'total', 'hisaab', 'hisab', 'हिसाब', 'हिसाब किताब', 'galla', 'gallah', 'gulla', 'गल्ला', 'गल्ले',
+  'kamaya', 'kamai', 'kamaai', 'कमाया', 'कमाई', 'income', 'takings', 'turnover',
+  'lekka', 'lekkalu', 'లెక్క', 'లెక్కలు', 'సంపాదన', 'సంపాదించ', 'sampadana', 'గల్లా',
+  'கணக்கு', 'கணக்கை', 'சம்பாதி', 'சம்பாத்தியம்', 'வருமானம்', 'kanakku', 'sambadhi',
+  'ಲೆಕ್ಕ', 'ಸಂಪಾದ', 'ಗಳಿಕೆ', 'হিসাব', 'হিসেব', 'હિસાબ', 'ਹਿਸਾਬ', 'കണക്ക്', 'ହିସାବ']);
+const TODAY = P(['today', 'todays', 'aaj', 'aj', 'आज', 'din', 'दिन', 'ఈ రోజు', 'ఈరోజు', 'ఇవాళ', 'ivala', 'eeroju', 'இன்று', 'இன்னைக்கு', 'இன்றைய', 'innaikku',
+  'ಇಂದು', 'ಇವತ್ತು', 'ivattu', 'আজ', 'আজকের', 'આજ', 'આજનો', 'ਅੱਜ', 'ഇന്ന്', 'ഇന്നത്തെ', 'ଆଜି', 'ଆଜିର']);
+const MONTH = P(['month', 'monthly', 'this month', 'mahine', 'mahina', 'महीने', 'महीना', 'मासिक', 'నెల', 'nela', 'மாத', 'மாசம்', 'மாதம்', 'masam',
+  'ತಿಂಗಳ', 'tingala', 'মাস', 'মাসের', 'महिन्या', 'મહિના', 'ਮਹੀਨੇ', 'മാസ', 'ମାସ']);
+const WEEK = P(['week', 'weekly', 'hafte', 'hafta', 'हफ्ते', 'हफ़्ते', 'వారం', 'varam', 'வாரம்', 'ವಾರ']);
+const ASK_GLUE = P(['what', 'did', 'i', 'we', 'my', 'is', 'was', 'the', 'how', 'much', 'tell', 'me', 'show', 'please', 'so', 'far', 'of', 'for', 'this', 'whats',
+  'ka', 'ki', 'ke', 'kya', 'kitna', 'kitni', 'hua', 'huyi', 'hai', 'tha', 'batao', 'bolo', 'abhi', 'tak', 'ab', 'mera', 'apna', 'aaj ka',
+  'का', 'की', 'के', 'क्या', 'कितना', 'कितनी', 'हुआ', 'हुई', 'है', 'था', 'बताओ', 'बोलो', 'अब', 'तक', 'मेरा',
+  'ఎంత', 'ఏంటి', 'చెప్పు', 'చెప్పండి', 'ఎంతైంది', 'అయింది', 'entha', 'cheppu', 'నా', 'నేను', 'సంపాదించాను', 'ఈ',
+  'எவ்வளவு', 'என்ன', 'சொல்லு', 'சொல்லுங்க', 'evvalavu', 'enna', 'நான்', 'ஆச்சு', 'சம்பாதிச்சேன்',
+  'ಎಷ್ಟು', 'ಏನು', 'ಹೇಳಿ', 'ಹೇಳು', 'eshtu', 'ಆಯ್ತು', 'ಈ', 'কত', 'হল', 'किती', 'झाला', 'કેટલો', 'ਕਿੰਨਾ', 'എത്ര', 'କେତେ']);
+export function moneyAsked(text) {
+  const tokens = words(text);
+  if (!tokens.length || tokens.length > 9 || tokens.some(isNum) || !findKw(tokens, MONEY_ASK).length) return null;
+  if (!all(tokens, covered(tokens, [MONEY_ASK, TODAY, MONTH, WEEK, ASK_GLUE]))) return null;
+  const period = findKw(tokens, MONTH).length ? 'month' : findKw(tokens, WEEK).length ? 'week' : 'today';
+  return { kind: 'money', period };
+}
+
+// "close the day", "din band karo", "aaj ka hisaab batao", "monthly report": the day's (or the month's) close: what was sold,
+// cash and UPI, credit given and collected, and who owes most
+const CLOSE = P(['close the day', 'close day', 'day close', 'closing', 'end of day', 'end the day', 'day end', 'wrap up', 'report', 'summary',
+  'din band', 'din band karo', 'दिन बंद', 'दिन बंद करो', 'dukaan band', 'दुकान बंद', 'hisaab batao', 'hisab batao', 'हिसाब बताओ', 'hisaab bataiye', 'हिसाब बताइए',
+  'galla band', 'गल्ला बंद', 'रिपोर्ट',
+  'రోజు ముగించు', 'రోజు ముగింపు', 'లెక్క చెప్పు', 'లెక్కలు చెప్పు', 'షాప్ క్లోజ్', 'రిపోర్ట్', 'lekka cheppu',
+  'கணக்கு முடி', 'கணக்கு சொல்லு', 'கணக்கு சொல்லுங்க', 'கடை மூடு', 'ரிப்போர்ட்', 'kanakku sollu',
+  'ದಿನ ಮುಗಿಸು', 'ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ರಿಪೋರ್ಟ್']);
+const CLOSE_GLUE = P(['the', 'for', 'of', 'my', 'shop', 'store', 'please', 'do', 'it', 'now', 'give', 'me', 'show', 'tell', 'make', 'todays', 'a', 'whole',
+  'karo', 'kar', 'do', 'dijiye', 'kar do', 'ka', 'ki', 'ke', 'करो', 'कर', 'दो', 'दीजिए', 'का', 'की', 'के', 'is', 'इस',
+  'చేయి', 'చేయండి', 'இந்த', 'ಈ', 'ఈ']);
+export function closeSaid(text) {
+  const tokens = words(text);
+  if (!tokens.length || tokens.length > 8 || tokens.some(isNum) || !findKw(tokens, CLOSE).length) return null;
+  if (!all(tokens, covered(tokens, [CLOSE, CLOSE_GLUE, MONEY_ASK, TODAY, MONTH]))) return null;
+  return { kind: 'close', period: findKw(tokens, MONTH).length ? 'month' : 'today' };
+}
+
+// "remind everyone who owes", "sabko udhaar ki yaad dilao", "బాకీ ఉన్నవాళ్లందరికీ గుర్తు చేయి": a WhatsApp reminder for each
+// customer who owes, one tap each
+const REMIND = P(['remind', 'reminder', 'reminders', 'yaad dila', 'yaad dilao', 'yaad dilado', 'याद दिला', 'याद दिलाओ', 'रिमाइंडर', 'tagada', 'तगादा',
+  'గుర్తు చేయ', 'గుర్తు చెయ్', 'రిమైండర్', 'gurthu', 'நினைவூட்ட', 'ஞாபகப்படுத்த', 'ரிமைண்டர்', 'ನೆನಪಿಸ', 'ರಿಮೈಂಡರ್']);
+export function remindSaid(text) {
+  const tokens = words(text);
+  if (!tokens.length || tokens.length > 10 || tokens.some(isNum) || !findKw(tokens, REMIND).length) return null;
+  return { kind: 'remind' };
+}
+
+// ---------------------------------------------------------------- "Arjun's shirt change to 3 shirts", "Kavya ka lehenga 2 din late hoga"
+// A saved order changed by the customer's name, with no order number: how it was said to change. null when it was not.
+//   edit     a change word ("change", "make it", "badlo", "మార్చు"): the words after it are the change ("to 3 shirts")
+//   late     "late", "delay", "der se", "లేట్", "தாமதம்": the ready date moves, by `days` when a count of days was said
+//   readyOn  "Kavya's order ready on 25th": a new ready date for her order (never a question: no question word, no "?")
+const LATE = P(['late', 'delay', 'delayed', 'postpone', 'postponed', 'der', 'deri', 'der se', 'der hogi', 'der hoga', 'लेट', 'देर', 'देरी',
+  'ఆలస్యం', 'ఆలస్యంగా', 'లేట్', 'లేటు', 'லேட்', 'லேட்டா', 'லேட்டாகும்', 'தாமதம்', 'தாமதமா', 'ತಡ', 'ತಡವಾಗ', 'ಲೇಟ್']);
+const READY_WORD = P(['ready', 'ready on', 'ready by', 'tayyar', 'taiyar', 'तैयार', 'रेडी', 'రెడీ', 'ரெடி', 'தயார்', 'ರೆಡಿ']);
+const DAY_WORD = P(['day', 'days', 'din', 'दिन', 'రోజు', 'రోజులు', 'நாள்', 'நாள', 'நாட்கள்', 'ದಿನ', 'ದಿನಗಳು']);
+const ASK_FIRST = new Set(['is', 'are', 'when', 'will', 'does', 'has', 'can', 'kab', 'kya', 'क्या', 'कब', 'eppudu', 'ఎప్పుడు', 'எப்போ', 'ಯಾವಾಗ']);
+export function changeSaid(text) {
+  if (/\?/.test(String(text))) return null;
+  const tokens = words(text);
+  if (!tokens.length || tokens.length > 16 || ASK_FIRST.has(tokens[0])) return null;
+  const edit = findKw(tokens, EDIT);
+  const late = findKw(tokens, LATE);
+  const ready = findKw(tokens, READY_WORD);
+  if (!edit.length && !late.length && !ready.length) return null;
+  // "2 din late", "late by 3 days", "do din der se": how many days later than it is now
+  let days = null;
+  if (late.length) {
+    for (let i = 0; i < tokens.length - 1 && days === null; i++) {
+      if (isNum(tokens[i]) && findKw([tokens[i + 1]], DAY_WORD).length && Number.isInteger(Number(tokens[i])) && Number(tokens[i]) >= 1 && Number(tokens[i]) <= 60) days = Number(tokens[i]);
+    }
+  }
+  // the words after the last change word are the change itself: "change to 3 shirts" is "3 shirts"
+  const lastEdit = edit.at(-1);
+  const after = lastEdit ? tokens.slice(lastEdit.i + lastEdit.n).filter((t) => !EDIT_GLUE.has(t)).join(' ') : '';
+  return { edit: edit.length > 0, late: late.length > 0, readyOn: ready.length > 0, days, after, order: findKw(tokens, ORDER).length > 0,
+    at: covered(tokens, [EDIT, LATE, READY_WORD]) };
+}

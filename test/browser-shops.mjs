@@ -368,6 +368,41 @@ try {
   card = await cardNow();
   ok(card.open && card.rows.join() === 'Soap 3 ₹120' && card.total === '₹120' && card.paid === '120', '"one more" makes two soaps three, still paid in full', JSON.stringify(card));
   await typeSay('cancel');
+  // Typed words not understood are never "didn't hear": the card asks for other words, with no mic to try again
+  await typeSay('zxqv blorp');
+  const typedMiss = await evalJs(`({ title: document.querySelector('#draft h2')?.textContent ?? '', hint: document.querySelector('#draft .answer')?.textContent ?? '', mic: !!document.querySelector('#draft .retry [data-action="listen"]') })`);
+  ok(typedMiss.title === "Couldn't understand that" && typedMiss.hint.includes('try rewording') && !typedMiss.mic, 'typed and not understood: "try rewording", not "say it again"', JSON.stringify(typedMiss));
+  await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`);
+  // A sum on credit is a Goods line on the customer's account: never a payment, nothing made up, no ready date or tailor
+  await typeSay('Gopal 300 udhaar');
+  const credit = await evalJs(`({ rows: [...document.querySelectorAll('#draft table.items tr[data-row]')].map(r => r.querySelector('[data-k=serviceId]').selectedOptions[0].textContent + ' ' + r.querySelector('td.num').textContent),
+    due: !!document.querySelector('#draft [data-k="dueDate"]'), tailor: !!document.querySelector('#draft [data-k="tailorId"]'), paid: document.querySelector('#draft [data-k=advance]')?.value ?? '' })`);
+  ok(credit.rows.join() === 'Goods ₹300' && !credit.paid && !credit.due && !credit.tailor, '"Gopal 300 udhaar" is ₹300 of goods on credit, with no ready date or tailor on a sale', JSON.stringify(credit));
+  sold = (await shopState()).orders.length;
+  await evalJs(`document.querySelector('#draft button[type=submit]').click()`);
+  await sleep(900);
+  shopAfter = await shopState();
+  const owed = shopAfter.orders.filter((o) => o.customer === 'Gopal').reduce((s, o) => s + o.balance, 0);
+  ok(shopAfter.orders.length === sold + 1 && owed === 300, 'saved, Gopal owes ₹300', String(owed));
+  await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`);
+  // An item that is not on the price list is named, and one tap opens it for the price list
+  await typeSay('2 kg sugar 1 litre oil 5 maggi');
+  const unlisted = await evalJs(`document.querySelector('#draft .confirm.unlisted')?.textContent ?? ''`);
+  ok(unlisted.includes("Maggi isn't on your price list") && unlisted.includes('Add Maggi to the price list'), 'Maggi is named as not on the price list', unlisted);
+  await evalJs(`document.querySelector('#draft [data-action="add-unlisted"]').click()`);
+  await sleep(300);
+  const addingMaggi = await evalJs(`({ name: document.querySelector('#draft [data-k="itemName"]')?.value ?? '', price: !!document.querySelector('#draft [data-k="price"]') })`);
+  ok(addingMaggi.name === 'Maggi' && addingMaggi.price, 'and the price list card opens for Maggi, asking its price', JSON.stringify(addingMaggi));
+  await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`);
+  // The close of the day: a card with the money by cash and UPI, credit given and collected, and who owes most
+  await typeSay('close the day');
+  const close = await evalJs(`({ answer: document.querySelector('#draft .answer')?.textContent ?? '', lines: document.querySelectorAll('#draft .close-box .line').length, owe: [...document.querySelectorAll('#draft .ask-rows .who')].map(w => w.textContent) })`);
+  ok(close.answer.startsWith('Today: sales') && close.answer.includes('300 given on credit') && close.lines >= 5 && close.owe[0] === 'Gopal', '"close the day" shows and says the day\'s money', JSON.stringify(close));
+  // Reminders: everyone who owes and has a phone, a WhatsApp message each; Gopal has no phone, so he is counted as left out
+  await typeSay('remind everyone who owes');
+  const remind = await evalJs(`({ answer: document.querySelector('#draft .answer')?.textContent ?? '', links: [...document.querySelectorAll('#draft .remind-list a.wa')].map(a => a.href) })`);
+  ok(remind.answer.includes('no phone number') && remind.links.every((h) => h.startsWith('https://wa.me/')), 'reminders say who was left out for want of a phone', JSON.stringify(remind));
+  await evalJs(`document.querySelector('#draft [data-action="close"]')?.click()`);
   ok(!errorsSince(n).length, 'the counter in a kirana shop: no page errors', JSON.stringify(errorsSince(n)).slice(0, 400));
 
   // 4. A shop that does not measure has no measurement column, and its own examples

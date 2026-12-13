@@ -226,6 +226,12 @@ function itemsFor(list, data) {
   }
   return { items };
 }
+// The one line a sum on credit with no items goes on ("Goods ₹500"): the shop's own item kept off the price list
+function goodsLine(amount, data) {
+  const id = db.goodsService();
+  if (!data.services.some((s) => s.id === id)) data.services.push(db.listServices().find((s) => s.id === id));
+  return { serviceId: id, key: db.GOODS, kind: 'garment', qty: 1, price: amount, name: 'Goods' };
+}
 const WORTH = { en: (n, x) => `${n} rupees of ${x}`, te: (n, x) => `${n} రూపాయలకు ${x}`, hi: (n, x) => `${n} रुपये में ${x}`, ta: (n, x) => `${n} ரூபாய்க்கு ${x}`, kn: (n, x) => `${n} ರೂಪಾಯಿಗೆ ${x}`, bn: (n, x) => `${n} টাকার ${x}`, mr: (n, x) => `${n} रुपयांचे ${x}`, gu: (n, x) => `${n} રૂપિયાનું ${x}`, ml: (n, x) => `${n} രൂപയ്ക്ക് ${x}`, pa: (n, x) => `${n} ਰੁਪਏ ਦਾ ${x}`, or: (n, x) => `${n} ଟଙ୍କାର ${x}` };
 const itemsLine = (items) => items.map((i) => (partly(unitOf(i.name)) ? lineLabel(i.qty, i.name) : `${i.qty} × ${i.name}`)).join(', '); // "2 × Soap, 250 g Sugar"
 // The same lines as they are said aloud in the language being spoken ("250 గ్రాములు చక్కెర"), so a
@@ -309,7 +315,7 @@ const PREPARE = {
     if (p === s.price) return { error: `${s.name_en} is already ${p} rupees.` };
     return { draft: { intent: 'set_price', serviceId: s.id, price: p }, line: `${s.name_en}: ${rupees(s.price)} → ${rupees(p)}` };
   },
-  new_order({ customerId, customerName, newCustomerName, newCustomerPhone, items, dueDate, advance, discount, details, onCredit, paidBy }, data, ctx) {
+  new_order({ customerId, customerName, newCustomerName, newCustomerPhone, items, dueDate, advance, discount, details, onCredit, paidBy, creditAmount }, data, ctx) {
     let c = customerId ? data.customers.find((x) => x.id === int(customerId)) : null;
     if (customerId && !c) return { error: 'No customer has that customerId. Use search_customers, or give newCustomerName.' };
     // A name given with no customerId is someone to add with the order, whichever of the two it came in
@@ -317,7 +323,10 @@ const PREPARE = {
     const sale = ctx.business.flow === 'sale';
     // Over the counter, a sale with no name is the walk-in customer's, the same one each time, as at the Counter
     const walkIn = !c && sale && ([...newName].length < 2 || /^walk[\s-]?in\b/i.test(newName));
-    if (walkIn && onCredit === true) return { error: 'A sale on credit needs the customer: ask whose account it goes on.' };
+    // "Lakshmi 500 udhaar": a sum on credit with no items said is one line of "Goods" for that sum, never items worked out from it
+    const lump = sale && int(creditAmount) > 0;
+    if (lump && Array.isArray(items) && items.length) return { error: 'Give either items or creditAmount, never both. creditAmount is only for a sum on credit with no items said.' };
+    if (walkIn && (onCredit === true || lump)) return { error: 'A sale on credit needs the customer: ask whose account it goes on.' };
     if (walkIn) { c = data.customers.find((x) => x.name === WALK_IN) ?? null; newName = WALK_IN; }
     if (!c && [...newName].length < 2) return { error: 'Who is the order for? Give customerId, or newCustomerName for someone new.' };
     // Someone already saved under exactly that name is that customer, never a second one
@@ -326,14 +335,14 @@ const PREPARE = {
       if (same.length > 1) return { error: `${same.length} customers are saved as ${newName}. Ask the person which one, then use that customerId from search_customers.` };
       if (same.length) c = same[0];
     }
-    const got = itemsFor(items, data);
+    const got = lump ? { items: [goodsLine(int(creditAmount), data)] } : itemsFor(items, data);
     if (got.error) return got;
     if (dueDate && !realDate(dueDate)) return { error: 'dueDate must be YYYY-MM-DD.' };
     const total = itemsTotal(got.items) - (int(discount) > 0 ? int(discount) : 0);
     if (total < 0) return { error: 'The discount is more than the order.' };
     // A sale over the counter is paid in full on the spot, as at the Counter, unless it goes on credit
     // or a part payment was said
-    const credit = sale && onCredit === true;
+    const credit = sale && (onCredit === true || lump);
     const said = advance !== undefined && advance !== null && advance !== '';
     const adv = said ? Math.max(0, int(advance) || 0) : sale && !credit ? total : 0;
     if (adv > total) return { error: `The advance (${adv}) is more than the order total (${total}).` };
@@ -648,10 +657,10 @@ function toolList(business) {
       { name: S, price: N, unit: { type: 'string', enum: UNITS } }, ['name', 'price']),
     fn('change_price', 'Prepare a new price for an item already on the price list.', { itemId: I, price: N }, ['itemId', 'price']),
     fn('new_order', sale
-      ? 'Prepare a sale. customerId and customerName (from search_customers) for a saved customer, newCustomerName for someone not saved yet, or no customer at all for a walk-in sale. It is taken as paid in full now. onCredit true only when the person said it goes on the customer\'s account (credit, khata, udhaar, బాకీ, అప్పు, उधार, கடன், ಸಾಲ). advance only when a part of the money was paid now. paidBy only when UPI or card was said.'
+      ? 'Prepare a sale. customerId and customerName (from search_customers) for a saved customer, newCustomerName for someone not saved yet, or no customer at all for a walk-in sale. It is taken as paid in full now. onCredit true only when the person said it goes on the customer\'s account (credit, khata, udhaar, బాకీ, అప్పు, उधार, கடன், ಸಾಲ). advance only when a part of the money was paid now. paidBy only when UPI or card was said. A sum put on a customer\'s account with no items said ("Lakshmi 500 udhaar", "write 500 in her khata") is creditAmount with no items: never work items out from a sum.'
       : 'Prepare a new order for a customer. customerId and customerName (from search_customers) for a saved customer, or newCustomerName (and phone) for someone not saved yet. advance is money paid now. dueDate is YYYY-MM-DD.',
       { customerId: I, customerName: S, newCustomerName: S, newCustomerPhone: S, items: ITEMS, dueDate: S, advance: N, discount: N,
-        ...(sale ? { onCredit: { type: 'boolean' }, paidBy: { type: 'string', enum: ['cash', 'upi', 'card'] } } : {}), ...details }, ['items']),
+        ...(sale ? { onCredit: { type: 'boolean' }, paidBy: { type: 'string', enum: ['cash', 'upi', 'card'] }, creditAmount: N } : {}), ...details }, sale ? [] : ['items']),
     fn('edit_order', `Prepare a change to a saved order. items, when given, is the complete new list of lines. dueDate is YYYY-MM-DD.${details.details ? ' details changes only the ones given; false takes one off.' : ''}`, { orderId: I, items: ITEMS, dueDate: S, ...details }, ['orderId']),
     fn('record_payment', 'Prepare a payment received on an order.', { orderId: I, amount: N, method: { type: 'string', enum: ['cash', 'upi', 'card'] } }, ['orderId', 'amount']),
     fn('set_order_status', 'Prepare moving an order to a stage.', { orderId: I, status: { type: 'string', enum: STATUSES.filter((s) => s !== 'cancelled') }, evenIfUnpaid: { type: 'boolean' } }, ['orderId', 'status']),
@@ -1042,8 +1051,11 @@ export async function converse({ key, text, answer: tapped, lang = 'en', day, sh
         if (last.ids.length > 1) return { error: `search_customers found ${last.ids.length} customers for "${last.query}". Ask the person which one is meant, then call new_order with that customerId.` };
         args = last.ids.length ? { ...args, customerId: last.ids[0] } : { ...args, newCustomerName: last.query };
       }
+      // "Lakshmi 500 udhaar": a sum on credit with no items said. Items worked out from the sum ("8.333 kg rice") are sent back
+      const lump = name === 'new_order' && !extra.sheet && !(int(args.creditAmount) > 0) && Array.isArray(args.items) && args.items.length ? counterRead()?.args?.creditAmount : null;
+      if (lump) return { quiet: true, error: `The person put ${lump} rupees on the customer's account and named no items. Call new_order with creditAmount ${lump} and no items. Never work items out from a sum.` };
       // An item put in place of the one that was said (tea for coffee) is sent back once, to be looked at again
-      const read = name === 'new_order' && !extra.sheet && !itemsChecked && Array.isArray(args.items) ? counterRead() : null;
+      const read =name === 'new_order' && !extra.sheet && !itemsChecked && Array.isArray(args.items) ? counterRead() : null;
       if (read?.heard?.length) {
         const mine = new Set(args.items.map((i) => int(i?.itemId)));
         const missed = read.heard.filter((id) => !mine.has(id));

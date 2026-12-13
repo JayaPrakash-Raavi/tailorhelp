@@ -19,8 +19,8 @@ import { transcribeSarvam, synthesizeSarvam, sarvamSet } from './sarvam.js';
 import * as accounts from './accounts.js';
 import { converse, forget as forgetTalk, agentSet } from './agent.js';
 import { BUSINESSES, publicBusiness, examplesFor, businessOf } from './businesses.js';
-import { KEYWORDS, NUMBER_WORDS } from './lexicon.js';
-import { normalize, isNum, findKw, prepare, tokenize, groupNumbers, canon, similarity } from './text.js';
+import { KEYWORDS, NUMBER_WORDS, NOT_NAMES } from './lexicon.js';
+import { normalize, isNum, findKw, prepare, tokenize, groupNumbers, canon, similarity, findDate, addDays } from './text.js';
 import { sayFractions, isWeightWord, unitSaid } from './quantity.js';
 import { readDetails, mergeDetails, saysMore, isSecret } from './details.js';
 import { unitOf, cleanQty, lineTotal, itemsTotal, baseName } from '../public/units.js';
@@ -41,7 +41,7 @@ import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { tr } from './more-langs.js';
 import { understandSeller, readSignup, SELLER_COMMANDS } from './seller-voice.js';
 import { priceListSaid } from './price-voice.js';
-import { undoSaid, languageSaid, pageSaid, suppliesAsked, supplyCueSaid, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked } from './voice-commands.js';
+import { undoSaid, languageSaid, pageSaid, suppliesAsked, supplyCueSaid, customerAsked, editSaid, priceSaid, priceOnly, candidatePicked, moneyAsked, closeSaid, remindSaid, changeSaid } from './voice-commands.js';
 
 // SINGLE_SHOP=1: one shop on one computer, no sign-in (as before, and what the tests use).
 // Otherwise every owner signs in and gets a shop of their own.
@@ -196,6 +196,23 @@ function asSale(draft, words, ctx, business) {
   return d;
 }
 
+// "Lakshmi 500 udhaar", "लक्ष्मी 500 उधार", "write 500 in Lakshmi's khata", "Lakshmi took goods worth 500 on credit":
+// a sum said on credit with no items is credit given, money she now owes. It is never a payment: the card is a sale
+// on credit of one "Goods" line of that sum, nothing made up about what was taken. Money said with a payment word
+// stays a payment ("Fatima ne 150 de diye udhaar ka" paid off her udhaar), unless it was given to her ("ko ... diya").
+const PAID_WORDS = prepare(KEYWORDS.paid);
+const GAVE_TO = new Set(['ko', 'को', 'కి', 'కు', 'க்கு', 'ಗೆ']);
+const PAID_BY = new Set(['ne', 'ने']);
+function creditForGoods(d, words, said, business) {
+  if (business.flow !== 'sale' || !words.credit || d.intent !== 'payment' || !(Number(d.amount) > 0) || d.orderId || d.fullBalance) return d;
+  const tokens = groupNumbers(tokenize(said));
+  if (findKw(tokens, PAID_WORDS).length && !(tokens.some((tk) => GAVE_TO.has(tk)) && !tokens.some((tk) => PAID_BY.has(tk)))) return d;
+  const goods = db.goodsService();
+  const { amount, method, fullBalance, ...rest } = d;
+  return { ...rest, intent: 'new_order', items: [{ serviceId: goods, key: db.GOODS, kind: 'garment', qty: 1, price: Number(amount) }],
+    dueDate: null, advance: null, credit: true, missing: (d.missing ?? []).filter((m) => m !== 'amount') };
+}
+
 // A counter sale that was paid in full stays paid in full when the card is corrected ("make it 1 kg"):
 // the money follows the new total, unless the money itself was what changed.
 const draftTotal = (d, ctx) => {
@@ -280,7 +297,7 @@ const PRICE_CARDS = ['add_service', 'set_price', 'remove_service', 'restore_serv
 function priceListCard(text, said, ctx, current) {
   if (current && !PRICE_CARDS.includes(current.intent)) return null;
   const strong = findKw(groupNumbers(tokenize(text)), ADD_ITEM).length > 0;
-  const card = priceListSaid(text, db.listServices(), { strong, also: ADD_ITEM });
+  const card = priceListSaid(text, db.listServices().filter((s) => s.key !== db.GOODS), { strong, also: ADD_ITEM });
   if (!card) return null;
   const p = parser.parse(said, ctx);
   if (p.customer || p.candidates?.length) return null;
@@ -300,19 +317,21 @@ function saysAnOrder(text, lang, day) {
     if (addItemSaid(text, null) || priceListCard(text, text, ctx, null)) return null;
     const det = readDetails(text, business, services, lang);
     const words = shopWords(det.rest, business, ctx.customers);
-    const d = asSale(parser.parse(words.said, ctx), words, ctx, business);
+    const d = asSale(creditForGoods(parser.parse(words.said, ctx), words, words.said, business), words, ctx, business);
     if (d.intent !== 'new_order' || !(d.items ?? []).length) return null;
+    // "Lakshmi 500 udhaar": a sum on her account, with no items to check the model's against
+    const lump = d.items.length === 1 && d.items[0].key === db.GOODS ? d.items[0].price : null;
     const none = (v) => v === undefined || v === null || v === '' || v === false;
     const sure = !d.missing?.length && !d.unused?.length && !d.candidates?.length && (d.customer?.id || d.newCustomer?.name)
       && [d.finalPrice, d.trialDate, d.tailorName, d.repeat].every(none);
-    const heard = [...new Set(d.items.map((it) => it.serviceId))]; // the things on the price list that were heard in it
+    const heard = lump ? [] : [...new Set(d.items.map((it) => it.serviceId))]; // the things on the price list that were heard in it
     if (!sure) return { heard };
     const who = d.customer?.id ? { customerId: d.customer.id, customerName: d.customer.name }
       : d.newCustomer.name === WALK_IN ? {} : { newCustomerName: d.newCustomer.name, ...(d.newCustomer.phone ? { newCustomerPhone: d.newCustomer.phone } : {}) };
     const listed = (it) => services.find((s) => s.id === it.serviceId)?.price;
     return {
       heard,
-      args: { ...who, items: d.items.map((it) => ({ itemId: it.serviceId, qty: it.qty, ...(none(it.price) || it.price === listed(it) ? {} : { price: it.price }) })),
+      args: { ...who, ...(lump ? { creditAmount: lump } : { items: d.items.map((it) => ({ itemId: it.serviceId, qty: it.qty, ...(none(it.price) || it.price === listed(it) ? {} : { price: it.price }) })) }),
         ...(d.dueDate ? { dueDate: d.dueDate } : {}), ...(d.discount ? { discount: d.discount } : {}), ...(none(d.advance) ? {} : { advance: d.advance }),
         ...(d.credit ? { onCredit: true } : {}), ...(d.payMethod ? { paidBy: d.payMethod } : {}) },
       sheet: det.rows.filter((r) => !isSecret(r.key)),
@@ -436,6 +455,101 @@ function undoCard(what, day) {
   }
   return { intent: 'say', key: 'undoNothing', params: {} };
 }
+// "2 kg sugar 1 litre oil 5 maggi": a count said before a word that is on no line of the price list. The card names it
+// ("Maggi isn't on your price list") and offers to add it, instead of only "Heard 5 but didn't use it".
+const ALL_KEYWORDS = prepare(Object.values(KEYWORDS).flat());
+const NOT_ITEM = new Set(NOT_NAMES.map(normalize));
+function notListed(d, said, text, ctx) {
+  if (d?.intent !== 'new_order' || !d.unused?.length) return d;
+  const tokens = groupNumbers(tokenize(said));
+  const listed = new Set();
+  for (const sv of ctx.services) for (const h of findKw(tokens, prepare(sv.keywords))) for (let k = 0; k < h.n; k++) listed.add(h.i + k);
+  const people = new Set(ctx.customers.flatMap((c) => normalize(c.name).split(' ')));
+  const unlisted = [];
+  const left = [];
+  const seen = new Set();
+  for (const n of d.unused) {
+    const i = tokens.findIndex((t, k) => t === n && !seen.has(k));
+    if (i >= 0) seen.add(i);
+    const w = tokens[i + 1];
+    const plain = w && /^\p{L}[\p{L}\p{M}-]*$/u.test(w) && w.length >= 2 && !listed.has(i + 1) && !NUMBER_WORDS.has(w) && !NOT_ITEM.has(w) && !people.has(w)
+      && !unitSaid(w) && !findKw([w], ALL_KEYWORDS).length;
+    if (!plain) { left.push(n); continue; }
+    // the word as it was typed or heard, capitals and all ("Maggi", "Parle-G")
+    const asSaid = String(text).match(new RegExp(`(?<![\\p{L}\\p{M}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}])`, 'iu'))?.[0] ?? w;
+    unlisted.push({ name: /^[a-z]/.test(asSaid) ? asSaid[0].toUpperCase() + asSaid.slice(1) : asSaid, qty: Number(n) });
+  }
+  if (!unlisted.length) return d;
+  const { unused, ...rest } = d;
+  return { ...rest, unlisted, ...(left.length ? { unused: left } : {}) };
+}
+
+// "Arjun's shirt change to 3 shirts", "Kavya ka lehenga 2 din late hoga", "Fatima's churidar will be late, make it Monday",
+// "Kavya's order ready on 25th": a saved order changed by the customer's name. Her open order (the one with the item
+// said, when an item is said) becomes an edit card with the change on it: a new count, or a new ready date (a day, a
+// date, or so many days later). With several open orders the card asks which one. null when the sentence is not one
+// of these, or she has no open order: it is then read as before.
+function editByName(said, p, ctx) {
+  if (!p.customer?.id) return null;
+  const cue = changeSaid(said);
+  if (!cue) return null;
+  const tokens = groupNumbers(tokenize(said));
+  // A change word inside an item's own name ("oil change", "battery change") is the item, not a change
+  const itemAt = new Set();
+  const named = ctx.services.filter((s) => {
+    const hits = findKw(tokens, prepare(s.keywords));
+    for (const h of hits) for (let k = 0; k < h.n; k++) itemAt.add(h.i + k);
+    return hits.length > 0;
+  }).map((s) => s.key);
+  const cueOutside = [...cue.at].some((i) => !itemAt.has(i));
+  if (!cueOutside) return null;
+  const dateAt = new Set();
+  const date = findDate(tokens, ctx.today, dateAt);
+  // the count it is changed to: "change to 3 shirts", "shirt badal ke 3 karo", "షర్ట్ 3 కి మార్చు" (one item, one number)
+  const nums = tokens.map((t, i) => (isNum(t) && !dateAt.has(i) && !(cue.days && Number(t) === cue.days) ? i : -1)).filter((i) => i >= 0);
+  const itemWord = [...itemAt].sort((a, b) => a - b).map((i) => tokens[i]).join(' ');
+  const qtyRest = !cue.edit ? '' : /\d/.test(cue.after) && named.length && findKw(groupNumbers(tokenize(cue.after)), prepare(ctx.services.flatMap((x) => x.keywords))).length ? cue.after
+    : named.length === 1 && nums.length === 1 ? `${tokens[nums[0]]} ${itemWord}` : '';
+  // what each kind of change needs: a change word with something to change to; "late"; a ready date for the order or an
+  // item said without a count ("Kavya's order ready on 25th", never "Meena 2 blouse ready Friday", a new order)
+  const counted = tokens.some((t, i) => isNum(t) && itemAt.has(i + 1));
+  const readyOn = cue.readyOn && date && !cue.edit && !cue.late && (cue.order || (named.length && !counted));
+  if (!(cue.edit && (qtyRest || date)) && !cue.late && !readyOn) return null;
+  const open = db.listOrders().filter((o) => o.customerId === p.customer.id && !CLOSED.includes(o.status));
+  const mine = named.length ? open.filter((o) => o.items.some((i) => named.includes(i.key))) : open;
+  if (!open.length) return null;
+  // (none with that item: "Meena 2 blouses ..." may be a new order, and is read as one)
+  if (!mine.length) return counted ? null : { intent: 'say', key: 'noOpenOrder', params: { name: p.customer.name } };
+  const cardFor = (o) => {
+    // the count said goes on the card as a correction of it
+    const card = editCard(said, { orderId: o.id, rest: qtyRest }, ctx);
+    if (card.intent !== 'edit_order') return card;
+    const due = cue.late && cue.days ? addDays(o.dueDate && o.dueDate > ctx.today ? o.dueDate : ctx.today, cue.days) : date;
+    if (!due || due === card.dueDate) return { ...card, text: said, changedOnOpen: card.changedOnOpen ?? [] };
+    return { ...card, text: said, dueDate: due, changedOnOpen: [...new Set([...(card.changedOnOpen ?? []), 'dueDate'])] };
+  };
+  if (mine.length > 1) {
+    return { intent: 'pick_order', text: said, customer: p.customer, candidates: [], missing: [], choices: mine.slice(0, 6).map(cardFor).filter((c) => c.intent === 'edit_order') };
+  }
+  return cardFor(mine[0]);
+}
+
+// "Arjun 3 shirts" when Arjun already has an open order with shirts on it: the new order card asks "Arjun already has
+// order #6. Change it, or a new order?", with that order's edit card (what was said put on it) one tap away.
+function sameOpenOrder(d, ctx, business) {
+  if (business.flow === 'sale' || d?.intent !== 'new_order' || !d.customer?.id || d.repeat || !(d.items ?? []).length) return d;
+  const keys = new Set(d.items.map((it) => it.key));
+  const order = db.listOrders().filter((o) => o.customerId === d.customer.id && !CLOSED.includes(o.status) && o.items.some((i) => keys.has(i.key)))
+    .sort((a, b) => b.id - a.id)[0];
+  if (!order) return d;
+  const card = editCard('', { orderId: order.id, rest: '' }, ctx);
+  if (card.intent !== 'edit_order') return d;
+  const items = card.items.map((i) => { const said = d.items.find((x) => x.key === i.key); return said ? { ...i, qty: said.qty } : i; });
+  for (const it of d.items) if (!items.some((i) => i.key === it.key)) items.push({ serviceId: it.serviceId, key: it.key, qty: it.qty, price: it.price ?? ctx.services.find((s) => s.id === it.serviceId)?.price });
+  const changed = ['items', ...(d.dueDate && d.dueDate !== card.dueDate ? ['dueDate'] : [])];
+  return { ...d, sameOpen: { orderId: order.id, edit: { ...card, text: d.text, items, ...(d.dueDate ? { dueDate: d.dueDate } : {}), changedOnOpen: changed } } };
+}
+
 // "Change order 3 to Saturday": the saved order as an edit card (as its Edit button makes it), with what was
 // said to change already on it. The customer's latest open order when only a name was said.
 function editCard(said, e, ctx) {
@@ -557,7 +671,20 @@ function commandSaid(text, said, ctx, current) {
   const price = open && ['new_order', 'edit_order'].includes(current.intent) ? null : priceSaid(said, ctx.services);
   if (price) return { draft: { ...price, missing: [] } };
   const p = parser.parse(said, ctx);
+  // "close the day", "monthly report", "remind everyone who owes", "what did I earn today", "aaj ka hisaab": answered from
+  // the shop's own numbers. A customer named makes "Arjun ka hisaab" what Arjun owes, read by the rules as before.
+  const nobody = !p.customer && !p.candidates?.length;
+  const money = closeSaid(text) ?? remindSaid(text)
+    ?? (nobody && !(p.intent === 'question' && ['today', 'money'].includes(p.question?.kind)) ? moneyAsked(text) : null);
+  if (money && (nobody || money.kind === 'remind')) {
+    const q = { intent: 'question', text: text.trim(), question: money, customer: money.kind === 'remind' ? p.customer ?? null : null, candidates: [], missing: [] };
+    return { draft: { ...q, answer: answer(q, ctx.today) } };
+  }
   const e = editSaid(said);
+  if (!e && !['payment', 'status', 'assign_tailor', 'share', 'navigate', 'measurement'].includes(p.intent)) {
+    const byName = editByName(said, p, ctx);
+    if (byName) return { draft: byName };
+  }
   if (e && !['status', 'payment', 'assign_tailor', 'share', 'navigate', 'measurement'].includes(p.intent) && (e.orderId !== undefined || p.customer)) return { draft: editCard(said, e, ctx) };
   const named = Boolean(p.customer || p.candidates?.length);
   let shopItems = (p.items ?? []).length > 0 || p.intent === 'measurement';
@@ -760,6 +887,7 @@ async function readSentence(body, how) {
       return { draft: withTailor(withBalance(kept), ctx), changed: kept === merged.draft ? merged.changed : [...merged.changed, 'advance'], lang };
     }
   }
+  draft = notListed(sameOpenOrder(creditForGoods(draft, words, said, business), ctx, business), said, text, ctx);
   return { draft: withRead(asSale(withTailor(withRepeat(withBalance(saidAsTotal(openOrderFor(draft), heard, ctx))), ctx), words, ctx, business)), lang };
 }
 
@@ -1074,8 +1202,46 @@ function moreAnswers(draft, q, day, orders, open) {
     return { key: 'rOrderStatus', params: { id: o.id, name: o.customer, status: o.status, due: o.dueDate || '', balance: o.balance, late }, orderIds: [o.id] };
   }
   if (q.kind === 'inProgress') return { key: 'rInProgress', params: { n: open.length }, orderIds: ids(open) };
+  if (q.kind === 'close') return dayClose(q.period === 'month' ? 'month' : 'today', day, orders);
+  if (q.kind === 'remind') return reminders(draft.customer);
   if (q.kind === 'unsure') return { key: 'rNotSure', params: {}, orderIds: [] };
   return null;
+}
+
+// Who owes, one row each with what they owe in all, most first. The walk-in customer is no one to remind.
+function owers() {
+  const by = new Map();
+  for (const o of owingOrders()) {
+    if (o.customer === WALK_IN) continue;
+    const c = by.get(o.customerId) ?? { label: o.customer, value: 0, customerId: o.customerId, phone: o.phone ?? '' };
+    c.value += o.balance;
+    by.set(o.customerId, c);
+  }
+  return [...by.values()].sort((a, b) => b.value - a.value);
+}
+
+// "Close the day", "monthly report": what was sold (and how many sales or orders), the money that came in by cash, UPI and
+// card, the credit given on what was sold (left unpaid on the day it was sold) and the credit collected (paid on an
+// earlier day's sale), and the three who owe most. Every number is worked out here from the shop's own data.
+function dayClose(period, day, orders) {
+  const from = periodStart(period, day);
+  const sold = orders.filter((o) => o.status !== 'cancelled' && o.createdOn >= from && o.createdOn <= day);
+  const pays = db.paymentsWithOrders(from, day);
+  const sum = (list) => list.reduce((s, p) => s + p.amount, 0);
+  const sameDay = db.paidOnTheDay();
+  const creditGiven = sold.reduce((s, o) => s + Math.max(0, o.total - (sameDay.get(o.id) ?? 0)), 0);
+  const top = owers().slice(0, 3).map(({ phone, ...r }) => r);
+  return { key: 'rClose', params: { period, sales: sum(sold.map((o) => ({ amount: o.total }))), n: sold.length, amount: sum(pays),
+    cash: sum(pays.filter((p) => p.method === 'cash')), upi: sum(pays.filter((p) => p.method === 'upi')), card: sum(pays.filter((p) => p.method === 'card')),
+    creditGiven, creditCollected: sum(pays.filter((p) => p.paidOn > p.createdOn)), owed: owers().reduce((s, r) => s + r.value, 0) }, orderIds: [], rows: top };
+}
+
+// "Remind everyone who owes": each one who owes with a phone number, for a WhatsApp reminder one tap away; those
+// with no number are counted, so the owner knows who is left to call
+function reminders(customer) {
+  const all = owers().filter((r) => !customer || r.customerId === customer.id);
+  const rows = all.filter((r) => String(r.phone).replace(/\D/g, '').length >= 10);
+  return { key: 'rRemind', params: { n: rows.length, skipped: all.length - rows.length, amount: rows.reduce((s, r) => s + r.value, 0) }, orderIds: [], rows };
 }
 
 const int = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : NaN);
@@ -1510,7 +1676,7 @@ function commit(body) {
   }
 
   if (d.intent === 'restore_service') {
-    const s = db.listServices().find((x) => x.id === int(d.serviceId) && x.hidden);
+    const s = db.listServices().find((x) => x.id === int(d.serviceId) && x.hidden && x.key !== db.GOODS);
     if (!s) throw new Problem(400, 'missing', { fields: ['items'] });
     return db.tx(() => {
       db.setHidden(s.id, false);

@@ -77,7 +77,7 @@ test('Without signing in the shop is closed; each owner gets a shop no other own
     assert.equal(st.business.key, 'kirana');
     assert.equal(st.business.flow, 'sale');
     assert.equal(st.shop.name, 'Sri Lakshmi Kirana');
-    assert.equal(st.services.length, 10);
+    assert.equal(st.services.filter((s) => s.key !== 'goods').length, 10, 'its price list (the Goods line of a sum on credit is not on it)');
     assert.equal(st.customers.length, 8, 'a new shop starts with sample customers');
     assert.ok(st.services.every((s) => !('keywords' in s)));
     assert.ok(st.business.examples.te.length >= 5 && st.business.text.hi.new_order);
@@ -337,7 +337,7 @@ test('An owner adds their own item at their own price, sells it by voice, and it
     // An item an order has, and a ready-made one, leave the list but stay known to the old orders
     r = await owner.post('/api/counter/save', { draft: { intent: 'remove_service', serviceIds: [own.id, ready.id, 999999] } });
     assert.deepEqual(r.json.reply, { key: 'rItemsRemoved', params: { n: 2 } });
-    assert.deepEqual(r.json.services.filter((x) => x.hidden).map((x) => x.id).sort(), [own.id, ready.id].sort());
+    assert.deepEqual(r.json.services.filter((x) => x.hidden && x.key !== 'goods').map((x) => x.id).sort(), [own.id, ready.id].sort());
     assert.equal(r.json.orders[0].items.some((i) => i.serviceId === own.id), true, 'the old order keeps its line');
     p = (await owner.post('/api/counter/understand', { text: 'Divya one keratin treatment', lang: 'en' })).json;
     assert.equal((p.draft.items ?? []).some((i) => i.key === 'own_1'), false, 'an item off the list is not heard in a new order');
@@ -347,7 +347,7 @@ test('An owner adds their own item at their own price, sells it by voice, and it
     assert.deepEqual(r.json.reply, { key: 'rItemRestored', params: { name: ready.name_en, key: ready.key } });
     r = await add({ name: 'Keratin Treatment', price: 3000 });
     assert.deepEqual(r.json.reply, { key: 'rItemAdded', params: { name: 'Keratin treatment', key: 'own_1', price: 3000 } });
-    assert.equal(r.json.services.some((x) => x.hidden), false);
+    assert.equal(r.json.services.some((x) => x.hidden && x.key !== 'goods'), false);
     p = (await owner.post('/api/counter/understand', { text: 'Divya one keratin treatment', lang: 'en' })).json;
     assert.deepEqual(p.draft.items.map((i) => [i.key, i.price]), [['own_1', 3000]]);
     // Everything at once is refused: a price list needs one item

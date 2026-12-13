@@ -1,4 +1,4 @@
-// The voice audit's corpus: 266 sentences owners really say, in eleven languages and eight kinds of shop, read by the
+// The voice audit's corpus: 309 sentences owners really say, in eleven languages and eight kinds of shop, read by the
 // Counter's own rules (no AI key) through the real server, and graded the way the audit graded them.
 //   - No dangerous misread, ever: credit lost, a supply request saved as a sale, wrong money, a payment or a cancel
 //     that was not said. An owner may say "yes" without reading the card.

@@ -373,6 +373,7 @@ document.addEventListener('click', (e) => {
 });
 // A demo shop: one tap, nothing to fill in. This browser remembers it, so if the shop is ever gone (the free
 // server restarted) the app opens a fresh one by itself instead of stopping.
+const HERO_DEMO = 'kirana';
 async function openDemo(key, errorEl) {
   const b = businesses.find((x) => x.key === key) ?? businesses[0];
   try {
@@ -391,8 +392,10 @@ function cardError(btn) {
   return el;
 }
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#try-demo, #nav-demo, #sheet-demo')) openDemo('tailor', $('#heard'));
-  if (e.target.closest('#end-demo')) openDemo('tailor', cardError(e.target.closest('#end-demo')));
+  // The home page's sentence is a kirana's ("Lakshmi, two kilos of rice and one oil, on credit"): its demo is a kirana store,
+  // so that very sentence works there. Every other kind of shop has its own demo on its card and on /businesses.
+  if (e.target.closest('#try-demo, #nav-demo, #sheet-demo')) openDemo(HERO_DEMO, $('#heard'));
+  if (e.target.closest('#end-demo')) openDemo(HERO_DEMO, cardError(e.target.closest('#end-demo')));
   if (e.target.closest('#signup-demo')) openDemo(chosen?.key, $('#signup-error'));
 });
 $('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) closeWindow(); }); // a tap outside closes it
