@@ -1,5 +1,5 @@
 // VyapariHelp in the browser: listen, show the draft, save on "save" or a tap, answer out loud.
-import { LANGS, LANG_KEYS, langOfScript, EXAMPLES, VOICE, t as translate, setOverrides } from './i18n.js';
+import { LANGS, LANG_KEYS, langOfScript, EXAMPLES, VOICE, t as translate, tShort, setOverrides } from './i18n.js';
 import { supplyIcon } from './supply-icons.js';
 import { unitOf, stepOf, partly, maxQty, cleanQty, round3, lineTotal, lineLabel, lineSaid, qtyText, unitWord } from './units.js';
 import { plainAnswer, stopSaid } from './answers.js';
@@ -380,7 +380,7 @@ function showNotice(where, { key, kind = 'info', title, body, action, hint } = {
   el.className = `notice notice-${kind}`;
   el.id = id;
   el.setAttribute('role', 'status');
-  el.innerHTML = `<span class="notice-ico">${icon(NOTICE_ICON[kind] ?? 'help')}</span><div class="notice-body"><strong>${esc(title)}</strong><p>${esc(body)}</p>${hint ? `<p class="notice-hint">${esc(hint)}</p>` : ''}${action ? `<div class="notice-actions"><button type="button" class="btn small primary notice-act">${esc(action.label)}</button></div>` : ''}</div><button type="button" class="icon-btn notice-x" aria-label="${esc(t('close'))}">${icon('x')}</button>`;
+  el.innerHTML = `<span class="notice-ico">${icon(NOTICE_ICON[kind] ?? 'help')}</span><div class="notice-body"><strong>${esc(title)}</strong><p>${esc(body)}</p>${hint ? `<p class="notice-hint">${esc(hint)}</p>` : ''}${action ? `<div class="notice-actions"><button type="button" class="btn small primary notice-act"><span>${esc(action.label)}</span></button></div>` : ''}</div><button type="button" class="icon-btn notice-x" aria-label="${esc(t('close'))}">${icon('x')}</button>`;
   $('.notice-x', el).onclick = () => el.remove();
   if (action) $('.notice-act', el).onclick = () => { el.remove(); action.run(); };
   slot.prepend(el);
@@ -1010,6 +1010,7 @@ async function loadSupplies() {
     if (on) $('#tab-supplies').setAttribute('aria-busy', 'true'); else $('#tab-supplies').removeAttribute('aria-busy');
     $('#sk-status').textContent = on ? t('loading') : '';
     if (on) for (const [k, html] of Object.entries(SUP_SKELETON)) $(`#supplies-${k}`).innerHTML = html;
+    if (on) $('#supplies-bar').hidden = true;
   };
   if (first) busy(true);
   try { SUP.data = await api('/api/supplies'); } catch (e) {
@@ -1039,7 +1040,7 @@ function renderSupplies() {
   SUP.drawn = true; // (no skeleton from now on: loadSupplies)
   if (!d.items.length) {
     $('#supplies-from').innerHTML = `<p class="muted sup-soon">${esc(suppliesSoonText())}</p>`;
-    for (const id of ['#supplies-low', '#supplies-cart', '#supplies-list', '#supplies-orders']) $(id).hidden = true;
+    for (const id of ['#supplies-low', '#supplies-cart', '#supplies-list', '#supplies-orders', '#supplies-bar']) $(id).hidden = true;
     $('#supply-form').hidden = true;
     return;
   }
@@ -1084,6 +1085,7 @@ function renderSupplies() {
     <div class="pay-pick" role="group" aria-label="${esc(t('suppliesPay'))}">${['upi', 'cod'].map((p) => `<button type="button" class="seg${SUP.pay === p ? ' on' : ''}" data-supply-pay="${p}" aria-pressed="${SUP.pay === p}">${icon(p === 'upi' ? 'wallet' : 'bag')}<span>${esc(t(p === 'upi' ? 'payUpi' : 'payCod'))}</span></button>`).join('')}</div>
     <button type="button" class="btn primary sup-place" id="supply-place"${SUP.busy ? ' disabled' : ''}>${icon('send')}<span>${esc(t('suppliesPlace'))}</span><b>${money(total)}</b></button>`
     : `<div class="sup-empty">${icon('bag')}<p>${esc(t('suppliesEmptyCart'))}</p></div>`}`;
+  renderSupplyBar(count, total);
   // Orders already sent, and where each one is: four named steps
   const STEP = ['placed', 'accepted', 'out', 'delivered'];
   const when = (ms) => new Date(ms).toLocaleString(LANGS[S.lang]?.locale ?? 'en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -1097,6 +1099,30 @@ function renderSupplies() {
       ${off ? '' : `<ol class="so-steps">${STEP.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="dot">${i <= at ? icon('check') : ''}</span><span class="lbl">${esc(t(`supplyStatus_${s}`))}</span></li>`).join('')}</ol>`}
       ${o.status === 'placed' ? `<div class="so-actions"><button type="button" class="btn small" data-supply-cancel="${o.id}">${icon('x')}<span>${esc(t('suppliesCancel'))}</span></button></div>` : ''}</div>`;
   }).join('') : `<div class="sup-empty">${icon('inbox')}<p>${esc(t('suppliesNone'))}</p></div>`}`;
+}
+// On a phone the order comes after the price list. While the list is scrolled, a bar just above the tab bar
+// keeps it in reach: how many things and the total, and the way to the order (how to pay, Place order).
+// It steps aside while the order itself is on the screen (wireSupplies), and is not there at all on a wide
+// screen, where the order stays beside the list (style.css). Its words are only changed when they change,
+// so a screen reader hears each new count once.
+function renderSupplyBar(count, total) {
+  const bar = $('#supplies-bar');
+  bar.hidden = !count;
+  if (!count) return;
+  const what = count === 1 ? t('itemsCount1') : t('itemsCount', { n: count });
+  const sum = `₹${num(total)}`;
+  if ($('#supplies-bar-total').textContent !== sum) $('#supplies-bar-total').textContent = sum;
+  if ($('#supplies-bar-count').textContent !== what) $('#supplies-bar-count').textContent = what;
+}
+// "Review order": the order is brought into view, whole if it fits (else with Place order in sight), and the
+// focus goes to its heading, so a screen reader starts at "Your order" and goes on to its lines, how to pay and Place order
+function showSupplyCart() {
+  const cart = $('#supplies-cart');
+  const room = $('.side').getBoundingClientRect().top - $('.top').getBoundingClientRect().bottom;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  cart.scrollIntoView({ behavior: still ? 'instant' : 'smooth', block: cart.getBoundingClientRect().height <= room ? 'start' : 'end' });
+  const head = $('.sup-head h2', cart);
+  if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
 }
 // "2 reels black thread, one packet hooks": read against the seller's price list, and added to the order
 async function supplyHeard(text) {
@@ -1153,12 +1179,18 @@ function wireSupplies() {
     const pay = e.target.closest('[data-supply-pay]');
     if (pay) { SUP.pay = pay.dataset.supplyPay; renderSupplies(); return; }
     if (e.target.closest('#supply-place')) { placeSupplies(); return; }
+    if (e.target.closest('#supplies-bar-go')) { showSupplyCart(); return; }
     const cancel = e.target.closest('[data-supply-cancel]');
     if (cancel) {
       try { SUP.data = await api(`/api/supply-orders/${Number(cancel.dataset.supplyCancel)}`, { status: 'cancelled' }, 'PATCH'); } catch (err) { toast(problemText(err)); }
       renderSupplies();
     }
   });
+  // The bar steps aside once the order is on the screen above the tab bar (and the bar's own place)
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([seen]) => { $('#supplies-bar').classList.toggle('away', seen.isIntersecting); }, { rootMargin: '0px 0px -150px 0px' })
+      .observe($('#supplies-cart'));
+  }
 }
 
 // ---------------------------------------------------------------- the assistant
@@ -4082,6 +4114,7 @@ function setTextSize(size) {
   else delete document.documentElement.dataset.size;
   remember('textSize', S.textSize);
   $('#text-size').value = S.textSize;
+  fitTabs();
 }
 
 // Nothing of one shop may show in the next one opened on this tab: the card not yet saved, the questions asked.
@@ -4246,6 +4279,31 @@ function applyText() {
   renderMicLang();
   renderTheme();
   renderDraftBar();
+  fitTabs();
+}
+
+// The bottom tab bar on a phone keeps every label on one line. A page whose name is a long word in the screen's
+// language takes its short form there when the full one does not fit (tabShort_<page> in i18n.js, written by hand
+// for Telugu, Tamil and Malayalam), the full name kept for a screen reader. If a label still does not fit, the
+// bar's labels step down to 11px together; only a label that still does not fit may take a second line.
+function fitTabs() {
+  const bar = $('.tabs');
+  bar.classList.remove('tabs-tight');
+  const buttons = $$('.tabs [data-tab]');
+  $$('.tabs .tab-full').forEach((x) => x.remove());
+  for (const b of buttons) { const l = $('.tab-label', b); l.classList.remove('tab-wrap'); l.removeAttribute('aria-hidden'); if (l.dataset.t) l.textContent = t(l.dataset.t); }
+  if (!matchMedia('(max-width: 860px)').matches) return;
+  const shown = buttons.map((b) => $('.tab-label', b)).filter((l) => l.offsetWidth && l.dataset.t);
+  const over = (l) => l.scrollWidth > l.clientWidth;
+  for (const l of shown.filter(over)) {
+    const short = tShort(S.lang, l.dataset.t);
+    if (!short) continue;
+    l.textContent = short;
+    l.setAttribute('aria-hidden', 'true');
+    l.insertAdjacentHTML('afterend', `<span class="sr-only tab-full">${esc(t(l.dataset.t))}</span>`);
+  }
+  if (shown.some(over)) bar.classList.add('tabs-tight');
+  for (const l of shown.filter(over)) l.classList.add('tab-wrap');
 }
 
 // The header's language menu: each language in its own script, with its English name beside it
@@ -4829,12 +4887,19 @@ function wire() {
   // a slow afternoon at the counter never comes back to a sleeping server.
   setInterval(() => { if (document.visibilityState === 'visible') fetch('/api/health', { cache: 'no-store' }).catch(() => {}); }, 10 * 60 * 1000);
 
-  // The bottom tab bar on a phone grows when a label takes two lines; Save sits just above it.
+  // The bottom tab bar on a phone, and the header on every screen (taller with the bar back to an unsaved order,
+  // or with large text): what sits just above the one (Save, the supplies bar) or sticks just under the other
+  // (the Price list's select bar, the order beside the supplies) reads their heights. offsetHeight, not the
+  // drawn size: large text zooms the page, and the zoom applies to these values again where they are used.
   if (window.ResizeObserver) {
-    new ResizeObserver(() => {
-      document.documentElement.style.setProperty('--tabbar-h', `${Math.ceil($('.side').getBoundingClientRect().height)}px`);
-    }).observe($('.side'));
+    const setH = (name, el) => document.documentElement.style.setProperty(name, `${el.offsetHeight}px`);
+    new ResizeObserver(() => setH('--tabbar-h', $('.side'))).observe($('.side'));
+    new ResizeObserver(() => setH('--header-h', $('.top'))).observe($('.top'));
+    // a narrower or wider bar (turning the phone, another screen): its labels are fitted again
+    let barW = 0;
+    new ResizeObserver(() => { const w = $('.tabs').offsetWidth; if (w !== barW) { barW = w; fitTabs(); } }).observe($('.tabs'));
   }
+  document.fonts?.ready.then(fitTabs);
 }
 
 // A link can open the counter in a language with a sentence already said:

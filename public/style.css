@@ -317,7 +317,7 @@ main { width: 100%; max-width: calc(var(--content) + 64px); margin: 0 auto; padd
 .console.compact .type-form { max-width: none; }
 
 /* Today: a quiet column beside the counter */
-.today { display: grid; gap: 24px; padding: 8px 0 8px 24px; border-left: 1px solid var(--line); position: sticky; top: 104px; }
+.today { display: grid; gap: 24px; padding: 8px 0 8px 24px; border-left: 1px solid var(--line); position: sticky; top: calc(var(--header-h, 88px) + 16px); }
 .today-section h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
 #sec-late h3 { color: var(--late); }
 
@@ -680,7 +680,8 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .rate-own { display: flex; align-items: center; gap: 4px; }
 .rate-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 4px; }
 .rate-bar .rate-bar-hint { flex: 1 1 200px; font-size: 14px; color: var(--muted); }
-.rate-bar.picking { position: sticky; top: 0; z-index: 2; background: var(--surface); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+/* Choosing items sticks just under the page header, whatever its height (with the bar back to an unsaved order, large text) */
+.rate-bar.picking { position: sticky; top: var(--header-h, 0px); z-index: 2; background: var(--surface); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .rate-bar.picking .rate-bar-count { flex: 1 1 auto; font-weight: 600; }
 .rate { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .rate.pick { cursor: pointer; justify-content: flex-start; }
@@ -1083,9 +1084,17 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .tabs .tab-settings, .tabs .tab-sriram, .tabs [data-tab="prices"], .tabs [data-tab="supplies"] { display: none; } /* on a phone these are under More */
   .phone-only { display: grid; }
   .tabs button { flex-direction: column; justify-content: flex-start; gap: 2px; padding: 6px 2px; font-size: 12px; text-align: center; position: relative; min-height: 52px; }
-  /* A long Tamil or Telugu label takes a second line rather than losing its end */
-  .tabs .tab-label {
-    flex: none; max-width: 100%; overflow: hidden; line-height: 1.25; overflow-wrap: anywhere;
+  /* One line per label, never cut: fitTabs (app.js) gives a long word its short form (Telugu, Tamil, Malayalam),
+     or steps the labels down to 11px together; a second line is the last resort. Clipped a few pixels out, so a
+     tall vowel sign above or below the line is never cut. */
+  .tabs .tab-label { flex: none; max-width: 100%; overflow: clip; overflow-clip-margin: 4px; line-height: 1.3; white-space: nowrap; }
+  /* Every pixel for the labels (the buttons touch, the words still stand apart) */
+  .side { padding-inline: 2px; }
+  .tabs { column-gap: 0; }
+  .tabs button { padding-inline: 1px; }
+  .tabs.tabs-tight .tab-label { font-size: 11px; }
+  .tabs .tab-label.tab-wrap {
+    white-space: normal; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
   .tabs .count { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 18px; padding: 0 4px; font-size: 12px; line-height: 17px; }
@@ -1144,6 +1153,12 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
   .actions .btn { flex: 1 1 auto; white-space: normal; text-align: center; padding-top: 8px; padding-bottom: 8px; }
   #toast { bottom: calc(var(--tabbar-h, 64px) + 12px); }
   .sheet #toast { bottom: 16px; }
+  /* Shared buttons on a phone: a label too long for a narrow card, panel or dialog (a long word in Malayalam or Tamil,
+     large text) wraps inside its button, never past its edge. Where there is room nothing changes: a button keeps its
+     one line, and a row of buttons still moves one to the next line first. The header's buttons keep to one line. */
+  :is(main, dialog) .btn { white-space: normal; text-align: center; overflow-wrap: break-word; }
+  :is(main, dialog) .btn > span:not(.ico) { min-width: 0; } /* a word longer than the button breaks inside it */
+  :is(main, dialog) .btn:not(.small) { padding-block: 6px; }
 
   /* Fingers need at least 44px */
   .x-btn, .icon-btn, .hint .icon-btn { width: 44px; height: 44px; }
@@ -1457,7 +1472,7 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
   #tab-supplies:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 18px; align-items: start; }
   #tab-supplies > .surface { grid-column: 1; }
   #tab-supplies > .supplies-top { grid-column: 1 / -1; }
-  #tab-supplies > .supplies-cart { grid-column: 2; grid-row: 2 / span 3; position: sticky; top: 88px; }
+  #tab-supplies > .supplies-cart { grid-column: 2; grid-row: 2 / span 3; position: sticky; top: calc(var(--header-h, 72px) + 16px); }
 }
 .supplies-lede { margin: 0 0 12px; font-weight: 700; font-size: 17px; }
 .supplies-heard { margin: 8px 0 0; min-height: 1.4em; color: var(--wine-ink); font-weight: 600; font-size: 14px; }
@@ -1547,13 +1562,48 @@ form.sending-soon::after { content: attr(data-soon); position: absolute; left: 1
 .cl-name small { color: var(--muted); font-weight: 400; font-size: 12px; }
 .cl-amt { font-weight: 600; }
 .supplies-cart .cart-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; margin-top: 12px; border-top: 1px dashed var(--line); font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
-.supplies-cart .pay-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 14px 0; border-radius: var(--r-ctl); background: var(--hover); }
+/* The way to pay: two equal halves when both names fit on one line each; when not (Malayalam, Telugu, a narrow
+   phone, large text), one over the other across the full width, each still on one line */
+.supplies-cart .pay-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 14px 0; border-radius: var(--r-ctl); background: var(--hover); }
+.supplies-cart .pay-pick .seg { flex: 1 1 0; white-space: nowrap; }
 .pay-pick .seg { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 8px; border: 0; border-radius: calc(var(--r-ctl) - 3px); background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: center; }
 .pay-pick .seg svg { flex: none; width: 16px; height: 16px; }
 .pay-pick .seg.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 .pay-pick .seg.on svg { color: var(--wine-ink); }
 .sup-place { width: 100%; justify-content: center; gap: 8px; min-height: 48px; }
 .sup-place b { margin-inline-start: auto; padding-inline-start: 10px; border-inline-start: 1px solid rgb(255 255 255 / .35); font-variant-numeric: tabular-nums; }
+/* "Review order" brings the order into view clear of the header and the tab bar */
+#tab-supplies .supplies-cart { scroll-margin: calc(var(--header-h, 72px) + 12px) 0 16px; }
+/* The bar on a phone: the order so far, kept in reach while the list is scrolled (app.js renderSupplyBar) */
+.sup-bar { display: none; }
+@media (max-width: 979px) {
+  /* The order comes after the list here, and only once something is in it: the bar stands for it until then */
+  #tab-supplies .supplies-cart:not(.has) { display: none; }
+  .sup-bar {
+    position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; gap: 12px;
+    min-height: 60px; padding: 8px 8px 8px 10px; border: 1px solid var(--wine); border-radius: var(--r-surface);
+    background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float);
+    transition: opacity .18s ease-out, transform .18s ease-out, visibility .18s;
+  }
+  .sup-bar[hidden] { display: none; }
+  /* Out of the way while the order itself is on the screen */
+  .sup-bar.away { opacity: 0; transform: translateY(12px); visibility: hidden; pointer-events: none; }
+  .sup-bar-icon { flex: none; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--wine-soft); color: var(--wine-ink); }
+  .sup-bar-text { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.3; }
+  .sup-bar-text strong { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sup-bar-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .sup-bar-go { flex: 0 1 auto; min-height: 44px; gap: 6px; max-width: 60%; white-space: normal; text-align: center; line-height: 1.25; }
+  .sup-bar-go .ico { flex: none; width: 18px; height: 18px; }
+  /* News shows above the bar, not over it */
+  body:has(.app[data-tab="supplies"] #supplies-bar:not([hidden]):not(.away)) > #toast { bottom: 88px; }
+}
+@media (max-width: 860px) {
+  /* Above the tab bar and clear of its raised mic */
+  .sup-bar { bottom: calc(var(--tabbar-h, 64px) + 30px); }
+  #tab-supplies .supplies-cart { scroll-margin-bottom: calc(var(--tabbar-h, 64px) + 16px); }
+  body:has(.app[data-tab="supplies"] #supplies-bar:not([hidden]):not(.away)) > #toast { bottom: calc(var(--tabbar-h, 64px) + 104px); }
+}
+@media (prefers-reduced-motion: reduce) { .sup-bar { transition: none; } }
 .sup-empty { display: grid; justify-items: center; gap: 6px; padding: 18px 12px; border: 1px dashed var(--line); border-radius: var(--r-ctl); text-align: center; color: var(--muted); }
 .sup-empty svg { width: 26px; height: 26px; opacity: .7; }
 .sup-empty p { margin: 0; font-size: 14px; max-width: 34ch; }
@@ -1788,17 +1838,17 @@ html.sk-loading p.mic-hint:empty { --sk-w: 16em; }
   /* A long Malayalam or Telugu label wraps inside its button instead of running past the card */
   #tab-settings .setting .btn { min-width: 0; white-space: normal; text-align: center; line-height: 1.3; padding-top: 8px; padding-bottom: 8px; }
   /* The choice fills its box, so the arrow sits at the end and a long option stays inside */
-  #tab-settings .select-wrap { min-width: 0; max-width: 100%; }
+  #tab-settings .select-wrap, #tailor-filter-wrap { min-width: 0; max-width: 100%; }
+  #tailor-filter-wrap select { min-width: 0; text-overflow: ellipsis; } /* the Orders tailor filter stays inside its card (Malayalam, large text) */
   #tab-settings .select-wrap select { flex: 1 1 auto; min-width: 0; width: 100%; text-overflow: ellipsis; }
   #tab-settings .select-wrap .ico { flex: none; }
 
-  /* Choosing items to delete: the count, then three equal buttons on one row */
-  /* It sticks just under the page header (which is itself sticky), not behind it */
-  #tab-prices .rate-bar.picking { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; top: 92px; }
+  /* Choosing items to delete: the count, then three equal buttons on one row (under the header: .rate-bar.picking) */
+  #tab-prices .rate-bar.picking { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   #tab-prices .rate-bar.picking .rate-bar-count { grid-column: 1 / -1; }
   #tab-prices .rate-bar.picking .btn { min-width: 0; white-space: normal; text-align: center; line-height: 1.25; padding: 6px 8px; }
   /* A price being edited is never left under the tab bar or the header */
-  #tab-prices .rate-input, #tab-prices .rate-price { scroll-margin: 96px 0 calc(var(--tabbar-h, 64px) + 24px + env(safe-area-inset-bottom)); }
+  #tab-prices .rate-input, #tab-prices .rate-price { scroll-margin: calc(var(--header-h, 92px) + 4px) 0 calc(var(--tabbar-h, 64px) + 24px + env(safe-area-inset-bottom)); }
 
   /* The photo's rows on a phone: tick, name, price; the unit and any "now" note on a second line */
   #photo-items-rows { padding: 2px 16px; }

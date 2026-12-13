@@ -138,6 +138,28 @@
     .w-prices { display: flex; flex-wrap: wrap; gap: 6px; }
     .w-prices span { padding: 2px 10px; border-radius: 999px; background: var(--hover); border: 1px solid var(--line); font-size: 14px; }
     .w-prices b { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .w-facts > dl, .w-more > dl { margin: 0; display: grid; gap: 10px; }
+    .w-more > dl { margin-top: 6px; }
+    /* "More about <business>": what it notes on an order and how its work goes */
+    .w-more > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; margin-inline-start: -4px; list-style: none; border-radius: 8px; color: var(--wine-ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .w-more > summary::-webkit-details-marker { display: none; }
+    .w-more > summary:hover { background: var(--hover); }
+    .w-more > summary:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 2px; }
+    .w-more-chev { flex: none; transition: transform .15s; }
+    .w-more[open] .w-more-chev { transform: rotate(180deg); }
+    @media (prefers-reduced-motion: reduce) { .w-more-chev { transition: none; } }
+    /* On a phone a card is short: its name and one line of what it does, the start of its price list, then the two
+       ways to start. Opening "More about…" shows the rest: the whole line, every price, what it notes, the work. */
+    @media (max-width: 700px) {
+      .w-list { gap: 12px; }
+      .w-card { gap: 10px; padding: 14px 16px; border-radius: 16px; }
+      .w-card-top { gap: 12px; align-items: center; }
+      .w-card h3 { font-size: 17px; }
+      .w-card-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; font-size: 14px; }
+      .w-card:has(.w-more[open]) .w-card-line { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+      .w-facts { gap: 4px; padding-top: 10px; }
+      .w-card:not(:has(.w-more[open])) .w-prices span:nth-child(n+3) { display: none; }
+    }
     .w-card-go { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; }
     .w-card-go .w-cta { flex: 1 1 auto; justify-content: center; min-height: 44px; }
     .w-card-go .w-ghost { flex: 1 1 auto; justify-content: center; min-height: 44px; border-color: var(--line); }
