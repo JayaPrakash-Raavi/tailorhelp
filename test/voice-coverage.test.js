@@ -190,6 +190,39 @@ test('the language, the pages, a customer found or called, and supplies, said at
   assert.equal((await say('Lakshmi 2 blouses Friday')).draft.intent, 'new_order');
 });
 
+test('supplies whose names hold a word the shop sells ("blouse hooks", "saree fall"): every line, never an order', async () => {
+  // the README's own example was read as a new order for one blouse
+  const BOTH = [{ key: 'thread_black', qty: 2 }, { key: 'hooks', qty: 1 }];
+  const { items } = await call('GET', '/api/supplies').then((r) => r.json);
+  const keyOf = (id) => items.find((it) => it.id === id)?.key;
+  for (const [s, lang, want] of [
+    ['order 2 reels black thread and one packet blouse hooks', 'en', BOTH],
+    ['2 reels black thread and one packet blouse hooks', 'en', BOTH], // no verb, but black thread is nothing the shop sells
+    ['order 2 packets blouse hooks', 'en', [{ key: 'hooks', qty: 2 }]],
+    ['order one roll saree fall and 2 packets blouse hooks', 'en', [{ key: 'fall_roll', qty: 1 }, { key: 'hooks', qty: 2 }]],
+    ['do reel kaala dhaga aur ek packet blouse hook mangao', 'hi', BOTH],
+    ['do reel kaala dhaga aur ek packet hook mangao', 'hi', BOTH],
+    ['दो रील काला धागा और एक पैकेट ब्लाउज हुक मंगाओ', 'hi', BOTH],
+    ['ऑर्डर 2 रील काला धागा और 1 पैकेट ब्लाउज हुक', 'hi', BOTH],
+    ['ఆర్డర్ 2 రీళ్లు నల్ల దారం మరియు ఒక ప్యాకెట్ బ్లౌజ్ హుక్స్', 'te', BOTH],
+    ['2 రీళ్లు నల్ల దారం మరియు ఒక ప్యాకెట్ బ్లౌజ్ హుక్స్ తెప్పించు', 'te', BOTH],
+  ]) {
+    const d = (await say(s, null, lang)).draft;
+    assert.equal(d.intent, 'supplies', s);
+    assert.deepEqual(d.lines.map((l) => ({ key: keyOf(l.supplyId), qty: l.qty })), want, s);
+  }
+  // the Supplies tab's own reading too: "order 2" there is no order's number
+  const lines = (await call('POST', '/api/supplies/understand', { text: 'order 2 reels black thread and one packet blouse hooks' })).json.lines;
+  assert.deepEqual(lines.map((l) => ({ key: keyOf(l.supplyId), qty: l.qty })), BOTH);
+  // a customer's order with the same words stays an order
+  for (const [s, lang] of [['Lakshmi 2 blouse stitching 700', 'en'], ['Lakshmi 2 blouse and saree fall', 'en'], ['लक्ष्मी 2 ब्लाउज 700', 'hi'], ['లక్ష్మి 2 బ్లౌజ్ 700', 'te'], ['order fall', 'en']]) {
+    const d = (await say(s, null, lang)).draft;
+    assert.equal(d.intent, 'new_order', s);
+  }
+  const d = (await say('Lakshmi 2 blouse stitching 700')).draft;
+  assert.deepEqual([d.customer.name, d.items[0].key, d.items[0].qty], ['Lakshmi Devi', 'blouse', 2]);
+});
+
 test('which of two customers, and a count said again on an open card', async () => {
   const card = (await say('Priya paid 200')).draft;
   assert.equal(card.candidates.length, 2);
