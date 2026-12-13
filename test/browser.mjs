@@ -67,6 +67,126 @@ try {
     const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, s);
     writeFileSync(path.join(outDir, `${name}.png`), Buffer.from(data, 'base64'));
   };
+  const key = async (k, shift = false) => {
+    const code = { Tab: 9, Enter: 13 }[k];
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, modifiers: shift ? 8 : 0, text: k === 'Enter' ? '\r' : undefined }, s);
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code, modifiers: shift ? 8 : 0 }, s);
+    await sleep(120);
+  };
+  // The name a screen reader gives a control, from Chrome's own accessibility tree
+  const axName = async (sel) => {
+    await send('DOM.enable', {}, s); await send('Accessibility.enable', {}, s);
+    const { root } = await send('DOM.getDocument', { depth: 0 }, s);
+    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: sel }, s);
+    if (!nodeId) return null;
+    const { nodes } = await send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false }, s);
+    return nodes?.[0]?.name?.value ?? '';
+  };
+  // ---- Accessibility (WCAG 2.2 AA): names, page titles, the navigation, rows, errors, the mic, the Save bar
+  async function a11yChecks() {
+    // The skip link comes first and leads to the page's content
+    await open(`${BASE}/?lang=en`);
+    await evalJs(`document.activeElement?.blur(); document.body.focus()`);
+    await key('Tab');
+    const skip = await evalJs(`({ cls: document.activeElement?.className, text: document.activeElement?.textContent, target: !!document.querySelector(document.activeElement?.getAttribute('href') || 'x') })`);
+    ok(/skip-link/.test(skip.cls) && skip.text === 'Skip to the content' && skip.target, 'the first Tab reaches "Skip to the content", which leads to the content', JSON.stringify(skip));
+    // Every page says which page of which shop it is; the bar is a named navigation, not tabs
+    const titles = {};
+    for (const tab of ['home', 'counter', 'orders', 'customers', 'settings']) {
+      await evalJs(`document.querySelector('.tabs [data-tab="${tab}"]').click()`);
+      await sleep(120);
+      titles[tab] = await evalJs('document.title');
+    }
+    ok(/^Home( · .+)? · VyapariHelp$/.test(titles.home) && titles.orders.startsWith('Orders') && titles.counter.startsWith('Counter') && new Set(Object.values(titles)).size === 5,
+      'each page has its own title: page · shop · VyapariHelp', JSON.stringify(titles));
+    const nav = await evalJs(`(() => { const n = document.querySelector('nav.tabs'); return { label: n.getAttribute('aria-label'), tabRoles: document.querySelectorAll('[role=tab], [role=tablist], .tabs [aria-selected]').length,
+      current: [...n.querySelectorAll('[aria-current="page"]')].map((b) => b.dataset.tab) }; })()`);
+    ok(nav.label === 'Pages' && nav.tabRoles === 0 && nav.current.join() === 'settings', 'the bar is a navigation named "Pages", and only the page shown is aria-current', JSON.stringify(nav));
+    // Boxes and buttons have names of their own, not only a placeholder or a picture
+    const names = {};
+    await open(`${BASE}/?lang=en#counter`); // "Fill by typing" shows while no card is open
+    names['#new-order-btn'] = await axName('#new-order-btn');
+    await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
+    for (const sel of ['#type-input', '#draft select[data-k="serviceId"]', '#mic']) names[sel] = await axName(sel);
+    await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`); await sleep(150);
+    names['#order-search'] = await axName('#order-search');
+    await evalJs(`document.querySelector('.tabs [data-tab="customers"]').click()`); await sleep(150);
+    names['#customer-search'] = await axName('#customer-search');
+    await evalJs(`document.querySelector('.tabs [data-tab="assistant"]').click()`); await sleep(150);
+    names['#agent-input'] = await axName('#agent-input');
+    const resting = await evalJs(`(() => {
+      const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 4).map(Number);
+      const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (rgb(c)[3] !== 0 && !/rgba\\(.*, 0\\)$/.test(c)) return c; } return getComputedStyle(document.body).backgroundColor; };
+      const faded = (el) => { for (let e = el; e; e = e.parentElement) if (Number(getComputedStyle(e).opacity) < 1) return true; return false; };
+      const ratio = (el) => { const a = lum(getComputedStyle(el).color), b = lum(bgOf(el)); return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; };
+      const chips = [...document.querySelectorAll('#agent-log .agent-tries .chip')];
+      return { off: document.querySelector('#agent-mic').disabled, chips: chips.length, disabled: chips.every((b) => b.disabled), chip: ratio(chips[0]), label: ratio(document.querySelector('#agent-mic-label')),
+        send: ratio(document.querySelector('#agent-send')), faded: [chips[0], document.querySelector('#agent-mic-label'), document.querySelector('#agent-send')].some(faded) }; })()`);
+    ok(resting.off && resting.chips === 4 && resting.disabled && !resting.faded && resting.chip >= 4.5 && resting.label >= 4.5 && resting.send >= 4.5,
+      'the resting Assistant: its things to try cannot be focused, and its words read 4.5:1 or more (not faded)', JSON.stringify(resting));
+    await evalJs(`document.querySelector('.tabs [data-tab="supplies"]').click()`); await sleep(400);
+    names['#supply-input'] = await axName('#supply-input');
+    ok(names['#new-order-btn'] === 'Fill by typing' && names['#type-input'] === 'Type an order, a payment or a question' && names['#draft select[data-k="serviceId"]'] === 'Item'
+      && names['#mic'] === 'Tap and speak' && /^Search name/.test(names['#order-search']) && names['#customer-search'] === 'Search name or phone'
+      && names['#agent-input'] === 'Type to the Assistant' && names['#supply-input'] === 'Supplies you need', 'boxes and buttons have their own names', JSON.stringify(names));
+    // Orders: each row has a real button that opens it (the row itself is not a tab stop), and each Send says whose order
+    await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click()`); await sleep(150);
+    const rows = await evalJs(`(() => { const trs = [...document.querySelectorAll('#orders-table tbody tr')];
+      return { n: trs.length, tabbable: trs.filter((tr) => tr.hasAttribute('tabindex')).length, buttons: trs.filter((tr) => tr.querySelector('td.lead button.row-open[data-open-order]')).length,
+        sends: [...document.querySelectorAll('#orders-table [data-share-row]')].map((b) => b.getAttribute('aria-label')) }; })()`);
+    ok(rows.n > 0 && rows.tabbable === 0 && rows.buttons === rows.n, 'each order row opens from a button in it; the row is not a tab stop', JSON.stringify(rows).slice(0, 300));
+    ok(rows.sends.length === rows.n && new Set(rows.sends).size === rows.n && rows.sends.every((x) => /^Send to .+, order #\d+$/.test(x)), 'each Send says whose order it sends', JSON.stringify(rows.sends.slice(0, 3)));
+    await evalJs(`document.querySelector('#orders-table tbody tr .row-open').focus()`);
+    await key('Enter');
+    await sleep(300);
+    ok(await evalJs(`document.querySelector('#sheet').open`), "Enter on an order's button opens it");
+    // Paying more than is due: said under the amount, tied to it, as well as in the toast
+    const owing = await evalJs(`fetch('/api/state').then((r) => r.json()).then((st) => st.orders.find((o) => o.balance > 0 && o.status !== 'cancelled' && o.status !== 'delivered')?.id)`);
+    await evalJs(`document.querySelector('#sheet').close(); document.querySelector('#orders-table [data-open-order="${owing}"].row-open').click()`);
+    await sleep(300);
+    await evalJs(`(() => { const i = document.querySelector('#sheet [data-pay] input[name=amount]'); i.value = String(Number(i.value) + 100); i.form.requestSubmit(); })()`);
+    await sleep(700);
+    const over = await evalJs(`(() => { const i = document.querySelector('#sheet [data-pay] input[name=amount]'); const d = i && document.getElementById(i.getAttribute('aria-describedby'));
+      return { invalid: i?.getAttribute('aria-invalid'), said: d?.textContent ?? '', cls: d?.className ?? '', focused: document.activeElement === i }; })()`);
+    ok(over.invalid === 'true' && /more than/.test(over.said) && over.cls === 'field-error' && over.focused, 'paying more than is due is said under the amount, tied to it', JSON.stringify(over));
+    await evalJs(`(() => { const i = document.querySelector('#sheet [data-pay] input[name=amount]'); i.value = '1'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    ok(await evalJs(`!document.querySelector('#sheet .field-error') && !document.querySelector('#sheet [data-pay] input[name=amount]').hasAttribute('aria-invalid')`), 'and the message goes once the amount is changed');
+    await evalJs(`document.querySelector('#sheet').close()`);
+    // Insights: the answer is read once (by #announce), so the thread is not a live region too
+    ok(await evalJs(`!document.querySelector('#ask-thread').hasAttribute('aria-live') && document.querySelector('#announce').getAttribute('aria-live') === 'polite'`), 'Insights answers are announced once, not also by a live thread');
+    // The mics say whether they are listening (aria-pressed), and the big one says so in its name
+    const fake = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.SpeechRecognition = class { start() {} stop() { setTimeout(() => this.onend?.(), 0); } abort() { this.stop(); } addEventListener() {} };' }, s);
+    await open(`${BASE}/?lang=en`);
+    const before = await evalJs(`({ ask: document.querySelector('#ask-mic').getAttribute('aria-pressed'), mic: document.querySelector('#mic').getAttribute('aria-pressed') })`);
+    await evalJs(`document.querySelector('#ask-mic').click()`);
+    await sleep(400);
+    const during = await evalJs(`({ ask: document.querySelector('#ask-mic').getAttribute('aria-pressed'), on: document.querySelector('#ask-mic').classList.contains('listening'), label: document.querySelector('#mic').getAttribute('aria-label') })`);
+    await evalJs(`document.querySelector('#ask-mic').click()`);
+    await sleep(400);
+    const after = await evalJs(`({ ask: document.querySelector('#ask-mic').getAttribute('aria-pressed'), label: document.querySelector('#mic').getAttribute('aria-label') })`);
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: fake.identifier }, s);
+    ok(before.ask === 'false' && before.mic === 'false' && during.ask === 'true' && during.on && /Listening/.test(during.label) && after.ask === 'false' && after.label === 'Tap and speak',
+      'a mic is aria-pressed while it listens, and the big mic says "Listening"', JSON.stringify({ before, during, after }));
+    // The card's Save bar never hides the box or button Tab reaches (a phone, and a small phone at large text)
+    for (const [w, h, large] of [[390, 844, false], [360, 640, true]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true }, s);
+      await evalJs(large ? `localStorage.setItem('textSize', 'large')` : `localStorage.removeItem('textSize')`);
+      await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
+      await evalJs(`document.querySelector('#draft select').focus()`);
+      const hidden = [];
+      for (let i = 0; i < 12; i++) {
+        const r = await evalJs(`(() => { const a = document.activeElement; const foot = document.querySelector('#draft .draft-foot'); if (!foot || !document.querySelector('#draft').contains(a) || foot.contains(a)) return null;
+          const q = a.getBoundingClientRect(), f = foot.getBoundingClientRect(), top = document.querySelector('.top'); const t = getComputedStyle(top).position === 'sticky' ? top.getBoundingClientRect().bottom : 0;
+          return { name: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 20), bottom: Math.round(q.bottom), top: Math.round(q.top), footTop: Math.round(f.top), headBottom: Math.round(t) }; })()`);
+        if (r && (r.bottom > r.footTop + 0.5 || r.top < r.headBottom - 0.5)) hidden.push(r);
+        await key('Tab');
+      }
+      ok(!hidden.length, `${w}×${h}${large ? ' large text' : ''}: no focused card field is under the Save bar or the header`, JSON.stringify(hidden));
+    }
+    await evalJs(`localStorage.removeItem('textSize')`);
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
+  }
   const errorsSince = (n) => events.slice(n).filter((e) => e.method === 'Runtime.exceptionThrown'
     || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')
     || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'));
@@ -321,7 +441,7 @@ try {
   ok(await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.every(o => o.status !== 'cancelled') && s.orders.length === ${seed.orders.length})`), 'second tap resets');
   // Sarvam without a key: choosing it falls back to Browser and says why
   await evalJs(`const m = document.querySelector('#speech-mode'); m.value = 'sarvam'; m.dispatchEvent(new Event('change'))`);
-  ok(await evalJs(`document.querySelector('#speech-mode').value === 'browser' && /isn't set up/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key falls back to Browser');
+  ok(await evalJs(`document.querySelector('#speech-mode').value === 'browser' && /isn't ready, so this phone is listening/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key falls back to Browser, said in plain words');
   ok(await evalJs(`[...document.querySelectorAll('#speech-mode option')].map(o => o.textContent).join('|').includes('Sarvam')`), 'Sarvam is listed in Settings');
   // Mic with no speech support in headless Chrome must not crash
   await evalJs(`document.querySelector('#mic').click()`);
@@ -470,10 +590,18 @@ try {
   ok(!dots.length, 'no " · " in visible text (en)', JSON.stringify(dots));
   await evalJs(`document.querySelector('#sheet').close()`);
 
-  // Dark mode (chosen in the app; a dark device alone keeps the default light): the wine buttons keep readable text
+  // Dark mode: with no theme chosen in the app, the phone's own dark setting is followed (on every page); a theme
+  // chosen in the app wins over it. The wine buttons keep readable text.
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, s);
+  await evalJs(`localStorage.removeItem('theme')`);
   await open(`${BASE}/?lang=en`);
-  ok(await evalJs(`document.documentElement.dataset.theme === 'light' && getComputedStyle(document.body).backgroundColor === 'rgb(245, 243, 244)'`), 'light is the default even on a dark device');
+  ok(await evalJs(`document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(29, 25, 28)' && document.querySelector('#theme-mode').value === 'dark' && localStorage.getItem('theme') === null`), 'a dark device is followed when no theme is chosen, and nothing is stored for it');
+  const otherPages = {};
+  for (const page of ['/under-the-hood', '/suppliers', '/admin']) { await open(`${BASE}${page}`); otherPages[page] = await evalJs(`document.documentElement.dataset.theme`); }
+  ok(Object.values(otherPages).every((x) => x === 'dark'), 'the other pages follow the dark device too', JSON.stringify(otherPages));
+  await evalJs(`localStorage.setItem('theme', 'light')`);
+  await open(`${BASE}/?lang=en`);
+  ok(await evalJs(`document.documentElement.dataset.theme === 'light' && getComputedStyle(document.body).backgroundColor === 'rgb(245, 243, 244)'`), 'light chosen in the app stays light on a dark device');
   await evalJs(`localStorage.setItem('theme', 'dark')`);
   await open(`${BASE}/?lang=en&say=${encodeURIComponent('Lakshmi two blouses ready Friday advance 300')}`);
   const contrast = await evalJs(`(() => {
@@ -616,7 +744,8 @@ try {
   await evalJs(`document.querySelector('.tabs [data-tab="orders"]').click(); document.querySelector('.tabs [data-tab="prices"]').click()`);
   await evalJs(`history.back()`);
   await sleep(300);
-  ok(await evalJs(`location.pathname === '/orders' && !document.querySelector('#tab-orders').hidden && document.querySelector('.tabs [data-tab="orders"]').getAttribute('aria-selected') === 'true'`), 'Back goes to the previous tab');
+  ok(await evalJs(`location.pathname === '/orders' && !document.querySelector('#tab-orders').hidden && document.querySelector('.tabs [data-tab="orders"]').getAttribute('aria-current') === 'page'`), 'Back goes to the previous tab');
+  await a11yChecks();
   // Orders stand newest arrival first; "By customer" folds them into one folder per customer, and back
   await open(`${BASE}/?lang=en#orders`);
   const newest = await evalJs(`fetch('/api/state').then(r => r.json()).then(s => {
@@ -1187,9 +1316,9 @@ try {
     const askFit = await evalJs(`(() => { const r = document.querySelector('#ask-panel').getBoundingClientRect(); const f = document.querySelector('#ask-panel-form').getBoundingClientRect();
       return { l: r.left, r: r.right, top: r.top, w: innerWidth, formIn: f.bottom <= innerHeight, spill: document.documentElement.scrollWidth - innerWidth,
         threadSide: document.querySelector('#ask-thread').scrollWidth - document.querySelector('#ask-thread').clientWidth, answered: document.querySelectorAll('#ask-thread .bubble.a').length,
-        answerFocused: document.activeElement?.classList.contains('a') }; })()`);
-    ok(askFit.l >= -0.5 && askFit.r <= askFit.w + 0.5 && askFit.top > 0 && askFit.formIn && askFit.spill <= 0 && askFit.threadSide <= 0 && askFit.answered >= 1 && askFit.answerFocused,
-      `phone ${lang}: the Ask sheet fits, nothing sideways, the answer gets focus`, JSON.stringify(askFit));
+        answerFocused: document.activeElement?.classList.contains('a'), announced: document.querySelector('#announce').textContent.length > 0 }; })()`);
+    ok(askFit.l >= -0.5 && askFit.r <= askFit.w + 0.5 && askFit.top > 0 && askFit.formIn && askFit.spill <= 0 && askFit.threadSide <= 0 && askFit.answered >= 1 && !askFit.answerFocused && askFit.announced,
+      `phone ${lang}: the Ask sheet fits, nothing sideways, the answer is announced once (the focus is not moved onto it to read it again)`, JSON.stringify(askFit));
     await shot(`phone-${lang}-ask`);
     await evalJs(`document.querySelector('#ask-panel').close()`);
   }

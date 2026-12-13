@@ -27,7 +27,7 @@ let seen = null;
 let fresh = new Set();
 let alertsOn = false;
 let audio = null;
-const TITLE = document.title;
+let TITLE = document.title; // set again by render(): signed in, the seller's board; signed out, the page for signing in
 const SIGNUP_PATH = '/suppliers/signup';
 const HOME_PATH = '/suppliers';
 
@@ -87,6 +87,9 @@ function render() {
   $$('[data-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.label)); });
   $('#signed-out').hidden = Boolean(me);
   $('#signed-in').hidden = !me;
+  TITLE = me ? `${me.seller.name} · ${t('sp_board')} · VyapariHelp` : `${t('sp_title')} · VyapariHelp`;
+  const waiting = me?.orders.filter((o) => o.status === 'placed').length;
+  if (!$('#signup-dlg').open) document.title = waiting ? `(${waiting}) ${TITLE}` : TITLE;
   const pct = me?.ledger.pct ?? demo?.commissionPct ?? 5; // what a new seller agrees to is the server's own figure
   $('#lede').textContent = t('sp_lede', { pct });
   $('#get3d').textContent = t('sp_get3d', { pct });
@@ -166,10 +169,12 @@ function route() {
     if (me) { history.replaceState(null, '', HOME_PATH + location.search); signupPushed = false; if (dlg.open) dlg.close(); return; }
     toggleMenu('#sheet', '#menu-btn', false);
     if (!dlg.open) { dlg.showModal(); $('#signup-body').scrollTop = 0; }
+    document.title = `${t('sp_signupTitle')} · VyapariHelp`;
     $('#signup-form').elements.name.focus();
   } else {
     signupPushed = false;
     if (dlg.open) dlg.close();
+    document.title = TITLE;
   }
 }
 function openSignup() {
@@ -442,12 +447,26 @@ $('#langs').addEventListener('keydown', (e) => {
 const onScroll = () => $('#nav').classList.toggle('scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
+// A box that is wrong is marked and tied to the words that say why; an empty one is named before anything is sent
+function markSignin(fields) {
+  for (const el of $('#signin').querySelectorAll('input')) {
+    const bad = fields.includes(el.name);
+    if (bad) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'error'); } else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+  }
+}
 $('#signin').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target.elements;
   $('#error').textContent = '';
-  try { me = await call('POST', '/api/supplier/session', { phone: f.phone.value, pin: f.pin.value }); seen = null; announceNew(); pricesOpen = null; PL = null; await openBoard(); render(); renderPrices(); } catch (err) {
+  markSignin([]);
+  const missing = String(f.phone.value).replace(/\D/g, '').length < 10 ? 'phone' : !f.pin.value.trim() ? 'pin' : '';
+  if (missing) { $('#error').textContent = t(missing === 'phone' ? 'sp_errPhone' : 'sp_pinEmpty'); markSignin([missing]); f[missing].focus(); return; }
+  try {
+    me = await call('POST', '/api/supplier/session', { phone: f.phone.value, pin: f.pin.value }); seen = null; announceNew(); pricesOpen = null; PL = null; await openBoard(); render(); renderPrices();
+    $('#board-title')?.focus(); // signed in: the focus goes to the board's heading, not lost with the form that went away
+  } catch (err) {
     $('#error').textContent = err.body?.error === 'signin_locked' ? t('sp_locked', { minutes: Math.ceil((err.body.seconds ?? 600) / 60) }) : t('sp_wrong');
+    if (err.body?.error !== 'signin_locked') markSignin(['phone', 'pin']);
   }
 });
 document.addEventListener('click', async (e) => {
@@ -544,7 +563,7 @@ function renderVoiceCard() {
 }
 function renderVoice() {
   if (me?.features) V.features = me.features;
-  $('#sv-input').placeholder = t('sp_vType');
+  $('#sv-input').placeholder = t('sp_vTypeHere');
   $('#su-say').placeholder = t('sp_vSignupType');
   $('#sv-speaknew').setAttribute('aria-pressed', String(V.speakNew));
   voiceState(V.state);

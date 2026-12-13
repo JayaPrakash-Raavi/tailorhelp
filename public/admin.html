@@ -6,7 +6,7 @@
   <title>VyapariHelp · Dashboard</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+  <script>try { var th = localStorage.getItem('theme'); document.documentElement.dataset.theme = th === 'dark' || th === 'light' ? th : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) {}</script>
   <!-- Skeleton loading: until the page's script has drawn it, the page shows its shape (style.css, "skeletons").
        skDone() ends it; it ends by itself a few seconds after the page's files have loaded, whatever happens. -->
   <script>(function () { var d = document.documentElement; d.classList.add('sk-loading'); window.skDone = function () { d.classList.remove('sk-loading'); var b = document.querySelectorAll('[data-sk-region]'); for (var i = 0; i < b.length; i++) b[i].removeAttribute('aria-busy'); var s = document.getElementById('sk-status'); if (s) s.textContent = ''; }; addEventListener('load', function () { setTimeout(window.skDone, 8000); }); })();</script>
@@ -113,6 +113,8 @@
     </form>
     <!-- admin sign-in: card (end) -->
     <main id="main" hidden data-sk-show aria-busy="true" data-sk-region>
+      <h1 class="sr-only" id="dash-title" tabindex="-1">VyapariHelp dashboard</h1>
+      <p class="sr-only" id="a-say" aria-live="polite"></p>
       <p class="a-model" id="model"><!-- skeleton --><span class="sk-static" aria-hidden="true"><span class="sk sk-soft" style="--w:100%"></span><br><span class="sk sk-soft" style="--w:96%"></span><br><span class="sk sk-soft" style="--w:30%"></span></span></p>
 
       <div class="a-head"><h2 class="a-h" id="new-title" tabindex="-1">New partner sellers</h2>
@@ -121,7 +123,7 @@
           <button type="button" data-status="approved" aria-pressed="false">Approved<b id="n-approved"></b></button>
           <button type="button" data-status="rejected" aria-pressed="false">Rejected<b id="n-rejected"></b></button>
         </div></div>
-      <div class="a-card a-new" id="new-sellers" aria-labelledby="new-title" aria-live="polite" aria-busy="true"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sk-row"><span class="sk sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk sk-soft" style="--w:7em"></span></div><div class="sk-row"><span class="sk sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk sk-soft" style="--w:7em"></span></div><div class="sk-row"><span class="sk sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk sk-soft" style="--w:7em"></span></div></div></div>
+      <div class="a-card a-new" id="new-sellers" aria-labelledby="new-title" aria-busy="true"><!-- skeleton --><div class="sk-static" aria-hidden="true"><div class="sk-row"><span class="sk sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk sk-soft" style="--w:7em"></span></div><div class="sk-row"><span class="sk sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk sk-soft" style="--w:7em"></span></div><div class="sk-row"><span class="sk sk-grow" style="--w:40%"></span><span class="sk sk-soft" style="--w:6em"></span><span class="sk sk-soft" style="--w:9em"></span><span class="sk sk-soft" style="--w:5em"></span><span class="sk sk-soft" style="--w:7em"></span></div></div></div>
 
       <h2 class="a-h">Earnings from supplies</h2>
       <div class="a-tiles" id="earn"><!-- skeleton --><div class="a-tile sk-static" aria-hidden="true"><b><i class="sk" style="--w:4em"></i></b><span><span class="sk sk-soft" style="--w:8em"></span></span><small><span class="sk sk-soft" style="--w:6em"></span></small></div><div class="a-tile sk-static" aria-hidden="true"><b><i class="sk" style="--w:3em"></i></b><span><span class="sk sk-soft" style="--w:9em"></span></span><small><span class="sk sk-soft" style="--w:5em"></span></small></div><div class="a-tile sk-static" aria-hidden="true"><b><i class="sk" style="--w:3.5em"></i></b><span><span class="sk sk-soft" style="--w:7em"></span></span><small><span class="sk sk-soft" style="--w:7em"></span></small></div><div class="a-tile sk-static" aria-hidden="true"><b><i class="sk" style="--w:2.5em"></i></b><span><span class="sk sk-soft" style="--w:8em"></span></span><small><span class="sk sk-soft" style="--w:6em"></span></small></div></div>

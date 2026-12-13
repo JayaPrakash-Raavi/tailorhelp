@@ -179,6 +179,27 @@ try {
   ok(after.banner === 'Waiting for VyapariHelp to approve you', 'waiting for approval is said', JSON.stringify(after));
   ok(after.prices && after.rows === 14 && after.groups === 2 && after.msg && after.focus === 'prices-title', 'the price list is open: the usual tailor and kirana items', JSON.stringify(after));
   ok(!errorsSince(n).length, 'no page errors signing up', JSON.stringify(errorsSince(n)).slice(0, 400));
+  // Accessibility: the page's title says the state; the board's columns read "New orders, 0"; signing in with a box
+  // empty names that box (marked, and tied to the message); signed in, the focus goes to the board's heading
+  ok(/^Test Thread Traders · Your orders · VyapariHelp$/.test(await evalJs('document.title')), 'signed in: the title names the seller and the board', await evalJs('document.title'));
+  ok((await evalJs(`document.querySelector('#col-new').previousElementSibling.textContent`)) === 'New orders, 0', 'a column heading reads "New orders, 0", not "New orders0"', await evalJs(`document.querySelector('#col-new').previousElementSibling.textContent`));
+  await evalJs(`document.querySelector('#nav-signout').click()`);
+  await until(`!document.querySelector('#signed-out').hidden`);
+  ok(/^Partner sellers · VyapariHelp$/.test(await evalJs('document.title')), 'signed out: the title is the sellers\' page', await evalJs('document.title'));
+  const tryIn = async (phone, pin) => {
+    await evalJs(`(() => { const f = document.querySelector('#signin').elements; f.phone.value = '${phone}'; f.pin.value = '${pin}'; document.querySelector('#signin').requestSubmit(); })()`);
+    await sleep(500);
+    return evalJs(`(() => { const f = document.querySelector('#signin').elements; return { error: document.querySelector('#error').textContent, phone: f.phone.getAttribute('aria-invalid'), pin: f.pin.getAttribute('aria-invalid'),
+      described: [f.phone, f.pin].filter((x) => x.getAttribute('aria-describedby') === 'error').map((x) => x.name).join(), focus: document.activeElement?.name ?? document.activeElement?.id }; })()`);
+  };
+  const noPhone = await tryIn('', '');
+  ok(noPhone.error === 'Write a 10-digit mobile number.' && noPhone.phone === 'true' && noPhone.pin === null && noPhone.described === 'phone' && noPhone.focus === 'phone', 'seller sign-in: an empty number is named, marked and focused', JSON.stringify(noPhone));
+  const noPin = await tryIn(SELLER.phone, '');
+  ok(noPin.error === 'Enter your PIN.' && noPin.pin === 'true' && noPin.phone === null && noPin.described === 'pin' && noPin.focus === 'pin', 'seller sign-in: an empty PIN is named, marked and focused', JSON.stringify(noPin));
+  const wrongPin = await tryIn(SELLER.phone, '9999');
+  ok(/do not match/.test(wrongPin.error) && wrongPin.phone === 'true' && wrongPin.pin === 'true', 'seller sign-in: a wrong PIN marks both boxes', JSON.stringify(wrongPin));
+  const signedBack = await tryIn(SELLER.phone, SELLER.pin);
+  ok(signedBack.focus === 'board-title' && (await evalJs(`!document.querySelector('#signed-in').hidden`)), 'seller sign-in: signed in, the focus is on the board\'s heading', JSON.stringify(signedBack));
 
   // 5. The price list: a lower price, an item not sold, one of their own; saved
   await evalJs(`(() => { const rows = [...document.querySelectorAll('#price-groups .s-pr')];
@@ -232,6 +253,13 @@ try {
   await evalJs(`document.querySelector('#pin').value = 'not the passphrase'; document.querySelector('#pin-form').requestSubmit()`);
   ok(await until(`/not right/.test(document.querySelector('#pin-msg').textContent)`), 'admin: a wrong passphrase is refused', await evalJs(`document.querySelector('#pin-msg').textContent`));
   ok((await evalJs(`document.querySelector('#pin').value`)) === '', 'admin: the field is emptied');
+  ok((await evalJs(`document.querySelector('#pin').getAttribute('aria-invalid') === 'true' && document.querySelector('#pin').getAttribute('aria-describedby') === 'pin-msg' && document.title === 'Sign in · Dashboard · VyapariHelp'`)), 'admin: the wrong passphrase box is marked and tied to the message; the title says signing in');
+  await evalJs(`document.querySelector('#pin').value = '${ADMIN_PASS}'; document.querySelector('#pin-form').requestSubmit()`);
+  ok(await until(`!document.querySelector('#main').hidden && document.activeElement?.id === 'dash-title'`), 'admin: signed in, the focus goes to the dashboard\'s heading', await evalJs('document.activeElement?.id'));
+  ok(await evalJs(`document.title === 'Dashboard · VyapariHelp' && document.querySelector('#dash-title').tagName === 'H1' && !document.querySelector('#new-sellers').hasAttribute('aria-live') && document.querySelector('#a-say').getAttribute('aria-live') === 'polite'`),
+    'admin: its own title and heading; the sellers\' list is not a live region (only the change is said)');
+  await evalJs(`document.querySelector('#signout').click()`);
+  await until(`!document.querySelector('#pin-form').hidden`);
   await shot('admin-signin-1300-light');
   for (const theme of ['light', 'dark']) {
     await prefs('en', theme);
@@ -256,6 +284,7 @@ try {
   await evalJs(`document.querySelector('[data-decide][data-to="approved"]').click()`);
   await sleep(1000);
   ok((await evalJs(`document.querySelectorAll('#new-sellers tbody tr').length`)) === 0 && (await evalJs(`document.querySelector('#n-approved').textContent`)) === '15', 'Approve takes them off the waiting list');
+  ok((await evalJs(`document.querySelector('#a-say').textContent`)) === 'Seller approved', 'and only "Seller approved" is said', await evalJs(`document.querySelector('#a-say').textContent`));
   await evalJs(`document.querySelector('[data-status="approved"]').click()`);
   await sleep(600);
   await evalJs(`document.querySelector('#new-title').scrollIntoView({ block: 'start', behavior: 'instant' })`);
@@ -300,7 +329,7 @@ try {
   n = await open(`${BASE}/supplies`, 2500);
   await evalJs(`document.querySelector('[data-welcome="skip"]')?.click()`);
   await sleep(300);
-  await evalJs(`document.querySelector('[role=tab][data-tab="supplies"]').click()`);
+  await evalJs(`document.querySelector('.tabs [data-tab="supplies"]').click()`);
   await sleep(1200);
   const tiles = await evalJs(`[...document.querySelectorAll('#supplies-list .sup-item-text')].map((x) => x.textContent)`);
   ok(tiles.some((x) => x.includes('Test Thread Traders')) && tiles.some((x) => x.includes('Second Thread House')) && !tiles.some((x) => x.includes('Sri Lakshmi')), 'the shop\'s Supplies page says whose each item is', JSON.stringify(tiles.slice(0, 3)));
@@ -313,7 +342,7 @@ try {
   n = await open(`${BASE}/supplies`, 2500);
   await evalJs(`document.querySelector('[data-welcome="skip"]')?.click()`);
   await sleep(300);
-  await evalJs(`document.querySelector('[role=tab][data-tab="supplies"]').click()`);
+  await evalJs(`document.querySelector('.tabs [data-tab="supplies"]').click()`);
   ok(await until(`document.querySelector('#supplies-from')?.textContent.trim() === 'Supplies coming soon for Petrol bunk.'`), 'a signed-up shop with no real seller: Supplies coming soon',
     await evalJs(`document.querySelector('#supplies-from')?.textContent`));
   ok(await evalJs(`document.querySelector('#supplies-list').hidden && document.querySelector('#supply-form').hidden`), 'and nothing to order');

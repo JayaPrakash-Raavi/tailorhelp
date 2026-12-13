@@ -243,7 +243,7 @@ async function post(path, body, method = 'POST') {
 }
 
 function problem(e, form) {
-  $$('[aria-invalid]', form).forEach((el) => el.removeAttribute('aria-invalid'));
+  clearInvalid(form);
   const body = e.body ?? {};
   if (body.error === 'missing' && Array.isArray(body.fields)) {
     const first = ['shopName', 'phone', 'pin', 'business'].find((f) => body.fields.includes(f));
@@ -253,6 +253,7 @@ function problem(e, form) {
   }
   if (body.error === 'signin_locked') return w('e_signin_locked', { minutes: Math.max(1, Math.ceil((body.seconds ?? 60) / 60)) });
   if (body.error === 'phone_taken') return { html: `${esc(w('e_phone_taken'))}<button type="button" class="w-to-signin">${esc(w('signIn'))}</button>` };
+  if (body.error === 'signin_wrong') ['phone', 'pin'].forEach((f) => form.elements[f]?.setAttribute('aria-invalid', 'true'));
   if (['signin_wrong', 'shop_exists', 'too_many_shops'].includes(body.error)) return w(`e_${body.error}`);
   if (body.error === 'signin_needed') { me = null; render(); }
   return w('e_other');
@@ -277,6 +278,7 @@ async function submit(form, path, extra, errorEl) {
   } catch (e) {
     const said = problem(e, form);
     if (said?.html) errorEl.innerHTML = said.html; else errorEl.textContent = said;
+    describeInvalid(form, errorEl);
     btn.disabled = false;
   }
 }
@@ -400,8 +402,28 @@ $('#signup-form').addEventListener('submit', (e) => {
   const f = e.target.elements;
   submit(e.target, me?.shop && !me.shop.demo ? '/api/shops' : '/api/accounts', () => ({ shopName: f.shopName.value, business: chosen?.key, demo: f.demo.checked }), $('#signup-error'));
 });
+// A box that is wrong is marked (aria-invalid) and tied to the words that say why (aria-describedby)
+function clearInvalid(form) {
+  $$('[aria-invalid]', form).forEach((el) => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
+}
+function describeInvalid(form, errorEl) {
+  $$('[aria-invalid="true"]', form).forEach((el) => el.setAttribute('aria-describedby', errorEl.id));
+}
+// Signing in with a box left empty: the box that is missing is named, before anything is sent
+function signinMissing(form, errorEl) {
+  const f = form.elements;
+  clearInvalid(form);
+  const bad = String(f.phone.value).replace(/\D/g, '').length < 10 ? ['phone', 'e_phone'] : !f.pin.value.trim() ? ['pin', 'e_pinEmpty'] : null;
+  if (!bad) return false;
+  errorEl.textContent = w(bad[1]);
+  f[bad[0]].setAttribute('aria-invalid', 'true');
+  describeInvalid(form, errorEl);
+  f[bad[0]].focus();
+  return true;
+}
 $('#signin-form').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (signinMissing(e.target, $('#signin-error'))) return;
   submit(e.target, '/api/session', () => ({}), $('#signin-error'));
 });
 
@@ -410,8 +432,10 @@ $('#signin-form').addEventListener('submit', (e) => {
 // by their address, or /businesses.
 const WINDOWS = ['/signin', '/signup'];
 let windowPushed = false; // opened by a tap on this page (so Back is the way to close it), not by arriving at its address
+const PAGE_TITLE = document.title; // the page's own (home or businesses); a window open over it has its own
 function route() {
   const p = location.pathname;
+  document.title = p === '/signin' ? `${w('signIn')} · VyapariHelp` : p === '/signup' ? `${w('openYourShop')} · VyapariHelp` : PAGE_TITLE;
   const si = $('#signin-dlg');
   const su = $('#signup');
   if (WINDOWS.includes(p) && isOwner()) {
