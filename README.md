@@ -1,5 +1,7 @@
 # VyapariHelp
 
+**Live app:** https://vyaparihelp.onrender.com (tap **Try a demo shop**: no sign-up). The free host sleeps when idle, so the first visit can take up to a minute.
+
 VyapariHelp runs a small shop by voice. It began as the order book of a tailoring shop, and now opens for fifteen kinds of small business: tailor, kirana store, petrol bunk, bike mechanic, laundry, electrician, flower shop, dairy, tiffin centre, pharmacy, stationery, mobile repair, vegetable shop, salon and carpenter. The owner or the customer says what is happening at the counter: a new order or sale, measurements, a payment, something given on credit, a job that is ready, or a question. They can speak Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia, English, or a mix of these. VyapariHelp shows what it heard, what it understood, and the filled-in form, reads it back in the language that was spoken, and asks "say yes to save". The answer is taken by voice.
 
 Each owner signs in with a phone number and a PIN, and gets a shop of their own: its customers, orders and money are in a separate database that no other owner can open.
