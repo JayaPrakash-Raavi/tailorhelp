@@ -20,7 +20,7 @@ async function server(port, extra) {
   const { SINGLE_SHOP, ...env } = process.env;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: path.join(import.meta.dirname, '..'),
-    env: { ...env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_SESSION_SECONDS: '', ...extra },
+    env: { ...env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Asia/Kolkata', OLLAMA_URL: '', WHISPER_URL: '', SARVAM_API_KEY: '', GEMINI_API_KEY: '', ADMIN_SESSION_SECONDS: '', TRUST_PROXY: '1', ...extra },
   });
   const log = { text: '' };
   child.stdout.on('data', (b) => { log.text += b; });

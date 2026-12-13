@@ -377,8 +377,10 @@ function shareLinks(req, orderId) {
   const owner = SINGLE ? null : accounts.ownerFor(cookieOf(req));
   const shopDir = SINGLE ? 'single' : (owner?.dir ?? '');
   if (!SINGLE && !shopDir) throw new Problem(401, 'signin_needed');
-  // One shop: the token lives in its own database, where the receipt page looks it up
-  const token = SINGLE ? db.shareToken(orderId) : accounts.createShareLink(shopDir, orderId);
+  // The token lives in the shop's own database, tied to the order's row (gone with the order); with several
+  // shops it is also named in accounts.db, which says which shop's folder to open for it
+  const token = db.shareToken(order.id);
+  if (!SINGLE) accounts.createShareLink(shopDir, order.id, token);
   return { token, receiptUrl: `/receipt/${token}`, trackUrl: `/track/${token}` };
 }
 
@@ -1696,9 +1698,12 @@ async function withAssets(html) {
 // Styles may be inline (the page's own <style>); nothing is loaded from another site, nothing frames it.
 function strictCsp(html) {
   const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
-    .map((m) => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+    // hashed as the browser sees the script: its parser turns CRLF line ends (a Windows checkout) into LF
+    .map((m) => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`);
   return [`default-src 'self'`, `script-src 'self' ${[...new Set(hashes)].join(' ')}`.trim(), `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' data:`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`].join('; ');
+    // a photo chosen at the counter is shown from a blob: before it is sent; the shop's voice comes as a data: clip
+    `img-src 'self' data: blob:`, `media-src 'self' data: blob:`, `connect-src 'self'`, `worker-src 'self'`, `manifest-src 'self'`,
+    `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`].join('; ');
 }
 
 // The front door is one page with two addresses: welcome.html holds both the home page and the businesses, each
@@ -1735,11 +1740,12 @@ async function serveStatic(req, res, as = null, front = 'home') {
       const read = (await readFile(file)).toString('utf8');
       const made = await withAssets(rel === '/welcome.html' ? frontDoor(read, FRONT_PAGES.includes(front) ? front : 'home') : read);
       if (rel === '/admin.html') {
-        // The dashboard: never kept by the browser or a cache, never indexed, and only its own scripts run
+        // The dashboard: never kept by the browser or a cache, never indexed
         res.setHeader('cache-control', 'no-store');
         res.setHeader('x-robots-tag', PRIVATE['x-robots-tag']);
-        res.setHeader('content-security-policy', strictCsp(made));
       }
+      // Every page runs only its own scripts: its files from this site and its inline ones by their hash
+      res.setHeader('content-security-policy', strictCsp(made));
       const html = Buffer.from(made);
       body = enc ? squeeze(html, enc) : html;
       if (!res.getHeader('cache-control')) res.setHeader('cache-control', 'no-cache');
@@ -1768,35 +1774,57 @@ async function serveStatic(req, res, as = null, front = 'home') {
 // A mistyped address in a browser gets a page with the way back; anything else, a short JSON answer
 function notFound(req, res) {
   if (!/text\/html/.test(String(req.headers.accept ?? ''))) return send(res, 404, { error: 'not_found' });
-  res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY });
-  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page not found · VyapariHelp</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page not found · VyapariHelp</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">
 <style>body{display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box;text-align:center;background:var(--bg);color:var(--ink)}main{max-width:420px;display:grid;gap:14px;justify-items:center}h1{margin:0;font-size:28px}p{margin:0;color:var(--muted)}.links{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:6px}</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')==='dark'?'dark':'light'}catch(e){}</script></head>
 <body><main><img src="/icon.svg" alt="" width="56" height="56"><h1>Page not found</h1><p>This address is not part of VyapariHelp. It may have been mistyped, or the page has moved.</p>
-<div class="links"><a class="btn primary" href="/">Go to VyapariHelp</a><a class="btn" href="/signin">Sign in</a></div></main></body></html>`);
+<div class="links"><a class="btn primary" href="/">Go to VyapariHelp</a><a class="btn" href="/signin">Sign in</a></div></main></body></html>`;
+  res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, 'content-security-policy': strictCsp(html) });
+  res.end(html);
 }
 
+// The date (here, as localToday counts it) a share link was made on: accounts.db keeps it in UTC
+const localDateOf = (utc) => {
+  const d = new Date(`${String(utc ?? '').replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// A link that opens nothing (never made, its order undone, its shop gone): said kindly, and nothing is opened or made
+function linkGone(res) {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Link not found · VyapariHelp</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#faf7f9;color:#2b2430;text-align:center}main{max-width:420px;display:grid;gap:12px}h1{margin:0;font-size:24px}p{margin:0;color:#6f6678;line-height:1.5}</style></head>
+<body><main><h1>Link not found</h1><p>This receipt or tracking link no longer opens anything. The order may have been changed or removed. Please ask the shop for a new link.</p></main></body></html>`;
+  res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...PRIVATE, 'content-security-policy': strictCsp(html) });
+  res.end(html);
+}
+// A receipt or tracking page. The token must still be the order's own: in the shop's share_tokens, for the very
+// order the link was made for. A link from before tokens were tied to orders (bound = 0) is taken once, if its
+// order is there and is not newer than the link, and tied to it from then on.
 function serveSharePage(res, kind, token) {
-  const link = SINGLE ? null : accounts.resolveShareLink(token);
-  if (!SINGLE && !link) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY }); res.end('<h1>Link not found</h1><p>This link may have expired or the order was removed.</p>'); return; }
-  const render = () => {
-    const orderId = SINGLE ? db.orderByToken(token) : link.order_id;
-    if (!orderId) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY }); res.end('<h1>Order not found</h1>'); return; }
-    const order = db.getOrder(orderId);
-    if (!order) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY }); res.end('<h1>Order not found</h1>'); return; }
-    const shopInfo = { name: link?.shopName ?? '', phone: link?.phone ?? '' };
+  const show = (orderId, shopInfo) => {
+    const order = orderId ? db.getOrder(orderId) : null;
+    if (!order) return linkGone(res);
     const html = kind === 'receipt' ? receiptPage(order, shopInfo) : trackingPage(order, shopInfo);
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...PRIVATE, 'content-security-policy': strictCsp(html) });
     res.end(html);
+    return undefined;
   };
-  if (SINGLE) { render(); return; }
-  try {
-    const shop = db.shopOf({ dir: link.shop_dir, business: link.business, id: 0, shopName: link.shopName, phone: '', demo: false });
-    db.inShop(shop, render);
-  } catch {
-    res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...SECURITY });
-    res.end('<h1>Shop not found</h1>');
-  }
+  if (SINGLE) return show(db.orderByToken(token), { name: '', phone: '' });
+  const link = accounts.resolveShareLink(token);
+  const shop = link ? db.existingShop(link.shop_dir, link.business) : null;
+  if (!shop) { if (link) accounts.forgetShareLink(token); return linkGone(res); }
+  return db.inShop(shop, () => {
+    const own = db.orderByToken(token);
+    const renumbered = db.getSetting('orders_renumbered_at'); // the samples put back: numbers began again after it
+    const legacy = own === null && !link.bound && !(renumbered && String(link.created_at) <= renumbered) && db.getOrder(link.order_id);
+    if (legacy && legacy.createdOn <= localDateOf(link.created_at)) {
+      db.bindShareToken(link.order_id, token);
+      accounts.bindShareLink(token);
+    } else if (own === null || own !== link.order_id) {
+      accounts.forgetShareLink(token);
+      return linkGone(res);
+    }
+    return show(link.order_id, { name: link.shopName ?? '', phone: link.phone ?? '' });
+  });
 }
 
 // Words said in Sarvam's voice: for the shop app (/api/speech) and the sellers' page (/api/supplier/speech) alike
@@ -1812,6 +1840,11 @@ async function voiceOf(body) {
   }
 }
 
+// Photos are kept on the shop's own disk: at most 6 to an order, and 40 MB to a shop (10 MB to a demo shop, which
+// anyone can open with one tap), so the server's disk cannot be filled from a public link.
+const PHOTOS_PER_ORDER = 6;
+const PHOTO_BYTES = { shop: 40e6, demo: 10e6 };
+
 const routes = {
   'GET /api/state': () => state(),
   'GET /api/health': () => ({ ok: true, ...features() }),
@@ -1822,7 +1855,8 @@ const routes = {
     if (OWNER_ONLY.has(body.draft?.intent)) requireOwner(req);
     // The same card sent twice (a double tap, a retry after the line dropped) is saved once: the page
     // gives each card a token, and a token already saved gets the first save's answer back.
-    const token = typeof body.draft?.nonce === 'string' && body.draft.nonce.length <= 64 ? `${db.currentShop()?.id ?? 0}:${body.draft.nonce}` : null;
+    // Kept per shop (its folder, never given to another shop), so two shops' cards can never share an answer
+    const token = typeof body.draft?.nonce === 'string' && body.draft.nonce.length <= 64 ? `${shopKey()}:${body.draft.nonce}` : null;
     if (token && savedOnce.has(token)) return { reply: savedOnce.get(token), ...state() };
     const reply = commit(body);
     if (token) { savedOnce.set(token, reply); if (savedOnce.size > 500) savedOnce.delete(savedOnce.keys().next().value); }
@@ -1908,8 +1942,11 @@ const routes = {
     if (!ext) throw new Problem(415, 'image_only');
     const order = db.listOrders().find((o) => o.id === req.params.id);
     if (!order) throw new Problem(400, 'missing', { fields: ['order'] });
+    if (db.photoCount(order.id) >= PHOTOS_PER_ORDER) throw new Problem(413, 'too_many_photos', { most: PHOTOS_PER_ORDER });
     const image = await readBody(req, 4e6);
     if (!image.length) throw new Problem(400, 'missing', { fields: ['photo'] });
+    const most = shopDemo() ? PHOTO_BYTES.demo : PHOTO_BYTES.shop;
+    if (image.length > most - db.photoBytes()) throw new Problem(413, 'photos_full', { most });
     const file = `${order.id}-${Date.now()}-${randomBytes(4).toString('hex')}${ext}`;
     await writeFile(path.join(db.photoDir(), file), image);
     db.tx(() => {
@@ -1997,8 +2034,35 @@ const cookieOf = (req) => String(req.headers.cookie ?? '').split(';').map((c) =>
 // HttpOnly: the page's own scripts cannot read it. SameSite=Lax: another site cannot send it with a POST.
 const setCookie = (req, res, token, seconds) => res.setHeader('set-cookie',
   `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
-// Behind a host's proxy the caller is the last address the proxy added; on its own, the socket's.
-const callerOf = (req) => String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean).at(-1) ?? req.socket.remoteAddress ?? '';
+// Who is calling (an internet address), for the sign-in and demo limits and the daily AI limits.
+// On its own the server takes the socket's address and ignores forwarding headers, which anyone can send.
+// Behind a host's proxy (TRUST_PROXY=1, set in render.yaml) every socket is the proxy's, so the caller is read
+// from what the proxy says: True-Client-IP or CF-Connecting-IP when present (set by the edge in front of Render,
+// which replaces whatever the caller sent), otherwise the left-most X-Forwarded-For entry. Render appends its own
+// hops to X-Forwarded-For, so the right-most entries are Render's proxies, shared by every visitor (taking the
+// last one made every visitor one caller); the left-most is the address the request came from. Which header
+// was used is logged once, at the first request, with the address cut to its /24, so it can be checked on Render.
+const TRUST_PROXY = /^(1|true|yes|on)$/i.test(String(process.env.TRUST_PROXY ?? '').trim());
+const CLIENT_HEADERS = ['true-client-ip', 'cf-connecting-ip'];
+let callerLogged = false;
+const redact = (raw) => {
+  const ip = String(raw ?? '').replace(/^::ffff:/i, '');
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return ip.replace(/\.\d+$/, '.0/24');
+  return ip.includes(':') ? `${ip.split(':').slice(0, 3).join(':')}::/48` : ip ? '(not an address)' : '(none)';
+};
+function callerOf(req) {
+  const socket = String(req.socket?.remoteAddress ?? '');
+  if (!TRUST_PROXY) return socket;
+  let from = 'socket', ip = socket;
+  const named = CLIENT_HEADERS.find((h) => String(req.headers[h] ?? '').trim());
+  if (named) [from, ip] = [named, String(req.headers[named]).split(',')[0].trim()];
+  else {
+    const left = String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).find(Boolean);
+    if (left) [from, ip] = ['x-forwarded-for (left-most)', left];
+  }
+  if (!callerLogged) { callerLogged = true; console.log(`caller address: taken from ${from} (TRUST_PROXY on), first was ${redact(ip)}`); }
+  return ip.slice(0, 64);
+}
 
 function signedOwner(req) {
   if (SINGLE) throw new Problem(400, 'single_shop');
@@ -2333,7 +2397,7 @@ const open = {
   'PUT /api/me/pin': async (req) => {
     signedOwner(req);
     const body = await json(req);
-    return accounts.changePin(cookieOf(req), { current: body?.current, next: body?.next });
+    return accounts.changePin(cookieOf(req), { current: body?.current, next: body?.next }, callerOf(req));
   },
   'DELETE /api/session': async (req, url, res) => {
     await json(req);
@@ -2435,15 +2499,29 @@ try {
   const demoDirs = new Set(accounts.allShops().filter((r) => r.trial === 1).map((r) => `shop:${r.dir}`));
   const settled = market.settleOrders((key) => key === 'single' || demoDirs.has(key));
   if (settled.cancelled) console.log(`supplies: ${settled.cancelled} open order(s) between a demo and a real side called off`);
+  // A folder number named by any supply order is never handed to a new shop, and a removed demo shop's orders
+  // (left from before they were removed with it) go, so a shop that got its number cannot see them
+  accounts.reserveDirs(market.shopKeys());
+  const gone = market.forgetGoneDemoOrders((key) => key === 'single' || demoDirs.has(key));
+  if (gone) console.log(`supplies: ${gone} order(s) of demo shops no longer here removed`);
 } catch (e) { console.error('supplies settle:', e.message); }
 
 // Demo shops nobody has used for a day are removed, at start and every hour (never one in use)
 if (!SINGLE) {
-  const sweep = () => { try { for (const dir of accounts.staleDemos()) db.removeShopFolder(dir); } catch (e) { console.error('demo sweep:', e.message); } };
+  // its folder, its share links (in staleDemos) and its supply orders all go: nothing keyed by it is left behind
+  const sweep = () => {
+    try {
+      for (const dir of accounts.staleDemos()) { market.forgetShop(`shop:${dir}`); db.removeShopFolder(dir); }
+    } catch (e) { console.error('demo sweep:', e.message); }
+  };
   sweep();
   setInterval(sweep, 60 * 60 * 1000).unref();
 }
 
+// Render's proxy keeps connections to the app open and reuses them; Node's own 5 s keep-alive would close them
+// under it, and a request sent on a closing connection fails (a 502). The proxy must give up first.
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 125000;
 server.listen(PORT, () => {
   console.log(`VyapariHelp is running on http://localhost:${PORT}`);
   console.log(`  shops:                  ${SINGLE ? 'one shop, no sign-in (SINGLE_SHOP=1)' : 'each owner signs in to a shop of their own'}`);

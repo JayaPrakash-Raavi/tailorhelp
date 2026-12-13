@@ -15,6 +15,17 @@ services:
         value: Asia/Kolkata
       - key: DATA_DIR
         value: /data
+      # Render's proxy sits in front of the app, so the caller's address comes from the headers it adds
+      # (True-Client-IP / CF-Connecting-IP, else the left-most X-Forwarded-For). Without this the app uses the
+      # socket's address and ignores those headers, which anyone could send. The header used is logged once at start.
+      - key: TRUST_PROXY
+        value: "1"
+      # A cap on the paid AI services (Sarvam speech and voice, Gemini) for the whole server, per day (India's day):
+      # one event is one speech clip, one spoken reply or one AI reading. Beyond it the app quietly uses the phone's
+      # own speech and the built-in rules. Per shop (AI_SHOP_DAILY, 500) and per address (AI_CALLER_DAILY, 3000)
+      # limits apply as well. Raise it as real shops grow.
+      - key: AI_ALL_DAILY
+        value: "20000"
       # Only used with SINGLE_SHOP=1 (one shop, no sign-in). Otherwise each owner signs up with their own PIN; leave it empty.
       - key: OWNER_PIN
         sync: false

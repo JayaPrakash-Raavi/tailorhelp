@@ -199,16 +199,39 @@ export function cancelByShop(shop, id) {
   db().prepare("UPDATE supply_orders SET status = 'cancelled', updated_at = ? WHERE id = ?").run(Date.now(), row.id);
 }
 
+// A demo shop that is removed takes its supply orders with it: a shop opened later never sees them
+export const forgetShop = (shop) => db().prepare('DELETE FROM supply_orders WHERE shop = ?').run(String(shop)).changes;
+// Every shop key an order was ever placed under (to keep those folder numbers from being handed out again)
+export const shopKeys = () => db().prepare('SELECT DISTINCT shop FROM supply_orders').all().map((r) => r.shop);
+// Demo shops' orders whose shop is no longer a demo shop here (removed before their orders were removed with
+// them; or, from before shop numbers were kept, a removed demo's number since given to a new shop): removed, so
+// the shop now under that number never sees them. liveDemo(key): whether key is a demo shop that is still here.
+export function forgetGoneDemoOrders(liveDemo) {
+  const keys = db().prepare('SELECT DISTINCT shop FROM supply_orders WHERE shop_demo = 1').all().map((r) => r.shop);
+  let n = 0;
+  for (const k of keys) if (!liveDemo(k)) n += Number(forgetShop(k));
+  return n;
+}
+
 // ------------------------------------------------------------------ the sellers' side
+// Wrong PINs are counted per number from one caller (5 in ten minutes locks that number for that caller) and per
+// number from anywhere (20 an hour), each in a fixed window from the first wrong try that later tries never
+// stretch: one stranger cannot keep a seller out, and guessing spread over many addresses is still capped.
+// An unknown number takes as long as a wrong PIN (its PIN is checked against a made-up hash), so how quickly the
+// answer comes never tells which numbers are sellers.
 const tries = new Map();
+const PHONE_TRIES = 20;
+let dummyHash = null;
 export function sellerSignIn({ phone, pin }, caller = '') {
   const p = String(phone ?? '').replace(/\D/g, '').slice(-10);
   const key = `${p}|${caller}`;
-  const w = tries.get(key);
-  if (w && w.until > Date.now() && w.n >= 5) throw fail(429, 'signin_locked', { seconds: Math.ceil((w.until - Date.now()) / 1000) });
+  locked(tries, key, 5);
+  locked(tries, `phone|${p}`, PHONE_TRIES);
   const row = db().prepare('SELECT * FROM sellers WHERE phone = ?').get(p);
-  if (!row || !pinMatches(pin, row.pin_hash)) {
-    tries.set(key, w && w.until > Date.now() ? { n: w.n + 1, until: w.until } : { n: 1, until: Date.now() + 600000 });
+  const matches = pinMatches(pin, row?.pin_hash ?? (dummyHash ??= hashPin(randomBytes(8).toString('hex'))));
+  if (!row || !matches) {
+    counted(tries, key, 600000);
+    counted(tries, `phone|${p}`, 3600000);
     throw fail(403, 'signin_wrong');
   }
   tries.delete(key);

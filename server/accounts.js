@@ -6,10 +6,11 @@
 // PINs are 4 to 8 digits, kept as salted scrypt hashes; sessions are kept as hashes of a random token held
 // in an HttpOnly cookie, and remember which of the owner's shops is open. Nothing here leaves the server.
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import path from 'node:path';
 import { isBusiness } from './businesses.js';
+import { makeAutoincrement, raiseSequence } from './keep-ids.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 const SESSION_DAYS = 30;
@@ -24,14 +25,19 @@ function db() {
   // owners.shop_name / business / demo describe the first shop, as they did when an owner had only one.
   handle.exec(`PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS owners (
-      id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, pin_hash TEXT NOT NULL, shop_name TEXT NOT NULL,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL UNIQUE, pin_hash TEXT NOT NULL, shop_name TEXT NOT NULL,
       business TEXT NOT NULL, demo INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE TABLE IF NOT EXISTS shops (
-      id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owners (id) ON DELETE CASCADE, name TEXT NOT NULL,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL REFERENCES owners (id) ON DELETE CASCADE, name TEXT NOT NULL,
       business TEXT NOT NULL, demo INTEGER NOT NULL DEFAULT 1, dir TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owners (id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);`);
+  // A shop's folder is named by its owner's id (and its own, for a second business): those numbers are never
+  // given out again, so a demo shop removed after a day can never hand its folder name, its share links or its
+  // supply orders to a shop opened later. Tables from before this are rebuilt once, every row kept (keep-ids.js).
+  makeAutoincrement(handle, 'owners');
+  makeAutoincrement(handle, 'shops');
   const has = (table, column) => handle.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
   if (!has('sessions', 'shop_id')) handle.exec('ALTER TABLE sessions ADD COLUMN shop_id INTEGER');
   if (!has('owners', 'last_shop')) handle.exec('ALTER TABLE owners ADD COLUMN last_shop INTEGER');
@@ -44,11 +50,32 @@ function db() {
     SELECT id, shop_name, business, demo, CAST(id AS TEXT) FROM owners WHERE id NOT IN (SELECT owner_id FROM shops)`);
   // A share link maps a public token to a shop folder and order id, so /receipt and /track
   // work without a session. Kept in accounts.db because the token must resolve before we know the shop.
+  // bound = 1: the same token is also in the shop's own share_tokens, tied to the order's row (removed with it),
+  // and the link opens only while the two agree. A link from before this (bound = 0) is checked once and bound.
   handle.exec(`CREATE TABLE IF NOT EXISTS share_links (
     token TEXT PRIMARY KEY, shop_dir TEXT NOT NULL, order_id INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  if (!has('share_links', 'bound')) handle.exec('ALTER TABLE share_links ADD COLUMN bound INTEGER NOT NULL DEFAULT 0');
+  reserveDirs([...handle.prepare('SELECT dir FROM shops').all().map((r) => r.dir), ...handle.prepare('SELECT DISTINCT shop_dir AS dir FROM share_links').all().map((r) => r.dir), ...foldersOnDisk()]);
   handle.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
   return handle;
+}
+
+// Shop folders already named somewhere (on disk, in a link, in a supply order): the owner and shop numbers in
+// them are never handed out again. "7" is owner 7's first shop; "7-12" is owner 7's shop 12.
+function foldersOnDisk() {
+  try { return readdirSync(path.join(dataDir, 'shops')); } catch { return []; }
+}
+export function reserveDirs(dirs) {
+  let owner = 0, shop = 0;
+  for (const d of dirs) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(String(d ?? '').replace(/^shop:/, ''));
+    if (!m) continue;
+    owner = Math.max(owner, Number(m[1]));
+    if (m[2]) shop = Math.max(shop, Number(m[2]));
+  }
+  raiseSequence(db(), 'owners', owner);
+  raiseSequence(db(), 'shops', shop);
 }
 
 const phone10 = (v) => String(v ?? '').replace(/\D/g, '').slice(-10);
@@ -76,30 +103,40 @@ function shopFor(o, wanted) {
   return all.find((s) => s.id === Number(wanted)) ?? all.find((s) => s.id === Number(o.last_shop)) ?? all[0] ?? null;
 }
 
-// Wrong PINs are counted per phone number and per caller. Five in ten minutes locks that number for ten
-// minutes, so one owner's PIN cannot be guessed by trying them all. A caller (an internet address) gets
-// far more: many people share one (a market's Wi-Fi, a hackathon hall, a phone company's network), and
-// one of them mistyping must not lock out the rest. Asking which numbers already have a shop (sign-up
-// with a taken number) is counted apart from wrong PINs.
-const TRIES = { phone: 5, ip: 30, probe: 20, demo: 30 };
-const WINDOW_MS = 10 * 60 * 1000;
+// Wrong PINs are counted three ways, each in a fixed window that starts at the first wrong try and is never
+// stretched by later ones (so whoever keeps trying cannot keep a door shut for longer):
+// - pip: one number from one caller (an internet address): 5 in ten minutes locks that number for that caller
+//   only. A stranger guessing from their own address cannot lock the owner out of their own shop.
+// - phone: one number from anywhere: 20 in an hour, then that number waits out the rest of the hour. Guessing
+//   spread over many addresses still gets no more than 20 tries an hour at one owner's PIN.
+// - ip: one caller, whichever numbers: 30 in ten minutes. Many people share one address (a market's Wi-Fi, a
+//   hackathon hall, a phone company's network), and one of them mistyping must not lock out the rest.
+// Asking which numbers already have a shop (sign-up with a taken number) is counted apart from wrong PINs, and so
+// are demo shops: 30 in ten minutes from one caller, and DEMO_SHOPS_PER_HOUR (300) an hour from everyone.
+const MINUTE = 60 * 1000;
+const DEMO_PER_HOUR = Number(process.env.DEMO_SHOPS_PER_HOUR) > 0 ? Math.floor(Number(process.env.DEMO_SHOPS_PER_HOUR)) : 300;
+const TRIES = { pip: [5, 10 * MINUTE], phone: [20, 60 * MINUTE], ip: [30, 10 * MINUTE], probe: [20, 10 * MINUTE], demo: [30, 10 * MINUTE], demos: [DEMO_PER_HOUR, 60 * MINUTE] };
+const kindOf = (k) => TRIES[k.slice(0, k.indexOf(':'))] ?? TRIES.pip;
 const wrong = new Map(); // key -> { n, until }
 function guard(keys) {
   const now = Date.now();
   for (const k of keys) {
     const w = wrong.get(k);
-    const most = TRIES[k.slice(0, k.indexOf(':'))] ?? TRIES.phone;
-    if (w && w.until > now && w.n >= most) throw fail(429, 'signin_locked', { seconds: Math.ceil((w.until - now) / 1000) });
+    if (w && w.until > now && w.n >= kindOf(k)[0]) throw fail(429, 'signin_locked', { seconds: Math.ceil((w.until - now) / 1000) });
   }
 }
 function countWrong(keys) {
   const now = Date.now();
   for (const k of keys) {
     const w = wrong.get(k);
-    wrong.set(k, w && w.until > now ? { n: w.n + 1, until: now + WINDOW_MS } : { n: 1, until: now + WINDOW_MS });
+    wrong.set(k, w && w.until > now ? { n: w.n + 1, until: w.until } : { n: 1, until: now + kindOf(k)[1] });
   }
   if (wrong.size > 5000) for (const [k, w] of wrong) if (w.until <= now) wrong.delete(k);
 }
+// A number nobody has signed up with takes as long to answer as one that has: its PIN is checked all the same,
+// against a hash made up for the purpose, so how quickly "wrong" comes back never tells which numbers have shops.
+let dummyHash = null;
+const noOnesHash = () => (dummyHash ??= hashPin(randomBytes(8).toString('hex')));
 
 function startSession(ownerId, shopId) {
   const token = randomBytes(32).toString('base64url');
@@ -138,15 +175,18 @@ export function signUp({ phone, pin, shopName, business, demo = true }, caller =
 
 export function signIn({ phone, pin }, caller = '') {
   const p = phone10(phone);
-  const keys = [`phone:${p}`, `ip:${caller}`];
+  const keys = [`pip:${p}|${caller}`, `phone:${p}`, `ip:${caller}`];
   guard(keys);
   const row = goodPhone(p) ? db().prepare('SELECT * FROM owners WHERE phone = ?').get(p) : null;
-  // The same answer for an unknown number and a wrong PIN, so numbers cannot be probed
-  if (!row || !goodPin(pin) || !pinMatches(pin, row.pin_hash)) {
+  // The same answer, in the same time, for an unknown number and a wrong PIN, so numbers cannot be probed
+  const matches = pinMatches(goodPin(pin) ? pin : '', row?.pin_hash ?? noOnesHash());
+  if (!row || !goodPin(pin) || !matches) {
     countWrong(keys);
     throw fail(403, 'signin_wrong');
   }
-  wrong.delete(`phone:${p}`);
+  // Only this caller's count is forgotten: the number's hourly count stands, so a right PIN now and then (the
+  // owner's own) does not hand someone guessing from elsewhere another 20 tries.
+  wrong.delete(`pip:${p}|${caller}`);
   const shop = shopFor(row, row.last_shop); // the business they were in last time
   return { owner: asOwner(row, shop), token: startSession(row.id, shop.id) };
 }
@@ -201,11 +241,11 @@ export function switchShop(token, shopId) {
 
 // A new sign-in PIN, for the owner who is signed in and knows the one they have. Wrong tries count as
 // they do at sign-in. Every other place this number is signed in is signed out; this one stays in.
-export function changePin(token, { current, next }) {
+export function changePin(token, { current, next }, caller = '') {
   const owner = ownerFor(token);
   if (!owner) throw fail(401, 'signin_needed');
   if (!goodPin(next)) throw fail(400, 'missing', { fields: ['pin'] });
-  const keys = [`phone:${owner.phone}`];
+  const keys = [`pip:${owner.phone}|${caller}`, `phone:${owner.phone}`];
   guard(keys);
   const row = db().prepare('SELECT pin_hash FROM owners WHERE id = ?').get(owner.id);
   if (!goodPin(current) || !pinMatches(current, row.pin_hash)) { countWrong(keys); throw fail(403, 'pin_wrong'); }
@@ -221,8 +261,8 @@ export function changePin(token, { current, next }) {
 export const DEMO_IDLE_MS = (Number(process.env.DEMO_IDLE_MINUTES) > 0 ? Number(process.env.DEMO_IDLE_MINUTES) : 24 * 60) * 60 * 1000;
 export function demoSignUp({ business, shopName }, caller = '') {
   if (!isBusiness(business)) throw fail(400, 'missing', { fields: ['business'] });
-  guard([`demo:${caller}`]);
-  countWrong([`demo:${caller}`]);
+  guard([`demo:${caller}`, 'demos:all']);
+  countWrong([`demo:${caller}`, 'demos:all']);
   const tag = `demo-${randomBytes(6).toString('hex')}`; // not a phone number: a demo cannot be signed in to from elsewhere
   const name = cleanName(shopName) || 'Demo shop';
   const { id, shopId } = together(() => {
@@ -241,8 +281,11 @@ export function staleDemos(now = Date.now()) {
   const old = db().prepare('SELECT id FROM owners WHERE trial = 1 AND COALESCE(last_seen, 0) < ?').all(now - DEMO_IDLE_MS);
   const dirs = [];
   for (const { id } of old) {
-    dirs.push(...shopsOf(id).map((s) => s.dir));
+    const mine = shopsOf(id).map((s) => s.dir);
+    dirs.push(...mine);
     together(() => {
+      // its share links go with it: nothing a removed demo handed out opens anything any more
+      for (const dir of mine) db().prepare('DELETE FROM share_links WHERE shop_dir = ?').run(dir);
       db().prepare('DELETE FROM sessions WHERE owner_id = ?').run(id);
       db().prepare('DELETE FROM shops WHERE owner_id = ?').run(id);
       db().prepare('DELETE FROM owners WHERE id = ?').run(id);
@@ -251,20 +294,30 @@ export function staleDemos(now = Date.now()) {
   return dirs;
 }
 
-// Share links: a public token that resolves to a shop folder and order id.
-export function createShareLink(shopDir, orderId) {
-  const row = db().prepare('SELECT token FROM share_links WHERE shop_dir = ? AND order_id = ?').get(shopDir, orderId);
-  if (row) return row.token;
-  const token = randomBytes(16).toString('base64url');
-  db().prepare('INSERT INTO share_links (token, shop_dir, order_id) VALUES (?, ?, ?)').run(token, shopDir, orderId);
+// Share links: a public token that resolves to a shop folder and order id. The token is made in the shop's own
+// database first (db.shareToken: a share_tokens row tied to the order's row, removed with the order, with sample
+// data cleared and with a backup put back) and only then named here, so this table says which shop to open and
+// the shop's own table says whether the order the link was made for is still there.
+export function createShareLink(shopDir, orderId, token) {
+  together(() => {
+    // an older token for the same folder and order number belonged to an order that is gone
+    db().prepare('DELETE FROM share_links WHERE shop_dir = ? AND order_id = ? AND token <> ?').run(shopDir, orderId, token);
+    db().prepare(`INSERT INTO share_links (token, shop_dir, order_id, bound) VALUES (?, ?, ?, 1)
+      ON CONFLICT (token) DO UPDATE SET shop_dir = excluded.shop_dir, order_id = excluded.order_id, bound = 1`).run(token, shopDir, orderId);
+  });
   return token;
 }
+// The link and its shop, or null: an unknown token, or a shop that is no longer there (a removed demo), whose
+// link is then forgotten. Never opens or makes a shop folder.
 export function resolveShareLink(token) {
-  const row = db().prepare('SELECT shop_dir, order_id FROM share_links WHERE token = ?').get(String(token ?? ''));
+  const row = db().prepare('SELECT shop_dir, order_id, created_at, bound FROM share_links WHERE token = ?').get(String(token ?? ''));
   if (!row) return null;
   const shop = db().prepare('SELECT s.*, o.shop_name, o.phone FROM shops s JOIN owners o ON o.id = s.owner_id WHERE s.dir = ?').get(row.shop_dir);
-  return { ...row, business: shop?.business ?? 'tailor', shopName: shop?.name ?? shop?.shop_name ?? '', phone: shop ? maskPhone(shop.phone) : '' };
+  if (!shop) { forgetShareLink(token); return null; }
+  return { ...row, bound: row.bound === 1, business: shop.business, shopName: shop.name ?? shop.shop_name ?? '', phone: maskPhone(shop.phone) };
 }
+export const forgetShareLink = (token) => db().prepare('DELETE FROM share_links WHERE token = ?').run(String(token ?? ''));
+export const bindShareLink = (token) => db().prepare('UPDATE share_links SET bound = 1 WHERE token = ?').run(String(token ?? ''));
 const maskPhone = (p) => { const d = String(p ?? '').replace(/\D/g, ''); return d.length >= 10 ? `${d.slice(0, 2)}****${d.slice(-4)}` : ''; };
 
 export const signOut = (token) => { if (token) db().prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token)); };
