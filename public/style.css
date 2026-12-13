@@ -1383,6 +1383,10 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .story-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--muted); padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); white-space: nowrap; }
 .story-tag .ico svg { width: 13px; height: 13px; }
 .story-tag.ai { color: var(--wine-ink); border-color: var(--wine-soft); background: var(--wine-soft); }
+/* Amber: two readings that differ and neither is sure, or money more than the order can take */
+.story-tag.warn { border-color: var(--late); }
+.story-over { color: var(--late); font-weight: 600; }
+.also-heard p.warn { padding: 2px 6px; border-radius: var(--r-chip); }
 .story-read { color: var(--ink); font-weight: 600; }
 /* "How this was understood": one quiet line at the foot of the card, folded open on a tap */
 .how { font-size: 13px; color: var(--muted); padding: 8px 24px 14px; border-top: 1px dashed var(--line); }

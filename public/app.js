@@ -442,6 +442,17 @@ const hideNotice = (where, key) => document.getElementById(`notice-${where}-${ke
 // The mic cannot be used on this page: told once, with typing offered in its place
 const noticeMic = (where, why) => showNotice(where, { key: 'mic', kind: 'mic', title: t('nMicTitle'), body: t(why),
   action: where === 'counter' ? { label: t('nTypeInstead'), run: () => $('#type-input')?.focus() } : { label: t('nTypeInstead'), run: () => $('#agent-input')?.focus() } });
+// The mic that was pressed cannot listen (blocked, or no speech in this browser): said where it was pressed. The Counter's
+// mics (its big one, the card's) and the Assistant have notice places of their own; Supplies, the Price list and Home's
+// Ask use the one at the top of the page, and a toast as well (it shows over an open panel too), with typing offered.
+function micTrouble(why) {
+  if (S.tab === 'assistant') return noticeMic('assistant', why);
+  if (S.tab === 'counter' && ['counter', 'card'].includes(S.listenFor)) return noticeMic('counter', why);
+  const box = S.listenFor === 'prices' ? $('#add-item-form input') : S.listenFor === 'ask' ? askInput() : S.listenFor === 'supplies' ? $('#supply-input') : $('#type-input');
+  showNotice('top', { key: 'mic', kind: 'mic', title: t('nMicTitle'), body: t(why), action: { label: t('nTypeInstead'), run: () => box?.focus() } });
+  toast(`${t('nMicTitle')}. ${t(why)}`, 8000);
+  return null;
+}
 // Cloud speech is not there (not set up, or done for the day): the phone's own speech listens instead
 const noticeSpeech = (why) => showNotice('counter', { key: 'speech', kind: 'speech', title: t('nSpeechTitle'), body: t(why) });
 
@@ -1895,7 +1906,7 @@ const callout = (msg) => `<p class="callout warn">${icon('alert')}<span>${esc(ms
 // "2 kg sugar 1 litre oil 5 maggi" with no Maggi on the list: named, with a tap to add it (the price list's own card)
 const unlistedHtml = (d) => (d.unlisted ?? []).map((u) => `<div class="confirm unlisted">
     <p>${esc(t('notOnList', { name: u.name }))}</p>
-    <div class="confirm-actions"><button type="button" class="btn small" data-action="add-unlisted" data-name="${esc(u.name)}">${icon('plus')}${esc(t('addToListName', { name: u.name }))}</button></div>
+    <div class="confirm-actions"><button type="button" class="btn small" data-action="add-unlisted" data-name="${esc(u.name)}"${Number(u.price) > 0 ? ` data-price="${Number(u.price)}"` : ''}>${icon('plus')}${esc(t('addToListName', { name: u.name }))}</button></div>
   </div>`).join('');
 // "Arjun 3 shirts" when Arjun has order #6 open with shirts on it: change that one, or a new order
 const sameOpenHtml = (d) => (d.sameOpen ? `<div class="confirm" role="alert">
@@ -2108,13 +2119,15 @@ function doubtsHtml(d) {
     x.advance && [t('advance'), `₹${num(x.advance.advance)}`, 'advance'],
   ].filter(Boolean);
   if (!rows.length) return '';
-  return `<div class="also-heard"><h3>${esc(t('alsoHeard'))}</h3>${rows.map(([label, value, field]) => `<p><span class="muted">${esc(label)}:</span> <strong>${esc(value)}</strong>
+  const torn = new Set(unsureOf(d));
+  return `<div class="also-heard${torn.size ? ' torn' : ''}"><h3>${esc(t(torn.size ? 'twoReadings' : 'alsoHeard'))}</h3>${rows.map(([label, value, field]) => `<p${torn.has(field) ? ' class="warn"' : ''}><span class="muted">${esc(label)}:</span> <strong>${esc(value)}</strong>
     <button type="button" class="link-btn" data-action="use-doubt" data-field="${field}">${esc(t('useThis'))}</button></p>`).join('')}</div>`;
 }
 function useDoubt(field) {
   const d = S.draft;
   const other = d.doubts?.[field];
   if (!other) return;
+  if (d.unsure) d.unsure = d.unsure.filter((f) => f !== field); // one of the two readings picked: no longer unsure
   if (field === 'name') {
     const was = d.customer?.name ?? d.newCustomer?.name ?? '';
     const saved = S.data.customers.find((c) => c.name === other.name);
@@ -2365,13 +2378,34 @@ function blankOrder() {
 // The voice story, above every card: the words as they were spoken, then what was understood from
 // them (marked as AI's when a model cleaned them up), and under it the form itself.
 function storyHtml(d) {
-  if (!d.text) return '';
+  const over = overpaid(d);
+  if (!d.text && !over) return '';
   const read = [cardWords(d), d.intent === 'new_order' ? sheetText(d.sheet) : ''].filter(Boolean).join('. ');
   const byAi = Boolean(d.sheetBy) || d.via === 'local-ai';
+  // Two readings that differ on a count or on money, neither sure (server/second-read.js `unsure`): amber, never a tick
+  const torn = unsureOf(d).length > 0;
+  const tag = torn ? `<span class="story-tag warn">${icon('alert')}${esc(t('twoReadings'))}</span>`
+    : `<span class="story-tag${byAi ? ' ai' : ''}">${icon(byAi ? 'spark' : 'check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span>`;
   return `<div class="story">
-    <p class="heard story-line"><span class="story-tag">${icon('mic')}${esc(t('heard'))}</span><q>${esc(d.text)}</q></p>
-    ${read ? `<p class="story-line story-read"><span class="story-tag${byAi ? ' ai' : ''}">${icon(byAi ? 'spark' : 'check')}${esc(t(byAi ? 'vbRefinedLabel' : 'storyUnderstood'))}</span><span>${esc(read)}</span></p>` : ''}
+    ${d.text ? `<p class="heard story-line"><span class="story-tag">${icon('mic')}${esc(t('heard'))}</span><q>${esc(d.text)}</q></p>` : ''}
+    ${read ? `<p class="story-line story-read">${tag}<span>${esc(read)}</span></p>` : ''}
+    ${over ? `<p class="story-line story-over" role="alert"><span class="story-tag warn">${icon('alert')}${esc(t('checkAmounts'))}</span><span>${esc(t('moreThanTotal', { paid: num(over.paid), total: num(over.total) }))}</span></p>` : ''}
   </div>`;
+}
+// The fields the two readings differ on, where neither is sure (amber until one is picked or the card is changed by hand)
+const unsureOf = (d) => (d.unsure ?? []).filter((f) => d.doubts?.[f]);
+// Money more than the order can take: an advance above the total, a payment above what is owed, or a change that brings
+// the total below what was paid. The server refuses such a save (409 overpaid, below_paid); the card says so first.
+function overpaid(d) {
+  if (!d) return null;
+  if (d.intent === 'new_order' && (d.items ?? []).length) {
+    const total = draftTotal(d); const adv = Number(d.advance) || 0;
+    return adv > total ? { paid: adv, total } : null;
+  }
+  const o = d.orderId ? orderById(d.orderId) : null;
+  if (d.intent === 'payment' && o) return Number(d.amount) > o.balance ? { paid: Number(d.amount), total: Math.max(0, o.balance) } : null;
+  if (d.intent === 'edit_order' && o && (d.items ?? []).length) return o.paid > draftTotal(d) ? { paid: o.paid, total: draftTotal(d) } : null;
+  return null;
 }
 
 // "How this was understood": what the server did with this one sentence (server/index.js understand, its `how`),
@@ -3063,6 +3097,16 @@ async function understandNow(text, { spoken = false, typed = false, mic = false,
   if (asked === 'readback') { readItBack({ mic }); return; } // not waited for: the next sentence need not wait for the voice
   const command = S.draft && SAVABLE.includes(S.draft.intent) ? asked : null;
   if (S.draft?.owedAsk && owedAnswer(text, command, { spoken, mic })) return;
+  // A spoken yes on a card read two ways (neither sure) is not a save: which one is right is picked with a tap first
+  if (command === 'save' && !typed && unsureOf(S.draft).length) {
+    $('#type-input').value = '';
+    renderDraft();
+    $('#draft .also-heard [data-action="use-doubt"]')?.focus({ preventScroll: true });
+    const said = t('twoReadingsSay');
+    toast(said, 8000); announce(said);
+    if (spoken) speak(said);
+    return;
+  }
   if (command === 'save') { $('#type-input').value = ''; return save({ spoken }); }
   if (command === 'cancel') {
     const next = S.draft.next;
@@ -3214,8 +3258,8 @@ function updateMicTimer(elapsedSec) {
 async function listenInBrowser(by = null, wait = null) {
   if (wait) await wait;
   if (!Recognition) {
-    noticeMic('counter', 'nNoSpeechBody');
-    $('#type-input')?.focus();
+    micTrouble('nNoSpeechBody');
+    if (S.tab === 'counter') $('#type-input')?.focus();
     return;
   }
   let committedText = '';
@@ -3291,7 +3335,7 @@ async function listenInBrowser(by = null, wait = null) {
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         manualStop = true;
-        noticeMic('counter', 'nMicBlocked2');
+        micTrouble('nMicBlocked2');
         finalize();
         return;
       }
@@ -3438,7 +3482,7 @@ async function listenRecorded(engine, pick = {}) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch {
-    noticeMic('counter', 'nMicBlocked2');
+    micTrouble('nMicBlocked2');
     return;
   }
 
@@ -4995,6 +5039,9 @@ function wire() {
     const full = paidInFull(S.draft) && !e.target.matches('[data-k="advance"]');
     readDraft();
     if (full) S.draft.advance = draftTotal(S.draft) || null;
+    // A reading in doubt that the owner sets by hand is settled: no longer amber, and a spoken yes saves it
+    const byHand = e.target.matches('[data-k="advance"]') ? 'advance' : e.target.matches('[data-k="serviceId"], [data-k="qty"], [data-k^="price"]') ? 'items' : null;
+    if (byHand && S.draft.unsure) S.draft.unsure = S.draft.unsure.filter((f) => f !== byHand);
     if (e.target.matches('[data-rerender], [data-k="serviceId"], [data-k="qty"], [data-k="newPhone"], [data-k="discount"], [data-k="trialDate"], [data-k="garment"], [data-k="tailorId"]')) renderDraft();
     else {
       if (e.target.matches('[data-k="dueDate"]')) $('span', e.target.closest('.field')).textContent = dueLabel(S.draft.dueDate);
@@ -5002,6 +5049,8 @@ function wire() {
       if (sum) sum.innerHTML = draftSummaryHtml(S.draft);
       const steps = $('#draft .steps-strip');
       if (steps) steps.outerHTML = stepsHtml(S.draft);
+      const story = $('#draft .story'); // an advance changed: the amber "more than the total" comes or goes with it
+      if (story) story.outerHTML = storyHtml(S.draft);
     }
     keepDraft();
   });
@@ -5036,8 +5085,9 @@ function wire() {
     if (action === 'add-unlisted' && S.draft) {
       readDraft();
       const from = S.draft;
-      useCard({ intent: 'add_service', name: btn.dataset.name, price: null, missing: ['price'], text: '', ...(from.text ? { next: from.text } : {}) });
-      $('#draft [data-k="price"]')?.focus();
+      const price = Number(btn.dataset.price) > 0 ? Number(btn.dataset.price) : null; // "bridal makeup ... 5000": the price said
+      useCard({ intent: 'add_service', name: btn.dataset.name, price, missing: price ? [] : ['price'], text: '', ...(from.text ? { next: from.text } : {}) });
+      $(price ? '#draft button[type=submit]' : '#draft [data-k="price"]')?.focus();
       return;
     }
     if (action === 'deliver-anyway') {
