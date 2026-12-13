@@ -117,6 +117,9 @@ test('The assistant orders the shop\'s supplies: read back, placed only after a 
     const shop = await app.shop('tailor', true);
     const S = await shop.supplies();
     const byKey = (k) => S.items.find((i) => i.key === k);
+    // A demo shop comes with a few made-up supply orders of its own (demo-data.js); the ones this test places are the rest
+    const made = new Set(S.orders.map((o) => o.id));
+    const placedHere = async () => (await shop.supplies()).orders.filter((o) => !made.has(o.id));
 
     await t.test('it has the supplies tools, and is told what they are for', async () => {
       await shop.say('hello');
@@ -156,18 +159,18 @@ test('The assistant orders the shop\'s supplies: read back, placed only after a 
         items: [{ supplyId: byKey('thread_black').id, key: 'thread_black', names: byKey('thread_black').names, qty: 2, price: 30, amount: 60 }] }]);
       const prepared = JSON.parse(toolSaid(mark).at(-1));
       assert.equal(prepared.readBack, '2 Black thread from Sri Lakshmi Tailoring Materials, 60 rupees in all, cash on delivery. Shall I place the order?');
-      assert.equal((await shop.supplies()).orders.length, 0, 'nothing is ordered yet');
+      assert.equal((await placedHere()).length, 0, 'nothing is ordered yet');
       // "no" drops it
       r = await shop.say('no', { answer: 'no' });
       assert.deepEqual([r.json.pending, r.json.saved], [null, false]);
-      assert.equal((await shop.supplies()).orders.length, 0);
+      assert.equal((await placedHere()).length, 0);
       // again, and yes
       await shop.say('order 2 reels black thread');
       r = await shop.say('yes');
       assert.deepEqual([r.json.saved, r.json.pending], [true, null]);
-      const now = await shop.supplies();
-      assert.equal(now.orders.length, 1);
-      placed = now.orders[0];
+      const now = await placedHere();
+      assert.equal(now.length, 1);
+      placed = now[0];
       assert.deepEqual([placed.total, placed.status, placed.pay, placed.items.map((i) => [i.key, i.qty, i.price])], [60, 'placed', 'cod', [['thread_black', 2, 30]]]);
       assert.equal('commission' in placed, false);
       assert.deepEqual(r.json.refs, [{ supplies: true, supplyOrderIds: [placed.id], line: 'Sri Lakshmi Tailoring Materials: 2 × Black thread (reel) = ₹60 · cash on delivery' }]);
@@ -175,7 +178,7 @@ test('The assistant orders the shop\'s supplies: read back, placed only after a 
       assert.match(r.json.reply, new RegExp(`Order ${placed.id} is placed with Sri Lakshmi Tailoring Materials. They will call before delivering.`));
       // a second yes places nothing more
       r = await shop.say('yes', { answer: 'yes' });
-      assert.equal((await shop.supplies()).orders.length, 1);
+      assert.equal((await placedHere()).length, 1);
     });
 
     await t.test('the seller sees it', async () => {
@@ -190,7 +193,7 @@ test('The assistant orders the shop\'s supplies: read back, placed only after a 
       let mark = asked.length;
       let r = await shop.say('where is my thread order?');
       const told = JSON.parse(toolSaid(mark).at(-1));
-      assert.deepEqual(told.orders.map((o) => [o.orderNumber, o.status, o.items, o.total, o.canCancel]), [[placed.id, 'sent; the seller has not accepted it yet', '2 Black thread', 60, true]]);
+      assert.deepEqual(told.orders.filter((o) => !made.has(o.orderNumber)).map((o) => [o.orderNumber, o.status, o.items, o.total, o.canCancel]), [[placed.id, 'sent; the seller has not accepted it yet', '2 Black thread', 60, true]]);
       assert.doesNotMatch(JSON.stringify(told), /commission/i);
       // a number that is not this shop's
       r = await shop.say('cancel supply order 999');

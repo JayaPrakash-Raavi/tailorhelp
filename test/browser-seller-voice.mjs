@@ -168,6 +168,11 @@ try {
   const N2 = await order(hooks.id, 2);
   const N3 = await order(hooks.id, 1);
   ok(N1 && N2 && N3, 'the shop placed three orders', JSON.stringify([N1, N2, N3]));
+  // A demo shop comes with made-up supply orders of its own (demo-data.js): the open ones wait on the board too, and
+  // the delivered ones count in the seller's month (India's month, as the server counts it)
+  const madeOpen = sup.orders.filter((o) => ['placed', 'accepted', 'out'].includes(o.status)).length;
+  const istMonth = Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()).slice(0, 7)}-01T00:00:00+05:30`);
+  const madeMonth = sup.orders.filter((o) => o.status === 'delivered' && o.updatedAt >= istMonth).reduce((n, o) => n + o.total, 0).toLocaleString('en-IN');
 
   // 1. The seller signs in on the page: the board has the mic, labelled, not pressed
   await size(1300);
@@ -212,12 +217,12 @@ try {
   // 3. "read my orders": answered aloud, with the shop, the items and the total
   spoken = (await evalJs('window.__spoken')).length;
   await evalJs(`window.__says = ['read my orders']; document.querySelector('#sv-mic').click()`);
-  ok(await until(`/Orders waiting: 3\\./.test(document.querySelector('#sv-reply').textContent)`), '"read my orders" is answered', await reply());
+  ok(await until(`/Orders waiting: ${3 + madeOpen}\\./.test(document.querySelector('#sv-reply').textContent)`), '"read my orders" is answered', await reply());
   ok(await until(`window.__spoken.slice(${spoken}).join(' ').includes('Order ${N2}, Lakshmi Tailors: Blouse hooks × 2')`), 'and read aloud: shop, items, total, pay', await spokenSince(spoken));
   ok(await evalJs(`document.querySelector('#sv-card').hidden`), 'a question needs no yes');
   // "how much did I sell this month?"
   await type('how much did I sell this month?');
-  ok(await until(`/This month you sold ₹0\\./.test(document.querySelector('#sv-reply').textContent)`), 'the month\'s sales are read', await reply());
+  ok(await until(`/This month you sold ₹${madeMonth}\\./.test(document.querySelector('#sv-reply').textContent)`), 'the month\'s sales are read', await reply());
 
   // 4. The price list by voice: "black thread is now 35 rupees", read back, yes, and it is on the price list
   spoken = (await evalJs('window.__spoken')).length;

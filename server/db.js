@@ -13,7 +13,8 @@ import { mkdirSync, readdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { makeAutoincrement, raiseSequence } from './keep-ids.js';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { CUSTOMERS } from './seed-data.js';
+import { CUSTOMERS, MORE_CUSTOMERS } from './seed-data.js';
+import { demoPlan } from './demo-data.js';
 import { businessOf } from './businesses.js';
 import { canon } from './text.js';
 import { NEW_LANGS } from './more-langs.js';
@@ -278,6 +279,25 @@ export function seed() {
       db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)')
         .run(ids[7], 'shirt', 'in', JSON.stringify({ chest: 40, waist: 36, length: 29, shoulder: 18, sleeve: 24, neck: 15.5 }), 1, shift(today, -60));
     }
+    // After the samples above (orders 1 to 6, as they always were): a month of the shop's work, with more regulars
+    // (demo-data.js). The same every time for the same kind of shop on the same day.
+    const people = [...ids, ...MORE_CUSTOMERS.map(([n, p]) => Number(addCustomer.run(n, p).lastInsertRowid))];
+    const addOrder = db.prepare('INSERT INTO orders (customer_id, status, due_date, created_on, tailor_id) VALUES (?, ?, ?, ?, ?)');
+    const addLine = db.prepare('INSERT INTO order_items (order_id, service_id, qty, price) VALUES (?, ?, ?, ?)');
+    const addPay = db.prepare('INSERT INTO payments (order_id, amount, method, paid_on) VALUES (?, ?, ?, ?)');
+    const plan = demoPlan({ business: business.key, flow: business.flow, today,
+      catalog: catalog().map((row) => ({ key: row[0], kind: row[1], price: sid[row[0]].price, name: row[3] })) });
+    for (const o of plan) {
+      const oid = Number(addOrder.run(people[o.c], o.status, o.due, o.created, o.worker === null ? null : tailorIds[o.worker]).lastInsertRowid);
+      for (const [key, qty] of o.items) addLine.run(oid, sid[key].id, qty, sid[key].price);
+      for (const [amount, method, day] of o.pays) addPay.run(oid, amount, method, day);
+    }
+    if (business.measures) {
+      const measure = db.prepare('INSERT INTO measurements (customer_id, garment, unit, values_json, version, taken_on) VALUES (?, ?, ?, ?, ?, ?)');
+      measure.run(people[13], 'blouse', 'in', JSON.stringify({ chest: 36, waist: 31, length: 15, shoulder: 14.5, sleeve: 11, neck: 7 }), 1, shift(today, -3));
+      if (sid.shirt) measure.run(people[12], 'shirt', 'in', JSON.stringify({ chest: 42, waist: 38, length: 30, shoulder: 18.5, sleeve: 25, neck: 16 }), 1, shift(today, -40));
+    }
+    setSetting('sample_supplies', 'due'); // its supply orders to the demo sellers, put in by the server (a demo shop's only)
     setSetting('sample', '1'); // what is in the shop now is made up, until the owner starts fresh
     db.exec('COMMIT');
   } catch (e) {

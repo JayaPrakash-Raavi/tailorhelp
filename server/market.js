@@ -8,6 +8,7 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypt
 import path from 'node:path';
 import { SELLERS, COMMISSION_PCT } from './supplies-data.js';
 import { isBusiness } from './businesses.js';
+import { supplyPlan } from './demo-data.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 const DEMO_PIN = String(process.env.SUPPLIER_DEMO_PIN || '1234'); // the made-up sellers' PIN, for the demo
@@ -58,6 +59,8 @@ function db() {
   // shops: the lists, the order, the seller's board and ledger, and the dashboard all keep to that.
   add('sellers', 'demo', 'INTEGER NOT NULL DEFAULT 0');
   add('supply_orders', 'shop_demo', 'INTEGER');
+  // A demo shop's made-up supply history (sampleOrders): 1 on those rows, so they go when the shop starts fresh
+  add('supply_orders', 'sample', 'INTEGER NOT NULL DEFAULT 0');
   seedSellers();
   handle.exec("UPDATE sellers SET businesses = business WHERE businesses = ''");
   return handle;
@@ -201,6 +204,39 @@ export function cancelByShop(shop, id) {
 
 // A demo shop that is removed takes its supply orders with it: a shop opened later never sees them
 export const forgetShop = (shop) => db().prepare('DELETE FROM supply_orders WHERE shop = ?').run(String(shop)).changes;
+// The made-up supply orders of a shop, and only those (a real order the shop placed stays)
+export const forgetSample = (shop) => db().prepare('DELETE FROM supply_orders WHERE shop = ? AND sample = 1').run(String(shop)).changes;
+
+// A demo shop's supply history, so its Supplies tab and the demo sellers' boards are not empty: a few orders to the
+// demo sellers of its kind, one at each stage (demo-data.js), dated back from now. Only ever for a demo shop, to demo
+// sellers: the same rule placeOrder keeps. Any made-up ones it had go first, so putting the sample back never doubles them.
+export function sampleOrders({ shop, shopName, business }, now = Date.now()) {
+  const { items } = catalogFor(business, true);
+  const plan = supplyPlan(items);
+  const DAY = 864e5;
+  const add = db().prepare(`INSERT INTO supply_orders (shop, shop_name, shop_phone, seller_id, items_json, total, commission, pay, status, said, created_at, updated_at, shop_demo, sample)
+    VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, '', ?, ?, 1, 1)`);
+  const pct = new Map(db().prepare('SELECT id, commission_pct FROM sellers WHERE demo = 1').all().map((s) => [s.id, s.commission_pct]));
+  db().exec('BEGIN');
+  try {
+    forgetSample(shop);
+    for (const p of plan) {
+      // one order per seller, as placeOrder splits them
+      const bySeller = new Map();
+      for (const [i, qty] of p.lines) {
+        const it = items[i];
+        bySeller.set(it.sellerId, [...(bySeller.get(it.sellerId) ?? []), { supplyId: it.id, key: it.key, name: it.name, price: it.price, qty }]);
+      }
+      for (const [sellerId, list] of bySeller) {
+        const total = list.reduce((n, x) => n + x.price * x.qty, 0);
+        add.run(String(shop), shopName, sellerId, JSON.stringify(list), total, Math.round(total * (pct.get(sellerId) ?? COMMISSION_PCT) / 100), p.pay, p.status,
+          Math.round(now - p.placed * DAY), Math.round(now - p.moved * DAY));
+      }
+    }
+    db().exec('COMMIT');
+  } catch (e) { db().exec('ROLLBACK'); throw e; }
+  return plan.length;
+}
 // Every shop key an order was ever placed under (to keep those folder numbers from being handed out again)
 export const shopKeys = () => db().prepare('SELECT DISTINCT shop FROM supply_orders').all().map((r) => r.shop);
 // Demo shops' orders whose shop is no longer a demo shop here (removed before their orders were removed with

@@ -79,6 +79,13 @@ test('demo sellers serve only demo shops; real shops see only approved real sell
     assert.deepEqual([D.sellers.map((s) => s.name), D.comingSoon], [['Sri Lakshmi Tailoring Materials'], false]);
     const demoThread = D.items.find((i) => i.key === 'thread_black');
     assert.ok(D.low.length > 0, 'running low, from the sample orders');
+    // It comes with made-up supply orders of its own (demo-data.js), at every stage: on the demo seller's board and in
+    // their ledger (the delivered ones), and in the dashboard's demo figures
+    const made = D.orders.map((o) => o.id);
+    const madeDone = D.orders.filter((o) => o.status === 'delivered');
+    const madeSales = madeDone.reduce((n, o) => n + o.total, 0);
+    const madeCommission = madeDone.reduce((n, o) => n + Math.round(o.total * 5 / 100), 0);
+    assert.ok(made.length >= 4 && madeDone.length >= 1);
     r = await demoShop('POST', '/api/supply-orders', { lines: [{ supplyId: demoThread.id, qty: 2 }], pay: 'cod' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const demoOrder = r.json.ids[0];
@@ -169,13 +176,14 @@ test('demo sellers serve only demo shops; real shops see only approved real sell
     assert.equal(r.status, 200);
     const seen = JSON.stringify(r.json);
     assert.ok(!seen.includes('Real Test Tailors') && !seen.includes('9123400081'), 'no real shop name or phone');
-    assert.deepEqual(r.json.orders.map((o) => o.id), [demoOrder]);
-    assert.deepEqual(r.json.ledger, { pct: 5, orders: 0, sales: 0, commission: 0, monthSales: 0, monthCommission: 0 });
+    assert.deepEqual(r.json.orders.map((o) => o.id), [demoOrder, ...made]);
+    assert.deepEqual([r.json.ledger.pct, r.json.ledger.orders, r.json.ledger.sales, r.json.ledger.commission], [5, madeDone.length, madeSales, madeCommission]);
+    assert.ok(r.json.ledger.monthSales <= madeSales);
     for (const id of planted) assert.equal((await demoSeller('PATCH', `/api/supplier/orders/${id}`, { status: 'accepted' })).status, 404);
     // the demo shop's own order moves as before, into the demo seller's ledger only
     for (const status of ['accepted', 'out', 'delivered']) assert.equal((await demoSeller('PATCH', `/api/supplier/orders/${demoOrder}`, { status })).status, 200);
     r = await demoSeller('GET', '/api/supplier');
-    assert.deepEqual([r.json.ledger.orders, r.json.ledger.sales, r.json.ledger.commission], [1, 60, 3]);
+    assert.deepEqual([r.json.ledger.orders, r.json.ledger.sales, r.json.ledger.commission], [madeDone.length + 1, madeSales + 60, madeCommission + 3]);
     assert.ok(!JSON.stringify(r.json).includes('9123400081'));
     // the real seller's ledger: their real sale only
     r = await seller('GET', '/api/supplier');
@@ -194,7 +202,7 @@ test('demo sellers serve only demo shops; real shops see only approved real sell
     assert.deepEqual([m.orders, m.sales, m.commission, m.byStatus.delivered], [1, 120, 6, 1]);
     assert.deepEqual(m.sellers.map((s) => [s.name, s.demo, s.sales]), [['Real Thread Co', false, 120]]);
     assert.deepEqual(m.recent.map((o) => o.id), [realOrder]);
-    assert.deepEqual([m.demo.orders, m.demo.sales, m.demo.commission], [1 + planted.length + 1, 60 + 700 + 300, 3 + 35 + 15]);
+    assert.deepEqual([m.demo.orders, m.demo.sales, m.demo.commission], [made.length + 1 + planted.length + 1, madeSales + 60 + 700 + 300, madeCommission + 3 + 35 + 15]);
     const pending = (await admin('GET', '/api/admin/sellers?status=approved')).json.sellers;
     assert.equal(pending.find((s) => s.id === sellerId).demo, false);
     assert.equal(pending.find((s) => s.id === demoSellerId).demo, true);

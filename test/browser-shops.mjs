@@ -397,7 +397,9 @@ try {
   // The close of the day: a card with the money by cash and UPI, credit given and collected, and who owes most
   await typeSay('close the day');
   const close = await evalJs(`({ answer: document.querySelector('#draft .answer')?.textContent ?? '', lines: document.querySelectorAll('#draft .close-box .line').length, owe: [...document.querySelectorAll('#draft .ask-rows .who')].map(w => w.textContent) })`);
-  ok(close.answer.startsWith('Today: sales') && close.answer.includes('300 given on credit') && close.lines >= 5 && close.owe[0] === 'Gopal', '"close the day" shows and says the day\'s money', JSON.stringify(close));
+  // (the demo's own day is in it too: its sales, money in and credit, Gopal's 300 on credit in what was given, and the three who owe most)
+  const given = Number(/₹([\d,]+) given on credit/.exec(close.answer)?.[1].replace(/,/g, '') ?? 0);
+  ok(close.answer.startsWith('Today: sales') && given >= 300 && close.lines >= 5 && close.owe.length === 3, '"close the day" shows and says the day\'s money', JSON.stringify(close));
   // Reminders: everyone who owes and has a phone, a WhatsApp message each; Gopal has no phone, so he is counted as left out
   await typeSay('remind everyone who owes');
   const remind = await evalJs(`({ answer: document.querySelector('#draft .answer')?.textContent ?? '', links: [...document.querySelectorAll('#draft .remind-list a.wa')].map(a => a.href) })`);

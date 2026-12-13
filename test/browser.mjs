@@ -897,7 +897,10 @@ try {
   // Cash, UPI and card split of today's money
   await evalJs(`document.querySelector('#money-today').click()`);
   await sleep(300);
-  ok((await evalJs(`document.querySelector('#sheet [data-split]')?.textContent ?? ''`)).includes('Cash ₹300') && (await evalJs(`document.querySelector('#home-split').textContent`)).includes('Cash ₹300'), "today's money is split by how it was paid");
+  // (the 300 in cash taken above, with the sample's own cash taken today)
+  const cashToday = (await st()).payments.filter((p) => p.paidOn === todayStr && p.method === 'cash').reduce((n, p) => n + p.amount, 0);
+  const cashSaid = `Cash ₹${await evalJs(`(${cashToday}).toLocaleString('en-IN')`)}`;
+  ok(cashToday >= 300 && (await evalJs(`document.querySelector('#sheet [data-split]')?.textContent ?? ''`)).includes(cashSaid) && (await evalJs(`document.querySelector('#home-split').textContent`)).includes(cashSaid), "today's money is split by how it was paid", cashSaid);
   await evalJs(`document.querySelector('#sheet').close()`);
 
   // The order's history, and reading it out
@@ -1025,7 +1028,9 @@ try {
   ok(chips.includes('Blouse') && !chips.some((c) => /stitching/i.test(c)), 'measurement tags show the garment only', JSON.stringify(chips));
   // Home: a delivered order says so, not its old ready date
   await evalJs(`document.querySelector('.tabs [data-tab="home"]').click()`);
-  const deliveredRow = await evalJs(`[...document.querySelectorAll('#home-recent li')].find(li => li.textContent.includes('Priya Sharma'))?.querySelector('.row-meta')?.textContent ?? ''`);
+  // (an order row of one handed over: a busy demo's Recent is today's work, with the job done while the customer waited)
+  const handedOver = JSON.stringify((await st()).orders.filter((o) => o.status === 'delivered').map((o) => o.id));
+  const deliveredRow = await evalJs(`[...document.querySelectorAll('#home-recent li')].find(li => li.querySelector('.oid') && ${handedOver}.includes(Number(li.querySelector('[data-open-order]').dataset.openOrder)))?.querySelector('.row-meta')?.textContent ?? ''`);
   ok(deliveredRow.includes('Delivered') && !deliveredRow.includes('Ready on'), 'Home recent: a delivered order says Delivered', deliveredRow);
   // A Home filter's chip sits on its own row, so the search box keeps its width
   await evalJs(`document.querySelector('#home-tiles [data-day-filter="dueToday"]').click()`);
