@@ -3,6 +3,8 @@
 // to VyapariHelp on them. A new seller waits for VyapariHelp's approval before any shop sees them.
 // All of it by voice too ("the board by voice", below): speak or type a command, hear it read back, say yes.
 import { LANGS, LANG_KEYS, t as translate } from './i18n.js';
+import { WELCOME_MORE } from './i18n-more.js';
+import { W as WELCOME_WORDS } from './welcome-text.js';
 import { bizIcon } from './biz-icons.js';
 import { makeVoice, sendWhenDictated } from './voice.js';
 import { plainAnswer } from './answers.js';
@@ -13,6 +15,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const remember = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } return null; };
 let lang = LANGS[remember('lang')] ? remember('lang') : 'en';
 const t = (key, params) => translate(lang, key, params);
+// The menu's and the footer's shop-side words are the front door's own (welcome-text.js, the newer languages
+// from i18n-more.js, as welcome.js reads them), so the two menus always read the same
+const welcomeWord = (key) => String(WELCOME_WORDS[lang]?.[key] ?? WELCOME_MORE[lang]?.[key] ?? WELCOME_WORDS.en[key] ?? key);
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
@@ -85,6 +90,7 @@ function render() {
   $('#lang-name').textContent = LANGS[lang].label;
   $('#lang-btn').setAttribute('aria-label', `${t('sp_navLanguage')}: ${LANGS[lang].english}`);
   $$('[data-s]').forEach((el) => { el.textContent = t(el.dataset.s); });
+  $$('[data-w]').forEach((el) => { el.textContent = welcomeWord(el.dataset.w); });
   $$('[data-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.label)); });
   $('#signed-out').hidden = Boolean(me);
   $('#signed-in').hidden = !me;

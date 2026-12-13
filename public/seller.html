@@ -26,6 +26,7 @@
     .w-links a { padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 15px; text-decoration: none; transition: color .15s, background .15s; }
     .w-links a:hover, .w-links a:focus-visible { color: var(--ink); background: var(--hover); }
     .w-links a[aria-current="page"] { color: var(--wine-ink); background: var(--wine-soft); }
+    .w-links a { white-space: nowrap; }
     .w-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; }
     .w-ghost { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
     .w-ghost:hover, .w-ghost[aria-expanded="true"] { background: var(--hover); }
@@ -308,8 +309,9 @@
     <div class="w-nav-in">
       <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="/icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
       <nav class="w-links" aria-label="Main">
-        <a href="/" data-s="sp_navShops"></a>
-        <a href="/suppliers" aria-current="page" data-s="sp_title"></a>
+        <a href="/#how" data-w="navHow"></a>
+        <a href="/businesses" data-w="navBusinesses"></a>
+        <a href="/suppliers" aria-current="page" data-w="navSellers"></a>
       </nav>
       <div class="w-actions">
         <div class="w-lang">
@@ -325,8 +327,9 @@
     </div>
     <div class="w-sheet" id="sheet" hidden>
       <span class="w-who" id="sheet-who" hidden><span class="w-av" aria-hidden="true"></span><span class="w-who-name"></span></span>
-      <a href="/" data-s="sp_navShops"></a>
-      <a href="/suppliers" aria-current="page" data-s="sp_title"></a>
+      <a href="/#how" data-w="navHow"></a>
+      <a href="/businesses" data-w="navBusinesses"></a>
+      <a href="/suppliers" aria-current="page" data-w="navSellers"></a>
       <button type="button" class="w-ghost" id="sheet-signout" hidden><span data-s="sp_signout"></span></button>
       <button type="button" class="w-ghost" id="sheet-signin" data-s="sp_signin"></button>
       <a class="w-cta" href="/suppliers/signup" id="sheet-signup" data-s="sp_signupCta"></a>
@@ -437,7 +440,7 @@
         <a class="w-brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
         <p data-s="sp_footTag"></p>
       </div>
-      <div class="w-footer-col"><h3 data-s="sp_footShops"></h3><a href="/" data-s="sp_footHome"></a><a href="/signin" data-s="sp_footOwnerSignin"></a><a href="/under-the-hood" data-s="sp_footHood"></a></div>
+      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="/" data-s="sp_footHome"></a><a href="/#how" data-w="navHow"></a><a href="/businesses" data-w="navBusinesses"></a><a href="/signup" data-w="signUp"></a><a href="/signin" data-w="signIn"></a><a href="/under-the-hood" data-w="footHood"></a></div>
       <div class="w-footer-col"><h3 data-s="sp_footPartners"></h3><a href="/suppliers" aria-current="page" data-s="sp_footSellerSignin"></a><a href="/suppliers/signup" data-s="sp_signupCta"></a></div>
       <p class="w-footer-note" data-s="sp_footNote"></p>
     </div>
