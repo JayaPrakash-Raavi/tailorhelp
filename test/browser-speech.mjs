@@ -199,33 +199,6 @@ try {
   ok(await until(`/జవాబివ్వలేదు/.test(document.querySelector('#notice-counter-speech')?.textContent ?? '')`), 'the notice is in Telugu', await evalJs(`document.querySelector('#notice-counter-speech')?.textContent`));
   ok(await until(`/ఈ ఫోన్ విన్నది/.test(document.querySelector('#draft')?.textContent ?? '')`), "and so is the card's disclosure");
 
-  // 6. The Price list's own mic: what is said there is read by the Counter, whose card opens for the yes
-  await evalJs(`sessionStorage.clear()`);
-  n = await open(`${BASE}/prices?lang=en`);
-  await evalJs(`window.__says = ['hair spa 500']; document.querySelector('#price-mic').click()`);
-  ok(await until(`window.__log.recognised >= 1`), 'the Price list mic listens with the phone');
-  await sleep(500);
-  await evalJs(`document.querySelector('#price-mic').click()`); // the owner taps it to finish
-  ok(await until(`/Hair spa/i.test(document.querySelector('#price-heard')?.textContent ?? '') && !!document.querySelector('[data-price-yes]')`, 12000), 'the item said is shown under the form, with Add',
-    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#price-heard')?.textContent])`));
-  ok(/500/.test(await evalJs(`document.querySelector('#price-heard').textContent`)), 'with its price');
-  ok(!(await evalJs(`document.querySelector('#tab-prices').hidden`)), 'and the Price list stays open');
-  ok(!(await (await fetch(`${BASE}/api/state`)).json()).services.some((s) => /hair spa/i.test(s.name_en ?? '')), 'nothing is on the list before the yes');
-  await evalJs(`document.querySelector('[data-price-yes]').click()`);
-  ok(await until(`/hair spa/i.test(document.querySelector('#prices-table')?.textContent ?? '')`, 8000), 'Add puts it on the list, on this page',
-    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#price-heard')?.textContent])`));
-  ok(!errorsSince(n).length, 'price list mic: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
-  // and a sentence with no item in it is said so on the Price list itself, which stays open
-  n = await open(`${BASE}/prices?lang=en`);
-  await evalJs(`window.__says = ['hello there']; document.querySelector('#price-mic').click()`);
-  ok(await until(`/Listening/.test(document.querySelector('#price-heard')?.textContent ?? '')`), 'the line under the form says it is listening');
-  ok(await until(`window.__log.recognised >= 1`, 12000), 'and the phone listens');
-  await sleep(500);
-  await evalJs(`document.querySelector('#price-mic').click()`);
-  ok(await until(`/Didn.t catch an item/.test(document.querySelector('#price-heard')?.textContent ?? '') && !document.querySelector('#tab-prices').hidden`, 12000), 'a miss is said under the form, and the Price list stays',
-    await evalJs(`JSON.stringify([document.querySelector('#price-heard')?.textContent, location.pathname])`));
-  ok(!errorsSince(n).length, 'price list miss: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
-
   // The way of listening: only Settings remembers a choice; a fallback never does. The page is ready once its data is drawn.
   const openReady = async (url) => {
     const k = events.length;
@@ -362,6 +335,34 @@ try {
   await evalJs(`(() => { const a = document.querySelector('#draft [data-k="advance"]'); a.value = '300'; a.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   ok(await until(`!document.querySelector('#draft .story-over')`, 3000), 'put right, the warning goes');
   ok(!errorsSince(k13).length, 'overpaid: no page errors', JSON.stringify(errorsSince(k13).map((e) => e.params)).slice(0, 600));
+
+  // 14. The Price list's own mic (last: the item it saves stays on this shop's list): what is said there is read
+  // as the Counter would, shown under the form, and saved on the yes, all on the Price list
+  await evalJs(`sessionStorage.clear()`);
+  n = await open(`${BASE}/prices?lang=en`);
+  await evalJs(`window.__says = ['hair spa 500']; document.querySelector('#price-mic').click()`);
+  ok(await until(`window.__log.recognised >= 1`), 'the Price list mic listens with the phone');
+  await sleep(500);
+  await evalJs(`document.querySelector('#price-mic').click()`); // the owner taps it to finish
+  ok(await until(`/Hair spa/i.test(document.querySelector('#price-heard')?.textContent ?? '') && !!document.querySelector('[data-price-yes]')`, 12000), 'the item said is shown under the form, with Add',
+    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#price-heard')?.textContent])`));
+  ok(/500/.test(await evalJs(`document.querySelector('#price-heard').textContent`)), 'with its price');
+  ok(!(await evalJs(`document.querySelector('#tab-prices').hidden`)), 'and the Price list stays open');
+  ok(!(await (await fetch(`${BASE}/api/state`)).json()).services.some((s) => /hair spa/i.test(s.name_en ?? '')), 'nothing is on the list before the yes');
+  await evalJs(`document.querySelector('[data-price-yes]').click()`);
+  ok(await until(`/hair spa/i.test(document.querySelector('#prices-table')?.textContent ?? '')`, 8000), 'Add puts it on the list, on this page',
+    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#price-heard')?.textContent])`));
+  ok(!errorsSince(n).length, 'price list mic: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+  // and a sentence with no item in it is said so on the Price list itself, which stays open
+  n = await open(`${BASE}/prices?lang=en`);
+  await evalJs(`window.__says = ['hello there']; document.querySelector('#price-mic').click()`);
+  ok(await until(`/Listening/.test(document.querySelector('#price-heard')?.textContent ?? '')`), 'the line under the form says it is listening');
+  ok(await until(`window.__log.recognised >= 1`, 12000), 'and the phone listens');
+  await sleep(500);
+  await evalJs(`document.querySelector('#price-mic').click()`);
+  ok(await until(`/Didn.t catch an item/.test(document.querySelector('#price-heard')?.textContent ?? '') && !document.querySelector('#tab-prices').hidden`, 12000), 'a miss is said under the form, and the Price list stays',
+    await evalJs(`JSON.stringify([document.querySelector('#price-heard')?.textContent, location.pathname])`));
+  ok(!errorsSince(n).length, 'price list miss: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);

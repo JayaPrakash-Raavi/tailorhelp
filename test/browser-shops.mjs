@@ -468,7 +468,7 @@ try {
     title: document.querySelector('#add-item-title').textContent, labels: [...document.querySelectorAll('#add-item-form .field > span')].map(e => e.textContent).join('|'),
     btn: document.querySelector('#add-item-btn').textContent.trim(), hint: document.querySelector('#add-item-hint').textContent })`);
   ok(itemForm.shown && itemForm.title === 'Add your own item' && itemForm.labels === 'Item or work|Price (₹)' && itemForm.btn === 'Add', 'the price list has an Add your own item form', JSON.stringify(itemForm));
-  ok(itemForm.hint.includes('Add item'), 'which says it can be spoken too', itemForm.hint);
+  ok(/tap the mic/i.test(itemForm.hint), 'which says it can be spoken too', itemForm.hint);
   await evalJs(`(() => { document.querySelector('#add-item-name').value = 'Chain cleaning'; document.querySelector('#add-item-price').value = '150';
     document.querySelector('#add-item-form').requestSubmit(); })()`);
   await sleep(900);
