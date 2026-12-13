@@ -2612,7 +2612,7 @@ const open = {
   },
   // The made-up demo sellers, listed on the sellers' page only while their PIN is still the demo one
   'GET /api/supplier/demo-accounts': () => ({ pin: market.DEMO_SELLER_PIN === '1234' ? '1234' : null, commissionPct: COMMISSION_PCT,
-    sellers: market.DEMO_SELLER_PIN === '1234' ? SELLERS.map((s) => ({ name: s.name, business: s.business, phone: s.phone })) : [] }),
+    sellers: market.DEMO_SELLER_PIN === '1234' ? SELLERS.map((s) => ({ name: s.name, business: s.business, area: s.area, phone: s.phone })) : [] }),
   'GET /api/supplier': (req) => asSeller(req, (s) => ({ ...sellerState(s), features: sellerFeatures() })),
   // The board by voice: a sentence in, a proposed action (with the line to say back) out; and the seller's own
   // speech both ways, with the same fallback as the shop app (cloud, this computer's Whisper, the phone's own)

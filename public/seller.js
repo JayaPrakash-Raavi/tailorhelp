@@ -3,6 +3,8 @@
 // to VyapariHelp on them. A new seller waits for VyapariHelp's approval before any shop sees them.
 // All of it by voice too ("the board by voice", below): speak or type a command, hear it read back, say yes.
 import { LANGS, LANG_KEYS, t as translate } from './i18n.js';
+import { WELCOME_MORE } from './i18n-more.js';
+import { W as WELCOME_WORDS } from './welcome-text.js';
 import { bizIcon } from './biz-icons.js';
 import { makeVoice, sendWhenDictated } from './voice.js';
 import { plainAnswer } from './answers.js';
@@ -13,6 +15,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const remember = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } return null; };
 let lang = LANGS[remember('lang')] ? remember('lang') : 'en';
 const t = (key, params) => translate(lang, key, params);
+// The menu's and the footer's shop-side words are the front door's own (welcome-text.js, the newer languages
+// from i18n-more.js, as welcome.js reads them), so the two menus always read the same
+const welcomeWord = (key) => String(WELCOME_WORDS[lang]?.[key] ?? WELCOME_MORE[lang]?.[key] ?? WELCOME_WORDS.en[key] ?? key);
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtPhone = (p) => { const d = String(p ?? '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
@@ -85,6 +90,7 @@ function render() {
   $('#lang-name').textContent = LANGS[lang].label;
   $('#lang-btn').setAttribute('aria-label', `${t('sp_navLanguage')}: ${LANGS[lang].english}`);
   $$('[data-s]').forEach((el) => { el.textContent = t(el.dataset.s); });
+  $$('[data-w]').forEach((el) => { el.textContent = welcomeWord(el.dataset.w); });
   $$('[data-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.label)); });
   $('#signed-out').hidden = Boolean(me);
   $('#signed-in').hidden = !me;
@@ -103,7 +109,15 @@ function render() {
     $('#demo-card').hidden = false;
     $('#demo').hidden = false;
     $('#demo-note').textContent = t('sp_demoNote', { pin: demo.pin });
-    $('#demo').innerHTML = demo.sellers.map((s) => `<button type="button" class="s-chip" data-demo="${esc(s.phone)}"><span class="w-av" aria-hidden="true">${esc([...s.name][0] ?? '')}</span><span>${esc(s.name)}</span></button>`).join('');
+    // A directory: each seller's kind of shop (its drawing and name, in the order the front door lists them),
+    // name and area; one tap signs in as them
+    const listed = [...kinds.filter((k) => k.flow === 'job'), ...kinds.filter((k) => k.flow !== 'job')]; // as /businesses groups them
+    const order = (s) => { const i = listed.findIndex((k) => k.key === s.business); return i < 0 ? listed.length : i; };
+    const go = '<svg class="s-seller-go" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+    $('#demo').innerHTML = [...demo.sellers].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).map((s, i) => {
+      const meta = [kindName(s.business), s.area].filter(Boolean).join(' · ');
+      return `<li><button type="button" class="s-seller" data-demo="${esc(s.phone)}" aria-label="${esc(t('sp_demoOpen', { name: s.name }))}" aria-describedby="demo-meta-${i}">${bizIcon(s.business)}<span class="s-seller-text"><strong>${esc(s.name)}</strong><small id="demo-meta-${i}">${esc(meta)}</small></span>${go}</button></li>`;
+    }).join('');
   }
   renderVoice();
   if (!me) return;

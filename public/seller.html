@@ -26,6 +26,7 @@
     .w-links a { padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 15px; text-decoration: none; transition: color .15s, background .15s; }
     .w-links a:hover, .w-links a:focus-visible { color: var(--ink); background: var(--hover); }
     .w-links a[aria-current="page"] { color: var(--wine-ink); background: var(--wine-soft); }
+    .w-links a { white-space: nowrap; }
     .w-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; }
     .w-ghost { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
     .w-ghost:hover, .w-ghost[aria-expanded="true"] { background: var(--hover); }
@@ -87,16 +88,23 @@
     .s-error:empty { display: none; }
     .s-demo-card { margin-top: 40px; }
     .s-demo-card[hidden] { display: none; }
-    .s-demo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+    .s-demo-head { margin-bottom: 10px; }
     .s-demo-head h2 { font-size: 18px; }
-    .s-demo-head p { margin: 0; color: var(--muted); font-size: 14px; }
-    .s-demo { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-    .s-chip { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-align: start; cursor: pointer; transition: border-color .15s, background .15s; }
-    .s-chip:hover, .s-chip:focus-visible { border-color: var(--wine-ink); background: var(--wine-soft); outline: none; }
-    .s-chip .w-av { width: 28px; height: 28px; font-size: 13px; }
-    .s-chip span:last-child { min-width: 0; line-height: 1.3; }
+    .s-demo-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+    /* The demo sellers as a directory: one row each, sorted by the kind of shop they supply */
+    .s-demo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+    .s-demo > li { border-top: 1px solid var(--line); }
+    .s-seller { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; transition: background .15s; }
+    .s-seller:hover { background: var(--hover); }
+    .s-seller:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 0; }
+    .s-seller > svg:first-child { width: 22px; height: 22px; flex: none; color: var(--wine-ink); }
+    .s-seller-text { display: grid; gap: 2px; min-width: 0; flex: 1; line-height: 1.3; }
+    .s-seller-text strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+    .s-seller-text small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .s-seller-go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+    .s-seller:hover .s-seller-go { color: var(--wine-ink); }
     @media (max-width: 860px) { .s-hero { grid-template-columns: 1fr; grid-template-areas: "intro" "panel" "gets"; padding-top: 24px; }
-      .s-demo { display: flex; flex-wrap: wrap; } .s-chip { min-height: 44px; padding: 6px 12px 6px 8px; border-radius: 999px; } .s-lede { font-size: 16px; } .s-panel { padding: 20px 18px; } .s-demo-card { margin-top: 24px; } }
+      .s-demo { grid-template-columns: minmax(0, 1fr); } .s-lede { font-size: 16px; } .s-panel { padding: 20px 18px; } .s-demo-card { margin-top: 24px; } }
 
     /* Signed in: who, the month's numbers, then the orders by where they are */
     .s-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
@@ -308,8 +316,9 @@
     <div class="w-nav-in">
       <a class="w-brand" href="/" aria-label="VyapariHelp"><img src="/icon.svg" alt="" width="32" height="32"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
       <nav class="w-links" aria-label="Main">
-        <a href="/" data-s="sp_navShops"></a>
-        <a href="/suppliers" aria-current="page" data-s="sp_title"></a>
+        <a href="/#how" data-w="navHow"></a>
+        <a href="/businesses" data-w="navBusinesses"></a>
+        <a href="/suppliers" aria-current="page" data-w="navSellers"></a>
       </nav>
       <div class="w-actions">
         <div class="w-lang">
@@ -325,8 +334,9 @@
     </div>
     <div class="w-sheet" id="sheet" hidden>
       <span class="w-who" id="sheet-who" hidden><span class="w-av" aria-hidden="true"></span><span class="w-who-name"></span></span>
-      <a href="/" data-s="sp_navShops"></a>
-      <a href="/suppliers" aria-current="page" data-s="sp_title"></a>
+      <a href="/#how" data-w="navHow"></a>
+      <a href="/businesses" data-w="navBusinesses"></a>
+      <a href="/suppliers" aria-current="page" data-w="navSellers"></a>
       <button type="button" class="w-ghost" id="sheet-signout" hidden><span data-s="sp_signout"></span></button>
       <button type="button" class="w-ghost" id="sheet-signin" data-s="sp_signin"></button>
       <a class="w-cta" href="/suppliers/signup" id="sheet-signup" data-s="sp_signupCta"></a>
@@ -364,8 +374,8 @@
           </ul>
         </div>
         <section class="s-panel s-demo-card" id="demo-card" aria-labelledby="demo-title" hidden>
-          <div class="s-demo-head"><h2 id="demo-title" data-s="sp_demoTitle"></h2><p id="demo-note" data-sk style="--sk-w:14em"></p></div>
-          <div class="s-demo" id="demo" hidden><!-- skeleton --><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:9em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:7em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:10em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:8em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:8em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:10em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:7em"></span></span><span class="s-chip sk-static" aria-hidden="true"><span class="w-av"></span><span class="sk" style="--w:9em"></span></span></div>
+          <div class="s-demo-head"><h2 id="demo-title" data-s="sp_demoTitle"></h2><p id="demo-note" data-sk style="--sk-w:22em"></p></div>
+          <ul class="s-demo" id="demo" hidden><!-- skeleton --><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:11em"></span><span class="sk sk-soft" style="--w:8em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:9em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:12em"></span><span class="sk sk-soft" style="--w:7em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:8em"></span><span class="sk sk-soft" style="--w:10em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:10em"></span><span class="sk sk-soft" style="--w:8em"></span></span></span></li><li class="sk-static" aria-hidden="true"><span class="s-seller"><span class="sk" style="--w:22px"></span><span class="s-seller-text"><span class="sk" style="--w:9em"></span><span class="sk sk-soft" style="--w:7em"></span></span></span></li></ul>
         </section>
       </section>
 
@@ -437,7 +447,7 @@
         <a class="w-brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><span><span class="wm-a">Vyapari</span><span class="wm-b">Help</span></span></a>
         <p data-s="sp_footTag"></p>
       </div>
-      <div class="w-footer-col"><h3 data-s="sp_footShops"></h3><a href="/" data-s="sp_footHome"></a><a href="/signin" data-s="sp_footOwnerSignin"></a><a href="/under-the-hood" data-s="sp_footHood"></a></div>
+      <div class="w-footer-col"><h3 data-w="footProduct"></h3><a href="/" data-s="sp_footHome"></a><a href="/#how" data-w="navHow"></a><a href="/businesses" data-w="navBusinesses"></a><a href="/signup" data-w="signUp"></a><a href="/signin" data-w="signIn"></a><a href="/under-the-hood" data-w="footHood"></a></div>
       <div class="w-footer-col"><h3 data-s="sp_footPartners"></h3><a href="/suppliers" aria-current="page" data-s="sp_footSellerSignin"></a><a href="/suppliers/signup" data-s="sp_signupCta"></a></div>
       <p class="w-footer-note" data-s="sp_footNote"></p>
     </div>

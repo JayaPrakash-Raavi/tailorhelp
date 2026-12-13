@@ -87,7 +87,14 @@ try {
     writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
   };
   const noSideways = () => evalJs(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open] .s-dlg-body, #prices')].every((el) => el.scrollWidth <= el.clientWidth + 1)`);
-  const empties = () => evalJs(`[...document.querySelectorAll('[data-s]')].filter((e) => !e.textContent.trim()).map((e) => e.dataset.s)`);
+  const empties = () => evalJs(`[...document.querySelectorAll('[data-s], [data-w]')].filter((e) => !e.textContent.trim()).map((e) => e.dataset.s ?? e.dataset.w)`);
+  const tab = async () => {
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }, s);
+    await sleep(60);
+  };
+  const focused = () => evalJs(`(() => { const a = document.activeElement; return a ? (a.id || a.getAttribute('href') || a.className) : ''; })()`);
+  const links = (sel) => evalJs(`[...document.querySelectorAll('${sel}')].map((a) => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])`);
+  const shopColumn = () => evalJs(`(() => { const c = document.querySelector('.w-footer-col'); return [c.querySelector('h3').textContent.trim(), ...[...c.querySelectorAll('a')].map((a) => a.textContent.trim())]; })()`);
   const fillSignup = (v) => evalJs(`(() => { const f = document.querySelector('#signup-form').elements;
     for (const [k, x] of Object.entries(${JSON.stringify(v)})) { if (k === 'kinds') continue; if (k === 'agree') f.agree.checked = x; else f[k].value = x; }
     for (const k of ${JSON.stringify(v.kinds ?? [])}) document.querySelector('#kind-grid input[value="' + k + '"]').checked = true;
@@ -102,6 +109,118 @@ try {
   const ways = await evalJs(`['#nav-signup', '#hero-signup', '#card-signup'].map((s) => { const el = document.querySelector(s); return el && el.offsetParent !== null && el.getAttribute('href'); })`);
   ok(ways.every((h) => h === '/suppliers/signup'), 'sign-up offered in the bar, hero and sign-in card', JSON.stringify(ways));
   ok(!(await empties()).length, 'the page is fully worded', JSON.stringify(await empties()));
+
+  // 1b. The menu is the front door's own: How it works, Businesses, For suppliers, in the same words in each
+  // language, on one line in the bar and in the phone menu; the footer's shop column is worded as the front door's
+  const MENU = [['/#how', null], ['/businesses', null], ['/suppliers', 'page']];
+  for (const [lang, theme] of [['en', 'light'], ['te', 'light'], ['en', 'dark'], ['te', 'dark']]) {
+    await prefs(lang, theme);
+    await size(1280);
+    await open(`${BASE}/`, 1800);
+    const front = await links('.w-links a');
+    const frontFoot = await shopColumn();
+    const navN = await open(`${BASE}/suppliers`);
+    const bar = await links('.w-links a');
+    ok(bar.length === 3 && bar.every(([, href, cur], i) => href === MENU[i][0] && cur === MENU[i][1]), `${lang}: the bar has How it works, Businesses and For suppliers (this page)`, JSON.stringify(bar));
+    ok(JSON.stringify(bar.map(([w]) => w)) === JSON.stringify(front.map(([w]) => w)) && bar.every(([w]) => w), `${lang}: the bar's words are the front door's`, JSON.stringify([bar, front]));
+    if (lang === 'en') ok(JSON.stringify(bar.map(([w]) => w)) === '["How it works","Businesses","For suppliers"]' && !/For shops/.test(await evalJs(`document.querySelector('#nav').textContent`)), 'en: How it works, Businesses, For suppliers; no "For shops"');
+    const one = await evalJs(`(() => { const r = [...document.querySelectorAll('.w-links a, #nav-signin, #nav-signup, #lang-btn')].map((e) => e.getBoundingClientRect()); const mid = r[0].top + r[0].height / 2; const inner = document.querySelector('.w-nav-in'); return r.every((x) => Math.abs(x.top + x.height / 2 - mid) < 4 && x.height < 48) && inner.scrollWidth <= inner.clientWidth; })()`);
+    ok(one, `${lang} 1280: the bar is on one line, nothing wraps or spills over`);
+    ok(await noSideways(), `${lang} 1280: no sideways scroll`);
+    ok(!(await empties()).length, `${lang} 1280: fully worded`, JSON.stringify(await empties()));
+    const foot = await shopColumn();
+    const footHrefs = await evalJs(`[...document.querySelector('.w-footer-col').querySelectorAll('a')].map((a) => a.getAttribute('href'))`);
+    ok(foot[0] === frontFoot[0] && frontFoot.slice(1).every((w) => foot.includes(w)), `${lang}: the footer's shop column has the front door's heading and links`, JSON.stringify([foot, frontFoot]));
+    ok(JSON.stringify(footHrefs) === '["/","/#how","/businesses","/signup","/signin","/under-the-hood"]', `${lang}: the footer's shop links go to the right pages`, JSON.stringify(footHrefs));
+    // Keyboard: from the brand, the three links in order, then the language
+    if (theme === 'light') {
+      await evalJs(`document.querySelector('.w-brand').focus()`);
+      const order = [];
+      for (let i = 0; i < 4; i++) { await tab(); order.push(await focused()); }
+      ok(JSON.stringify(order) === '["/#how","/businesses","/suppliers","lang-btn"]', `${lang} 1280: Tab goes through the menu in order`, JSON.stringify(order));
+      await evalJs('document.activeElement.blur()');
+    }
+    await evalJs('scrollTo(0, 0)');
+    await shot(`nav-1280-${lang}-${theme}`);
+    // The phone: the menu button opens the sheet with the same links, then Sign in and Sign up; Escape closes it
+    await size(390);
+    await open(`${BASE}/suppliers`);
+    ok(await evalJs(`(() => { const inner = document.querySelector('.w-nav-in'); return inner.scrollWidth <= inner.clientWidth && document.querySelector('#menu-btn').offsetParent !== null && document.querySelector('.w-links').offsetParent === null; })()`), `${lang} 390: the bar fits, with the menu button`);
+    ok(await noSideways(), `${lang} 390: no sideways scroll`);
+    await evalJs('scrollTo(0, 0)');
+    await shot(`nav-390-${lang}-${theme}`);
+    await evalJs(`document.querySelector('#menu-btn').focus(); document.querySelector('#menu-btn').click()`);
+    await sleep(200);
+    ok(await evalJs(`!document.querySelector('#sheet').hidden && document.querySelector('#menu-btn').getAttribute('aria-expanded') === 'true'`), `${lang} 390: the menu opens`);
+    const sheet = await links('#sheet > a:not(.w-cta)');
+    ok(JSON.stringify(sheet) === JSON.stringify(bar), `${lang} 390: the phone menu has the same three links`, JSON.stringify(sheet));
+    ok(await evalJs(`[...document.querySelectorAll('#sheet > a, #sheet > button')].filter((e) => e.offsetParent !== null).every((e) => e.scrollWidth <= e.clientWidth + 1)`), `${lang} 390: nothing in the phone menu spills over`);
+    if (theme === 'light') {
+      const order = [];
+      for (let i = 0; i < 5; i++) { await tab(); order.push(await focused()); }
+      ok(JSON.stringify(order) === '["/#how","/businesses","/suppliers","sheet-signin","sheet-signup"]', `${lang} 390: Tab goes from the menu button through the phone menu in order`, JSON.stringify(order));
+      await evalJs('document.activeElement.blur()');
+    }
+    await shot(`nav-390-menu-${lang}-${theme}`);
+    await evalJs(`document.querySelector('#menu-btn').focus()`);
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, s);
+    await sleep(200);
+    ok(await evalJs(`document.querySelector('#sheet').hidden && document.querySelector('#menu-btn').getAttribute('aria-expanded') === 'false' && document.activeElement?.id === 'menu-btn'`), `${lang} 390: Escape closes the menu, the focus back on its button`);
+    await evalJs(`document.querySelector('#menu-btn').click()`);
+    await sleep(150);
+    await evalJs(`document.querySelector('#menu-btn').click()`);
+    await sleep(150);
+    ok(await evalJs(`document.querySelector('#sheet').hidden`), `${lang} 390: the menu button closes it again`);
+    ok(!errorsSince(navN).length, `${lang}: no page errors on the sellers' page`, JSON.stringify(errorsSince(navN)).slice(0, 400));
+  }
+  // The links lead where they say
+  await prefs('en', 'light');
+  await size(1280);
+  for (const [i, want] of [[0, '/#how'], [1, '/businesses']]) {
+    await open(`${BASE}/suppliers`);
+    await evalJs(`document.querySelectorAll('.w-links a')[${i}].click()`);
+    ok(await until(`location.pathname + location.hash === '${want}'`), `the bar's link goes to ${want}`, await evalJs('location.href'));
+  }
+  await size(390);
+  await open(`${BASE}/suppliers`);
+  await evalJs(`document.querySelector('#menu-btn').click()`);
+  await sleep(150);
+  await evalJs(`document.querySelectorAll('#sheet > a')[1].click()`);
+  ok(await until(`location.pathname === '/businesses'`), 'the phone menu\'s Businesses goes to /businesses');
+
+  // 1c. The demo sellers, as a directory: every one, each with its kind of shop's drawing and name and its area,
+  // sorted by kind as /businesses lists them; a row signs in as that seller and opens their board
+  const demoApi = await (await fetch(`${BASE}/api/supplier/demo-accounts`)).json();
+  const kindList = (await (await fetch(`${BASE}/api/businesses`)).json()).businesses;
+  const kindOrder = [...kindList.filter((k) => k.flow === 'job'), ...kindList.filter((k) => k.flow !== 'job')].map((k) => k.key);
+  for (const [lang, w] of [['en', 1280], ['te', 1280], ['en', 390]]) {
+    await prefs(lang, 'light');
+    await size(w);
+    await open(`${BASE}/suppliers`);
+    const rows = await evalJs(`[...document.querySelectorAll('#demo .s-seller')].map((b) => ({ phone: b.dataset.demo, svg: !!b.querySelector('svg'), name: b.querySelector('strong').textContent, meta: b.querySelector('small').textContent, label: b.getAttribute('aria-label'), described: document.getElementById(b.getAttribute('aria-describedby'))?.textContent, h: b.getBoundingClientRect().height, letter: !!b.querySelector('.w-av') }))`);
+    ok(rows.length === demoApi.sellers.length && rows.length >= 10, `${lang} ${w}: every demo seller is listed`, `${rows.length} of ${demoApi.sellers.length}`);
+    const byPhone = Object.fromEntries(demoApi.sellers.map((x) => [x.phone, x]));
+    const kindNameOf = (key) => { const b = kindList.find((k) => k.key === key); return b.name[lang] ?? b.name.en; };
+    ok(rows.every((r) => r.svg && !r.letter && r.name === byPhone[r.phone]?.name && r.meta === `${kindNameOf(byPhone[r.phone].business)} · ${byPhone[r.phone].area}` && r.described === r.meta),
+      `${lang} ${w}: each row has its kind's drawing, its name, and "kind · area" in the page's language`, JSON.stringify(rows.slice(0, 2)));
+    ok(rows.every((r) => r.label.includes(r.name) && r.label !== r.name && r.h >= 44), `${lang} ${w}: each row is one button, named for opening that seller's board, at least 44 px tall`, JSON.stringify(rows.map((r) => [r.label, r.h]).slice(0, 2)));
+    const ranks = rows.map((r) => kindOrder.indexOf(byPhone[r.phone].business));
+    ok(ranks.every((x, i) => i === 0 || x >= ranks[i - 1]), `${lang} ${w}: sorted by kind of shop, as /businesses lists them`, JSON.stringify(ranks));
+    ok(await evalJs(`/1234/.test(document.querySelector('#demo-note').textContent) && document.querySelector('#demo-note').previousElementSibling.id === 'demo-title'`), `${lang} ${w}: the note, with the PIN, is under the heading`);
+    const cols = await evalJs(`new Set([...document.querySelectorAll('#demo .s-seller')].map((b) => Math.round(b.getBoundingClientRect().left))).size`);
+    ok(cols === (w > 860 ? 2 : 1), `${lang} ${w}: ${w > 860 ? 'two columns' : 'one column'}`, String(cols));
+    ok(await noSideways(), `${lang} ${w}: no sideways scroll with the demo sellers`);
+  }
+  await prefs('en', 'light');
+  await size(1280);
+  await open(`${BASE}/suppliers`);
+  const pick = demoApi.sellers.find((x) => x.business === 'kirana') ?? demoApi.sellers[0];
+  await evalJs(`document.querySelector('#demo .s-seller[data-demo="${pick.phone}"]').click()`);
+  ok(await until(`!document.querySelector('#signed-in').hidden && document.querySelector('#nav-who .w-who-name').textContent === ${JSON.stringify(pick.name)}`), 'a demo seller\'s row opens their board, signed in as them', await evalJs(`document.querySelector('#nav-who .w-who-name').textContent`));
+  await evalJs(`document.querySelector('#nav-signout').click()`);
+  ok(await until(`!document.querySelector('#signed-out').hidden`), 'and signs out again');
+  await size(1300);
+  await open(`${BASE}/suppliers`);
 
   // 2. Opened from the page: its own address, Back closes it
   await evalJs(`document.querySelector('#hero-signup').click()`);
