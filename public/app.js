@@ -271,7 +271,7 @@ async function reach(path, init = {}) {
   // The day's limit for the paid cloud services: from now on this phone's own speech and voice are used
   if (res.status === 429 && path.startsWith('/api/')) {
     const code = (await res.clone().json().catch(() => ({}))).error;
-    if (S.data?.features && code === 'speech_limit') { S.data.features.sarvam = false; S.data.features.sarvamTTS = false; noticeSpeech('nSpeechLimitBody'); }
+    if (S.data?.features && code === 'speech_limit') { S.data.features.sarvam = false; S.data.features.sarvamTTS = false; S.speechLimit = true; noticeSpeech('nSpeechLimitBody'); renderModeNote(); }
     if (S.data?.features && code === 'agent_limit') { S.data.features.agent = false; S.agentOff = 'limit'; if (S.tab === 'assistant') renderAgent(); }
   }
   return res;
@@ -361,6 +361,7 @@ async function featuresNow() {
   if (!flags.resting) delete S.data.features.resting;
   if (S.tab === 'assistant') renderAgent();
   if ($('#photo-item-btn')) $('#photo-item-btn').hidden = !S.data.features.pricePhoto;
+  refreshMode(); // a cloud that is back is listened with again, by itself
   wakeLater();
   return true;
 }
@@ -1503,7 +1504,9 @@ async function agentSay(text, answer, { wait = true, spoken = false } = {}) {
 // use: the engine to hear with this once ({ engine, fellFrom, why }), when cloud speech has just failed.
 async function agentHear({ speaking = null, onLevel = null, onHeard = null, use = null } = {}) {
   const f = S.data?.features ?? {};
-  const pick = use ?? speechPick(S.mode === 'local' && f.localSpeech ? 'local' : f.sarvam ? 'sarvam' : 'browser');
+  // Picked afresh each time: the choice when it is ready (Whisper, or the phone chosen outright), else the cloud when
+  // the server has it, else the phone. The Counter's big mic hears through here too, so it heals the same way.
+  const pick = use ?? speechPick(engineNow());
   if (pick.engine === 'browser') {
     if (!Recognition) return null;
     if (speaking) await speaking;
@@ -2921,7 +2924,7 @@ function answerBySpeech() {
 async function answerRecorded(engine, pick = {}) {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch { return; }
   const chunks = [];
   const rec = new MediaRecorder(stream);
@@ -3427,12 +3430,13 @@ async function listenRecorded(engine, pick = {}) {
   if (!engine.ready()) {
     noticeSpeech('nSpeechBody2');
     S.fellFrom = S.mode; // the card's "How this was understood" says the browser listened in its place
-    setMode('browser');
-    return listenInBrowser();
+    refreshMode(); // standing in for now, not chosen: nothing is remembered
+    const next = RECORDED[S.mode];
+    return next && next !== engine && next.ready() ? listenRecorded(next) : listenInBrowser();
   }
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch {
     noticeMic('counter', 'nMicBlocked2');
     return;
@@ -3685,16 +3689,61 @@ function toggleMic() {
   if (flowMode()) { flowFocus(S.listenFor === 'ask' ? ($('#ask-panel-input')?.offsetParent ? $('#ask-panel-input') : $('#ask-input')) : $('#type-input')); return; }
   if (S.listening) { S.rec?.stop(); return; }
   hush();
-  const pick = speechPick(RECORDED[S.mode] ? S.mode : 'browser');
+  refreshMode(); // picked afresh for this listen, the way the Assistant picks: a cloud that is back is used again
+  const pick = speechPick(engineNow());
   if (pick.engine !== 'browser') listenRecorded(RECORDED[pick.engine], pick);
   else listenInBrowser(pick);
 }
 
-function setMode(mode) {
-  S.mode = mode;
-  remember('mode', mode);
-  $('#speech-mode').value = mode;
+// The way of listening the owner chose in Settings, or null when none was chosen. Only Settings remembers a mode
+// (with 'modeChosen' beside it); before that, a fallback could write 'browser' as if it had been chosen, and the
+// Counter then stayed on the phone's speech for good. Such a stale 'browser' is not a choice: Flow and Whisper were
+// never written by a fallback, so those two count even without the flag.
+const chosenMode = () => { const m = remember('mode'); return !m ? null : m === 'flow' || m === 'local' || remember('modeChosen') ? m : null; };
+// The engine to hear with now, picked afresh each time (the way the Assistant does): the choice when it is ready,
+// else cloud speech when the server has it, else the phone's own. Nothing here is remembered.
+function pickMode() {
+  const f = S.data?.features ?? {};
+  const chosen = chosenMode();
+  if (chosen === 'flow') return 'flow';
+  if (chosen === 'local' && f.localSpeech) return 'local';
+  if (chosen === 'browser') return 'browser';
+  return f.sarvam ? 'sarvam' : 'browser';
+}
+// The one engine every mic hears with now (the Assistant's, the Counter's big mic, the card's, Ask, Supplies and
+// the Price list): Flow has no engine of its own, so it hears with the cloud when the server has it, else the phone
+function engineNow() {
+  const mode = pickMode();
+  return mode === 'flow' ? (S.data?.features?.sarvam ? 'sarvam' : 'browser') : mode;
+}
+// S.mode follows what can be used now; the Settings box shows the choice, and a line under it says when
+// something else is standing in for it
+function refreshMode() {
+  S.mode = pickMode();
+  if ($('#speech-mode')) $('#speech-mode').value = chosenMode() ?? S.mode;
   renderMicLang();
+  renderModeNote();
+}
+function setMode(mode, { chosen = false } = {}) {
+  if (chosen) { remember('mode', mode); remember('modeChosen', '1'); }
+  else S.mode = mode;
+  if (chosen) S.mode = pickMode();
+  $('#speech-mode').value = chosenMode() ?? S.mode;
+  renderMicLang();
+  renderModeNote();
+}
+// "This phone's own speech is listening for now: cloud speech is resting": said under the Settings box
+// whenever the engine listening is not the one chosen (or the one the server would give)
+function renderModeNote() {
+  const el = $('#speech-standin');
+  if (!el) return;
+  const f = S.data?.features ?? {};
+  const chosen = chosenMode() ?? (f.sarvam || f.resting?.stt || S.speechLimit ? 'sarvam' : 'browser');
+  const resting = SP.until > Date.now() && SP.from === S.mode;
+  if (S.mode === chosen && !resting) { el.hidden = true; return; }
+  const why = resting || f.resting?.stt ? 'resting' : S.speechLimit ? 'limit' : 'off';
+  el.textContent = t(`modeStandIn_${why}`, { engine: t(S.mode === 'local' ? 'local' : 'browser') });
+  el.hidden = false;
 }
 
 // ---------------------------------------------------------------- language
@@ -4324,6 +4373,7 @@ async function switchShop(id) {
 
 function renderSettings() {
   $('#text-size').value = S.textSize;
+  renderModeNote();
   $('#tailor-list').innerHTML = tailors().length ? tailors().map((x) => `<li><span>${esc(x.name)}</span><span class="muted">${esc(t('tailorOpen', { n: x.open ?? 0 }))}</span></li>`).join('') : '';
   const shop = S.data?.shop;
   $('#shop-row').hidden = !shop;
@@ -4690,11 +4740,12 @@ function wire() {
   window.addEventListener('popstate', () => showTab(tabFromHash() ?? 'home', { history: 'none' }));
   $('#speech-mode').value = S.mode;
   $('#speech-mode').addEventListener('change', (e) => {
-    setMode(e.target.value);
     S.fellFrom = null; SP.until = 0; // chosen here: no longer a fallback, and no engine stands in for it
-    const engine = RECORDED[S.mode];
-    // Said here on Settings at once, and again on the Counter's page, where the mic is
-    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody2'); setMode('browser'); }
+    setMode(e.target.value, { chosen: true }); // the one place a choice is remembered
+    const engine = RECORDED[e.target.value];
+    // Said here on Settings at once, and again on the Counter's page, where the mic is; the choice stays
+    // (the line under the box says who listens meanwhile), so the cloud is used again as soon as it is back
+    if (engine && !engine.ready()) { toast(t(engine.notSet), 7000); noticeSpeech('nSpeechBody2'); }
   });
   $('#mic').addEventListener('click', () => {
     if (CT.on) return counterFinish();
@@ -5108,8 +5159,10 @@ try {
 setOverrides(S.data.business?.text); // this kind of shop's own words, before anything is drawn
 // With a Sarvam key on this computer and no choice made yet, Sarvam listens (it hears every language).
 // The choice is not remembered, so it follows the key; a choice made in Settings is kept as it is.
-if (!remember('mode') && S.data.features?.sarvam) { S.mode = 'sarvam'; $('#speech-mode').value = 'sarvam'; }
-if (RECORDED[S.mode] && !RECORDED[S.mode].ready()) setMode('browser');
+// A phone that saved 'browser' before choices were kept apart from fallbacks (a stale fallback, not a choice)
+// is healed here: the cloud is back on this load, with nothing to do.
+if (remember('mode') === 'browser' && !remember('modeChosen')) { try { localStorage.removeItem('mode'); } catch { /* not kept */ } }
+refreshMode();
 // Installable, and starts without the network: the shell is kept by a small service worker.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 renderAll();

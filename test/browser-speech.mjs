@@ -115,6 +115,7 @@ try {
   await send('Runtime.enable', {}, s);
   await send('Page.enable', {}, s);
   await send('Log.enable', {}, s);
+  await send('Network.enable', {}, s);
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
   await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' }, s);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: STUBS }, s);
@@ -201,6 +202,92 @@ try {
   ok(/500/.test(await evalJs(`document.querySelector('#draft').textContent`)), 'with its price');
   ok(!(await (await fetch(`${BASE}/api/state`)).json()).services.some((s) => /hair spa/i.test(s.name_en ?? '')), 'nothing is on the list before the yes');
   ok(!errorsSince(n).length, 'price list mic: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+
+  // The way of listening: only Settings remembers a choice; a fallback never does. The page is ready once its data is drawn.
+  const openReady = async (url) => {
+    const k = events.length;
+    await send('Page.navigate', { url }, s);
+    await sleep(800);
+    await until(`!document.documentElement.classList.contains('sk-loading') && !!document.querySelector('#mic')`, 10000);
+    await sleep(300);
+    return k;
+  };
+  // Recordings the page sent to cloud speech since an event index (the server may answer at once while the cloud rests there)
+  const cloudPosts = (k) => events.slice(k).filter((e) => e.method === 'Network.requestWillBeSent' && /\/api\/transcriptions\?.*engine=cloud/.test(e.params.request?.url ?? '')).length;
+  const cloudPosted = async (k, ms = 8000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(150)) if (cloudPosts(k) > 0) return true; return false; };
+
+  // 7. A phone that saved 'browser' as a fallback before choices were kept apart (no 'modeChosen'): the cloud is back by
+  // itself on the next load, and the Counter's mic records for it again
+  await evalJs(`sessionStorage.clear(); localStorage.setItem('mode', 'browser'); localStorage.removeItem('modeChosen')`);
+  n = await openReady(`${BASE}/?lang=en#counter`);
+  ok(await until(`document.querySelector('#speech-mode')?.value === 'sarvam'`, 5000), 'a stale "browser" fallback is healed: cloud speech is the engine again', await evalJs(`document.querySelector('#speech-mode')?.value`));
+  ok((await evalJs(`localStorage.getItem('mode')`)) === null, 'the stale fallback is forgotten, nothing is remembered as chosen', String(await evalJs(`localStorage.getItem('mode')`)));
+  ok(await evalJs(`document.querySelector('#speech-standin')?.hidden === true`), 'no stand-in line under the Settings box');
+  const rec7 = await evalJs(`window.__log.recorded`);
+  const k7 = events.length;
+  await evalJs(`window.__says = ['Lakshmi one blouse', 'stop']; document.querySelector('#mic').click()`);
+  ok(await until(`window.__log.recorded > ${rec7}`), 'the Counter mic records for the cloud');
+  ok(await cloudPosted(k7), 'and the recording goes to /api/transcriptions?engine=cloud', String(cloudPosts(k7)));
+  ok(await until(`!document.querySelector('#draft').hidden && /Lakshmi/.test(document.querySelector('#draft').textContent)`), 'the sentence becomes the card');
+  ok((await evalJs(`localStorage.getItem('mode')`)) === null, "the cloud's failure on that sentence did not write 'browser' as a choice");
+  ok(!errorsSince(n).length, 'healed mode: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+
+  // 8. The phone's own speech chosen outright in Settings stays chosen: the cloud is not asked
+  await evalJs(`sessionStorage.clear(); localStorage.setItem('mode', 'browser'); localStorage.setItem('modeChosen', '1')`);
+  n = await openReady(`${BASE}/?lang=en#counter`);
+  ok((await evalJs(`document.querySelector('#speech-mode')?.value`)) === 'browser', 'the Settings box shows the choice', await evalJs(`document.querySelector('#speech-mode')?.value`));
+  ok(await evalJs(`document.querySelector('#speech-standin')?.hidden === true`), 'nothing stands in for a choice that is ready');
+  const rec8 = await evalJs(`window.__log.recorded`);
+  const stt8 = sarvam.stt;
+  const heard8 = await evalJs(`window.__log.recognised`);
+  await evalJs(`window.__says = ['Lakshmi one blouse', 'stop']; document.querySelector('#mic').click()`);
+  ok(await until(`window.__log.recognised > ${heard8}`), 'the Counter mic listens with the phone');
+  ok(await until(`!document.querySelector('#draft').hidden && /Lakshmi/.test(document.querySelector('#draft').textContent)`), 'and the sentence becomes the card');
+  ok((await evalJs(`window.__log.recorded`)) === rec8 && sarvam.stt === stt8, 'nothing was recorded for the cloud', JSON.stringify([rec8, await evalJs(`window.__log.recorded`), stt8, sarvam.stt]));
+  ok((await evalJs(`localStorage.getItem('mode')`)) === 'browser', 'the choice is kept');
+
+  // 9. Cloud speech off for a moment when the page loads (the day's room used up, say): the phone stands in, says so under
+  // the Settings box, and nothing is remembered, so the next load has the cloud back
+  await evalJs(`sessionStorage.clear(); localStorage.removeItem('mode'); localStorage.removeItem('modeChosen')`);
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/state*', requestStage: 'Response' }] }, s);
+  const seen9 = events.length;
+  await send('Page.navigate', { url: `${BASE}/?lang=en#settings` }, s);
+  let paused = null;
+  for (let i = 0; i < 100 && !paused; i++) { paused = events.slice(seen9).find((e) => e.method === 'Fetch.requestPaused'); if (!paused) await sleep(100); }
+  ok(Boolean(paused), 'the state request was held to be changed');
+  if (paused) {
+    const body = await send('Fetch.getResponseBody', { requestId: paused.params.requestId }, s);
+    const json = JSON.parse(Buffer.from(body.body, body.base64Encoded ? 'base64' : 'utf8').toString('utf8'));
+    json.features.sarvam = false;
+    await send('Fetch.fulfillRequest', { requestId: paused.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from(JSON.stringify(json)).toString('base64') }, s);
+  }
+  await send('Fetch.disable', {}, s);
+  await until(`!document.documentElement.classList.contains('sk-loading') && !!document.querySelector('#mic')`, 10000);
+  await sleep(300);
+  ok((await evalJs(`document.querySelector('#speech-mode')?.value`)) === 'browser', 'with the cloud off, the phone listens for now', await evalJs(`document.querySelector('#speech-mode')?.value`));
+  ok(await until(`document.querySelector('#speech-standin')?.hidden === false && /listening for now/.test(document.querySelector('#speech-standin')?.textContent ?? '')`, 3000),
+    'and a line under the box says so', await evalJs(`document.querySelector('#speech-standin')?.outerHTML`));
+  ok((await evalJs(`localStorage.getItem('mode')`)) === null, 'a stand-in is not remembered as a choice', String(await evalJs(`localStorage.getItem('mode')`)));
+  n = await openReady(`${BASE}/?lang=en#counter`);
+  ok(await until(`document.querySelector('#speech-mode')?.value === 'sarvam'`, 5000), 'the next load has the cloud back', await evalJs(`document.querySelector('#speech-mode')?.value`));
+  ok(!errorsSince(n).length, 'stand-in mode: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+
+  // 10. The Counter's mic and the Assistant's mic, tapped in turn with the cloud available: both record for the cloud,
+  // and the Counter's card says who heard it, as the Assistant's page does
+  const k10 = events.length;
+  await evalJs(`window.__says = ['Lakshmi one blouse', 'stop']; document.querySelector('#mic').click()`);
+  ok(await cloudPosted(k10), "the Counter's mic posts to the cloud", String(cloudPosts(k10)));
+  ok(await until(`!document.querySelector('#draft').hidden && /Lakshmi/.test(document.querySelector('#draft').textContent)`), 'the Counter has its card');
+  ok(/Heard by this phone: cloud speech did not answer/.test(await evalJs(`document.querySelector('#draft').textContent`)), "the card says who heard it, and why");
+  // (a fresh page: on the one above, the phone now stands in for the cloud that failed, for both mics alike)
+  await evalJs(`sessionStorage.clear()`);
+  await openReady(`${BASE}/?lang=en#assistant`);
+  await until(`!document.querySelector('#agent-mic')?.disabled`, 5000);
+  const k10b = events.length;
+  await evalJs(`window.__says = ['how much does Lakshmi owe']; document.querySelector('#agent-mic').click()`);
+  ok(await cloudPosted(k10b), "the Assistant's mic posts to the cloud the same way", String(cloudPosts(k10b)));
+  await evalJs(`document.querySelector('#agent-mic').click()`); // stop talking
+  ok((await evalJs(`localStorage.getItem('mode')`)) === null, 'neither mic remembered a mode');
 } catch (e) {
   fail++;
   console.log('FAIL browser run:', e.stack ?? e);
