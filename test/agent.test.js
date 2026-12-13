@@ -299,3 +299,17 @@ test('a yes or a no is heard in the words people use, in five languages; a corre
   assert.match(mixOf('मीना का order add करो'), /mix of Hindi and English/);
   assert.equal(mixOf('500', 'ta'), 'Tamil');
 });
+
+test('a reply in another Indian script is caught, even when it quotes item names in the language spoken', async () => {
+  const { offLanguage } = await import('../server/agent.js');
+  // Asked in Telugu + English; the model answered in Malayalam, quoting the Telugu item names
+  const malayalam = 'Supplier list-ൽ నల్ల దారం (black thread) ഇല്ല. അവിടെ rice, sugar, పప్పు, oil, flour, soap മാത്രമേ ഉള്ളൂ. ഇതിൽ ഏതാണ് വേണ്ടത്, അതോ വേറെ എന്തെങ്കിലും നോക്കണോ?';
+  assert.equal(offLanguage(malayalam, 'te'), true);
+  // A Telugu reply (with English words in it) is fine, and so is one that names a customer in another script
+  assert.equal(offLanguage('Supplier list లో నల్ల దారం లేదు. rice, sugar, పప్పు, oil ఉన్నాయి. ఏది కావాలి?', 'te'), false);
+  assert.equal(offLanguage('లక్ష్మి గారికి రెండు బ్లౌజులు, మొత్తం 700. Fatima (ഫാത്തിമ) కి ఏమీ లేదు.', 'te'), false);
+  assert.equal(offLanguage('मीना का order तैयार है।', 'hi'), false);
+  assert.equal(offLanguage('मीनाचा order तयार आहे.', 'mr'), false);
+  assert.equal(offLanguage('மீனாவின் order தயார்.', 'te'), true);
+  assert.equal(offLanguage('Kavya owes 1100 rupees.', 'en'), false);
+});

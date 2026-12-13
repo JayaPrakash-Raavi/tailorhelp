@@ -803,11 +803,16 @@ export function langOf(text, fallback = 'en') {
 
 // Whether a reply missed the language that was spoken: nothing of that script in it, or, for English,
 // more of another script than of English. A name in its own script inside an English reply is fine.
+// For an Indian language, another Indian script outweighing it is a miss too: a Malayalam reply that only
+// quotes the Telugu item names ("నల్ల దారం", "పప్పు") is not a Telugu reply.
 export function offLanguage(reply, want) {
   const count = (re) => (String(reply).match(re) ?? []).length;
   if (want === 'en') return SCRIPTS.reduce((n, [, re]) => n + count(re), 0) > count(/[a-z]/gi);
-  const mine = SCRIPTS.find(([l]) => l === (want === 'mr' ? 'hi' : want))?.[1];
-  return mine ? count(mine) < 3 : false;
+  const key = want === 'mr' ? 'hi' : want;
+  const mine = SCRIPTS.find(([l]) => l === key)?.[1];
+  if (!mine) return false;
+  const own = count(mine);
+  return own < 3 || SCRIPTS.some(([l, re]) => l !== key && count(re) > own);
 }
 
 // "Yes, save it", "okay go ahead", "అవును save చేయి", "हाँ कर दो": a plain yes or no to what is waiting,
