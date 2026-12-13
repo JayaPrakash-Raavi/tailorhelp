@@ -46,7 +46,7 @@ The **Assistant** page is a conversation, not one sentence at a time. "Send Laks
 
 The Assistant needs `SARVAM_API_KEY` and the internet; customer names and phone numbers it looks up are sent to Sarvam to form the answer. Without the key the page says so in a card ("The Assistant is resting": what still works, and a button to the Counter), and the Counter works as before with its built-in rules. Everything of ours that cannot be used on a phone is told the same way, in a card that stays rather than a toast that goes: a blocked microphone or a browser without speech (with typing offered), cloud speech not set up, used up for the day, or not answering a sentence (the phone's own speech listens), the Assistant off or done for the day, and the shop's computer out of reach (with a Try again). `SARVAM_AGENT_MODEL` changes the model, `SARVAM_VOICE` sets one voice for every language, `AGENT=off` switches the Assistant off, and `AGENT_DEBUG=1` prints each step the model takes in the server log.
 
-Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**. VyapariHelp's order book already runs at a working tailoring shop; this repository is the voice counter, built during the hackathon, with made-up demo data only.
+Built for **India Runs on Voice** (Scaler × Wispr Flow), theme **Livelihoods and small business**. Our first user is our mother, Saritha Raavi, who runs a tailoring shop in Kandukur, Andhra Pradesh, and keeps her orders in a paper book; she has said an order to the app in Telugu, and it worked. This repository is the voice counter, built during the hackathon, with made-up demo data only.
 
 ## Start it
 
