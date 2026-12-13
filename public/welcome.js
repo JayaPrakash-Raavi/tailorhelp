@@ -109,7 +109,12 @@ function renderKinds() {
 
 // The businesses page: two groups, by how the shop works. Each business shows what its price list starts
 // with, what it notes on an order, how its work goes, and the two ways to start: open a shop, or its demo.
+// On a phone a card is short (what it is, the start of its price list, the two ways to start): what it notes
+// and how its work goes are under "More about <business>", which is open from the start on a wider screen,
+// and on the card shown from home (mark).
 const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+const WIDE = matchMedia('(min-width: 701px)');
+const CHEVRON = '<svg class="w-more-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 function card(b, owner) {
   const id = `b-${b.key}`;
   const prices = (b.sample?.[lang] ?? b.sample?.en ?? []).map((x) => `<span>${esc(x.name)} <b>${money(x.price)}${x.unit ? `/${esc(x.unit)}` : ''}</b></span>`).join('');
@@ -117,11 +122,15 @@ function card(b, owner) {
   const flow = `${w(b.flow === 'job' ? 'flowJob' : 'flowSale')}${b.byMoney ? ` ${w('flowByMoney')}` : ''}`;
   return `<article class="w-card${b.key === matched ? ' match' : ''}" data-business="${esc(b.key)}" aria-labelledby="${id}">
     <div class="w-card-top"><span class="w-icon">${bizIcon(b.key)}</span><div><h3 id="${id}">${esc(b.name[lang])}</h3><p class="w-card-line">${esc(b.line?.[lang] ?? b.line?.en ?? '')}</p></div></div>
-    <dl class="w-facts">
-      <div><dt>${esc(w('factPrices'))}</dt><dd class="w-prices">${prices}</dd></div>
-      ${notes.length ? `<div><dt>${esc(w('factNotes'))}</dt><dd>${notes.map(esc).join(' · ')}</dd></div>` : ''}
-      <div><dt>${esc(w('factFlow'))}</dt><dd>${esc(flow)}</dd></div>
-    </dl>
+    <div class="w-facts">
+      <dl><div><dt>${esc(w('factPrices'))}</dt><dd class="w-prices">${prices}</dd></div></dl>
+      <details class="w-more"${WIDE.matches || b.key === matched ? ' open' : ''}><summary>${esc(w('moreAbout', { name: b.name[lang] }))}${CHEVRON}</summary>
+        <dl>
+          ${notes.length ? `<div><dt>${esc(w('factNotes'))}</dt><dd>${notes.map(esc).join(' · ')}</dd></div>` : ''}
+          <div><dt>${esc(w('factFlow'))}</dt><dd>${esc(flow)}</dd></div>
+        </dl>
+      </details>
+    </div>
     <div class="w-card-go">
       <button type="button" class="w-cta" data-choose="${esc(b.key)}" aria-describedby="${id}">${esc(w(owner ? 'addShop' : 'openThis'))}</button>
       ${owner ? '' : `<button type="button" class="w-ghost" data-demo="${esc(b.key)}" aria-describedby="${id}">${esc(w('tryThis'))}</button>`}
@@ -139,6 +148,7 @@ function renderGrid() {
   }).join('');
   filterGrid();
 }
+WIDE.addEventListener('change', renderGrid); // a phone turned, a window made wider: the cards open or close to suit
 // Found by any part of its name, what it does, or what it sells, in any language
 const fold = (x) => String(x ?? '').toLowerCase().normalize('NFC');
 const haystack = (b) => fold([b.key, ...Object.values(b.name ?? {}), ...Object.values(b.line ?? {}),
@@ -165,6 +175,7 @@ function mark(key) {
   if (el().hidden) { $('#biz-find').value = ''; filterGrid(); }
   $$('#grid .w-card.match').forEach((c) => c.classList.remove('match'));
   el().classList.add('match');
+  el().querySelector('.w-more')?.setAttribute('open', ''); // all of it shown
   el().scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
   return el();
 }
@@ -341,6 +352,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   // A business on /businesses: its demo, or a shop for it (its button, or a tap anywhere else on its card)
+  if (e.target.closest('.w-more > summary')) return; // "More about…" opens or closes; it does not choose the business
   const demo = e.target.closest('[data-demo]');
   if (demo) { openDemo(demo.dataset.demo, cardError(demo)); return; }
   const card = e.target.closest('[data-choose], .w-card[data-business]');

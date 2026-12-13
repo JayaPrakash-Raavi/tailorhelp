@@ -418,6 +418,7 @@ const en = {
   payUpi: "UPI on delivery",
   payCod: "Cash on delivery",
   suppliesPlace: "Place order",
+  suppliesReview: "Review order",
   suppliesPlaced: "Order sent to {seller}. They will call before delivering.",
   suppliesOrders: "Your supply orders",
   suppliesNone: "No supply orders yet.",
@@ -746,6 +747,8 @@ const te = {
   themeDark: "డార్క్",
   themeIs: "థీమ్: {theme}. మార్చడానికి నొక్కండి.",
   home: "హోమ్",
+  // A page's name shortened for the phone's bottom bar only, where the full word does not fit on one line (fitTabs in app.js)
+  tabShort_orders: "ఆర్డర్", tabShort_customers: "కస్టమర్", tabShort_assistant: "సహాయకి",
   welcomeLine: "ఆర్డర్లు, కొలతలు, చెల్లింపులు మాట్లాడి నమోదు చేయండి.",
   step1: "మైక్ నొక్కి చెప్పండి",
   step2: "కార్డు చూసుకోండి",
@@ -1596,6 +1599,8 @@ const ta = {
   themeDark: "இருள்",
   themeIs: "தீம்: {theme}. மாற்ற தட்டுங்கள்.",
   home: "முகப்பு",
+  // A page's name shortened for the phone's bottom bar only, where the full word does not fit on one line (fitTabs in app.js)
+  tabShort_orders: "ஆர்டர்", tabShort_customers: "கஸ்டமர்", tabShort_assistant: "உதவி",
   welcomeLine: "ஆர்டர்கள், அளவுகள், பணம் எல்லாவற்றையும் பேசியே பதிவு செய்யுங்கள்.",
   step1: "மைக்கைத் தட்டிச் சொல்லுங்கள்",
   step2: "அட்டையைச் சரிபாருங்கள்",
@@ -1929,6 +1934,8 @@ const kn = {
   themeDark: "ಡಾರ್ಕ್",
   themeIs: "ಥೀಮ್: {theme}. ಬದಲಿಸಲು ಒತ್ತಿ.",
   home: "ಹೋಮ್",
+  // A page's name shortened for the phone's bottom bar only, where the full word does not fit on one line (fitTabs in app.js)
+  tabShort_orders: "ಆರ್ಡರ್", tabShort_customers: "ಕಸ್ಟಮರ್",
   welcomeLine: "ಆರ್ಡರ್, ಅಳತೆ, ಹಣ ಎಲ್ಲವನ್ನೂ ಮಾತಾಡಿಯೇ ದಾಖಲಿಸಿ.",
   step1: "ಮೈಕ್ ಒತ್ತಿ ಹೇಳಿ",
   step2: "ಕಾರ್ಡ್ ನೋಡಿಕೊಳ್ಳಿ",
@@ -2207,6 +2214,13 @@ export const VOICE = {
 // they are set once the shop is known, and win over the general text.
 let OVERRIDES = {};
 export function setOverrides(map) { OVERRIDES = map && typeof map === 'object' ? map : {}; }
+
+// A page's short name for the phone's bottom bar (tabShort_<page>): only where the language has one written for it,
+// and never when the kind of shop has its own word for that page (its own word wins, at its full length)
+export function tShort(lang, key) {
+  if (OVERRIDES[lang]?.[key]) return null;
+  return STRINGS[lang]?.[`tabShort_${key}`] ?? null;
+}
 
 export function t(lang, key, params = {}) {
   const s = OVERRIDES[lang]?.[key] ?? STRINGS[lang]?.[key] ?? OVERRIDES.en?.[key] ?? en[key] ?? key;

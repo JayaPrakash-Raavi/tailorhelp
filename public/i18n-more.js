@@ -211,7 +211,8 @@ export const MORE = {
   "sp_priceOwnHead": "మీ సొంత ఐటమ్స్",
   "sp_priceNoUsual": "ఈ రకం షాపుకి సాధారణ ఐటమ్స్ ఏవీ లేవు. కింద మీ సొంత ఐటమ్స్ యాడ్ చేయండి.",
   "sp_priceSave": "ప్రైస్ లిస్ట్ సేవ్ చేయండి",
-  "sp_priceSaved": "సేవ్ అయింది. {n} ఐటమ్స్ అమ్మకంలో ఉన్నాయి."
+  "sp_priceSaved": "సేవ్ అయింది. {n} ఐటమ్స్ అమ్మకంలో ఉన్నాయి.",
+  "suppliesReview": "ఆర్డర్ పరిశీలించండి"
  },
  "hi": {
   "supplies": "सामान",
@@ -423,7 +424,8 @@ export const MORE = {
   "sp_priceOwnHead": "आपके अपने आइटम",
   "sp_priceNoUsual": "इस तरह की दुकान के लिए अभी कोई आम आइटम नहीं हैं। नीचे अपने आइटम जोड़ें।",
   "sp_priceSave": "रेट लिस्ट सेव करें",
-  "sp_priceSaved": "सेव हो गया। {n} आइटम बिक्री के लिए हैं।"
+  "sp_priceSaved": "सेव हो गया। {n} आइटम बिक्री के लिए हैं।",
+  "suppliesReview": "ऑर्डर चेक करें"
  },
  "ta": {
   "supplies": "சரக்குகள்",
@@ -767,7 +769,8 @@ export const MORE = {
   "itemAlreadyOn": "{name} ஏற்கனவே உங்க விலை லிஸ்ட்ல இருக்கு.",
   "itemAlreadyOff": "{name} ஏற்கனவே உங்க விலை லிஸ்ட்ல இல்லை.",
   "suppliesSoonFor": "{kind}-க்கு சப்ளை சீக்கிரம் வந்துடும்.",
-  "err_supply_wrong_seller": "அந்த செல்லர் உங்க கடைக்கு சப்ளை பண்றது இல்லை. எதுவும் ஆர்டர் பண்ணலை."
+  "err_supply_wrong_seller": "அந்த செல்லர் உங்க கடைக்கு சப்ளை பண்றது இல்லை. எதுவும் ஆர்டர் பண்ணலை.",
+  "suppliesReview": "ஆர்டரை சரிபார்க்கவும்"
  },
  "kn": {
   "supplies": "ಸಪ್ಲೈಸ್",
@@ -1111,9 +1114,11 @@ export const MORE = {
   "itemAlreadyOn": "{name} ಈಗಾಗಲೇ ನಿಮ್ಮ ಪ್ರೈಸ್ ಲಿಸ್ಟ್‌ನಲ್ಲಿದೆ.",
   "itemAlreadyOff": "{name} ಈಗಾಗಲೇ ನಿಮ್ಮ ಪ್ರೈಸ್ ಲಿಸ್ಟ್‌ನಿಂದ ಹೊರಗಿದೆ.",
   "suppliesSoonFor": "{kind} ಗೆ ಸಪ್ಲೈ ಬೇಗ ಬರುತ್ತೆ.",
-  "err_supply_wrong_seller": "ಆ ಸೆಲ್ಲರ್ ನಿಮ್ಮ ಅಂಗಡಿಗೆ ಸಪ್ಲೈ ಮಾಡಲ್ಲ. ಏನೂ ಆರ್ಡರ್ ಆಗಿಲ್ಲ."
+  "err_supply_wrong_seller": "ಆ ಸೆಲ್ಲರ್ ನಿಮ್ಮ ಅಂಗಡಿಗೆ ಸಪ್ಲೈ ಮಾಡಲ್ಲ. ಏನೂ ಆರ್ಡರ್ ಆಗಿಲ್ಲ.",
+  "suppliesReview": "ಆರ್ಡರ್ ಪರಿಶೀಲಿಸಿ"
  },
  "bn": {
+  "tabShort_assistant": "সহায়ক",
   "selectAllItems": "সব সিলেক্ট করুন",
   "selectNone": "একটাও না",
   "pickedCount": "{n}টি সিলেক্ট করা হয়েছে",
@@ -2033,7 +2038,8 @@ export const MORE = {
   "itemAlreadyOn": "{name} আগেই আপনার প্রাইস লিস্টে আছে।",
   "itemAlreadyOff": "{name} আগেই প্রাইস লিস্ট থেকে সরানো আছে।",
   "suppliesSoonFor": "{kind}-এর সাপ্লাই জলদি আসছে।",
-  "err_supply_wrong_seller": "ওই সেলার আপনার দোকানে সাপ্লাই দেয় না। কোনো অর্ডার করা হয়নি।"
+  "err_supply_wrong_seller": "ওই সেলার আপনার দোকানে সাপ্লাই দেয় না। কোনো অর্ডার করা হয়নি।",
+  "suppliesReview": "অর্ডার চেক করুন"
  },
  "mr": {
   "selectAllItems": "सर्व निवडा",
@@ -2955,7 +2961,8 @@ export const MORE = {
   "itemAlreadyOn": "{name} आधीपासूनच तुमच्या रेट लिस्टमध्ये आहे.",
   "itemAlreadyOff": "{name} आधीपासूनच तुमच्या रेट लिस्टमध्ये नाहीये.",
   "suppliesSoonFor": "{kind} साठी माल लवकरच येणार आहे.",
-  "err_supply_wrong_seller": "तो सप्लायर तुमच्या दुकानाला माल देत नाही. काहीही ऑर्डर झाले नाही."
+  "err_supply_wrong_seller": "तो सप्लायर तुमच्या दुकानाला माल देत नाही. काहीही ऑर्डर झाले नाही.",
+  "suppliesReview": "ऑर्डर तपासा"
  },
  "gu": {
   "selectAllItems": "બધા સિલેક્ટ કરો",
@@ -3877,9 +3884,13 @@ export const MORE = {
   "itemAlreadyOn": "{name} પહેલેથી જ તમારા લિસ્ટમાં છે.",
   "itemAlreadyOff": "{name} પહેલેથી જ લિસ્ટમાંથી હટાવેલું છે.",
   "suppliesSoonFor": "{kind} માટે માલ જલ્દી આવશે.",
-  "err_supply_wrong_seller": "તે સેલર તમારી દુકાન પર માલ આપતા નથી. કંઈ ઓર્ડર થયું નથી."
+  "err_supply_wrong_seller": "તે સેલર તમારી દુકાન પર માલ આપતા નથી. કંઈ ઓર્ડર થયું નથી.",
+  "suppliesReview": "ઓર્ડર તપાસો"
  },
  "ml": {
+  "tabShort_orders": "ഓർഡർ",
+  "tabShort_customers": "കസ്റ്റമർ",
+  "tabShort_assistant": "സഹായി",
   "selectAllItems": "എല്ലാം സെലക്ട് ചെയ്യുക",
   "selectNone": "ഒന്നും വേണ്ട",
   "pickedCount": "{n} സെലക്ട് ചെയ്തു",
@@ -4799,7 +4810,8 @@ export const MORE = {
   "itemAlreadyOn": "{name} ഇപ്പോൾ തന്നെ പ്രൈസ് ലിസ്റ്റിലുണ്ട്.",
   "itemAlreadyOff": "{name} ഇപ്പോൾ തന്നെ പ്രൈസ് ലിസ്റ്റിൽ നിന്ന് ഒഴിവാക്കിയതാണ്.",
   "suppliesSoonFor": "{kind}-നുള്ള സാധനങ്ങൾ ഉടൻ എത്തും.",
-  "err_supply_wrong_seller": "ആ സെല്ലർ നിങ്ങളുടെ കടയിലേക്ക് സപ്ലൈ ചെയ്യുന്നില്ല. ഒന്നും ഓർഡർ ചെയ്തിട്ടില്ല."
+  "err_supply_wrong_seller": "ആ സെല്ലർ നിങ്ങളുടെ കടയിലേക്ക് സപ്ലൈ ചെയ്യുന്നില്ല. ഒന്നും ഓർഡർ ചെയ്തിട്ടില്ല.",
+  "suppliesReview": "ഓർഡർ നോക്കുക"
  },
  "pa": {
   "dueAmount": "₹{amount} ਬਾਕੀ",
@@ -5721,7 +5733,8 @@ export const MORE = {
   "itemAlreadyOn": "{name} ਪਹਿਲਾਂ ਹੀ ਤੁਹਾਡੀ ਰੇਟ ਲਿਸਟ 'ਚ ਹੈ।",
   "itemAlreadyOff": "{name} ਪਹਿਲਾਂ ਹੀ ਰੇਟ ਲਿਸਟ 'ਚੋਂ ਹਟਾਇਆ ਹੋਇਆ ਹੈ।",
   "suppliesSoonFor": "{kind} ਲਈ ਸਮਾਨ ਜਲਦੀ ਆ ਰਿਹਾ ਹੈ।",
-  "err_supply_wrong_seller": "ਉਹ ਸੇਲਰ ਤੁਹਾਡੀ ਦੁਕਾਨ 'ਤੇ ਸਮਾਨ ਨਹੀਂ ਦਿੰਦਾ। ਕੁਝ ਆਰਡਰ ਨਹੀਂ ਹੋਇਆ।"
+  "err_supply_wrong_seller": "ਉਹ ਸੇਲਰ ਤੁਹਾਡੀ ਦੁਕਾਨ 'ਤੇ ਸਮਾਨ ਨਹੀਂ ਦਿੰਦਾ। ਕੁਝ ਆਰਡਰ ਨਹੀਂ ਹੋਇਆ।",
+  "suppliesReview": "ਆਰਡਰ ਚੈੱਕ ਕਰੋ"
  },
  "or": {
   "selectAllItems": "ସବୁ ସିଲେକ୍ଟ କରନ୍ତୁ",
@@ -6643,7 +6656,8 @@ export const MORE = {
   "itemAlreadyOn": "{name} ଆଗରୁ ଆପଣଙ୍କ ଲିଷ୍ଟରେ ଅଛି।",
   "itemAlreadyOff": "{name} ଆଗରୁ ଆପଣଙ୍କ ଲିଷ୍ଟରୁ ହଟିସାରିଛି।",
   "suppliesSoonFor": "{kind} ପାଇଁ ମାଲ୍ ଶୀଘ୍ର ଆସୁଛି।",
-  "err_supply_wrong_seller": "ସେହି ସେଲର ଆପଣଙ୍କ ଦୋକାନକୁ ମାଲ୍ ଦିଅନ୍ତି ନାହିଁ। କିଛି ବି ଅର୍ଡର ହୋଇନାହିଁ।"
+  "err_supply_wrong_seller": "ସେହି ସେଲର ଆପଣଙ୍କ ଦୋକାନକୁ ମାଲ୍ ଦିଅନ୍ତି ନାହିଁ। କିଛି ବି ଅର୍ଡର ହୋଇନାହିଁ।",
+  "suppliesReview": "ଅର୍ଡର ଦେଖନ୍ତୁ"
  }
 };
 export const WELCOME_MORE = {
@@ -6753,7 +6767,8 @@ export const WELCOME_MORE = {
   "flowSale": "ஸ்பாட்ல சேல் பண்ணி, உடனே அல்லது கடனாக பணம் வாங்குவது.",
   "flowByMoney": "பணக் கணக்கிலும் கேட்கலாம்: “பெட்ரோல் 500” என்றால் ₹500 மதிப்பு.",
   "openThis": "இந்தக் கடையைத் தொடங்கவும்",
-  "tryThis": "இதன் டெமோவை ட்ரை பண்ணவும்"
+  "tryThis": "இதன் டெமோவை ட்ரை பண்ணவும்",
+  "moreAbout": "{name} பற்றி மேலும்"
  },
  "kn": {
   "navHow": "ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತೆ",
@@ -6815,7 +6830,8 @@ export const WELCOME_MORE = {
   "flowSale": "ಕೂಡಲೇ ಮಾರಾಟ, ಈಗಲೇ ಪೇಮೆಂಟ್ ಅಥವಾ ಉದ್ರಿ.",
   "flowByMoney": "ದುಡ್ಡಿನ ಲೆಕ್ಕದಲ್ಲೂ ಕೇಳಿ: “ಪೆಟ್ರೋಲ್ 500” ಎಂದರೆ ₹500 ಮೌಲ್ಯದ್ದು.",
   "openThis": "ಈ ಅಂಗಡಿ ಓಪನ್ ಮಾಡಿ",
-  "tryThis": "ಇದರ ಡೆಮೊ ಟ್ರೈ ಮಾಡಿ"
+  "tryThis": "ಇದರ ಡೆಮೊ ಟ್ರೈ ಮಾಡಿ",
+  "moreAbout": "{name} ಬಗ್ಗೆ ಇನ್ನಷ್ಟು"
  },
  "bn": {
   "heroTitle": "<em>মুখে বলেই</em> দোকান চালান।",
@@ -6929,7 +6945,8 @@ export const WELCOME_MORE = {
   "flowSale": "স্পটে বিক্রি, সাথে সাথে পেমেন্ট বা বাকিতে।",
   "flowByMoney": "টাকার হিসেবেও বলুন: “পেট্রোল 500” মানে ₹500 টাকার।",
   "openThis": "এই দোকান খুলুন",
-  "tryThis": "ডেমো ট্রাই করুন"
+  "tryThis": "ডেমো ট্রাই করুন",
+  "moreAbout": "{name} সম্পর্কে আরও"
  },
  "mr": {
   "heroTitle": "तुमचं दुकान चालवा <em>बोलून</em>.",
@@ -7043,7 +7060,8 @@ export const WELCOME_MORE = {
   "flowSale": "जागेवरच विक्री, लगेच पेमेंट किंवा उधारी.",
   "flowByMoney": "पैशांनुसारही मागा: “पेट्रोल 500” म्हणजे ₹500 चे.",
   "openThis": "हे दुकान सुरू करा",
-  "tryThis": "डेमो वापरून पहा"
+  "tryThis": "डेमो वापरून पहा",
+  "moreAbout": "{name} बद्दल अधिक माहिती"
  },
  "gu": {
   "heroTitle": "તમારી દુકાન ચલાવો <em>બોલીને</em>.",
@@ -7157,7 +7175,8 @@ export const WELCOME_MORE = {
   "flowSale": "હાથોહાથ વેચાણ, રોકડેથી કે ઉધાર.",
   "flowByMoney": "રૂપિયા બોલીને પણ નોંધો: “પેટ્રોલ 500” એટલે ₹500 નું.",
   "openThis": "આ દુકાન ખોલો",
-  "tryThis": "ડેમો ટ્રાય કરો"
+  "tryThis": "ડેમો ટ્રાય કરો",
+  "moreAbout": "{name} વિશે વધુ"
  },
  "ml": {
   "heroTitle": "നിങ്ങളുടെ കട <em>സംസാരിച്ച്</em> നടത്തൂ.",
@@ -7271,7 +7290,8 @@ export const WELCOME_MORE = {
   "flowSale": "അപ്പോൾ തന്നെ വിൽക്കുന്നു, ഉടൻ പണം നൽകുന്നു അല്ലെങ്കിൽ കടമായി എഴുതുന്നു.",
   "flowByMoney": "തുക പറഞ്ഞും ചോദിക്കാം: “പെട്രോൾ 500” എന്നാൽ ₹500-ന്റെ അളവ്.",
   "openThis": "ഈ കട തുറക്കുക",
-  "tryThis": "ഇതിന്റെ ഡെമോ ട്രൈ ചെയ്യുക"
+  "tryThis": "ഇതിന്റെ ഡെമോ ട്രൈ ചെയ്യുക",
+  "moreAbout": "{name}-നെ കുറിച്ച് കൂടുതൽ"
  },
  "pa": {
   "heroTitle": "ਆਪਣੀ ਦੁਕਾਨ ਚਲਾਓ <em>ਬੋਲ ਕੇ</em>।",
@@ -7385,7 +7405,8 @@ export const WELCOME_MORE = {
   "flowSale": "ਮੌਕੇ 'ਤੇ ਵੇਚਿਆ, ਹੁਣੇ ਪੈਸੇ ਲਏ ਜਾਂ ਉਧਾਰ ਕੀਤਾ।",
   "flowByMoney": "ਪੈਸਿਆਂ ਨਾਲ ਵੀ ਬੋਲੋ: “ਪੈਟਰੋਲ 500” ਦਾ ਮਤਲਬ ₹500 ਦਾ।",
   "openThis": "ਇਹ ਦੁਕਾਨ ਖੋਲ੍ਹੋ",
-  "tryThis": "ਇਸਦਾ ਡੈਮੋ ਦੇਖੋ"
+  "tryThis": "ਇਸਦਾ ਡੈਮੋ ਦੇਖੋ",
+  "moreAbout": "{name} ਬਾਰੇ ਹੋਰ"
  },
  "or": {
   "heroTitle": "<em>କଥା କହି</em> ଆପଣଙ୍କ ଦୋକାନ ଚଲାନ୍ତୁ।",
@@ -7499,7 +7520,8 @@ export const WELCOME_MORE = {
   "flowSale": "ତୁରନ୍ତ ବିକ୍ରି, ଏବେ ପେମେଣ୍ଟ କିମ୍ବା ବାକି।",
   "flowByMoney": "ଟଙ୍କା ହିସାବରେ ବି କହନ୍ତୁ: “ପେଟ୍ରୋଲ 500” ମାନେ ₹500 ର।",
   "openThis": "ଏହି ଦୋକାନ ଖୋଲନ୍ତୁ",
-  "tryThis": "ଏହାର ଡେମୋ ଟ୍ରାଏ କରନ୍ତୁ"
+  "tryThis": "ଏହାର ଡେମୋ ଟ୍ରାଏ କରନ୍ତୁ",
+  "moreAbout": "{name} ବିଷୟରେ ଅଧିକ"
  }
 };
 export const EXAMPLES_MORE = {

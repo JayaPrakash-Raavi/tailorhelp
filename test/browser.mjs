@@ -1229,6 +1229,49 @@ try {
   await shot('phone-en-large-orders');
   await shot('phone-te-large');
   await evalJs(`localStorage.removeItem('textSize')`);
+
+  // The bottom bar on a phone: every label on one line, at 11px or more, in Telugu, Malayalam and Tamil at 360, normal
+  // and large text; a word shortened for the bar keeps its full name for a screen reader; tap targets stay big
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 780, deviceScaleFactor: 2, mobile: true }, s);
+  for (const size of ['normal', 'large']) {
+    await evalJs(size === 'large' ? `localStorage.setItem('textSize', 'large')` : `localStorage.removeItem('textSize')`);
+    for (const lang of ['te', 'ml', 'ta']) {
+      await open(`${BASE}/orders?lang=${lang}`);
+      const labels = await evalJs(`[...document.querySelectorAll('.tabs [data-tab]')].filter((b) => b.offsetWidth).map((b) => { const l = b.querySelector('.tab-label'); const r = b.getBoundingClientRect(); const short = b.querySelector('.tab-full');
+        return { tab: b.dataset.tab, text: l.textContent, one: l.scrollWidth <= l.clientWidth && getComputedStyle(l).whiteSpace === 'nowrap', px: parseFloat(getComputedStyle(l).fontSize), tap: Math.min(r.width, r.height),
+          named: !short || (l.getAttribute('aria-hidden') === 'true' && short.textContent.length > l.textContent.length) }; })`);
+      const bad = labels.filter((x) => !x.one || x.px < 11 || x.tap < 40 || !x.named);
+      ok(labels.length === 5 && !bad.length, `phone 360 ${size} ${lang}: the tab bar's labels fit on one line`, JSON.stringify(bad.length ? bad : labels));
+    }
+  }
+  await shot('phone-360-ta-large-tabs');
+  await evalJs(`localStorage.removeItem('textSize')`);
+
+  // Supplies on a phone: the order comes after the price list, and only once something is in it; meanwhile a bar above
+  // the tab bar (clear of its raised mic) says how many and the total, and leads to the order, where Place order sends it
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, s);
+  await open(`${BASE}/supplies?lang=en`);
+  for (let i = 0; i < 30 && !(await evalJs(`document.querySelectorAll('#supplies-list .sup-item [data-supply-qty]').length > 3`)); i++) await sleep(200);
+  ok(await evalJs(`document.querySelector('#supplies-bar').hidden && getComputedStyle(document.querySelector('#supplies-cart')).display === 'none'`), 'phone supplies: no bar and no empty order before anything is added');
+  await evalJs(`document.querySelectorAll('#supplies-list .sup-item')[0].querySelector('[data-supply-qty][data-d="1"]').click()`);
+  await evalJs(`document.querySelectorAll('#supplies-list .sup-item')[1].querySelector('[data-supply-qty][data-d="1"]').click()`);
+  await evalJs(`document.querySelector('#supplies-list').scrollIntoView({ block: 'start', behavior: 'instant' })`);
+  await sleep(500);
+  const supBar = await evalJs(`(() => { const b = document.querySelector('#supplies-bar'); const r = b.getBoundingClientRect(); const mic = document.querySelector('.tabs [data-tab="counter"] .ico').getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { shown: !b.hidden && getComputedStyle(b).visibility === 'visible', text: b.textContent.replace(/\\s+/g, ' ').trim(), clear: r.bottom <= mic.top + 0.5, onTop: b.contains(hit),
+      live: !!b.querySelector('[aria-live="polite"]'), spill: document.documentElement.scrollWidth - innerWidth }; })()`);
+  ok(supBar.shown && /₹/.test(supBar.text) && /2 items/.test(supBar.text) && supBar.clear && supBar.onTop && supBar.live && supBar.spill <= 0, 'phone supplies: the order bar shows how many and the total, above the tab bar and its mic', JSON.stringify(supBar));
+  await shot('phone-supplies-bar');
+  await evalJs(`document.querySelector('#supplies-bar-go').click()`);
+  await sleep(1000);
+  const supCart = await evalJs(`(() => { const p = document.querySelector('#supply-place').getBoundingClientRect(); const side = document.querySelector('.side').getBoundingClientRect(); const top = document.querySelector('.top').getBoundingClientRect();
+    return { focus: document.activeElement?.tagName === 'H2' && !!document.activeElement.closest('#supplies-cart'), place: p.top >= top.bottom - 0.5 && p.bottom <= side.top + 0.5,
+      pay: document.querySelectorAll('#supplies-cart [data-supply-pay]').length, away: document.querySelector('#supplies-bar').classList.contains('away') }; })()`);
+  ok(supCart.focus && supCart.place && supCart.pay === 2 && supCart.away, 'phone supplies: Review order brings the order and Place order into view, focus on its heading, the bar out of the way', JSON.stringify(supCart));
+  await evalJs(`document.querySelector('#supply-place').click()`);
+  await sleep(1000);
+  ok(await evalJs(`document.querySelector('#supplies-bar').hidden && !document.querySelector('#supplies-cart .cart-line') && document.querySelectorAll('#supplies-orders .supply-order').length > 0`), 'phone supplies: Place order sends it, and the bar goes');
 } finally {
   try { ws?.close(); } catch {}
   chrome.kill(); server.kill();

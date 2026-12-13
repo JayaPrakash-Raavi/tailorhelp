@@ -138,6 +138,28 @@ try {
   ok((await findCards('zzzz')) === '' && await evalJs(`!document.querySelector('#biz-empty').hidden && document.querySelectorAll('#grid .w-group:not([hidden])').length === 0`), 'and says so when nothing matches');
   await evalJs(`document.querySelector('#biz-clear').click()`);
   ok((await evalJs(`document.querySelectorAll('#grid .w-card:not([hidden])').length`)) === 15, 'Show all brings them all back');
+  // On a wide screen each card has "More about…" open; on a phone it is closed, so a card is short (what it is, the start of
+  // its price list, the two ways to start), and opening it shows what the business notes and how its work goes
+  ok(await evalJs(`(() => { const d = [...document.querySelectorAll('.w-card[data-business] details.w-more')]; return d.length === 15 && d.every((x) => x.open); })()`), 'on a wide screen every card shows all of it');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, s);
+  await open(`${BASE}/businesses?lang=en`);
+  for (let i = 0; i < 40 && !(await evalJs(`document.querySelectorAll('.w-card[data-business]').length`)); i++) await sleep(250);
+  const compact = await evalJs(`(() => { const c = document.querySelector('.w-card[data-business="mechanic"]'); const d = c.querySelector('details.w-more');
+    const was = { open: d.open, h: Math.round(c.getBoundingClientRect().height), notes: d.querySelector('dd').checkVisibility(), page: document.documentElement.scrollHeight,
+      shown: [...c.querySelectorAll('.w-prices span')].filter((x) => x.getClientRects().length).length, go: !!c.querySelector('[data-choose]').getClientRects().length && !!c.querySelector('[data-demo]').getClientRects().length };
+    c.querySelector('.w-more > summary').click();
+    return { ...was, opened: d.open, notesAfter: d.querySelector('dd').checkVisibility(), hAfter: Math.round(c.getBoundingClientRect().height), signup: document.querySelector('#signup').open,
+      sum: c.querySelector('.w-more > summary').textContent.trim(), spill: document.documentElement.scrollWidth - innerWidth }; })()`);
+  ok(!compact.open && !compact.notes && compact.h < 320 && compact.page < 6500 && compact.shown >= 1 && compact.go && compact.spill <= 0, 'phone: each business card is short, with its price list begun and both ways to start', JSON.stringify(compact));
+  ok(compact.opened && compact.notesAfter && compact.hAfter > compact.h && !compact.signup && compact.sum === 'More about Bike mechanic', 'phone: More about… opens what it notes and its work, and does not choose the business', JSON.stringify(compact));
+  ok((await findCards('puncture')) === 'mechanic', 'phone: the search still finds it');
+  await evalJs(`document.querySelector('#biz-clear').click()`);
+  await open(`${BASE}/businesses?lang=en&show=dairy`);
+  await sleep(800);
+  const shownPhone = await evalJs(`({ match: [...document.querySelectorAll('.w-card.match')].map((c) => c.dataset.business).join(), open: document.querySelector('.w-card.match details.w-more')?.open,
+    others: [...document.querySelectorAll('.w-card:not(.match) details.w-more')].some((d) => d.open), seen: (() => { const r = document.querySelector('.w-card.match')?.getBoundingClientRect(); return !!r && r.top < innerHeight && r.bottom > 0; })() })`);
+  ok(shownPhone.match === 'dairy' && shownPhone.open && !shownPhone.others && shownPhone.seen, 'phone: a business shown from home opens with all of it', JSON.stringify(shownPhone));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }, s);
   // A kind of shop tapped on home opens /businesses at its card, the address clean again
   await open(`${BASE}/?lang=en`);
   await evalJs(`document.querySelector('#kinds-list a[href="/businesses?show=dairy"]').click()`);
