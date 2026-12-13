@@ -308,7 +308,9 @@ try {
       `${where}: a blocked mic says so on the page`, await evalJs(`JSON.stringify([location.pathname, document.querySelector('#notice-top')?.textContent, document.querySelector('#notice-counter')?.textContent, window.__log])`));
     ok(await until(`/microphone can't be used/i.test(document.querySelector('#toast .toast-text')?.textContent ?? '')`, 3000), `${where}: and in a toast`, await evalJs(`document.querySelector('#toast .toast-text')?.textContent`));
     ok(!(await evalJs(`Boolean(document.querySelector('#notice-counter-mic'))`)), `${where}: not on the Counter's hidden notice`);
-    ok(!errorsSince(k).length, `${where} blocked mic: no page errors`, JSON.stringify(errorsSince(k).map((e) => e.params)).slice(0, 600));
+    // (a reply still coming back to the Assistant's mic of the part above, from the failing stand-in, is not this page's)
+    const errs = errorsSince(k).filter((e) => !/api\/assistant/.test(e.params?.entry?.url ?? ''));
+    ok(!errs.length, `${where} blocked mic: no page errors`, JSON.stringify(errs.map((e) => e.params)).slice(0, 600));
   }
   // The Counter's own mic keeps its own notice
   await evalJs(`sessionStorage.clear()`);
