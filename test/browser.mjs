@@ -42,6 +42,8 @@ const send = (method, params = {}, sessionId) => new Promise((res) => {
 
 try {
   await sleep(1500);
+  // A loaded machine starts the server slowly: the first page is asked for only once it answers
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { await sleep(250); } }
   let wsUrl;
   // A cold Chrome on a CI machine can take several seconds to open its debugging port.
   for (let i = 0; i < 60 && !wsUrl; i++) {
