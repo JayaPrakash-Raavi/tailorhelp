@@ -58,6 +58,8 @@ function render() {
   $$('[data-nav]').forEach((a) => { if (a.dataset.nav === PAGE) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (PAGE === 'home') renderKinds(); else renderGrid();
   renderPicker();
+  renderDemoList();
+  $$('.w-x').forEach((b) => b.setAttribute('aria-label', w('close')));
   $('#pick-find').placeholder = w('findHint');
   if ($('#biz-find')) $('#biz-find').placeholder = w('bizFindHint');
   const owner = isOwner();
@@ -373,31 +375,63 @@ document.addEventListener('click', (e) => {
 });
 // A demo shop: one tap, nothing to fill in. This browser remembers it, so if the shop is ever gone (the free
 // server restarted) the app opens a fresh one by itself instead of stopping.
-const HERO_DEMO = 'kirana';
+// Every kind of shop has one. "Try a demo shop" (the hero, the bar, the phone menu, the foot of home, and a demo
+// shop's own "Try another kind of shop") opens the chooser of all fifteen; each card on /businesses opens its own.
+// The kirana store comes first, and has the focus: the home page's sentence ("Lakshmi, two kilos of rice and one
+// oil, on credit") is a kirana's, so that very sentence works there.
+const FIRST_DEMO = 'kirana';
+let opening = false; // one demo at a time: a second tap while the first is on its way opens no second shop
 async function openDemo(key, errorEl) {
-  const b = businesses.find((x) => x.key === key) ?? businesses[0];
+  const b = businesses.find((x) => x.key === key);
+  if (!key || opening) return;
+  opening = true;
+  const list = $('#demo-list');
+  list.setAttribute('aria-busy', 'true');
+  $$('[data-demo]', list).forEach((x) => x.setAttribute('aria-current', String(x.dataset.demo === key)));
+  errorEl.textContent = '';
   try {
-    await post('/api/demo-shops', { business: b.key, shopName: `${b.name[lang]} (${w('demoWord')})` });
-    remember('demoBusiness', b.key);
+    // The kind tapped, never another in its place: the server checks it is one of the fifteen
+    await post('/api/demo-shops', { business: key, shopName: b ? `${b.name[lang]} (${w('demoWord')})` : undefined });
+    remember('demoBusiness', key);
     enter();
   } catch (e) {
     errorEl.textContent = e?.body?.error === 'signin_locked' ? w('e_signin_locked', { minutes: Math.ceil((e.body.seconds ?? 600) / 60) }) : w('e_other');
+    opening = false;
+    list.removeAttribute('aria-busy');
   }
 }
-// A demo that could not open says so where the tap was: on the business's card, or the band at the foot of home
+// The chooser: the fifteen kinds, the kirana store first, each with its icon and its name in the page's language
+function renderDemoList() {
+  const list = $('#demo-list');
+  const kinds = [...businesses].sort((a, b) => (b.key === FIRST_DEMO) - (a.key === FIRST_DEMO));
+  list.setAttribute('role', 'group');
+  list.setAttribute('aria-label', w('tryDemo'));
+  list.innerHTML = kinds.map((b) => `<button type="button" class="w-pick-item" data-demo="${esc(b.key)}"><span class="w-icon">${bizIcon(b.key)}</span><span>${esc(b.name[lang])}</span></button>`).join('');
+}
+function openChooser(focusKey) {
+  toggleMenu('#sheet', '#menu-btn', false);
+  $('#demo-error').textContent = '';
+  const dlg = $('#demo-dlg');
+  if (!dlg.open) dlg.showModal();
+  ($(`#demo-list [data-demo="${CSS.escape(focusKey || FIRST_DEMO)}"]`) ?? $('#demo-list [data-demo]') ?? $('#demo-close')).focus();
+}
+const closeChooser = () => { if ($('#demo-dlg').open) $('#demo-dlg').close(); };
+// Back from the demo to this page as it was left (the browser's page cache): its buttons work again
+addEventListener('pageshow', (e) => { if (e.persisted) { opening = false; $('#demo-list').removeAttribute('aria-busy'); } });
+// A demo that could not open says so where the tap was: in the chooser, or on the business's card
 function cardError(btn) {
+  if (btn.closest('#demo-dlg')) return $('#demo-error');
   const box = btn.closest('.w-card, .w-start') ?? document.body;
   let el = box.querySelector(':scope > .w-error');
   if (!el) { el = document.createElement('p'); el.className = 'w-error'; el.setAttribute('role', 'alert'); box.append(el); }
   return el;
 }
 document.addEventListener('click', (e) => {
-  // The home page's sentence is a kirana's ("Lakshmi, two kilos of rice and one oil, on credit"): its demo is a kirana store,
-  // so that very sentence works there. Every other kind of shop has its own demo on its card and on /businesses.
-  if (e.target.closest('#try-demo, #nav-demo, #sheet-demo')) openDemo(HERO_DEMO, $('#heard'));
-  if (e.target.closest('#end-demo')) openDemo(HERO_DEMO, cardError(e.target.closest('#end-demo')));
-  if (e.target.closest('#signup-demo')) openDemo(chosen?.key, $('#signup-error'));
+  if (e.target.closest('#try-demo, #nav-demo, #sheet-demo, #end-demo')) openChooser();
+  if (e.target.closest('#demo-close')) closeChooser();
+  if (e.target.closest('#signup-demo') && chosen) openDemo(chosen.key, $('#signup-error'));
 });
+$('#demo-dlg').addEventListener('click', (e) => { if (e.target === $('#demo-dlg')) closeChooser(); }); // a tap outside closes it
 $('#signup').addEventListener('click', (e) => { if (e.target === $('#signup')) closeWindow(); }); // a tap outside closes it
 $('#signup').addEventListener('cancel', (e) => { e.preventDefault(); closeWindow(); }); // Escape
 $('#pick-find').addEventListener('input', filterPicker);
@@ -589,6 +623,14 @@ try {
     history.replaceState(null, '', location.pathname + (query.size ? `?${query}` : ''));
   }
   if (query.get('business')) choose(query.get('business'));
+  // /businesses?demo (a demo shop's "Try another kind of shop"), or ?demo=salon: the chooser, open, that kind marked.
+  // An owner signed in to a real shop is not offered one: a demo would take the place of their own shop on this phone.
+  if (query.has('demo')) {
+    const kind = query.get('demo');
+    query.delete('demo');
+    history.replaceState(null, '', location.pathname + (query.size ? `?${query}` : ''));
+    if (!isOwner() && !WINDOWS.includes(location.pathname)) openChooser(kind);
+  }
 } catch {
   skDone();
   render();

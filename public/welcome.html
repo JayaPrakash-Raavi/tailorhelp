@@ -339,6 +339,10 @@
     .w-pick-item:focus-visible { outline: 2px solid var(--wine-ink); outline-offset: 1px; }
     .w-pick-empty { margin: 0; color: var(--muted); }
     #signup.w-picking { width: min(620px, calc(100vw - 24px)); }
+    /* Try a demo shop: every kind, one tap each (kirana first, the shop the home page's sentence is about) */
+    .w-dialog.w-demo-dlg { width: min(620px, calc(100vw - 24px)); }
+    .w-demo-dlg .w-pick-items[aria-busy="true"] .w-pick-item:not([aria-current="true"]) { opacity: .55; }
+    .w-demo-dlg .w-error:empty { display: none; }
     .w-su-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .w-su-head h2 { min-width: 0; }
     .w-change { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--wine-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
@@ -529,6 +533,19 @@
       </div>
       <p class="w-switch w-su-signin-line"><span data-w="signinCard"></span> <a href="/signin" data-w="signIn"></a></p>
     </form>
+  </dialog>
+
+  <!-- Try a demo shop: the fifteen kinds, each opens its own demo with one tap (welcome.js, openChooser) -->
+  <dialog id="demo-dlg" class="w-dialog w-demo-dlg" aria-labelledby="demo-dlg-title" aria-describedby="demo-dlg-sub">
+    <div class="w-pick">
+      <div class="w-pick-head">
+        <h2 id="demo-dlg-title" data-w="tryDemo"></h2>
+        <button type="button" class="w-x" id="demo-close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <p class="w-note" id="demo-dlg-sub" data-w="demoPickSub"></p>
+      <p class="w-error" id="demo-error" role="alert"></p>
+      <div class="w-pick-items" id="demo-list"></div>
+    </div>
   </dialog>
 
   <script type="module" src="welcome.js"></script>

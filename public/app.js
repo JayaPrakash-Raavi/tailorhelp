@@ -707,6 +707,7 @@ function renderHome() {
   $('#sample-note p').textContent = t(demo ? 'demoNote' : 'sampleNote');
   $('#start-fresh-home').hidden = demo;
   $('#demo-signup').hidden = !demo;
+  $('#demo-other').hidden = !demo; // a demo of another kind of shop: the chooser of all fifteen (welcome.js)
   $('#home-money').textContent = t('moneyCollected', { amount: num(moneyToday()) });
   $('#home-split').textContent = moneySplit();
   const tiles = [['late', 'late'], ['dueToday', 'dueToday'], ['ready', 'readyCollect'], ['tomorrow', 'tomorrow']];

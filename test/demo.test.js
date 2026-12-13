@@ -6,6 +6,8 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { BUSINESSES } from '../server/businesses.js';
+import { SELLERS } from '../server/supplies-data.js';
 
 const PORT = 3594;
 const B = `http://localhost:${PORT}`;
@@ -59,6 +61,33 @@ test('a demo shop opens with one tap, is its own, and is removed after going unu
     assert.equal((await judge('GET', '/api/state')).status, 401);
     assert.equal((await owner('GET', '/api/state')).status, 200);
     assert.equal(readdirSync(path.join(dataDir, 'shops')).length, 1);
+  } finally {
+    await stop();
+  }
+});
+
+test('every kind of shop has a demo: its own price list, sample customers and orders, and only demo sellers', async () => {
+  await start();
+  try {
+    assert.equal(BUSINESSES.length, 15);
+    for (const b of BUSINESSES) {
+      const visitor = browser();
+      const r = await visitor('POST', '/api/demo-shops', { business: b.key, shopName: `${b.name.en} (demo)` });
+      assert.equal(r.status, 200, b.key);
+      assert.deepEqual([r.json.shop.business, r.json.shop.demo], [b.key, true], b.key);
+      const st = (await visitor('GET', '/api/state')).json;
+      assert.deepEqual([st.business.key, st.shop.demo, st.sample], [b.key, true, true], b.key);
+      // its own price list (the business's catalogue, not another's), and a month of sample work
+      const keys = new Set(st.services.map((s) => s.key));
+      assert.ok(b.catalog.every((row) => keys.has(row[0])), `${b.key}: its price list`);
+      assert.ok(st.customers.length >= 10 && st.orders.length >= 20 && st.payments.length > 0, `${b.key}: sample customers, orders and payments`);
+      // Supplies: the made-up demo sellers of its kind and nobody else; a kind with none (a petrol bunk) is "coming soon"
+      const sup = (await visitor('GET', '/api/supplies')).json;
+      const demoSellers = SELLERS.filter((s) => s.business === b.key || s.businesses?.includes(b.key)).map((s) => s.name);
+      assert.ok(sup.sellers.every((s) => demoSellers.includes(s.name)), `${b.key}: only demo sellers (${sup.sellers.map((s) => s.name)})`);
+      if (demoSellers.length) assert.ok(sup.sellers.length > 0 && sup.orders.length > 0, `${b.key}: its demo seller and sample supply orders`);
+      else assert.deepEqual([sup.comingSoon, sup.sellers.length, sup.orders.length], [true, 0, 0], `${b.key}: supplies coming soon`);
+    }
   } finally {
     await stop();
   }
