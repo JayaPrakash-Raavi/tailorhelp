@@ -42,6 +42,8 @@ const send = (method, params = {}, sessionId) => new Promise((res) => {
 
 try {
   await sleep(1500);
+  // A loaded machine starts the server slowly: the first page is asked for only once it answers
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { await sleep(250); } }
   let wsUrl;
   // A cold Chrome on a CI machine can take several seconds to open its debugging port.
   for (let i = 0; i < 60 && !wsUrl; i++) {
@@ -439,9 +441,11 @@ try {
   await evalJs(`document.querySelector('#reset').click()`);
   await sleep(800);
   ok(await evalJs(`fetch('/api/state').then(r => r.json()).then(s => s.orders.every(o => o.status !== 'cancelled') && s.orders.length === ${seed.orders.length})`), 'second tap resets');
-  // Sarvam without a key: choosing it falls back to Browser and says why
+  // Sarvam without a key: the choice is kept (the cloud is used again once it is there), it says why, and
+  // the line under the box says this phone listens meanwhile
   await evalJs(`const m = document.querySelector('#speech-mode'); m.value = 'sarvam'; m.dispatchEvent(new Event('change'))`);
-  ok(await evalJs(`document.querySelector('#speech-mode').value === 'browser' && /isn't ready, so this phone is listening/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key falls back to Browser, said in plain words');
+  ok(await evalJs(`document.querySelector('#speech-mode').value === 'sarvam' && /isn't ready, so this phone is listening/.test(document.querySelector('#toast').textContent)`), 'Sarvam without a key: the choice is kept, said in plain words');
+  ok(await evalJs(`(() => { const n = document.querySelector('#speech-standin'); return Boolean(n && !n.hidden && n.textContent.trim()); })()`), 'the line under the box says this phone listens meanwhile');
   ok(await evalJs(`[...document.querySelectorAll('#speech-mode option')].map(o => o.textContent).join('|').includes('Sarvam')`), 'Sarvam is listed in Settings');
   // Mic with no speech support in headless Chrome must not crash
   await evalJs(`document.querySelector('#mic').click()`);

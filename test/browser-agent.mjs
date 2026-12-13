@@ -66,6 +66,8 @@ const send = (method, params = {}, sessionId) => new Promise((res) => {
 
 try {
   await sleep(1500);
+  // A loaded machine starts the server slowly: the first page is asked for only once it answers
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { await sleep(250); } }
   let wsUrl;
   for (let i = 0; i < 60 && !wsUrl; i++) {
     try { wsUrl = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(500); }
