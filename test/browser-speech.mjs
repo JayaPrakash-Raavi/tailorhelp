@@ -202,15 +202,29 @@ try {
   // 6. The Price list's own mic: what is said there is read by the Counter, whose card opens for the yes
   await evalJs(`sessionStorage.clear()`);
   n = await open(`${BASE}/prices?lang=en`);
-  await evalJs(`window.__says = ['add item hair spa 500']; document.querySelector('#price-mic').click()`);
+  await evalJs(`window.__says = ['hair spa 500']; document.querySelector('#price-mic').click()`);
   ok(await until(`window.__log.recognised >= 1`), 'the Price list mic listens with the phone');
   await sleep(500);
   await evalJs(`document.querySelector('#price-mic').click()`); // the owner taps it to finish
-  ok(await until(`!document.querySelector('#tab-counter').hidden && !document.querySelector('#draft').hidden && /Hair spa/i.test(document.querySelector('#draft').textContent)`, 12000), 'the item said there is the card at the Counter',
-    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#tab-counter')?.hidden, document.querySelector('#draft')?.textContent?.slice(0, 300)])`));
-  ok(/500/.test(await evalJs(`document.querySelector('#draft').textContent`)), 'with its price');
+  ok(await until(`/Hair spa/i.test(document.querySelector('#price-heard')?.textContent ?? '') && !!document.querySelector('[data-price-yes]')`, 12000), 'the item said is shown under the form, with Add',
+    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#price-heard')?.textContent])`));
+  ok(/500/.test(await evalJs(`document.querySelector('#price-heard').textContent`)), 'with its price');
+  ok(!(await evalJs(`document.querySelector('#tab-prices').hidden`)), 'and the Price list stays open');
   ok(!(await (await fetch(`${BASE}/api/state`)).json()).services.some((s) => /hair spa/i.test(s.name_en ?? '')), 'nothing is on the list before the yes');
+  await evalJs(`document.querySelector('[data-price-yes]').click()`);
+  ok(await until(`/hair spa/i.test(document.querySelector('#prices-table')?.textContent ?? '')`, 8000), 'Add puts it on the list, on this page',
+    await evalJs(`JSON.stringify([location.pathname, document.querySelector('#price-heard')?.textContent])`));
   ok(!errorsSince(n).length, 'price list mic: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
+  // and a sentence with no item in it is said so on the Price list itself, which stays open
+  n = await open(`${BASE}/prices?lang=en`);
+  await evalJs(`window.__says = ['hello there']; document.querySelector('#price-mic').click()`);
+  ok(await until(`/Listening/.test(document.querySelector('#price-heard')?.textContent ?? '')`), 'the line under the form says it is listening');
+  ok(await until(`window.__log.recognised >= 1`, 12000), 'and the phone listens');
+  await sleep(500);
+  await evalJs(`document.querySelector('#price-mic').click()`);
+  ok(await until(`/Didn.t catch an item/.test(document.querySelector('#price-heard')?.textContent ?? '') && !document.querySelector('#tab-prices').hidden`, 12000), 'a miss is said under the form, and the Price list stays',
+    await evalJs(`JSON.stringify([document.querySelector('#price-heard')?.textContent, location.pathname])`));
+  ok(!errorsSince(n).length, 'price list miss: no page errors', JSON.stringify(errorsSince(n).map((e) => e.params)).slice(0, 600));
 
   // The way of listening: only Settings remembers a choice; a fallback never does. The page is ready once its data is drawn.
   const openReady = async (url) => {

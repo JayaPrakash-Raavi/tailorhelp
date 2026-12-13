@@ -679,6 +679,15 @@ table.data { border-collapse: collapse; width: 100%; font-size: 15px; }
 .add-item-row .field.add-item-price { flex: 1 1 110px; }
 .add-item-row .btn { flex: 0 0 auto; }
 .add-item-row .add-item-mic { align-self: end; margin-bottom: 2px; }
+.add-item-mic.listening { box-shadow: 0 0 0 calc(4px + var(--level, 0) * 16px) var(--wine-soft); transition: box-shadow .09s linear; }
+.add-item-heard { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--hover); font-size: 15px; font-weight: 600; color: var(--ink); }
+.add-item-heard[data-kind="ok"] { background: var(--wine-soft); }
+.add-item-heard[data-kind="miss"] { border-left: 4px solid var(--wine); }
+.add-item-heard { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.add-item-heard[hidden] { display: none; }
+.add-item-heard .price-said { flex: 1 1 220px; }
+.add-item-heard .price-actions { display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .add-item-mic.listening { transition: none; } }
 .add-item-hint { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
 .rate-own { display: flex; align-items: center; gap: 4px; }
 .rate-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 4px; }

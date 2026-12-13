@@ -925,9 +925,60 @@ async function addOwnItem(form) {
 // The mic beside that form: "add hair spa 500", "maggi is 14 now", "stop selling maggi", "rename maggi to maggi noodles".
 // The Counter reads it as it would there (a known item becomes a price change, several items one card), and the card
 // it makes is shown at the Counter, read back aloud and saved on the yes. A sentence that made no card leaves this page as it is.
+const PRICE_INTENTS = ['add_service', 'set_price', 'remove_service', 'restore_service', 'rename_service'];
+// The line under the form: listening, the words as they are heard, then what came of them
+function priceStatus(text, kind = '') {
+  const el = $('#price-heard');
+  if (!el) return;
+  el.hidden = !text; el.textContent = text ?? ''; el.dataset.kind = kind;
+}
+// What is said into the Price list's mic stays on the Price list: the server reads it as the Counter would (a new
+// item, a new price, several items, an item hidden or renamed), the card is shown here under the form and read
+// back, and a "yes" (said, or Add tapped) puts it on the list. Anything else is said not to be understood, here.
+const PRICE = { pending: null };
+function priceConfirm(d) {
+  const el = $('#price-heard');
+  el.hidden = false; el.dataset.kind = 'ok';
+  el.innerHTML = `<span class="price-said">${esc(readBack(d).replace(/\s*[^.]*$/, '') || d.text)}</span>
+    <span class="price-actions"><button type="button" class="btn small primary" data-price-yes>${icon('check')}${esc(t('save'))}</button>
+    <button type="button" class="btn small" data-price-no>${esc(t('cancel'))}</button></span>`;
+}
+async function priceSave() {
+  const d = PRICE.pending;
+  if (!d) return;
+  PRICE.pending = null;
+  const reply = await commitTap(d, $('[data-price-yes]'));
+  if (reply) { priceStatus(replyText(reply), 'ok'); speak(replyText(reply)); renderPrices(); }
+  else priceStatus('');
+}
+function priceDrop() { PRICE.pending = null; priceStatus(t('cancelledSaid'), ''); speak(t('cancelledSaid')); }
 async function priceHeard(text) {
-  await understand(text, { spoken: true, mic: true });
-  if (S.draft) showTab('counter');
+  if (PRICE.pending) {
+    const answer = voiceCommand(text);
+    if (answer === 'save') return priceSave();
+    if (answer === 'cancel') return priceDrop();
+    PRICE.pending = null; // something new was said: read that instead
+  }
+  priceStatus(t('priceReading', { text }), 'working');
+  let draft = null;
+  const read = async (said) => (await api('/api/counter/understand', { text: said, lang: S.lang, today: todayISO() })).draft;
+  const isPrice = (d) => d && PRICE_INTENTS.includes(d.intent) && !d.missing?.length;
+  try {
+    draft = await read(text);
+    // Here everything said is about the price list: "Kaju Aamrakhand 450" is an item and its price (at the
+    // Counter it could be an order), so a sentence that did not read as a price-list change is read as "add …"
+    if (!isPrice(draft)) { const again = await read(`add ${text}`); if (isPrice(again)) draft = { ...again, text }; }
+  } catch (e) { priceStatus(problemText(e), 'miss'); speak(problemText(e)); return; }
+  if (isPrice(draft)) {
+    PRICE.pending = draft;
+    priceConfirm(draft);
+    const ok = await speak(readBack(draft) || t('priceCardReady'));
+    // then one listen for the yes, on this page, if nothing else happened meanwhile
+    if (ok && PRICE.pending === draft && S.tab === 'prices' && !S.listening && !flowMode()) { S.listenFor = 'prices'; toggleMic(); }
+    return;
+  }
+  priceStatus(t('priceNotCaught'), 'miss');
+  speak(t('priceNotCaught'));
 }
 
 // ---- A photographed price list: the paper's rows come back to be checked, then saved one by one.
@@ -3241,6 +3292,8 @@ function setListening(on) {
   press($('#draft .card-mic'), on && S.listenFor === 'card');
   press($('#supply-mic'), on && S.listenFor === 'supplies');
   press($('#price-mic'), on && S.listenFor === 'prices');
+  if (on && S.listenFor === 'prices' && !PRICE.pending) priceStatus(t('priceListening'), 'listening');
+  if (!on) $('#price-mic')?.style.setProperty('--level', '0');
   S.listening = on;
   setConsole(on ? 'listening' : 'idle');
   $('#mic').setAttribute('aria-pressed', String(on));
@@ -3293,6 +3346,7 @@ async function listenInBrowser(by = null, wait = null) {
     if (txEl) txEl.textContent = cur;
     if (S.listenFor === 'ask') askInput().value = cur;
     if (S.listenFor === 'supplies') $('#supply-input').value = cur;
+    if (S.listenFor === 'prices' && cur && S.listening && !PRICE.pending) priceStatus(`“${cur}”`, 'listening');
   };
 
   const finalize = () => {
@@ -3535,6 +3589,7 @@ async function listenRecorded(engine, pick = {}) {
       loudRun = loud ? loudRun + 1 : 0;
       if (loudRun >= 2) { if (!spokeAt) spokeAt = now; lastLoud = now; if (curSeg) curSeg.heard = true; } // two frames: a knock is not a voice
       const quiet = spokeAt ? now - lastLoud : 0;
+      if (S.listenFor === 'prices') $('#price-mic')?.style.setProperty('--level', Math.min(1, peak / 50).toFixed(3));
       if (quiet > END_QUIET_MS || (!spokeAt && now - t0 > 8000)) S.rec?.stop();
       else if (quiet > SEG_QUIET_MS && curSeg?.heard) rotate(); // once per pause: the new segment has heard nothing yet
     }, 80);
@@ -3550,6 +3605,7 @@ async function listenRecorded(engine, pick = {}) {
         if (!heardBy || got.fellFrom) heardBy = { engine: got.engine, fellFrom: got.fellFrom, why: got.why };
         transcriptParts[idx] = segText;
         if (txEl) txEl.textContent = transcriptParts.filter(Boolean).join(' ');
+        if (S.listenFor === 'prices' && !PRICE.pending) priceStatus(`“${transcriptParts.filter(Boolean).join(' ')}”`, 'listening');
       }
     } catch (e) {
       if (!fatalErr) fatalErr = e;
@@ -5023,8 +5079,13 @@ function wire() {
   });
   $('#add-item-form').addEventListener('submit', (e) => { e.preventDefault(); addOwnItem(e.currentTarget); });
   $('#photo-item-btn').addEventListener('click', () => $('#photo-item-file').click());
+  $('#price-heard').addEventListener('click', (e) => {
+    if (e.target.closest('[data-price-yes]')) priceSave();
+    else if (e.target.closest('[data-price-no]')) priceDrop();
+  });
   $('#price-mic').addEventListener('click', () => {
     S.listenFor = 'prices';
+    if (navigator.userActivation?.isActive) try { navigator.vibrate?.(30); } catch { /* not on this device */ } // a finger's tap only
     if (flowMode()) { showTab('counter'); flowFocus($('#type-input')); return; } // Flow types it into the Counter's box
     toggleMic();
   });
