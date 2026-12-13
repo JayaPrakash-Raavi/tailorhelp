@@ -52,7 +52,9 @@ try {
   const health = JSON.parse((await get('/api/health')).body);
   ok(health.ok === true && health.localSpeech === false && health.localAi === false && health.sarvam === false, 'health body', JSON.stringify(health));
   const st = JSON.parse((await get('/api/state')).body);
-  ok(st.services.length === 18 && st.services.filter((s) => s.wear === 'men').length === 7 && st.customers.length === 8 && st.orders.length === 6 && st.measurements.length === 2, 'seeded state (with menswear)', JSON.stringify({ s: st.services.length, c: st.customers.length, o: st.orders.length, m: st.measurements.length }));
+  // the six sample orders, then a month of the shop's work for 21 customers (demo-data.js), and four measurements
+  ok(st.services.length === 18 && st.services.filter((s) => s.wear === 'men').length === 7 && st.customers.length === 21 && st.orders.filter((o) => o.id <= 6).length === 6
+    && st.orders.length > 40 && st.measurements.length === 4, 'seeded state (with menswear)', JSON.stringify({ s: st.services.length, c: st.customers.length, o: st.orders.length, m: st.measurements.length }));
   const SEED = { orders: st.orders.length, customers: st.customers.length };
   ok(st.services.every((s) => !('keywords' in s)), 'keywords hidden from state');
 
@@ -377,7 +379,9 @@ try {
 
   // Handing over with money due needs a deliberate yes; the debt then still counts
   let s2 = JSON.parse((await get("/api/state")).body);
-  const owing = s2.orders.find((o) => !['delivered', 'cancelled'].includes(o.status) && o.balance > 0);
+  // (one who owes on this order alone, so the payment below can only be for it)
+  const owesOn = (o) => s2.orders.filter((x) => x.customerId === o.customerId && x.status !== 'cancelled' && x.balance > 0).length;
+  const owing = s2.orders.find((o) => !['delivered', 'cancelled'].includes(o.status) && o.balance > 0 && owesOn(o) === 1);
   r = await post('/api/counter/save', { draft: { intent: 'status', orderId: owing.id, status: 'delivered' } });
   ok(r.status === 409 && r.json.error === 'still_owed' && r.json.balance === owing.balance, 'delivering with money due asks first', JSON.stringify(r.json));
   r = await post('/api/counter/save', { draft: { intent: 'status', orderId: owing.id, status: 'delivered', allowOwed: true } });

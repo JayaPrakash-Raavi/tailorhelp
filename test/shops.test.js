@@ -78,7 +78,7 @@ test('Without signing in the shop is closed; each owner gets a shop no other own
     assert.equal(st.business.flow, 'sale');
     assert.equal(st.shop.name, 'Sri Lakshmi Kirana');
     assert.equal(st.services.filter((s) => s.key !== 'goods').length, 10, 'its price list (the Goods line of a sum on credit is not on it)');
-    assert.equal(st.customers.length, 8, 'a new shop starts with sample customers');
+    assert.equal(st.customers.length, 21, 'a new shop starts with sample customers (the eight, and more regulars for a month of work)');
     assert.ok(st.services.every((s) => !('keywords' in s)));
     assert.ok(st.business.examples.te.length >= 5 && st.business.text.hi.new_order);
     assert.equal((await kirana.get('/')).status, 200);
@@ -393,7 +393,7 @@ test('Five wrong PINs lock sign-in for that number for a while', async () => {
     // The owner, already signed in, is not put out by it
     const st = (await owner.get('/api/state')).json;
     assert.equal(st.business.key, 'mechanic');
-    assert.equal(st.orders.length, 5);
+    assert.ok(st.orders.length > 40, 'the sample orders and a month of work');
     assert.ok(st.orders.some((o) => o.status === 'ready') && st.orders.some((o) => o.balance > 0));
     // A job, not a sale: it waits to be done and collected, and takes an advance
     const r = await owner.post('/api/counter/understand', { text: 'Arjun one general service one puncture ready Friday advance 200', lang: 'en' });

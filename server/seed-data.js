@@ -99,3 +99,13 @@ export const CUSTOMERS = [
   ['Fatima Begum', '9876500004'], ['Meena Iyer', '9876500005'], ['Anjali Verma', '9876500006'],
   ['Kavya Rao', '9876500007'], ['Arjun Mehta', '9876500008'],
 ];
+// More regulars for a demo shop's month of work (demo-data.js), after the eight above, so those keep their order and
+// numbers. Made up like them; two have no phone number, as some customers never give one ("remind everyone who owes"
+// then says who was left out). Kept apart from CUSTOMERS, which the parser's own tests read as the sample's people.
+export const MORE_CUSTOMERS = [
+  ['Deepa Kulkarni', '9876500909'], ['Swapna Goud', '9876500910'], ['Imran Siddiqui', '9876500911'],
+  ['Nirmala Menon', '9876500912'], ['Venkatesh Gupta', '9876500913'], ['Sravani Pillai', '9876500914'],
+  ['Farhan Hussain', '9876500915'], ['Bhavana Patil', ''], ['Usha Bhat', '9876500917'],
+  ['Naveen Yadav', '9876500918'], ['Pooja Saxena', '9876500919'], ['Radha Krishnan', ''],
+  ['Mohan Lal', '9876500921'],
+];

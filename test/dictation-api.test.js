@@ -39,6 +39,7 @@ test('A long dictation on the Counter becomes one order with its measurements an
   try {
     const text = 'పేరు స్వాతి. మొత్తం రెండు dresses. First dress యొక్క top length పదిహేను inches, నడుము ముప్పై, sleeve పది. '
       + 'Back neck deep ఉండాలి. Second dress కి top length నలభై, భుజం పద్నాలుగు. advance 500';
+    const before = (await app.state()).orders.length; // the sample orders
     const { json: { draft } } = await app.post('/api/counter/understand', { text });
     assert.equal(draft.intent, 'new_order');
     assert.equal(draft.newCustomer?.name, 'స్వాతి');
@@ -53,7 +54,7 @@ test('A long dictation on the Counter becomes one order with its measurements an
     assert.equal(draft.sheetBy, undefined, 'no model is set, so nothing is labelled as AI');
 
     // Nothing is saved until Save; then it is an ordinary order, with a corrected value kept
-    assert.equal((await app.state()).orders.length, 6);
+    assert.equal((await app.state()).orders.length, before);
     draft.sheet[1].value = '31';
     const saved = await app.post('/api/counter/save', { draft });
     assert.equal(saved.status, 200);

@@ -2076,9 +2076,23 @@ const routes = {
     return undefined;
   },
   'DELETE /api/assistant/conversation': async (req) => { await json(req); forgetTalk(talkKey(req)); return { ok: true }; },
-  'PUT /api/sample-data': async (req) => { await json(req); requireOwner(req); db.seed(); return state(); },
-  // Start for real: the sample customers, orders and money go, the price list stays
-  'DELETE /api/sample-data': async (req) => { await json(req); requireOwner(req); db.clearSample(); return state(); },
+  // The sample put back. A demo shop's supply orders start again with it (its made-up ones, and any it placed), so the
+  // demo sellers' boards never hold an order the shop no longer has, nor the made-up ones twice.
+  'PUT /api/sample-data': async (req) => {
+    await json(req); requireOwner(req);
+    db.seed();
+    if (!SINGLE && shopDemo()) market.forgetShop(shopKey());
+    sampleSupplies();
+    return state();
+  },
+  // Start for real: the sample customers, orders and money go, the price list stays. So do the made-up supply orders
+  // (a demo shop's every supply order: it is all made up; a real shop's real orders stay)
+  'DELETE /api/sample-data': async (req) => {
+    await json(req); requireOwner(req);
+    db.clearSample();
+    if (!SINGLE && shopDemo()) market.forgetShop(shopKey()); else market.forgetSample(shopKey());
+    return state();
+  },
   // ---- Supplies: what the shop buys from partner sellers (market.js). The seller pays a commission on each sale.
   'GET /api/supplies': () => suppliesState(),
   'POST /api/supplies/understand': async (req) => { const body = await json(req); return { lines: readSupplies(String(body?.text ?? '').slice(0, 500)) }; },
@@ -2279,6 +2293,13 @@ function suppliesState() {
     // No seller for this shop yet (a real shop whose kind has no approved real seller): "Supplies coming soon for …"
     comingSoon: !items.length, kind: kindNames(),
   };
+}
+// A demo shop's made-up supply history (market.sampleOrders), put in once its sample data is (db.seed notes it as due).
+// Only a demo shop's, to the demo sellers: a real shop that began with sample data gets none, as its sellers are real.
+function sampleSupplies() {
+  if (db.getSetting('sample_supplies') !== 'due') return;
+  if (!SINGLE && shopDemo()) market.sampleOrders({ shop: shopKey(), shopName: db.currentShop().owner?.shopName || 'VyapariHelp shop', business: db.currentBusiness().key });
+  db.setSetting('sample_supplies', 'done');
 }
 // A shop's order to its partner seller, as the Supplies tab and the assistant both place it: priced from the seller's list
 function placeSupplies({ lines, pay, said }) {
@@ -2590,7 +2611,8 @@ const open = {
     if (SINGLE) throw new Problem(400, 'single_shop');
     const body = await json(req);
     const { owner, token } = accounts.demoSignUp({ business: body?.business, shopName: body?.shopName }, callerOf(req));
-    db.shopOf(owner); // its own database, filled with the sample customers and orders, made now
+    const made = db.shopOf(owner); // its own database, filled with the sample customers and orders, made now
+    db.inShop(made, sampleSupplies); // and its supply orders to the demo sellers
     setCookie(req, res, token, accounts.SESSION_SECONDS);
     return { ok: true, shop: { name: owner.shopName, business: owner.business, demo: true } };
   },

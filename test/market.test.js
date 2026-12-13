@@ -39,6 +39,18 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     assert.deepEqual(S.sellers.map((s) => s.name), ['Sri Lakshmi Tailoring Materials']);
     assert.equal(S.commissionPct, 5);
     const byKey = (k) => S.items.find((i) => i.key === k);
+    // A demo shop comes with made-up supply orders of its own (demo-data.js), at every stage: they are on the demo
+    // seller's board and ledger and in the dashboard's demo figures, beside what this test orders
+    const figures = (list) => {
+      const done = list.filter((o) => o.status === 'delivered');
+      const open = list.filter((o) => ['placed', 'accepted', 'out'].includes(o.status));
+      const cut = (o) => Math.round(o.total * 5 / 100);
+      return { orders: list.length, sales: done.reduce((n, o) => n + o.total, 0), commission: done.reduce((n, o) => n + cut(o), 0), delivered: done.length,
+        pipeline: open.reduce((n, o) => n + o.total, 0), pipelineCommission: open.reduce((n, o) => n + cut(o), 0),
+        byStatus: (st) => list.filter((o) => o.status === st).length };
+    };
+    const made = figures(S.orders);
+    assert.ok(made.orders >= 4 && made.delivered >= 1);
     assert.ok(byKey('thread_black') && byKey('hooks'));
     for (const l of ['te', 'hi', 'bn']) assert.ok(byKey('thread_black').names[l], `named in ${l}`);
     // Running low: the sample orders' blouses and garments use up thread and lining
@@ -73,7 +85,8 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     for (const status of ['accepted', 'out', 'delivered']) assert.equal((await seller('PATCH', `/api/supplier/orders/${id}`, { status })).status, 200, status);
     assert.equal((await seller('PATCH', `/api/supplier/orders/${id}`, { status: 'cancelled' })).status, 409);
     r = await seller('GET', '/api/supplier');
-    assert.deepEqual(r.json.ledger, { pct: 5, orders: 1, sales: 100, commission: 5, monthSales: 100, monthCommission: 5 });
+    assert.deepEqual([r.json.ledger.pct, r.json.ledger.orders, r.json.ledger.sales, r.json.ledger.commission], [5, made.delivered + 1, made.sales + 100, made.commission + 5]);
+    assert.ok(r.json.ledger.monthSales >= 100 && r.json.ledger.monthCommission >= 5);
     assert.equal((await shop('GET', '/api/supplies')).json.orders.find((o) => o.id === id).status, 'delivered');
 
     // A shop can call off an order not yet taken up, not one the seller has accepted
@@ -93,7 +106,8 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     const other = browser();
     await other('POST', '/api/demo-shops', { shopName: 'Ravi Bikes', business: 'mechanic' });
     r = await other('GET', '/api/supplies');
-    assert.deepEqual([r.json.sellers[0].name, r.json.orders.length], ['Ravi Auto Spares', 0]);
+    assert.deepEqual([r.json.sellers[0].name, r.json.orders.some((o) => [id, second, third].includes(o.id))], ['Ravi Auto Spares', false]);
+    const theirs = figures(r.json.orders); // its own made-up ones only
     assert.equal((await other('PATCH', `/api/supply-orders/${third}`, { status: 'cancelled' })).status, 404);
     // A signed-up shop: no demo seller, and its order to one is refused
     const real = browser();
@@ -112,9 +126,11 @@ test('a shop orders supplies, the seller delivers, and the commission is counted
     // Demo shops with demo sellers: counted apart, never as earnings
     assert.deepEqual([stats.shops.real, stats.shops.demo, stats.commissionPct, stats.market.sales, stats.market.commission, stats.market.orders], [1, 2, 5, 0, 0, 0]);
     const demo = stats.market.demo;
-    assert.deepEqual([demo.sales, demo.commission, demo.orders, demo.shopsBuying], [100, 5, 3, 1]);
-    assert.deepEqual(demo.byStatus, { placed: 0, accepted: 1, out: 0, delivered: 1, cancelled: 1 });
-    assert.deepEqual([demo.pipeline, demo.pipelineCommission], [120, 6]);
+    assert.deepEqual([demo.sales, demo.commission, demo.orders, demo.shopsBuying],
+      [100 + made.sales + theirs.sales, 5 + made.commission + theirs.commission, 3 + made.orders + theirs.orders, 2]);
+    const both = (st) => made.byStatus(st) + theirs.byStatus(st);
+    assert.deepEqual(demo.byStatus, { placed: both('placed'), accepted: 1 + both('accepted'), out: both('out'), delivered: 1 + both('delivered'), cancelled: 1 + both('cancelled') });
+    assert.deepEqual([demo.pipeline, demo.pipelineCommission], [120 + made.pipeline + theirs.pipeline, 6 + made.pipelineCommission + theirs.pipelineCommission]);
     assert.deepEqual([stats.market.sellers.length, stats.market.recent.length], [0, 0]);
     assert.ok(stats.real.orders > 0 && stats.real.customers > 0);
     assert.deepEqual(stats.shops.byBusiness.map((b) => b.key).sort(), ['mechanic']);
